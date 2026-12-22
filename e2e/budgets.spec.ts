@@ -78,10 +78,11 @@ test("every figure on the screen is the API's", async ({
     summary.billsCents,
     summary.nonRecurringSpendCents,
   ]);
-  // The month's total is the sum's "spent" until there are bills beside it.
-  expect(summary.billsCents).toBe(0);
-  expect(summary.netSpendCents).toBe(summary.nonRecurringSpendCents);
-  await expect(page.locator("[data-total]")).toHaveCount(0);
+  // With bills beside it, the sum's "spent" is not the month's total.
+  expect(summary.billsCents).toBeGreaterThan(0);
+  expect(await amounts(page.locator("[data-total]"))).toEqual([
+    summary.netSpendCents,
+  ]);
 
   const budgeted = api.budgets.items.filter(
     (i: { budgeted: boolean }) => i.budgeted,
@@ -209,8 +210,9 @@ test("merging shows what will move, and Undo brings it back", async ({
   await form.getByRole("combobox", { name: "Move contents to" }).click();
   await page.getByRole("option", { name: "Restaurants" }).click();
   const preview = form.locator("[data-preview]");
+  expect(usage.recurrings).toBe(1);
   await expect(preview).toContainText(
-    `${usage.transactions} transactions move to Restaurants.`,
+    `${usage.transactions} transactions and 1 recurring bill move to Restaurants.`,
   );
   expect(await amounts(preview)).toEqual([
     before.item("Coffee").netSpendCents,
