@@ -2,18 +2,23 @@
 // open. Switching builds the other one first, then swaps.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { plaidBank } from "@budget-buddy/connectors";
+import { productionLock } from "@budget-buddy/db/connections";
 import { start } from "@budget-buddy/db/storage";
 import { createApp, type App } from "./app.ts";
-import { backupService } from "./backups.ts";
+import { backUpAfterLink, backupService } from "./backups.ts";
 import { calendarToday, daily, type config } from "./config.ts";
 import { openDemo } from "./demo.ts";
 import { ApiError } from "./errors.ts";
+import { createLinking } from "./linking.ts";
 import { createSync } from "./sync.ts";
 
 interface Running {
   demo: boolean;
   app: App;
   hasBank: () => boolean;
+  /** Plaid's window is open, or its answer is on the way. */
+  isLinking: () => boolean;
   close: () => Promise<void>;
 }
 
@@ -30,15 +35,21 @@ export async function createServer(settings: ReturnType<typeof config>) {
   ).version as string;
 
   async function run(demo: boolean): Promise<Running> {
-    const opened = demo ? await openDemo(demoDir, today) : openReal();
-    const { store, sync } = opened;
-    const save = demo ? undefined : daily(opened.store.daily);
+    // The demo has no way to reach Plaid or backups: only the real database gets them.
+    const { store, sync, linking, backups } = demo
+      ? {
+          ...(await openDemo(demoDir, today)),
+          linking: undefined,
+          backups: undefined,
+        }
+      : openReal();
+    const save = demo ? undefined : daily(store.daily);
     void save?.();
     const timer = save && setInterval(() => void save(), 3600000);
     const app = createApp({
       db: store.db,
       // Demo data is made up again each time, so it has no backups.
-      backups: demo ? undefined : backupService(store),
+      backups,
       today,
       allowedHosts: settings.allowedHosts,
       appOrigin: settings.appOrigin,
@@ -48,8 +59,13 @@ export async function createServer(settings: ReturnType<typeof config>) {
       secretKeySet: Boolean(paths.secret) || existsSync(keyFile),
       secrets: secrets(),
       sync,
+      linking,
       setDemo,
     });
+    // Tokens are handed to sync before its first run.
+    void linking
+      ?.start()
+      .catch(() => console.error("Could not finish an interrupted bank link."));
     sync.start();
     return {
       demo,
@@ -60,9 +76,13 @@ export async function createServer(settings: ReturnType<typeof config>) {
             .prepare("SELECT 1 FROM connections WHERE deleted_at IS NULL")
             .get(),
         ),
+      isLinking: () => Boolean(linking?.list().session),
       async close() {
         clearInterval(timer);
+        // An exchange under way is saved before the database closes.
+        await linking?.stop();
         await sync.stop();
+        await linking?.idle();
         // A copy being made is finished first.
         await store.idle();
         store.close();
@@ -81,6 +101,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
 
   function openReal() {
     const store = start(paths);
+    const backups = backupService(store);
     const sync = createSync({
       db: store.db,
       file: store.db.name,
@@ -88,7 +109,30 @@ export async function createServer(settings: ReturnType<typeof config>) {
       secrets: secrets(),
       log: (line) => console.log(line),
     });
-    return { store, sync };
+    const environment = settings.dataMode;
+    const linking = createLinking({
+      db: store.db,
+      key: store.key,
+      plaid:
+        settings.plaidKeysSet &&
+        (environment === "sandbox" || environment === "production")
+          ? {
+              environment,
+              connector: plaidBank({
+                environment,
+                clientId: process.env.PLAID_CLIENT_ID!,
+                secret: process.env.PLAID_SECRET!,
+                lock: productionLock(store.db, store.key),
+                today,
+              }),
+            }
+          : undefined,
+      sync,
+      afterLink: () => backUpAfterLink(backups),
+      today,
+      secrets: secrets(),
+    });
+    return { store, sync, linking, backups };
   }
 
   // One switch at a time.
@@ -107,6 +151,12 @@ export async function createServer(settings: ReturnType<typeof config>) {
           409,
           "conflict",
           "A bank is already linked, so demo data is not offered.",
+        );
+      if (demo && current.isLinking())
+        throw new ApiError(
+          409,
+          "conflict",
+          "A bank is being linked. Finish or cancel that first.",
         );
       const next = await run(demo);
       if (demo) writeFileSync(marker, "");

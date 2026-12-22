@@ -4,6 +4,7 @@ import { registerBudgets } from "./routes/budgets.ts";
 import { registerBackups } from "./routes/backups.ts";
 import { registerCategories } from "./routes/categories.ts";
 import { registerDemo } from "./routes/demo.ts";
+import { registerConnections } from "./routes/connections.ts";
 import { registerHealth } from "./routes/health.ts";
 import { registerHoldings } from "./routes/holdings.ts";
 import { registerMonths } from "./routes/months.ts";
@@ -22,6 +23,7 @@ const registers = [
   registerBackups,
   registerCategories,
   registerDemo,
+  registerConnections,
   registerHealth,
   registerHoldings,
   registerMonths,

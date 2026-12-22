@@ -15,6 +15,7 @@
     "mutate": "node tools/mutate.ts",
     "build": "corepack pnpm --dir apps/web exec vite build",
     "start": "node apps/server/src/index.ts",
+    "plaid:sandbox": "node tools/plaid-sandbox.ts",
     "check:fast": "corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test",
     "check:full": "corepack pnpm check:fast && corepack pnpm test:factory && corepack pnpm build && playwright test",
     "check:release": "sh tools/release.sh"

@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, test, vi } from "vitest";
+import { fakePlaid } from "../../../packages/connectors/test/plaid/fake.ts";
 import { readMonthSummary } from "@budget-buddy/db/budgets";
 import { listReview } from "@budget-buddy/db/review";
 import { start } from "@budget-buddy/db/storage";
@@ -138,4 +139,54 @@ test("switching to demo data leaves the real database alone", async () => {
   expect((await send(server, "/api/v1/demo", "DELETE")).status).toBe(409);
   expect(existsSync(join(only, "budget-buddy.db"))).toBe(false);
   await server.close();
+});
+
+test("Plaid belongs to the real data, never to the demo", async () => {
+  const calls: string[] = [];
+  const fake = fakePlaid();
+  vi.stubGlobal("fetch", ((url, init) => {
+    calls.push(String(url));
+    return fake.fetch(url, init);
+  }) as typeof fetch);
+  vi.stubEnv("PLAID_CLIENT_ID", "test-client-id");
+  vi.stubEnv("PLAID_SECRET", "test-secret-value");
+  const server = await createServer(
+    config({
+      DATA_DIR: join(root, "plaid"),
+      BACKUP_DIR: join(root, "plaid-backups"),
+      PLAID_ENV: "sandbox",
+      PLAID_CLIENT_ID: "test-client-id",
+      PLAID_SECRET: "test-secret-value",
+    }),
+  );
+  const send = async (path: string, method = "GET", body?: object) =>
+    server.fetch(
+      new Request("http://localhost" + path, {
+        method,
+        headers: headers({
+          origin: "http://localhost",
+          "content-type": "application/json",
+        }),
+        body: body && JSON.stringify(body),
+      }),
+      { incoming: undefined },
+    );
+  try {
+    const link = () =>
+      send("/api/v1/connections/link", "POST", { product: "bank" });
+    const opened = await link();
+    expect(opened.status).toBe(200);
+    const { sessionId } = (await opened.json()) as { sessionId: string };
+    // Leaving for the demo now would lose what Link is about to hand back.
+    expect((await send("/api/v1/demo", "POST")).status).toBe(409);
+    await send("/api/v1/connections/link/" + sessionId, "DELETE");
+    expect((await send("/api/v1/demo", "POST")).status).toBe(200);
+    const before = calls.length;
+    expect((await link()).status).toBe(503);
+    expect(calls).toHaveLength(before);
+  } finally {
+    await server.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });

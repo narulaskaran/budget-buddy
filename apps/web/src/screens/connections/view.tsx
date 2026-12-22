@@ -193,7 +193,11 @@ export function Connections(p: ConnectionsProps) {
               ) : (
                 <>
                   {p.banks.length > 0 && (
-                    <p>Already connected? Repair an existing bank first.</p>
+                    <p>
+                      Already connected? Repair it here instead. Signing in at
+                      Plaid uses a slot as soon as you finish, even if you then
+                      stop.
+                    </p>
                   )}
                   {p.banks.map((b) => (
                     <div key={b.id} className={row}>
@@ -205,12 +209,13 @@ export function Connections(p: ConnectionsProps) {
                   ))}
                   {p.duplicate && (
                     <p role="alert">
-                      You may already have {p.duplicate}. Continuing will use
-                      another slot.
+                      You may already have {p.duplicate}. This sign-in has
+                      already used a slot. Finishing adds it as a second
+                      connection.
                     </p>
                   )}
                   <Button variant="primary" onClick={p.onLink}>
-                    {p.duplicate ? "Use another slot" : "Continue to Plaid"}
+                    {p.duplicate ? "Finish anyway" : "Continue to Plaid"}
                   </Button>
                 </>
               )}
@@ -231,8 +236,8 @@ export function Connections(p: ConnectionsProps) {
                   Disconnect
                 </Button>
                 <p>
-                  Permanent removal deletes this bank’s history. It won’t return
-                  a slot.
+                  Permanent removal ends access to this bank for good. Your
+                  history stays. It won’t return a slot.
                 </p>
                 {remove && (
                   <TextField

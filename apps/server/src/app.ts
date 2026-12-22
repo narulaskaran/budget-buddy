@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import type { Db } from "@budget-buddy/db/database";
 import type { SyncService } from "./sync.ts";
 import type { BackupService } from "./backups.ts";
+import type { Linking } from "./linking.ts";
 import {
   allowedHost,
   isMcpPath,
@@ -44,6 +45,7 @@ export type AppDeps = {
   /** Swaps between the real database and the demo one. */
   setDemo?: (demo: boolean) => Promise<void>;
   backups?: BackupService;
+  linking?: Linking;
 };
 
 export type App = OpenAPIHono<{ Bindings: HttpBindings }>;
