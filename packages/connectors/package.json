@@ -1,9 +1,14 @@
 {
   "name": "@budget-buddy/connectors",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "dependencies": {
-    "plaid": "53.0.0"
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./contract.ts"
   },
-  "devDependencies": {}
+  "dependencies": {
+    "plaid": "53.0.0",
+    "@budget-buddy/domain": "workspace:*"
+  }
 }
