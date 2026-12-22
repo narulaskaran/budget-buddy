@@ -6,6 +6,7 @@ import type { Page } from "./accounts.ts";
 export type HoldingRow = {
   id: string;
   accountId: string;
+  currency: string;
   securityId: string | null;
   name: string | null;
   ticker: string | null;
@@ -88,7 +89,7 @@ function latestHoldings(db: Db, accountId?: string) {
   return (
     db
       .prepare(
-        `SELECT h.id, h.account_id AS accountId, h.security_id AS securityId,
+        `SELECT h.id, h.account_id AS accountId, a.currency, h.security_id AS securityId,
             h.date, h.quantity, h.price_cents AS priceCents, h.value_cents AS valueCents,
             h.cost_basis_cents AS costBasisCents, s.name, s.ticker
          FROM holding_snapshots h
@@ -116,7 +117,9 @@ function withGain(row: Omit<HoldingRow, "gainCents">): HoldingRow {
 function combine(rows: HoldingRow[]) {
   const groups = new Map<string, HoldingRow[]>();
   for (const row of rows) {
-    const key = row.securityId ?? "cash:" + row.accountId;
+    const key = row.securityId
+      ? row.securityId + row.currency
+      : "cash:" + row.accountId;
     const list = groups.get(key) ?? [];
     list.push(row);
     groups.set(key, list);
@@ -135,8 +138,9 @@ function combine(rows: HoldingRow[]) {
         : null
       : null;
     return withGain({
-      id: first.securityId ?? first.id,
+      id: first.id,
       accountId: first.accountId,
+      currency: first.currency,
       securityId: first.securityId,
       name: first.name,
       ticker: first.ticker,

@@ -1629,6 +1629,9 @@
           "accountId": {
             "type": "string"
           },
+          "currency": {
+            "type": "string"
+          },
           "securityId": {
             "type": "string",
             "nullable": true
@@ -1667,6 +1670,7 @@
         "required": [
           "id",
           "accountId",
+          "currency",
           "securityId",
           "name",
           "ticker",

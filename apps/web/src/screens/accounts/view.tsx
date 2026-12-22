@@ -46,6 +46,7 @@ export type Holding = {
   value: number | null;
   cost: number | null;
   gain: number | null;
+  currency?: string;
 };
 export type Activity = {
   id: string;
@@ -125,7 +126,7 @@ function Amount({
         {written(cents, currency, kind)}
       </span>
     );
-  return <MoneyAmount cents={cents} size={size} />;
+  return <MoneyAmount cents={cents} size={size} kind={kind} />;
 }
 
 /** "25% of $8,000 limit used", in the account's currency. */
@@ -299,9 +300,10 @@ export function Accounts(p: AccountsProps) {
                     <span className={"block truncate " + meta}>{h.detail}</span>
                   )}
                   <span className={"block sm:hidden " + meta}>
-                    Cost <MoneyAmount cents={h.cost} />
+                    Cost <Amount cents={h.cost} currency={h.currency} />
                     <br />
-                    Gain <MoneyAmount cents={h.gain} kind="delta" />
+                    Gain{" "}
+                    <Amount cents={h.gain} currency={h.currency} kind="delta" />
                   </span>
                 </>
               ),
@@ -314,8 +316,9 @@ export function Accounts(p: AccountsProps) {
               sort: (h: Holding) => h[key] ?? -Infinity,
               cell: (h: Holding) => (
                 <span data-holding={key}>
-                  <MoneyAmount
+                  <Amount
                     cents={h[key]}
+                    currency={h.currency}
                     kind={key === "gain" ? "delta" : "balance"}
                   />
                 </span>

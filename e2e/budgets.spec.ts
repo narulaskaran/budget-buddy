@@ -193,6 +193,17 @@ test("merging shows what will move, and Undo brings it back", async ({
   request,
 }) => {
   const url = await demo();
+  const added = await request.post(`${url}/api/v1/recurrings`, {
+    headers: { origin: url },
+    data: {
+      name: "Coffee Club",
+      amountCents: -1200,
+      interval: "monthly",
+      nextDate: "2026-03-28",
+      categoryId: (await figures(request, url)).id("Coffee"),
+    },
+  });
+  expect(added.ok()).toBe(true);
   const before = await figures(request, url);
   const coffee = before.id("Coffee");
   const restaurants = before.id("Restaurants");

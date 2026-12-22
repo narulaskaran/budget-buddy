@@ -43,51 +43,60 @@ export async function createServer(settings: ReturnType<typeof config>) {
           backups: undefined,
         }
       : openReal();
-    const save = demo ? undefined : daily(store.daily);
-    void save?.();
-    const timer = save && setInterval(() => void save(), 3600000);
-    const app = createApp({
-      db: store.db,
-      // Demo data is made up again each time, so it has no backups.
-      backups,
-      today,
-      allowedHosts: settings.allowedHosts,
-      appOrigin: settings.appOrigin,
-      version: version ?? "0.0.0",
-      dataMode: demo ? "demo" : settings.dataMode,
-      plaidKeysSet: settings.plaidKeysSet,
-      secretKeySet: Boolean(paths.secret) || existsSync(keyFile),
-      secrets: secrets(),
-      sync,
-      linking,
-      setDemo,
-    });
-    // Tokens are handed to sync before its first run.
-    void linking
-      ?.start()
-      .catch(() => console.error("Could not finish an interrupted bank link."));
-    sync.start();
-    return {
-      demo,
-      app,
-      hasBank: () =>
-        Boolean(
-          store.db
-            .prepare("SELECT 1 FROM connections WHERE deleted_at IS NULL")
-            .get(),
-        ),
-      isLinking: () => Boolean(linking?.list().session),
-      async close() {
-        clearInterval(timer);
-        // An exchange under way is saved before the database closes.
-        await linking?.stop();
-        await sync.stop();
-        await linking?.idle();
-        // A copy being made is finished first.
-        await store.idle();
-        store.close();
-      },
-    };
+    try {
+      const save = demo ? undefined : daily(store.daily);
+      void save?.();
+      const timer = save && setInterval(() => void save(), 3600000);
+      const app = createApp({
+        db: store.db,
+        // Demo data is made up again each time, so it has no backups.
+        backups,
+        today,
+        allowedHosts: settings.allowedHosts,
+        appOrigin: settings.appOrigin,
+        version: version ?? "0.0.0",
+        dataMode: demo ? "demo" : settings.dataMode,
+        plaidKeysSet: settings.plaidKeysSet,
+        secretKeySet: Boolean(paths.secret) || existsSync(keyFile),
+        secrets: secrets(),
+        sync,
+        linking,
+        setDemo,
+      });
+      // Tokens are handed to sync before its first run.
+      void linking
+        ?.start()
+        .catch(() =>
+          console.error("Could not finish an interrupted bank link."),
+        );
+      sync.start();
+      return {
+        demo,
+        app,
+        hasBank: () =>
+          Boolean(
+            store.db
+              .prepare("SELECT 1 FROM connections WHERE deleted_at IS NULL")
+              .get(),
+          ),
+        isLinking: () => Boolean(linking?.list().session),
+        async close() {
+          clearInterval(timer);
+          // An exchange under way is saved before the database closes.
+          await linking?.stop();
+          await sync.stop();
+          await linking?.idle();
+          // A copy being made is finished first.
+          await store.idle();
+          store.close();
+        },
+      };
+    } catch (error) {
+      // Nothing else will close it, and its lock would refuse the next try.
+      await sync.stop();
+      store.close();
+      throw error;
+    }
   }
 
   function secrets() {

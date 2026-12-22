@@ -1,11 +1,11 @@
 ---
 id: 38
 title: 'Clean-up after the money model'
-state: active
+state: merged
 depends: [8, 11, 14, 16, 20, 21, 50]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 3fde3bf5eb4b68c2798cbdd3a01a92763fcd5b3a
 ---
 
 ## Acceptance

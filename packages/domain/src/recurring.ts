@@ -296,12 +296,15 @@ function missedOk(gaps: readonly number[], lo: number, hi: number): boolean {
   if (!gaps.length) return false;
   const lo2 = lo * 2 - 3;
   const hi2 = hi * 2 + 3;
-  let hits = 0;
+  let single = 0;
+  let double = 0;
   for (let i = 0; i < gaps.length; i++) {
     const g = gaps[i]!;
-    if ((g >= lo && g <= hi) || (g >= lo2 && g <= hi2)) hits++;
+    if (g >= lo && g <= hi) single++;
+    else if (g >= lo2 && g <= hi2) double++;
   }
-  return hits / gaps.length >= 0.7;
+  // Mostly double gaps are a slower rhythm, not payments that went missing.
+  return single >= double && (single + double) / gaps.length >= 0.7;
 }
 
 const monthDays = (year: number, month: number): number => {

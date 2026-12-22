@@ -48,11 +48,16 @@ const LEDGER_SELECT = `SELECT transaction_id transactionId, split_id splitId,
  bank_amount_cents bankAmountCents, transaction_excluded transactionExcluded
  FROM v_ledger_lines`;
 
+/** A malformed month would match no line, and a total of 0 looks like news. */
+const checkMonth = (month: string) => {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+    throw new Error(`Not a month: ${month}`);
+};
 // Date text compares as dates, so day 31 covers every month.
-const monthRange = (month: string): [string, string] => [
-  `${month}-01`,
-  `${month}-31`,
-];
+const monthRange = (month: string): [string, string] => {
+  checkMonth(month);
+  return [`${month}-01`, `${month}-31`];
+};
 
 /** All lines, or one budget month's, in the domain's order. */
 export function ledgerRows(db: Db, month?: string): ViewLine[] {
@@ -100,6 +105,8 @@ export interface MonthTotals {
 }
 
 export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(asOf))
+    throw new Error(`Not a date: ${asOf}`);
   const row = cachedStmt(
     monthTotalsCache,
     db,

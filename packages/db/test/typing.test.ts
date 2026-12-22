@@ -255,6 +255,38 @@ test("a pair someone linked stays, types both sides, and undo restores the rest"
   assert.equal(f.get(into).type_reason, "default");
 });
 
+test("undoing an unlink brings the link back although both sides found partners", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const out = f.out(5000);
+  const into = f.into(5100);
+  const link = randomUUIDv7();
+  edit(db, user, [
+    {
+      entity: "transfer_pairs",
+      rowId: link,
+      create: { out_id: out, in_id: into },
+    },
+  ]);
+  const batch = edit(db, user, [
+    {
+      entity: "transfer_pairs",
+      rowId: link,
+      field: "deleted_at",
+      value: new Date().toISOString(),
+    },
+  ]);
+  const otherIn = f.into(5000);
+  const otherOut = f.out(5100);
+  retype(db);
+  assert.equal(f.pairs().filter((p) => p.derived).length, 2);
+  undo(db, user, batch);
+  assert.deepEqual(f.pairs(), [{ out_id: out, in_id: into, derived: 0 }]);
+  for (const id of [otherIn, otherOut])
+    assert.equal(f.get(id).type_reason, "unpaired-transfer");
+  assert.equal(retype(db, { full: true }).written, 0);
+});
+
 test("an upgrade types the rows already there", () => {
   const p = paths();
   const old = start(p, migrations().slice(0, 2));

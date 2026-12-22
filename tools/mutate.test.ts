@@ -274,6 +274,32 @@ describe("mutation checker", { concurrency: true }, () => {
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /1 by memory limit/);
     assert.match(res.stdout, /0 survived/);
+
+    // A limit the unchanged tests do not fit in is named, not called a failure.
+    writeFileSync(
+      path.join(repo, "src", "alloc.test.mjs"),
+      'import "./alloc.mjs";\nconst all = [];\nfor (let i = 0; i < 200; i++) all.push(Buffer.alloc(16_777_216, 0xff));\n',
+    );
+    git(repo, ["commit", "-am", "outgrow the limit"]);
+    const small = spawnSync(
+      NODE,
+      [
+        MUTATE,
+        "--jobs",
+        "1",
+        "--memory-mb",
+        "128",
+        "--files",
+        "src/alloc.mjs",
+        "--test-cmd",
+        `${NODE} src/alloc.test.mjs`,
+      ],
+      { cwd: repo, encoding: "utf8" },
+    );
+    assert.match(
+      small.stdout + small.stderr,
+      /ran out of memory \(limit 128 MB, raise it with --memory-mb\)/,
+    );
   });
 
   test("stops early when timeout is reached and reports round-robin interleaving", () => {
@@ -360,30 +386,36 @@ describe("mutation checker", { concurrency: true }, () => {
       const repo = makeMutateRepo();
       const tmpRoot = tempDir(`mutate-detach-${mode}-`);
       const pidFile = path.join(repo, ".git", `detached-${mode}.pid`);
-      const res = spawnSync(
-        NODE,
-        [
-          MUTATE,
-          "--jobs",
-          "1",
-          "--timeout",
-          "1.2",
-          "--files",
-          "src/seed.mjs",
-          "--test-cmd",
-          // Baseline succeeds quickly; mutated run spawns a setsid grandchild and hangs.
-          `${NODE} src/seed.test.mjs || (setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "${pidFile}"; sleep 30)`,
-        ],
-        {
-          cwd: repo,
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            BUDGET_BUDDY_TMP_ROOT: tmpRoot,
-            ...(mode === "fallback" ? { BB_MUTATE_NO_SYSTEMD: "1" } : {}),
+      const check = (seconds: number) => {
+        return spawnSync(
+          NODE,
+          [
+            MUTATE,
+            "--jobs",
+            "1",
+            "--timeout",
+            String(seconds),
+            "--files",
+            "src/seed.mjs",
+            "--test-cmd",
+            // Baseline succeeds quickly; mutated run spawns a setsid grandchild and hangs.
+            `${NODE} src/seed.test.mjs || (setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "${pidFile}"; sleep 30)`,
+          ],
+          {
+            cwd: repo,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              BUDGET_BUDDY_TMP_ROOT: tmpRoot,
+              ...(mode === "fallback" ? { BB_MUTATE_NO_SYSTEMD: "1" } : {}),
+            },
           },
-        },
-      );
+        );
+      };
+      // On a busy machine the child may not have started when time is up.
+      let res = check(1.2);
+      for (const seconds of [4, 12])
+        if (!existsSync(pidFile)) res = check(seconds);
       assert.equal(res.status, 0, res.stderr);
       assert.equal(existsSync(pidFile), true, "detached child never started");
       const detachedPid = Number(readFileSync(pidFile, "utf8").trim());

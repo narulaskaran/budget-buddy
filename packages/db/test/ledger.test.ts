@@ -357,3 +357,12 @@ test("month queries reach transactions by index", () => {
   );
   assert.deepEqual(scans, []);
 });
+
+test("a malformed month or date is refused, not read as an empty one", () => {
+  const { db } = setup();
+  for (const month of ["2026-3", "2026-13", "march", ""]) {
+    assert.throws(() => ledgerRows(db, month), /Not a month/);
+    assert.throws(() => monthTotals(db, month, "2026-03-10"), /Not a month/);
+  }
+  assert.throws(() => monthTotals(db, "2026-03", "2026-03"), /Not a date/);
+});

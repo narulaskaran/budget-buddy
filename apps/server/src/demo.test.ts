@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test, vi } from "vitest";
@@ -144,6 +152,24 @@ test("switching to demo data leaves the real database alone", async () => {
   expect((await send(server, "/api/v1/demo", "DELETE")).status).toBe(409);
   expect(existsSync(join(only, "budget-buddy.db"))).toBe(false);
   await server.close();
+});
+
+test("what a killed build left is swept, and a failed switch can be tried again", async () => {
+  const dir = join(root, "swept", "demo");
+  await buildDemo(dir, "2026-03-18");
+  mkdirSync(dir + ".building-left", { recursive: true });
+  await (await opened(dir, "2026-03-18")).close();
+  expect(readdirSync(join(root, "swept"))).toEqual(["demo"]);
+
+  // Its bank is gone, so opening fails after the database was locked.
+  const meta = readFileSync(join(dir, "demo.json"), "utf8");
+  writeFileSync(
+    join(dir, "demo.json"),
+    JSON.stringify({ ...JSON.parse(meta), connectionId: "gone" }),
+  );
+  await expect(opened(dir, "2026-03-18")).rejects.toThrow();
+  writeFileSync(join(dir, "demo.json"), meta);
+  await (await opened(dir, "2026-03-18")).close();
 });
 
 test("Plaid belongs to the real data, never to the demo", async () => {
