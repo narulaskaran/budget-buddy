@@ -10,14 +10,14 @@ One orchestrator hands work items to builder agents, has a different model verif
 | Role | Model |
 |---|---|
 | Orchestrator: plans, briefs, dispatches, merges, handles stuck items | The owner's main thread |
-| Builders and verifiers | Claude Sonnet 5.6, GPT-6.3 Astra, Grok 4.7 |
+| Builders and verifiers | Claude Sonnet 5.6, GPT-6.3 Astra, Grok 4.7, Gemini 4 Neon |
 
 1. The orchestrator picks a ready item and briefs one builder, in its own worktree.
 2. The builder implements it, runs the gates, commits, and reports the exact commit.
 3. A verifier from a **different provider** reviews that commit against the item and the spec.
 4. The orchestrator merges on a pass, or sends the findings to a builder on a fail.
 
-A finished agent wakes the orchestrator, so nothing polls. At most three builders run at once, on items that touch different areas. If a provider is unavailable, the other two carry on and still verify each other. The owner hears about parked items, a stopped factory and finished milestones.
+A finished agent wakes the orchestrator, so nothing polls. At most three builders run at once, on items that touch different areas. If a provider is unavailable, the others carry on and still verify each other. The owner hears about parked items, a stopped factory and finished milestones.
 
 ## 2. Local git
 
