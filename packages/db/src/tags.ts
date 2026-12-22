@@ -57,6 +57,7 @@ export function renameTag(
 ) {
   const trimmed = name.trim();
   if (!trimmed) throw new TagError("name", "Enter a tag name.");
+  if (trimmed.length > 80) throw new TagError("name", "That name is too long.");
   const row = db
     .prepare("SELECT id FROM tags WHERE id=? AND deleted_at IS NULL")
     .get(id);

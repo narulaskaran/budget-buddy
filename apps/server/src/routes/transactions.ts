@@ -40,21 +40,21 @@ const FilterQuery = PageQuery.extend({
   excluded: z.string().optional(),
   needsReview: z.string().optional(),
   uncategorised: z.string().optional(),
-  notSearch: z.string().optional(),
-  notAccounts: z.string().optional(),
-  notCategories: z.string().optional(),
-  notGroups: z.string().optional(),
-  notTags: z.string().optional(),
-  notTypes: z.string().optional(),
-  notPending: z.string().optional(),
-  notExcluded: z.string().optional(),
-  notNeedsReview: z.string().optional(),
-  notUncategorised: z.string().optional(),
-  notFrom: z.string().optional(),
-  notTo: z.string().optional(),
-  notMinAmount: z.string().optional(),
-  notMaxAmount: z.string().optional(),
-});
+  "not.search": z.string().optional(),
+  "not.accounts": z.string().optional(),
+  "not.categories": z.string().optional(),
+  "not.groups": z.string().optional(),
+  "not.tags": z.string().optional(),
+  "not.types": z.string().optional(),
+  "not.pending": z.string().optional(),
+  "not.excluded": z.string().optional(),
+  "not.needsReview": z.string().optional(),
+  "not.uncategorised": z.string().optional(),
+  "not.dates": z.string().optional(),
+  "not.amount": z.string().optional(),
+}).strict();
+
+const NoQuery = z.object({}).strict();
 
 const ListItem = z
   .object({
@@ -152,14 +152,80 @@ const totalsRoute = createRoute({
   },
 });
 
+const TransactionDetail = z
+  .object({
+    id: z.string(),
+    date: z.string(),
+    amountCents: z.number().int(),
+    merchant: z.string(),
+    merchantSource: z.string(),
+    description: z.string(),
+    notes: z.string().nullable(),
+    accountId: z.string(),
+    currency: z.string(),
+    categoryId: z.string().nullable(),
+    categorySource: z.string(),
+    userType: z.string().nullable(),
+    ruleType: z.string().nullable(),
+    type: z.string().nullable(),
+    typeReason: z.string().nullable(),
+    pending: z.boolean(),
+    excluded: z.boolean(),
+    needsReview: z.boolean(),
+    reviewed: z.boolean(),
+    spreadMonths: z.number().int(),
+    refundOf: z.string().nullable(),
+    plaidPrimary: z.string().nullable(),
+    plaidDetailed: z.string().nullable(),
+    splits: z.array(
+      z.object({
+        id: z.string(),
+        categoryId: z.string().nullable(),
+        amountCents: z.number().int(),
+        excluded: z.boolean(),
+        flagged: z.boolean(),
+      }),
+    ),
+    tags: z.array(z.object({ id: z.string(), name: z.string() })),
+    pair: z
+      .object({
+        id: z.string(),
+        partnerId: z.string(),
+        derived: z.boolean(),
+      })
+      .nullable(),
+    recurring: z
+      .object({
+        id: z.string(),
+        recurringId: z.string(),
+        name: z.string(),
+        dueDate: z.string(),
+        status: z.string(),
+        amountCents: z.number().int(),
+      })
+      .nullable(),
+    history: z.array(
+      z.object({
+        batchId: z.string(),
+        actor: z.string(),
+        entity: z.string(),
+        rowId: z.string(),
+        field: z.string(),
+        before: z.string(),
+        after: z.string(),
+      }),
+    ),
+  })
+  .openapi("TransactionDetail");
+
 const oneRoute = createRoute({
   method: "get",
   path: "/api/v1/transactions/{id}",
-  request: { params: z.object({ id: z.string() }) },
+  request: { params: z.object({ id: z.string() }), query: NoQuery },
   responses: {
     200: {
       description: "One transaction in full",
-      content: { "application/json": { schema: z.object({}).passthrough() } },
+      content: { "application/json": { schema: TransactionDetail } },
     },
     404: {
       description: "Missing",
@@ -173,6 +239,7 @@ const patchRoute = createRoute({
   path: "/api/v1/transactions/{id}",
   request: {
     params: z.object({ id: z.string() }),
+    query: NoQuery,
     body: { content: { "application/json": { schema: PatchBody } } },
   },
   responses: {
@@ -199,6 +266,7 @@ const previewRoute = createRoute({
   method: "post",
   path: "/api/v1/transactions/bulk-preview",
   request: {
+    query: NoQuery,
     body: {
       content: {
         "application/json": {
@@ -235,6 +303,7 @@ const bulkRoute = createRoute({
   method: "post",
   path: "/api/v1/transactions/bulk",
   request: {
+    query: NoQuery,
     body: {
       content: {
         "application/json": {
@@ -275,6 +344,7 @@ const splitsRoute = createRoute({
   path: "/api/v1/transactions/{id}/splits",
   request: {
     params: z.object({ id: z.string() }),
+    query: NoQuery,
     body: {
       content: {
         "application/json": {
@@ -302,7 +372,7 @@ const splitsRoute = createRoute({
 const clearSplitsRoute = createRoute({
   method: "delete",
   path: "/api/v1/transactions/{id}/splits",
-  request: { params: z.object({ id: z.string() }) },
+  request: { params: z.object({ id: z.string() }), query: NoQuery },
   responses: {
     200: {
       description: "Splits removed",
@@ -323,6 +393,7 @@ const undoRoute = createRoute({
   method: "post",
   path: "/api/v1/undo",
   request: {
+    query: NoQuery,
     body: {
       content: {
         "application/json": {

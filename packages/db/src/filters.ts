@@ -208,7 +208,7 @@ export function filterNeedsLines(filter: Filter): boolean {
   );
 }
 
-const VISIBLE = `t.deleted_at IS NULL AND t.voided=0
+export const VISIBLE = `t.deleted_at IS NULL AND t.voided=0
  AND NOT (t.pending=1 AND EXISTS(
   SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
   AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))`;
@@ -815,7 +815,10 @@ function idList(
 
 function splitList(value: unknown, label: string): string[] {
   if (Array.isArray(value))
-    return value.flatMap((item) => splitList(item, label));
+    return value.flatMap((item) =>
+      item === null ? ["none"] : splitList(item, label),
+    );
+  if (value === null) return ["none"];
   if (typeof value !== "string" && typeof value !== "number")
     throw new FilterError(label, "Enter a valid list.");
   return String(value)

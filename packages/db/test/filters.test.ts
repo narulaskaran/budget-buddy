@@ -29,6 +29,13 @@ test("filter text is stable and round-trips", () => {
   expect(parseFilterText(text)).toEqual(filter);
 });
 
+test("parseFilter accepts its own output with uncategorised null", () => {
+  const filter = parseFilter({ categories: [null] });
+  expect(filter.categories).toEqual([null]);
+  expect(parseFilter(filter)).toEqual(filter);
+  expect(parseFilterText(filterText(filter)).categories).toEqual([null]);
+});
+
 test("impossible dates, fractional cents and unknown keys are refused", () => {
   expect(() => parseFilter({ from: "2026-02-29" })).toThrow(FilterError);
   expect(() => parseFilter({ minAmount: 1.5 })).toThrow(FilterError);

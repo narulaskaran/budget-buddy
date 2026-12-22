@@ -16,7 +16,7 @@ const TagSchema = z.object({ id: z.string(), name: z.string() }).openapi("Tag");
 const listRoute = createRoute({
   method: "get",
   path: "/api/v1/tags",
-  request: { query: PageQuery },
+  request: { query: PageQuery.strict() },
   responses: {
     200: {
       description: "Tags",
@@ -40,6 +40,7 @@ const createRouteDef = createRoute({
   method: "post",
   path: "/api/v1/tags",
   request: {
+    query: z.object({}).strict(),
     body: {
       content: {
         "application/json": {
@@ -69,6 +70,7 @@ const renameRoute = createRoute({
   path: "/api/v1/tags/{id}",
   request: {
     params: z.object({ id: z.string() }),
+    query: z.object({}).strict(),
     body: {
       content: {
         "application/json": {

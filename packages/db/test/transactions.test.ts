@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { parseFilter } from "../src/filters.ts";
+import { undo } from "../src/audit.ts";
 import {
   applyBulk,
   getTransaction,
@@ -119,4 +120,22 @@ test("the user's category is recorded, clearing restores the bank, bulk refuses 
   expect(() =>
     patchTransaction(db, market, { amountCents: 1 } as never),
   ).toThrow(/Bank amounts/);
+});
+
+test("undoing an older category edit leaves the newer choice and its user source", () => {
+  const { db, dining, groceries, market } = ledger();
+  const first = patchTransaction(db, market, { categoryId: dining });
+  patchTransaction(db, market, { categoryId: groceries });
+  undo(db, { actor: "user" }, first.batch!);
+  expect(getTransaction(db, market).categoryId).toBe(groceries);
+  expect(getTransaction(db, market).categorySource).toBe("user");
+});
+
+test("voided and replaced pending rows are missing, as in the list", () => {
+  const { db, market } = ledger();
+  db.prepare("UPDATE transactions SET voided=1 WHERE id=?").run(market);
+  expect(() => getTransaction(db, market)).toThrow(TransactionError);
+  expect(() => patchTransaction(db, market, { notes: "no" })).toThrow(
+    TransactionError,
+  );
 });

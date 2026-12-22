@@ -61,14 +61,19 @@ export function answerReview(
 ) {
   const row = db
     .prepare(
-      `SELECT id, merchant, account_id AS accountId, type_reason AS typeReason,
- needs_review AS needsReview FROM transactions WHERE id=? AND deleted_at IS NULL`,
+      `SELECT t.id, t.merchant, t.account_id AS accountId, t.amount_cents AS amountCents,
+ t.type_reason AS typeReason, t.needs_review AS needsReview
+ FROM transactions t WHERE t.id=? AND t.deleted_at IS NULL AND t.voided=0
+ AND NOT (t.pending=1 AND EXISTS(
+  SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
+  AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))`,
     )
     .get(id) as
     | {
         id: string;
         merchant: string;
         accountId: string;
+        amountCents: number;
         typeReason: string | null;
         needsReview: number;
       }
@@ -150,16 +155,38 @@ export function answerReview(
           .get(),
       ) + 1;
     const type = answer.choice === "own-account" ? "transfer" : "regular";
+    const direction = row.amountCents < 0 ? "out" : "in";
+    const categoryName = answer.categoryId
+      ? (db
+          .prepare("SELECT name FROM categories WHERE id=?")
+          .pluck()
+          .get(answer.categoryId) as string | undefined)
+      : undefined;
+    const name =
+      answer.choice === "own-account"
+        ? `Treat ${row.merchant} money ${direction} on this account as own account`
+        : categoryName
+          ? `Treat ${row.merchant} money ${direction} on this account as spending in ${categoryName}`
+          : `Treat ${row.merchant} money ${direction} on this account as spending`;
     changes.push({
       entity: "rules",
       rowId: ruleId,
       create: {
-        name: "Remember " + row.merchant,
+        name,
         priority,
         conditions: JSON.stringify({
-          all: [{ field: "merchant", op: "eq", value: row.merchant }],
+          all: [
+            { field: "merchant", op: "eq", value: row.merchant },
+            { field: "account", op: "eq", value: row.accountId },
+            { field: "direction", op: "eq", value: direction },
+          ],
         }),
-        actions: JSON.stringify({ type }),
+        actions: JSON.stringify({
+          type,
+          ...(answer.choice === "spending" && answer.categoryId
+            ? { categoryId: answer.categoryId }
+            : {}),
+        }),
         stop: 0,
       },
     });

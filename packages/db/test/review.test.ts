@@ -45,6 +45,18 @@ test("review lists why a row is waiting and remembers an answer as a rule", () =
     categoryId: rent,
   });
   expect(answered.ruleId).toEqual(expect.any(String));
+  const rule = db
+    .prepare("SELECT name, conditions, actions FROM rules WHERE id=?")
+    .get(answered.ruleId) as {
+    name: string;
+    conditions: string;
+    actions: string;
+  };
+  expect(rule.name).toMatch(/spending in Rent/);
+  expect(rule.conditions).toContain(account);
+  expect(rule.conditions).toContain('"field":"direction"');
+  expect(rule.conditions).toContain('"value":"out"');
+  expect(rule.actions).toContain(rent);
   expect(listReview(db, { limit: 10 }).items).toHaveLength(0);
   const row = db
     .prepare(

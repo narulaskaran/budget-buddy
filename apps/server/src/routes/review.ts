@@ -34,7 +34,7 @@ const ReviewItem = z
 const listRoute = createRoute({
   method: "get",
   path: "/api/v1/review",
-  request: { query: PageQuery },
+  request: { query: PageQuery.strict() },
   responses: {
     200: {
       description: "Review queue",
@@ -59,6 +59,7 @@ const answerRoute = createRoute({
   path: "/api/v1/review/{id}/answer",
   request: {
     params: z.object({ id: z.string() }),
+    query: z.object({}).strict(),
     body: {
       content: {
         "application/json": {

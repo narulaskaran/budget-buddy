@@ -7,8 +7,10 @@ import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
 import {
+  VISIBLE,
   filterNeedsLines,
   filterSql,
+  filterText,
   transactionFilterSql,
   type Filter,
 } from "./filters.ts";
@@ -116,11 +118,34 @@ export function listTransactions(
 
 export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
   const where = matched(filter);
+  const unfiltered = filterText(filter) === "";
+  const counts = unfiltered
+    ? (db
+        .prepare(
+          `SELECT count(*) AS count,
+ sum(CASE WHEN a.currency<>'USD' THEN 1 ELSE 0 END) AS foreignCount
+ FROM transactions t JOIN accounts a ON a.id=t.account_id
+ WHERE ${VISIBLE}`,
+        )
+        .safeIntegers()
+        .get() as Record<string, bigint | null>)
+    : (db
+        .prepare(
+          `SELECT
+ (SELECT count(*) FROM transactions t WHERE t.id IN
+  (SELECT l.transaction_id FROM v_ledger_lines l WHERE ${where.sql})) AS count,
+ (SELECT count(*) FROM transactions t JOIN accounts a ON a.id=t.account_id
+  WHERE a.currency<>'USD' AND t.id IN
+  (SELECT l.transaction_id FROM v_ledger_lines l WHERE ${where.sql})) AS foreignCount`,
+        )
+        .safeIntegers()
+        .get(...where.params, ...where.params) as Record<
+        string,
+        bigint | null
+      >);
   const row = db
     .prepare(
       `SELECT
- count(DISTINCT l.transaction_id) AS count,
- count(DISTINCT CASE WHEN l.is_foreign=1 THEN l.transaction_id END) AS foreignCount,
  sum(CASE WHEN l.is_foreign=0 AND l.amount_cents>0 THEN l.amount_cents ELSE 0 END) AS moneyIn,
  sum(CASE WHEN l.is_foreign=0 AND l.amount_cents<0 THEN -l.amount_cents ELSE 0 END) AS moneyOut,
  sum(CASE WHEN l.is_foreign=0 THEN l.amount_cents ELSE 0 END) AS net,
@@ -130,12 +155,12 @@ export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
     .safeIntegers()
     .get(...where.params) as Record<string, bigint | null>;
   return {
-    count: exact(row.count),
+    count: exact(counts.count),
     moneyInCents: exact(row.moneyIn),
     moneyOutCents: exact(row.moneyOut),
     netCents: exact(row.net),
     netSpendCents: exact(row.netSpend),
-    foreignCount: exact(row.foreignCount),
+    foreignCount: exact(counts.foreignCount),
   };
 }
 
@@ -161,7 +186,59 @@ export function matchingCount(db: Db, filter: Filter): number {
   );
 }
 
-export function getTransaction(db: Db, id: string) {
+export type TransactionDetail = {
+  id: string;
+  date: string;
+  amountCents: number;
+  merchant: string;
+  merchantSource: string;
+  description: string;
+  notes: string | null;
+  accountId: string;
+  currency: string;
+  categoryId: string | null;
+  categorySource: string;
+  userType: string | null;
+  ruleType: string | null;
+  type: string | null;
+  typeReason: string | null;
+  pending: boolean;
+  excluded: boolean;
+  needsReview: boolean;
+  reviewed: boolean;
+  spreadMonths: number;
+  refundOf: string | null;
+  plaidPrimary: string | null;
+  plaidDetailed: string | null;
+  splits: {
+    id: string;
+    categoryId: string | null;
+    amountCents: number;
+    excluded: boolean;
+    flagged: boolean;
+  }[];
+  tags: TagRow[];
+  pair: { id: string; partnerId: string; derived: boolean } | null;
+  recurring: {
+    id: string;
+    recurringId: string;
+    name: string;
+    dueDate: string;
+    status: string;
+    amountCents: number;
+  } | null;
+  history: {
+    batchId: string;
+    actor: string;
+    entity: string;
+    rowId: string;
+    field: string;
+    before: string;
+    after: string;
+  }[];
+};
+
+export function getTransaction(db: Db, id: string): TransactionDetail {
   const row = db
     .prepare(
       `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
@@ -172,9 +249,35 @@ export function getTransaction(db: Db, id: string) {
  t.spread_months AS spreadMonths, t.refund_of AS refundOf, t.plaid_primary AS plaidPrimary,
  t.plaid_detailed AS plaidDetailed
  FROM transactions t JOIN accounts a ON a.id=t.account_id
- WHERE t.id=? AND t.deleted_at IS NULL`,
+ WHERE t.id=? AND ${VISIBLE}`,
     )
-    .get(id) as Record<string, unknown> | undefined;
+    .get(id) as
+    | {
+        id: string;
+        date: string;
+        amountCents: number;
+        merchant: string;
+        merchantSource: string;
+        description: string;
+        notes: string | null;
+        accountId: string;
+        currency: string;
+        categoryId: string | null;
+        categorySource: string;
+        userType: string | null;
+        ruleType: string | null;
+        type: string | null;
+        typeReason: string | null;
+        pending: number;
+        excluded: number;
+        needsReview: number;
+        reviewed: number;
+        spreadMonths: number;
+        refundOf: string | null;
+        plaidPrimary: string | null;
+        plaidDetailed: string | null;
+      }
+    | undefined;
   if (!row) throw new TransactionError(404, "That transaction does not exist.");
   const splits = splitState(db, id).map((split) => ({
     id: split.id,
@@ -197,7 +300,7 @@ export function getTransaction(db: Db, id: string) {
  FROM recurring_occurrences o JOIN recurrings r ON r.id=o.recurring_id
  WHERE o.deleted_at IS NULL AND o.matched_transaction_id=?`,
     )
-    .get(id) as Record<string, unknown> | undefined;
+    .get(id) as TransactionDetail["recurring"] | undefined;
   const history = db
     .prepare(
       `SELECT batch_id AS batchId, actor, entity, row_id AS rowId, field, before, after
@@ -206,7 +309,7 @@ export function getTransaction(db: Db, id: string) {
  OR (entity='transaction_tags' AND row_id IN (SELECT id FROM transaction_tags WHERE transaction_id=?))
  ORDER BY rowid`,
     )
-    .all(id, id, id);
+    .all(id, id, id) as TransactionDetail["history"];
   return {
     id: row.id,
     date: row.date,
@@ -392,7 +495,7 @@ function loadTx(db: Db, id: string): TxRow {
  merchant_source AS merchantSource, user_type AS userType, excluded, reviewed,
  spread_months AS spreadMonths, plaid_primary AS plaidPrimary,
  plaid_detailed AS plaidDetailed
- FROM transactions WHERE id=? AND deleted_at IS NULL`,
+ FROM transactions t WHERE t.id=? AND ${VISIBLE}`,
     )
     .get(id) as TxRow | undefined;
   if (!row) throw new TransactionError(404, "That transaction does not exist.");
@@ -495,8 +598,8 @@ function resolveIds(
     if (!ids.length) return [];
     const found = db
       .prepare(
-        `SELECT id FROM transactions WHERE deleted_at IS NULL AND voided=0
- AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+        `SELECT t.id FROM transactions t WHERE ${VISIBLE}
+ AND t.id IN (SELECT value FROM json_each(?)) ORDER BY t.id`,
       )
       .pluck()
       .all(JSON.stringify(ids)) as string[];

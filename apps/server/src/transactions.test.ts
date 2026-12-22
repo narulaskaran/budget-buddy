@@ -1,4 +1,9 @@
 import { expect, test } from "vitest";
+import { filterText, parseFilter } from "@budget-buddy/db/filters";
+import {
+  listTransactions,
+  transactionTotals,
+} from "@budget-buddy/db/transactions";
 import { retype } from "@budget-buddy/db/typing";
 import { headers, withApp } from "./test-app.ts";
 
@@ -590,6 +595,84 @@ test("tags can be created, listed and attached", async () => {
     ).json();
     expect(listed.items).toHaveLength(1);
     expect(listed.items[0].tags[0].name).toBe("shared");
+  } finally {
+    ctx.close();
+  }
+});
+
+test("every filter and its NOT survive the canonical query text over HTTP", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const groceries = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .pluck()
+      .get() as string;
+    const checking = ctx.db
+      .prepare("SELECT id FROM accounts WHERE name='Household'")
+      .pluck()
+      .get() as string;
+    const group = ctx.db
+      .prepare("SELECT id FROM category_groups WHERE name='Food'")
+      .pluck()
+      .get() as string;
+    const cases = [
+      { search: "Market" },
+      { "not.search": "Market" },
+      { from: "2026-03-08", to: "2026-03-10" },
+      { "not.dates": "2026-03-08,2026-03-10" },
+      { accounts: checking },
+      { "not.accounts": checking },
+      { categories: groceries },
+      { "not.categories": groceries },
+      { groups: group },
+      { "not.groups": group },
+      { minAmount: -3000, maxAmount: -1000 },
+      { "not.amount": "-3000,-1000" },
+      { types: "regular" },
+      { "not.types": "transfer" },
+      { pending: "0" },
+      { "not.pending": "1" },
+      { excluded: "0" },
+      { "not.excluded": "1" },
+      { needsReview: "1" },
+      { "not.needsReview": "1" },
+      { uncategorised: "1" },
+      { "not.uncategorised": "1" },
+    ];
+    for (const raw of cases) {
+      const filter = parseFilter(raw);
+      const text = filterText(filter);
+      const listed = await ctx.app.request("/api/v1/transactions?" + text, {
+        headers: headers(),
+      });
+      expect(listed.status).toBe(200);
+      const body = await listed.json();
+      const direct = listTransactions(ctx.db, filter, { limit: 50 });
+      expect(body.items.map((row: { id: string }) => row.id)).toEqual(
+        direct.items.map((row) => row.id),
+      );
+      const totals = await ctx.app.request(
+        "/api/v1/transactions/totals?" + text,
+        { headers: headers() },
+      );
+      expect(totals.status).toBe(200);
+      const sum = await totals.json();
+      const want = transactionTotals(ctx.db, filter);
+      expect(sum.count).toBe(want.count);
+      expect(sum.moneyOutCents).toBe(want.moneyOutCents);
+      expect(sum.filters).toBe(text);
+    }
+    const unknown = await ctx.app.request(
+      "/api/v1/transactions?notCategories=" + groceries,
+      { headers: headers() },
+    );
+    expect(unknown.status).toBe(400);
+    const dropped = await ctx.app.request(
+      "/api/v1/transactions/totals?not.categories=" + groceries,
+      { headers: headers() },
+    );
+    expect(dropped.status).toBe(200);
+    expect((await dropped.json()).count).toBeLessThan(6);
   } finally {
     ctx.close();
   }
