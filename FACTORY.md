@@ -1,0 +1,136 @@
+# Budget Buddy: software factory
+
+**Status:** plan locked. Local-only, no human approval step.
+**Goal:** agents build, check, verify and merge v1 on this machine without waiting for a person.
+
+## 1. How it works
+
+One orchestrator hands work items to builder agents, has a different model verify each result, and merges what passes.
+
+| Role | Model |
+|---|---|
+| Orchestrator: plans, briefs, dispatches, merges, handles stuck items | The owner's main thread |
+| Builders and verifiers | Claude Sonnet 5.6, GPT-6.3 Astra, Grok 4.7 |
+
+1. The orchestrator picks a ready item and briefs one builder, in its own worktree.
+2. The builder implements it, runs the gates, commits, and reports the exact commit.
+3. A verifier from a **different provider** reviews that commit against the item and the spec.
+4. The orchestrator merges on a pass, or sends the findings to a builder on a fail.
+
+A finished agent wakes the orchestrator, so nothing polls. At most three builders run at once, on items that touch different areas. If a provider is unavailable, the other two carry on and still verify each other. The owner hears about parked items, a stopped factory and finished milestones.
+
+## 2. Local git
+
+- The repo is `~/repos/budget-buddy`. No remote. Nothing in the tooling may need one.
+- `main` changes only through the factory CLI. A pre-commit hook blocks direct commits to it.
+- One worktree and branch per item. Two agents never share a worktree, and an abandoned one is never reused.
+- Work items are Markdown files in `backlog/`, tracked in git: goal, spec sections, acceptance checks, dependencies, area, size. They convert easily to GitHub issues later.
+- Each item file records its state, builder, verifier and approved commit. Only the orchestrator changes state, on `main`.
+- Written for publication from the first commit: no personal names, hosts, addresses or real financial data. A check scans for them, using a pattern list kept outside the repo.
+
+## 3. Factory CLI
+
+| Command | What it does |
+|---|---|
+| `status` | Ready, active, blocked and parked items, from `backlog/` |
+| `candidate <branch>` | Rebases on `main` in a clean worktree, regenerates derived files, commits, runs every current gate itself, and prints the candidate commit with paths to logs and screenshots |
+| `merge <commit> --item N --verifier <model>` | Takes a lock, checks the gate record for that exact commit, that it descends from current `main`, and that the verifier's provider differs from the builder's. Then fast-forwards `main`. |
+
+Merge rules, enforced by the CLI:
+- `main` moves only to a commit that passed every current gate, including the release gate, and that a different provider approved. Nothing is rebased or regenerated after review.
+- If `main` moved during review, build a new candidate and have it reviewed again. The orchestrator avoids this by reviewing one candidate at a time.
+- A builder's own report never counts.
+- Changes to the factory, gates or test configuration go in their own item, never alongside a feature.
+
+**Stuck work.** Three failed submissions, or the same failure twice, stops the item with a written diagnosis. The orchestrator replans or splits it once. If that fails, it is parked, its dependents wait, everything else continues, and the owner gets one message.
+
+These rules stop mistakes, not a hostile agent: every agent runs as the same user on the same machine.
+
+## 4. Gates
+
+| Gate | When | Contents |
+|---|---|---|
+| `check:fast`, about 15 s | While working | Lint, types, unit and property tests, OpenAPI drift |
+| `check:full`, a few minutes | Verify and merge | The above, build, migrations from zero, Playwright, accessibility, visual checks, screenshots |
+| `check:release` | On each merge candidate | Grows with the build. Item 1: `docker compose up` from a clean clone, health. Item 4: migrations, backup, restore with key. Item 6: access rules, tested from another container and another host address. After M0: upgrade from the previous milestone. Milestones: 100k-row timing. |
+
+Tests use random ports, separate data directories and unique compose project names, so worktrees don't collide. Skipped tests, silenced lint rules and updated golden images need a reason in the item, and the verifier must accept it.
+
+**Tests that must exist**
+- Splits always sum to the parent. Transfers never change spending. Replayed or reordered syncs change nothing.
+- User edits survive syncs, rules and agents. Undo never overwrites a later edit.
+- Every worked example in SPEC section 5 passes through the domain code, the API and the UI.
+- UI, export and MCP agree on totals.
+- No production link token without 730 days. Repair never creates an Item. Crashes before the exchange recover; ambiguous ones are marked and never relinked automatically.
+- Overlapping, late and restarted syncs never move a cursor backwards.
+- Foreign `Host` headers, cross-site writes and any public peer address the server can see are refused. No response or log contains a token.
+
+**Taste.** `DESIGN_SYSTEM.md` and a component gallery come before any feature screen. The verifier looks at real dark, light and phone screenshots against a written rubric: hierarchy, spacing, density, empty and loading states, chart legibility. "It works" is not a pass.
+
+## 5. Data and credentials
+
+- Builders use the mock connector: 24 months of seeded, deterministic data covering tips, expired holds, refunds, transfers, splits, price rises, shared rent, investments, loans and broken connections. No builder needs a real key.
+- Plaid Sandbox keys are optional and free. If they aren't available, Plaid tests use recorded responses, and the live Sandbox test stays open without blocking other work.
+- Production Plaid keys and real data exist only in the live deployment directory. Agent instructions forbid reading it. That is a rule, not a technical barrier.
+
+## 6. Instances
+
+- **Demo:** rebuilt from `main` after each merge, with mock data. The owner can look at any time; nothing waits for it. Feedback becomes new backlog items.
+- **Live:** `~/docker/budget-buddy`, created at the end of milestone 4. Updated from green `main` by `factory deploy`: back up, rehearse the migration on a copy, switch, check health. On failure it stops, keeps the backup and reports.
+
+## 7. Backlog for v1
+
+Each item is one vertical change, ideally under 600 lines without generated files.
+
+Numbers in brackets are dependencies; an item is ready only when they are merged.
+
+**M0. Foundation, in order**
+1. Scaffold, pinned dependencies, gates, Dockerfile and compose, `AGENTS.md`
+2. Factory CLI, tested on a throwaway repo: failing gate, stale base, wrong commit, same-provider verifier, interrupted merge
+3. Worked examples from SPEC section 5 as executable fixtures, then the pure money logic that passes them
+4. Schema, migrations, search, audit log, encryption key, backup and restore
+5. `v_ledger_lines` and transaction typing against the same fixtures
+6. Connector interface, mock data, API skeleton, access rules
+7. Design system, app shell with all routes, component gallery, visual checks
+
+Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist yet. Items run in parallel only where their dependencies and files allow it.
+
+**M1. Transactions**
+8. Ingestion: pending to posted, transfer pairing, serialised idempotent sync
+9. Plaid connector, slot protection, token storage [8]
+10. Connections screen, first run, demo mode [9]
+11. Transactions API [8]
+12. Transactions screen and keyboard triage [11]
+13. Detail drawer, splits, spreading [12]
+
+**M2. Money model**
+14. Categories and budgets API [8]
+15. Budgets screen [14]
+16. Recurring detection API [8]
+17. Recurring screen [16]
+18. Rules engine [11]
+19. Rules manager [18]
+20. Accounts, balances, holdings and net worth API [8]
+21. Accounts screen [20]
+
+**M3. Insight**
+22. Analytics engine [14, 16]
+23. Overview [22, 12]
+24. Cash flow [22]
+25. Saved views and chart export [22]
+26. Custom dashboard [25]
+27. CSV and JSON exports [22]
+28. MCP read tools and general query tool [22, 20]
+29. MCP write tools, undo and activity feed [28, 18]
+
+**M4. Release**
+30. Upgrade rehearsal, backup screen and retention [all of M3]
+31. Clone-and-run: README, configuration errors, both CPU architectures [30]
+32. Performance and visual polish [30]
+33. First live deployment, following private notes kept outside the repo [31, 32]
+
+**Needs the owner, blocks only live use:** a Plaid Trial account and keys, linking real banks, saving the encryption key.
+
+**v1.1:** Copilot CSV import, Apple Card CSV, Apple Card Shortcut.
+
+Schema changes are allowed after M0, one at a time, each with its own migration.
