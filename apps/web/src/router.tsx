@@ -7,9 +7,14 @@ import {
 import { ErrorPage } from "@/routes/error-page";
 import { NotFound } from "@/routes/not-found";
 import { PendingPage } from "@/routes/pending";
-import * as screen from "@/routes/screens";
-import { SettingsScreen } from "@/routes/settings";
 import { AppShell } from "@/shell/app-shell";
+
+// Screens load with their route, so the first page does not carry every other.
+const screens = () => import("@/routes/screens");
+const screen = <Name extends keyof typeof import("@/routes/screens")>(
+  name: Name,
+) =>
+  lazyRouteComponent(() => screens().then((mod) => ({ default: mod[name] })));
 
 const root = createRootRoute({ component: AppShell });
 
@@ -26,16 +31,24 @@ const page = <const Path extends string>(
   });
 
 const routeTree = root.addChildren([
-  page("/", "Overview", screen.OverviewScreen),
-  page("/transactions", "Transactions", screen.TransactionsScreen),
-  page("/budgets", "Budgets", screen.BudgetsScreen),
-  page("/recurring", "Recurring", screen.RecurringScreen),
-  page("/accounts", "Accounts", screen.AccountsScreen),
-  page("/cash-flow", "Cash flow", screen.CashFlowScreen),
-  page("/dashboards", "Dashboards", screen.DashboardsScreen),
-  page("/rules", "Rules", screen.RulesScreen),
-  page("/connections", "Connections", screen.ConnectionsScreen),
-  page("/settings", "Settings", SettingsScreen),
+  page("/", "Overview", screen("OverviewScreen")),
+  page("/transactions", "Transactions", screen("TransactionsScreen")),
+  page("/budgets", "Budgets", screen("BudgetsScreen")),
+  page("/recurring", "Recurring", screen("RecurringScreen")),
+  page("/accounts", "Accounts", screen("AccountsScreen")),
+  page("/cash-flow", "Cash flow", screen("CashFlowScreen")),
+  page("/dashboards", "Dashboards", screen("DashboardsScreen")),
+  page("/rules", "Rules", screen("RulesScreen")),
+  page("/connections", "Connections", screen("ConnectionsScreen")),
+  page(
+    "/settings",
+    "Settings",
+    lazyRouteComponent(() =>
+      import("@/routes/settings").then((mod) => ({
+        default: mod.SettingsScreen,
+      })),
+    ),
+  ),
   // Not in the navigation: the component gallery and the sample screen.
   page(
     "/gallery",
