@@ -46,6 +46,8 @@ Merge rules, enforced by the CLI:
 
 **Learning.** After every review the orchestrator sorts the findings by cause. A cause seen in two items gets a permanent fix, in this order of preference: a machine check in the gates, a rule in `AGENTS.md`, a line in the brief. Rules that stop earning their place are removed. The same applies to the process itself: vague briefs, reviewers who disagree on severity, and slow gates are findings too. Gate changes still go in their own item.
 
+The factory is tuned while the app is built. Each milestone ends with a short review of review rounds per item, what reviewers caught, what slipped through to a later item, and gate times. It produces at most one factory item, with the change that would have saved the most work. Factory items run beside app items and never hold them up unless a gate is wrong.
+
 These rules stop mistakes, not a hostile agent: every agent runs as the same user on the same machine.
 
 ## 4. Gates
@@ -130,6 +132,9 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 31. Clone-and-run: README, configuration errors, both CPU architectures [30]
 32. Performance and visual polish [30]
 33. First live deployment, following private notes kept outside the repo [31, 32]
+
+**Factory**
+34. Factory tuning, round 1 [2]
 
 **Needs the owner, blocks only live use:** a Plaid Trial account and keys, linking real banks, saving the encryption key.
 
