@@ -1,11 +1,11 @@
 ---
 id: 31
 title: 'Clone-and-run: README, configuration errors, both CPU architectures'
-state: active
+state: merged
 depends: [6, 7]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 8239a1e5e8d70d7ec67cc263bfd1252c3049b640
 ---
 
 ## Acceptance

@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { dirname, join } from "node:path";
-import { bindWarning, config } from "./config.ts";
+import { bindWarning, checkFolders, config, listenError } from "./config.ts";
 import { createServer } from "./server.ts";
 import { start, restore, backup } from "@budget-buddy/db/storage";
 import { open } from "@budget-buddy/db/database";
@@ -43,8 +43,14 @@ async function main() {
   const warning = bindWarning(settings.bindAddress);
   if (warning) console.warn(warning);
   // Listening only once the data is ready makes the health check wait for it.
+  checkFolders(paths);
   const app = await createServer(settings);
   const server = serve({ fetch: app.fetch, hostname, port });
+  server.once("error", (error: NodeJS.ErrnoException) => {
+    console.error(listenError(error, hostname, port));
+    process.exitCode = 1;
+    void app.close();
+  });
   for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => {
       server.close();

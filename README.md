@@ -1,39 +1,96 @@
 # Budget Buddy
 
-Self-hosted finance app under construction. This scaffold serves a placeholder and a JSON health check. No bank credentials are needed.
+Your money, on your own server. Budget Buddy brings in your bank accounts through [Plaid](https://plaid.com), works out what is free to spend this month, and lets your own AI agents answer questions about it. Nothing leaves the machine except the requests to Plaid.
 
-## Run with Docker Compose
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img alt="The Overview on made-up data: free to spend this month, spending against an even pace, payments to review, budgets under pressure and bills coming up" src="docs/images/overview-light.png">
+</picture>
 
-From a fresh clone with Docker and Compose installed, run
+- **Overview** answers one question: am I okay this month?
+- **Transactions** with search, filters, splits, tags, notes, rules and a review queue. Every change can be undone
+- **Budgets** with rollover, for one month or from now on
+- **Recurring** bills, subscriptions and pay, found by themselves, with price rises pointed out
+- **Accounts**, net worth over time and investments
+- **Cash flow**, saved views and **dashboards** you put together yourself
+- **An MCP server**, so Claude, Codex, Cursor and others can ask, suggest or make signed, undoable changes
+
+It runs as one container with one SQLite file, on `amd64` and `arm64`.
+
+## Try it
+
+You need Git and Docker with Compose. No bank and no keys.
 
 ```sh
+git clone https://github.com/narulaskaran/budget-buddy.git && cd budget-buddy
 cp .env.example .env
 docker compose up -d
 ```
 
-Open [Budget Buddy](http://127.0.0.1:8420/) or [check health](http://127.0.0.1:8420/healthz). Stop with `docker compose down`.
+Open [localhost:8420](http://localhost:8420) and choose **Look around with demo data**. The made-up household has its own database and never mixes with yours. One click leaves it.
 
-**There is no password. Anyone who reaches the port can use the app.** Keep the default IPv4 loopback binding. For trusted LAN or Tailscale access only, set `BIND_ADDRESS` in `.env` to the specific private IPv4 address. `0.0.0.0` publishes on every IPv4 interface. Change `PORT` to select another host port, then rerun Compose. Never expose this service through IPv6, public servers, port forwarding, public reverse proxies or Tailscale Funnel.
+The first start builds the image, which takes a few minutes. If the page doesn't open, `docker compose ps` should say `healthy`, and `docker compose logs app` ends with one sentence that names the setting to fix.
 
-The server accepts a `Host` of `localhost`, a private or Tailscale address, or an exact name in `ALLOWED_HOSTS`. If you put your own HTTPS reverse proxy in front, add that name to `ALLOWED_HOSTS` and set `APP_ORIGIN` to the browser origin, for example `https://budget.example`. The app does not trust `X-Forwarded-*` headers.
+## Settings
 
-Compose uses named volumes for `/data` and `/backups`. For bind mounts, set `DATA_VOLUME` and `BACKUP_VOLUME` to absolute directory paths in `.env` and make both writable by container UID 1000.
+They live in `.env`. Run `docker compose up -d` after a change. All are optional.
 
-## Develop
+| Setting                                        | What it does                                                                                              |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `TZ`                                           | Your time zone, such as `America/New_York`. Decides which day "today" is. Set this first                  |
+| `PORT`                                         | The port on your machine. `8420` if empty                                                                 |
+| `BIND_ADDRESS`                                 | The IPv4 address it answers on. `127.0.0.1`, only this machine, if empty                                  |
+| `ALLOWED_HOSTS`                                | Names you open it by, other than `localhost` and private addresses, separated by commas                   |
+| `APP_ORIGIN`                                   | The address in the browser, such as `https://budget.example`, if your own proxy adds HTTPS                |
+| `PLAID_ENV`, `PLAID_CLIENT_ID`, `PLAID_SECRET` | Your Plaid keys, below                                                                                    |
+| `SECRET_KEY`                                   | An encryption key of your own instead of the one made at first start                                      |
+| `DATA_MODE`                                    | `demo` keeps the server on made-up data                                                                   |
+| `DATA_VOLUME`, `BACKUP_VOLUME`                 | Folders to use instead of Docker's volumes, as absolute paths. Make both writable by user 1000 beforehand |
 
-Use Node 24 with Corepack. Run `corepack pnpm install --frozen-lockfile`, then `corepack pnpm exec playwright install chromium --only-shell`. Run `corepack pnpm check:full` to build and test, then `corepack pnpm start` to serve the build locally. See [agent instructions](AGENTS.md) for the other gates.
+## Connect your banks
 
-## Save the encryption key
+Plaid's free trial covers ten bank logins, **for life**: removing one doesn't give it back. Budget Buddy counts them, asks for the full two years of history each time, and repairs a broken login without using another. The trial is for Plaid teams in the US and Canada.
 
-After first startup run this command in a private terminal.
+1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com), open **Developers**, then **Keys**, and copy the client ID and the **production** secret. To practise with fake banks first, use the sandbox secret and `PLAID_ENV=sandbox`.
+2. Put them in `.env` and run `docker compose up -d`:
+
+   ```sh
+   PLAID_ENV=production
+   PLAID_CLIENT_ID=your client ID
+   PLAID_SECRET=your production secret
+   ```
+
+3. Save the encryption key. It protects your bank logins in the database and its backups, and **losing it means linking every bank again**. Run this in a terminal only you can see:
+
+   ```sh
+   docker compose exec app node apps/server/src/index.ts key
+   ```
+
+   Keep the first line in a password manager, apart from your backups. The second line is a short check code.
+
+4. Open **Connections** in a desktop browser, choose **Connect a bank**, type the check code once, and sign in to your bank in Plaid's window. Linking needs a desktop browser; everything else works on a phone.
+
+New transactions arrive every six hours, or when you press Sync.
+
+## Open it to your home network
+
+**There is no password. Anyone who can reach the port can see and change everything.** As it comes, only the machine it runs on can.
+
+To use it from your phone or laptop, set `BIND_ADDRESS` to the server's own address on your home network or on [Tailscale](https://tailscale.com), then run `docker compose up -d` and open `http://that-address:8420`. `0.0.0.0` answers on every IPv4 address the machine has. To open it by a name, add the name to `ALLOWED_HOSTS`.
+
+**Never put it on the internet:** no port forwarding, public server, public reverse proxy or Tailscale Funnel. The app turns away public addresses and other websites where it can see them, but Docker can hide where a visitor comes from, so the network is the real boundary. It listens on IPv4 only, and its `X-Forwarded-*` headers are ignored.
+
+## Connect your agents
+
+In **Settings**, then **Agents**, add an agent, choose whether it may read, suggest or change, and copy the setup shown for Claude Code, Codex, Cursor or any other MCP client. [Connect your agents](docs/mcp.md) has the details and the tools.
+
+## Update
 
 ```sh
-docker compose exec app node apps/server/src/index.ts key
+docker compose exec -T app node apps/server/src/index.ts backup && git pull && docker compose up -d --build
 ```
 
-Save the first line in a password manager, separately from backups. The second line gives a short check code to confirm you saved the key. The code alone cannot restore bank connections. Losing the key can cost you connection slots.
-
-By default the app creates `/data/secret.key` with owner-only access. To supply a key yourself, set `SECRET_KEY` in `.env` to 32 random bytes encoded as standard base64. It takes precedence over a different key file and the app prints a warning. Keep the same key for the life of the database.
+The first part makes a backup. The app also saves the database as it was before every upgrade, and if an upgrade fails, it stops and leaves that database untouched.
 
 ## Back up and restore
 
@@ -63,7 +120,7 @@ For a backup already in the volume, use its full path under `/backups/budget-bud
 docker compose up -d
 ```
 
-If the database is missing but backups exist, startup stops. Restore as above. To deliberately start empty instead, run the following only when you no longer need the old connections. This refuses to replace an existing database. **Before starting fresh, copy your old backups and key elsewhere.** After a fresh start, the normal backup schedule replaces those older copies.
+If the database is missing but backups exist, startup stops. Restore one as above. To deliberately start empty instead, run the following only when you no longer need the old connections. This refuses to replace an existing database. **Before starting fresh, copy your old backups and key elsewhere.** After a fresh start, the normal backup schedule replaces those older copies.
 
 ```sh
 docker compose run --rm app node apps/server/src/index.ts start-fresh
@@ -71,3 +128,30 @@ docker compose up -d
 ```
 
 Avoid `docker compose down -v` because it deletes named volumes, including backups.
+
+## Take your data out
+
+Settings has two downloads: transactions as CSV, and everything as JSON. [Exports](docs/exports.md) describes both.
+
+## What it doesn't do
+
+- No password and no accounts for several people. Whoever reaches it sees it all
+- No moving money. It only reads from your banks
+- Totals are in US dollars. Accounts in other currencies are shown but left out
+- No Apple Card, which Plaid doesn't cover, and no import from other apps yet
+- No phone app. The web app fits a phone
+
+## Develop
+
+Use Node 24 with Corepack.
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm exec playwright install chromium --only-shell
+corepack pnpm check:full
+DATA_MODE=demo corepack pnpm start
+```
+
+[SPEC.md](SPEC.md) says what it does and why, [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) how it looks, and [AGENTS.md](AGENTS.md) how to work on it.
+
+[MIT licence](LICENSE). The fonts have [their own](apps/web/public/fonts).
