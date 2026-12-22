@@ -123,7 +123,7 @@ Look here first; then the gallery. Paths start at `@/`.
 | A surface (never nested)        | `Panel`                                                   | `components/ui/panel`                      | `className` for padding                                                        |
 | Any amount                      | `MoneyAmount`                                             | `components/money-amount`                  | `cents`, `kind`, `size`                                                        |
 | Money in a plain string         | `formatMoney`                                             | `lib/money`                                | `cents`, `kind`, `"auto"`                                                      |
-| The ledger                      | `TransactionList`                                         | `components/transaction-list`              | `txns` (newest first), `today`, `selectedId`, `onSelect`, `empty`              |
+| The ledger                      | `TransactionList`                                         | `components/transaction-list`              | `txns` (newest first), `today`, `selectedId`, `onSelect`, `empty`, `virtual`   |
 | One transaction                 | `TransactionRow`                                          | `components/transaction-row`               | `txn`, `onSelect`, `selected`, `date`, `action`                                |
 | Questions to answer             | `ReviewList`                                              | `components/review-list`                   | `items`, `today`, `onAnswer`                                                   |
 | Sortable columns of figures     | `DataTable`                                               | `components/data-table`                    | `caption`, `columns`, `rows`, `rowKey`                                         |
@@ -153,7 +153,7 @@ Look here first; then the gallery. Paths start at `@/`.
 
 ## 9. Lists, loading and keys
 
-**A list by day** is `TransactionList`: a date heading that sticks while its day scrolls, then one rounded panel of rows with hairlines between them. The selected row is washed and striped inside its panel, and its Review tag turns to surface so it stays visible. Screens own the selection; open its detail in a `Drawer`. It renders every row it is given.
+**A list by day** is `TransactionList`: a date heading that sticks while its day scrolls, then one rounded panel of rows with hairlines between them. The selected row is washed and striped inside its panel, and its Review tag turns to surface so it stays visible. Screens own the selection; open its detail in a `Drawer`. It renders every row it is given; a long history passes `virtual` (only rows in view, more on approach, back to the same place).
 
 **Filters** are sentences under an optional search field. Options carry ids; filters store the id, never the label.
 

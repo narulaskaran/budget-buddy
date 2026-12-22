@@ -31,9 +31,28 @@ const page = <const Path extends string>(
     staticData: { title },
   });
 
+// The ledger's filters are in its address, and its detail has an address of its
+// own, drawn over the list so that the list keeps its place.
+const transactions = createRoute({
+  getParentRoute: () => root,
+  path: "/transactions",
+  component: lazyRouteComponent(() => import("@/screens/transactions/screen")),
+  staticData: { title: "Transactions" },
+  validateSearch: (search: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(search).map(([key, value]) => [key, String(value)]),
+    ),
+});
+const transaction = createRoute({
+  getParentRoute: () => transactions,
+  path: "$id",
+  component: lazyRouteComponent(() => import("@/screens/transactions/detail")),
+  staticData: { title: "Transaction" },
+});
+
 const routeTree = root.addChildren([
   page("/", "Overview", screen("OverviewScreen")),
-  page("/transactions", "Transactions", screen("TransactionsScreen")),
+  transactions.addChildren([transaction]),
   page("/budgets", "Budgets", screen("BudgetsScreen")),
   page("/recurring", "Recurring", screen("RecurringScreen")),
   page("/accounts", "Accounts", screen("AccountsScreen")),
@@ -73,6 +92,14 @@ const routeTree = root.addChildren([
 
 export const router = createRouter({
   routeTree,
+  // Plain `key=value`, as the API spells its filters.
+  parseSearch: (text) => Object.fromEntries(new URLSearchParams(text)),
+  stringifySearch: (search) => {
+    const text = new URLSearchParams(
+      search as Record<string, string>,
+    ).toString();
+    return text && `?${text}`;
+  },
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: ErrorPage,
   // A page whose code is slow to arrive shows its shape, never a blank.

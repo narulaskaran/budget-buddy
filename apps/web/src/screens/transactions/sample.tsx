@@ -47,17 +47,19 @@ export default function Sample(d: Demo) {
   ]);
   const [prior, save] = useState<Txn[]>();
   const cats = Object.values(categories);
-  const txns = rows.filter(
-    (t) =>
-      (!query.review || t.needsReview) &&
-      t.merchant.toLowerCase().includes(query.search.toLowerCase()) &&
-      query.filters.every(
-        (f) =>
-          ((f.field === "category" ? t.category?.id : t.account) ===
-            f.value) !==
-          f.negated,
-      ),
-  );
+  const txns: Txn[] = rows
+    .map<Txn>((t) => ({ ...t, question: t.needsReview && t.transfer }))
+    .filter(
+      (t) =>
+        (!query.review || t.needsReview) &&
+        t.merchant.toLowerCase().includes(query.search.toLowerCase()) &&
+        query.filters.every(
+          (f) =>
+            ((f.field === "category" ? t.category?.id : t.account) ===
+              f.value) !==
+            f.negated,
+        ),
+    );
   return (
     <>
       <SampleDrawer {...d} rows={txns} index={index} set={open} />

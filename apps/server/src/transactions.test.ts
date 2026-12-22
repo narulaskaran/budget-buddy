@@ -708,3 +708,62 @@ test("GET transaction routes do not change the database", async () => {
     ctx.close();
   }
 });
+
+test("needing review ends once a row is reviewed, and a row says it is split or a refund", async () => {
+  const ctx = withApp();
+  try {
+    const ids = seedLedger(ctx.db);
+    const list = async (query: string) =>
+      (
+        await (
+          await ctx.app.request("/api/v1/transactions?" + query, {
+            headers: headers(),
+          })
+        ).json()
+      ).items as {
+        id: string;
+        typeReason: string | null;
+        splits: { amountCents: number }[];
+        recurring: boolean;
+      }[];
+    // Money in that is not income waits for a look, and still does by its own
+    // stored flag after it has had one.
+    ctx.db
+      .prepare("UPDATE transactions SET reviewed=1 WHERE id=?")
+      .run(ids.zelle);
+    expect((await list("needsReview=1")).map((r) => r.id)).not.toContain(
+      ids.zelle,
+    );
+    expect((await list("not.needsReview=1")).map((r) => r.id)).toContain(
+      ids.zelle,
+    );
+    const totals = await (
+      await ctx.app.request("/api/v1/transactions/totals?needsReview=1", {
+        headers: headers(),
+      })
+    ).json();
+    expect(totals.count).toBe((await list("needsReview=1")).length);
+
+    await ctx.app.request(`/api/v1/transactions/${ids.market}/splits`, {
+      method: "PUT",
+      headers: write,
+      body: JSON.stringify({
+        parts: [
+          { categoryId: null, amountCents: -6000 },
+          { categoryId: null, amountCents: -4000 },
+        ],
+      }),
+    });
+    const rows = await list("");
+    const market = rows.find((r) => r.id === ids.market)!;
+    expect(market.splits.map((part) => part.amountCents)).toEqual([
+      -6000, -4000,
+    ]);
+    expect(market.recurring).toBe(false);
+    expect(rows.find((r) => r.id === ids.zelle)!.typeReason).toBe(
+      "unpaired-transfer",
+    );
+  } finally {
+    ctx.close();
+  }
+});

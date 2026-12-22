@@ -201,8 +201,6 @@ export function filterNeedsLines(filter: Filter): boolean {
     filter.notGroups?.length ||
     filter.excluded !== undefined ||
     filter.notExcluded !== undefined ||
-    filter.needsReview !== undefined ||
-    filter.notNeedsReview !== undefined ||
     filter.uncategorised !== undefined ||
     filter.notUncategorised !== undefined,
   );
@@ -310,6 +308,14 @@ export function transactionFilterSql(filter: Filter): FilterSql {
     clauses.push("t.pending = ?");
     params.push(filter.notPending ? 0 : 1);
   }
+  for (const [value, negate] of [
+    [filter.needsReview, false],
+    [filter.notNeedsReview, true],
+  ] as const)
+    if (value !== undefined) {
+      clauses.push("(t.needs_review=1 AND t.reviewed=0) = ?");
+      params.push(value !== negate ? 1 : 0);
+    }
   return { sql: clauses.join(" AND "), params };
 }
 
@@ -366,8 +372,18 @@ export function filterSql(filter: Filter, alias = "l"): FilterSql {
   flag(filter.notPending, col("pending"), true);
   flag(filter.excluded, col("excluded"), false);
   flag(filter.notExcluded, col("excluded"), true);
-  flag(filter.needsReview, col("needs_review"), false);
-  flag(filter.notNeedsReview, col("needs_review"), true);
+  // Needing review means still waiting: an answered row has been seen. A list
+  // of the few that wait lets their index lead.
+  for (const [value, negate] of [
+    [filter.needsReview, false],
+    [filter.notNeedsReview, true],
+  ] as const)
+    if (value !== undefined)
+      clauses.push(
+        col("transaction_id") +
+          (value !== negate ? " IN" : " NOT IN") +
+          " (SELECT id FROM transactions WHERE needs_review=1 AND reviewed=0)",
+      );
   if (filter.uncategorised === true)
     clauses.push(col("category_id") + " IS NULL");
   if (filter.uncategorised === false)

@@ -75,6 +75,14 @@ const ListItem = z
     notes: z.string().nullable(),
     spreadMonths: z.number().int(),
     tags: z.array(z.object({ id: z.string(), name: z.string() })),
+    typeReason: z.string().nullable(),
+    splits: z.array(
+      z.object({
+        categoryId: z.string().nullable(),
+        amountCents: z.number().int(),
+      }),
+    ),
+    recurring: z.boolean(),
   })
   .openapi("TransactionListItem");
 

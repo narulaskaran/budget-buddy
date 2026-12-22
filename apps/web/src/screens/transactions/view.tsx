@@ -1,12 +1,15 @@
-import { useState, useEffect, useRef } from "react";
-import { TransactionList } from "@/components/transaction-list";
+import { useState, useEffect, useRef, type ReactNode } from "react";
+import { TransactionList, type Virtual } from "@/components/transaction-list";
+import { TransactionRowSkeleton } from "@/components/transaction-row";
 import {
   FilterBar,
   type Filter,
   type FilterField,
 } from "@/components/filter-bar";
+import { CategoryMark } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
 import {
+  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   RefundIcon,
@@ -15,9 +18,13 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { Button, IconButton } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField, Checkbox } from "@/components/ui/field";
+import { Kbd } from "@/components/ui/kbd";
+import { Panel } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/states";
 import { PageHeader } from "@/shell/page-header";
 import { isBusy } from "@/shell/shortcuts";
+import { usePhone } from "@/lib/use-media";
 import type { Txn, Category } from "@/types";
 import { Content, type Status, row, meta, stack } from "../shared";
 const keys = {
@@ -44,66 +51,82 @@ export type Edit =
   | "Note";
 export type Query = { search: string; filters: Filter[]; review: boolean };
 export type TransactionsProps = Status & {
+  /** Newest first: what has been loaded of what matches. */
   txns: Txn[];
   today: string;
   query: Query;
   fields: FilterField[];
   categories: Category[];
-  count: number;
-  remaining: number;
-  net: number;
+  /** Tags already in use, to choose from. */
+  tags?: string[];
+  /** How many match, and their net. Unknown while being asked. */
+  count: number | undefined;
+  remaining: number | undefined;
+  net: number | undefined;
+  /** More matches are still on their way. */
+  more?: boolean;
+  virtual?: Virtual;
   onQuery: (q: Query) => void;
   onOpen: (t: Txn) => void;
   onUndo: () => void;
+  /** `value` is a category id, a tag name or the note. */
   onEdit: (ids: string[] | "all", edit: Edit, value?: string) => void;
   onConnect: () => void;
 };
 export function Transactions(p: TransactionsProps) {
   const { txns, query, onQuery } = p;
+  const phone = usePhone();
   const queue = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (query.review) queue.current?.focus({ preventScroll: true });
-  }, [query.review]);
+  const field = useRef<HTMLInputElement>(null);
   const [index, move] = useState(0);
   const [selection, select] = useState<string[] | "all" | null>(null);
   const [sheet, show] = useState<Edit | "Keyboard help" | null>(null);
+  // The sheet keeps its words while it slides away.
+  const last = useRef<Edit | "Keyboard help">("Keyboard help");
+  if (sheet) last.current = sheet;
+  const shown = last.current;
   const [value, type] = useState("");
-  const current = txns[Math.min(index, txns.length - 1)];
-  const count = selection === "all" ? p.count : (selection?.length ?? 0);
+  const at = Math.max(0, Math.min(index, txns.length - 1));
+  const current = txns[at];
+  const total = p.count ?? 0;
+  const count = selection === "all" ? total : (selection?.length ?? 0);
+  // The queue takes the keys when it opens, which may be before its rows come.
+  const ready = query.review && !!current;
+  useEffect(() => {
+    if (ready && document.activeElement?.closest("input") === null)
+      queue.current?.focus({ preventScroll: true });
+  }, [ready]);
   function change(q: Partial<Query>) {
     move(0);
     select(null);
     onQuery({ ...query, ...q });
   }
   function apply(edit: Edit, v?: string) {
-    if (current) p.onEdit(selection ?? [current.id], edit, v);
+    if (selection) p.onEdit(selection, edit, v);
+    else if (current) p.onEdit([current.id], edit, v);
     show(null);
     select(null);
+    // Back to the queue at once: the next key shouldn't wait for the sheet.
+    if (query.review) queue.current?.focus({ preventScroll: true });
+  }
+  function open(edit: Edit) {
+    type(edit === "Note" && !selection ? (current?.note ?? "") : "");
+    show(edit);
   }
   function run(key: string) {
     if (key === "h") return show("Keyboard help");
     if (key === "z") return p.onUndo();
     if (!current || selection) return;
     if (key === "j" || key === "k") {
-      move(
-        Math.max(
-          0,
-          Math.min(
-            txns.length - 1,
-            txns.indexOf(current) + (key === "j" ? 1 : -1),
-          ),
-        ),
-      );
+      move(Math.max(0, Math.min(txns.length - 1, at + (key === "j" ? 1 : -1))));
       return;
     }
     if (key === "d") return p.onOpen(current);
-    if (current.transfer && key === "enter") return;
-    if (!current.transfer && ["o", "s"].includes(key)) return;
+    if (current.question && key === "enter") return;
+    if (!current.question && ["o", "s"].includes(key)) return;
     const edit = keys[key as keyof typeof keys] as Edit;
-    if (["c", "t", "n"].includes(key)) {
-      type("");
-      show(edit);
-    } else apply(edit);
+    if (["c", "t", "n"].includes(key)) open(edit);
+    else apply(edit);
   }
   useEffect(() => {
     function handle(e: KeyboardEvent) {
@@ -115,18 +138,40 @@ export function Transactions(p: TransactionsProps) {
         e.altKey ||
         e.metaKey ||
         !Object.hasOwn(keys, key) ||
-        (!query.review && key !== "h") ||
+        (!query.review && key !== "h" && key !== "z") ||
         (key === "enter" && (e.target as HTMLElement)?.closest("button,a"))
       )
         return;
       e.preventDefault();
-      if (key === "j" || key === "k") queue.current?.focus();
+      // A held key must not clear the whole queue.
+      if (e.repeat && key !== "j" && key !== "k") return;
+      if (key === "j" || key === "k")
+        queue.current?.focus({ preventScroll: true });
       run(key);
     }
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
   const filtered = query.search || query.filters.length;
+  const found = p.categories.filter((c) =>
+    c.name.toLowerCase().includes(value.trim().toLowerCase()),
+  );
+  // What this merchant usually is comes first, then names that start so.
+  const likely = (!selection && current?.likely) || [];
+  const rank = (c: Category) => {
+    const usual = likely.indexOf(c.id);
+    if (usual >= 0) return usual;
+    return c.name.toLowerCase().startsWith(value.trim().toLowerCase())
+      ? likely.length
+      : likely.length + 1;
+  };
+  const choices = found.toSorted((a, b) => rank(a) - rank(b));
+  const effect = (edit: Edit) =>
+    edit === "Exclude"
+      ? "left out of spending totals"
+      : edit === "Category"
+        ? "filed under the category you pick"
+        : "marked reviewed. Unanswered transfers stay out of spending";
   return (
     <>
       <PageHeader
@@ -141,13 +186,20 @@ export function Transactions(p: TransactionsProps) {
             >
               Keys
             </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => change({ review: !query.review })}
-            >
-              {query.review ? "All transactions" : "To review · " + p.remaining}
-            </Button>
+            {p.status !== "empty" && (
+              <Button
+                size="sm"
+                variant="primary"
+                className="tabular min-w-32"
+                onClick={() => change({ review: !query.review })}
+              >
+                {query.review
+                  ? "All transactions"
+                  : p.remaining === undefined
+                    ? "To review"
+                    : "To review · " + p.remaining}
+              </Button>
+            )}
           </div>
         }
       />
@@ -155,6 +207,7 @@ export function Transactions(p: TransactionsProps) {
         {...p}
         empty="Your transactions will appear here"
         action={<Button onClick={p.onConnect}>Connect a bank</Button>}
+        loading={<LedgerSkeleton />}
       >
         <div className={stack + " max-md:has-[[data-review-bar]]:pb-40"}>
           <div
@@ -173,10 +226,23 @@ export function Transactions(p: TransactionsProps) {
                 onChange: (search) => change({ search }),
               }}
             />
-            <div className="flex items-center gap-3">
-              <div aria-live="polite" className={meta}>
-                {p.count} matches · Net{" "}
-                <MoneyAmount className="text-ink" size="row" cents={p.net} />
+            <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+              <div aria-live="polite" className={meta} data-totals="">
+                {p.count === undefined || p.net === undefined ? (
+                  <Skeleton className="h-3.5 w-40" />
+                ) : (
+                  <>
+                    <span className="tabular">
+                      {p.count.toLocaleString("en-US")}
+                    </span>{" "}
+                    {p.count === 1 ? "match" : "matches"} · Net{" "}
+                    <MoneyAmount
+                      className="text-ink"
+                      size="row"
+                      cents={p.net}
+                    />
+                  </>
+                )}
               </div>
               <Button size="sm" onClick={() => select(selection ? null : [])}>
                 {selection ? "Cancel" : "Select"}
@@ -185,14 +251,19 @@ export function Transactions(p: TransactionsProps) {
           </div>
           {selection && (
             <div
-              className={
-                row +
-                " sticky top-0 z-20 rounded-panel bg-raised p-4 shadow-modal"
-              }
+              data-selection-bar=""
+              className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-panel border border-(--panel-edge) bg-raised p-3 shadow-modal md:px-4"
             >
-              <strong>{count} selected</strong>
-              <Button size="sm" onClick={() => select("all")}>
-                All {p.count} matches
+              <strong className="tabular mr-auto" aria-live="polite">
+                {count.toLocaleString("en-US")} selected
+              </strong>
+              <Button
+                size="sm"
+                variant="quiet"
+                disabled={p.count === undefined}
+                onClick={() => select("all")}
+              >
+                All {total.toLocaleString("en-US")} matches
               </Button>
               {(["Mark reviewed", "Exclude", "Category"] as const).map(
                 (edit) => (
@@ -200,10 +271,7 @@ export function Transactions(p: TransactionsProps) {
                     key={edit}
                     size="sm"
                     disabled={!count}
-                    onClick={() => {
-                      type("");
-                      show(edit);
-                    }}
+                    onClick={() => open(edit)}
                   >
                     {edit}
                   </Button>
@@ -216,7 +284,7 @@ export function Transactions(p: TransactionsProps) {
               ref={queue}
               tabIndex={-1}
               data-review-bar=""
-              className="fixed inset-x-0 bottom-[calc(3.5625rem+env(safe-area-inset-bottom))] z-20 grid gap-2 border-t border-line bg-raised p-3 shadow-raised md:sticky md:top-0 md:bottom-auto md:rounded-panel md:border md:p-4"
+              className="fixed inset-x-0 bottom-[calc(3.5625rem+env(safe-area-inset-bottom))] z-20 grid gap-2 border-t border-line bg-raised p-3 shadow-raised outline-offset-[-2px] md:sticky md:top-2 md:bottom-auto md:rounded-panel md:border md:p-4"
             >
               <div className="flex items-baseline gap-2" aria-live="polite">
                 <strong className="min-w-0 truncate">{current.merchant}</strong>
@@ -226,13 +294,18 @@ export function Transactions(p: TransactionsProps) {
                   neutral={current.transfer}
                   cents={current.amountCents}
                 />
-                <span className={meta + " ml-auto shrink-0"}>
-                  {p.remaining} left
+                <span className={meta + " tabular ml-auto shrink-0"}>
+                  {p.remaining ?? "…"} left
                 </span>
               </div>
+              <p className="-mt-1 truncate text-small text-ink-3">
+                {current.question
+                  ? "Your own account, or spending?"
+                  : `${current.category?.name ?? "Uncategorised"} · ${current.account}`}
+              </p>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex w-full gap-1 md:w-auto md:gap-2">
-                  {(current.transfer
+                  {(current.question
                     ? (["o", "s", "c"] as const)
                     : (["enter", "c", "x"] as const)
                   ).map((k) => (
@@ -244,20 +317,25 @@ export function Transactions(p: TransactionsProps) {
                       onClick={() => run(k)}
                     >
                       {keys[k]}
+                      {!phone && (
+                        <Kbd className="pointer-coarse:hidden">
+                          {k === "enter" ? "↵" : k.toUpperCase()}
+                        </Kbd>
+                      )}
                     </Button>
                   ))}
                 </div>
                 <div className="flex w-full items-center gap-1 md:w-auto">
                   <IconButton
                     label="Previous"
-                    disabled={current === txns[0]}
+                    disabled={at === 0}
                     onClick={() => run("k")}
                   >
                     <ChevronLeftIcon />
                   </IconButton>
                   <IconButton
                     label="Next"
-                    disabled={current === txns.at(-1)}
+                    disabled={at === txns.length - 1}
                     onClick={() => run("j")}
                   >
                     <ChevronRightIcon />
@@ -274,7 +352,7 @@ export function Transactions(p: TransactionsProps) {
                     }
                   >
                     {(["d", "t", "n", "x"] as const)
-                      .filter((k) => k !== "x" || current.transfer)
+                      .filter((k) => k !== "x" || current.question)
                       .map((k) => (
                         <MenuItem key={k} onSelect={() => run(k)}>
                           {keys[k]}
@@ -285,107 +363,235 @@ export function Transactions(p: TransactionsProps) {
               </div>
             </div>
           )}
-          <TransactionList
-            txns={txns}
-            today={p.today}
-            selectedId={query.review ? current?.id : undefined}
-            onSelect={p.onOpen}
-            action={
-              selection
-                ? (t) => (
-                    <Checkbox
-                      label={
-                        <span className="sr-only">Select {t.merchant}</span>
+          {txns.length === 0 && p.more ? (
+            <RowsSkeleton />
+          ) : (
+            <TransactionList
+              txns={txns}
+              today={p.today}
+              virtual={
+                p.virtual && {
+                  ...p.virtual,
+                  clear: !query.review
+                    ? { top: 0, bottom: phone ? 72 : 8 }
+                    : phone
+                      ? { top: 0, bottom: 240 }
+                      : { top: 160, bottom: 8 },
+                }
+              }
+              selectedId={query.review && !selection ? current?.id : undefined}
+              onSelect={p.onOpen}
+              action={
+                selection
+                  ? (t) => (
+                      <Checkbox
+                        label={
+                          <span className="sr-only">Select {t.merchant}</span>
+                        }
+                        checked={
+                          selection === "all" || selection.includes(t.id)
+                        }
+                        onChange={(checked) =>
+                          select(
+                            checked
+                              ? selection === "all"
+                                ? "all"
+                                : [...selection, t.id]
+                              : (selection === "all"
+                                  ? txns.map((x) => x.id)
+                                  : selection
+                                ).filter((id) => id !== t.id),
+                          )
+                        }
+                      />
+                    )
+                  : undefined
+              }
+              empty={
+                filtered ? (
+                  <Panel>
+                    <EmptyState
+                      title="No matches"
+                      actions={
+                        <Button
+                          onClick={() => change({ search: "", filters: [] })}
+                        >
+                          Clear filters
+                        </Button>
                       }
-                      checked={selection === "all" || selection.includes(t.id)}
-                      onChange={(checked) =>
-                        select(
-                          checked
-                            ? [...selection, t.id]
-                            : (selection === "all"
-                                ? txns.map((x) => x.id)
-                                : selection
-                              ).filter((id) => id !== t.id),
-                        )
-                      }
-                    />
-                  )
-                : undefined
-            }
-            empty={
-              filtered ? (
-                <EmptyState
-                  title="No matches"
-                  actions={
-                    <Button onClick={() => change({ search: "", filters: [] })}>
-                      Clear filters
-                    </Button>
-                  }
-                >
-                  Try a shorter search or remove a filter.
-                </EmptyState>
-              ) : (
-                <EmptyState title="✓ All caught up">
-                  <span className="text-aside">A clean page for tomorrow.</span>
-                </EmptyState>
-              )
-            }
-          />
+                    >
+                      Try a shorter search or remove a filter.
+                    </EmptyState>
+                  </Panel>
+                ) : (
+                  <CaughtUp onAll={() => change({ review: false })} />
+                )
+              }
+            />
+          )}
         </div>
       </Content>
       <Drawer
-        title={sheet ?? "Edit"}
+        title={shown}
         open={!!sheet}
+        initialFocus={
+          ["Category", "Tag", "Note"].includes(shown) ? field : undefined
+        }
         onOpenChange={(v) => {
           if (!v) show(null);
         }}
       >
-        {sheet === "Keyboard help" ? (
+        {shown === "Keyboard help" ? (
           <dl>
             {Object.entries(keys).map(([k, label]) => (
               <div key={k} className={row + " border-b border-line py-2"}>
                 <dt>{label}</dt>
                 <dd>
-                  <kbd>{k}</kbd>
+                  <Kbd>{k === "enter" ? "↵" : k.toUpperCase()}</Kbd>
                 </dd>
               </div>
             ))}
           </dl>
         ) : (
-          sheet && (
-            <div className={stack}>
-              <p>
-                {selection
-                  ? count + " matching transactions"
-                  : current?.merchant}{" "}
-                · {sheet === "Exclude" ? "Remove from spending totals" : sheet}
-              </p>
-              {["Category", "Tag", "Note"].includes(sheet) ? (
-                <TextField
-                  label={sheet === "Category" ? "Find category" : sheet}
-                  value={value}
-                  onChange={(e) => type(e.target.value)}
-                />
-              ) : null}
-              {sheet === "Category" ? (
-                p.categories
-                  .filter((c) =>
-                    c.name.toLowerCase().includes(value.toLowerCase()),
-                  )
-                  .map((c) => (
-                    <Button key={c.id} onClick={() => apply(sheet, c.id)}>
-                      {c.name}
+          <form
+            className={stack}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (shown === "Category") {
+                if (value.trim() && choices[0]) apply(shown, choices[0].id);
+              } else if (shown !== "Tag" || value.trim()) apply(shown, value);
+            }}
+          >
+            <p className="text-ink-2">
+              {selection
+                ? `${count.toLocaleString("en-US")} ${count === 1 ? "transaction" : "transactions"} will be ${effect(shown)}.`
+                : current?.merchant}
+            </p>
+            {["Category", "Tag", "Note"].includes(shown) && (
+              <TextField
+                ref={field}
+                autoComplete="off"
+                label={
+                  shown === "Category"
+                    ? "Find category"
+                    : shown === "Tag"
+                      ? "Tag name"
+                      : "Note"
+                }
+                hint={
+                  shown === "Category"
+                    ? "Type a few letters, then Enter."
+                    : undefined
+                }
+                value={value}
+                onChange={(e) => type(e.target.value)}
+              />
+            )}
+            {shown === "Category" ? (
+              <ul className="grid gap-1">
+                {choices.map((c, i) => (
+                  <li key={c.id}>
+                    <Button
+                      variant="quiet"
+                      className={
+                        "w-full justify-start! px-2 text-ink" +
+                        (value.trim() && i === 0 ? " bg-accent-wash" : "")
+                      }
+                      onClick={() => apply(shown, c.id)}
+                    >
+                      <CategoryMark category={c} size="sm" />
+                      <span className="min-w-0 truncate">{c.name}</span>
+                      {likely.includes(c.id) && (
+                        <span className="ml-auto text-micro text-ink-3">
+                          Usual here
+                        </span>
+                      )}
                     </Button>
-                  ))
-              ) : (
-                <Button variant="primary" onClick={() => apply(sheet, value)}>
-                  Apply
+                  </li>
+                ))}
+                {!choices.length && (
+                  <li className={meta}>No category by that name.</li>
+                )}
+              </ul>
+            ) : (
+              <>
+                <Button type="submit" variant="primary">
+                  {selection ? `Apply to ${count}` : "Apply"}
                 </Button>
-              )}
-            </div>
-          )
+                {shown === "Tag" && !!p.tags?.length && (
+                  <div className="flex flex-wrap gap-2">
+                    {p.tags.map((tag) => {
+                      const on = !!current?.tags?.includes(tag);
+                      return (
+                        <Button
+                          key={tag}
+                          size="sm"
+                          aria-pressed={on}
+                          className={on ? "bg-accent-wash" : undefined}
+                          onClick={() => apply("Tag", tag)}
+                        >
+                          {on && <CheckIcon width="14" height="14" />}
+                          {tag}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </form>
         )}
       </Drawer>
     </>
+  );
+}
+
+/** The end of the review pile. */
+function CaughtUp({ onAll }: { onAll: () => void }) {
+  return (
+    <Panel className="flex flex-col items-center px-6 py-12 text-center">
+      <span className="flex size-16 items-center justify-center rounded-full bg-good-wash text-good">
+        <CheckIcon className="tick" width="34" height="34" strokeWidth="2.4" />
+      </span>
+      <h2 className="mt-4 text-figure">All caught up</h2>
+      <p className="mt-1 text-aside text-ink-3">A clean page for tomorrow.</p>
+      <Button className="mt-5" onClick={onAll}>
+        See all transactions
+      </Button>
+    </Panel>
+  );
+}
+
+function RowsSkeleton() {
+  return (
+    <div>
+      <div className="px-4 py-1.5 md:px-5">
+        <Skeleton className="my-1 h-3 w-24" />
+      </div>
+      <Panel className="divide-y divide-line overflow-hidden py-1">
+        {Array.from({ length: 7 }, (_, i) => (
+          <TransactionRowSkeleton key={i} />
+        ))}
+      </Panel>
+    </div>
+  );
+}
+
+/** The toolbar and rows where they will be, so nothing moves. */
+export function LedgerSkeleton(): ReactNode {
+  return (
+    <div className={stack} role="status" aria-label="Loading">
+      <div className={row}>
+        <div className="flex gap-2 max-sm:w-full">
+          <Skeleton className="h-11 w-64 rounded-control max-sm:flex-1 md:h-8" />
+          <Skeleton className="h-11 w-20 rounded-control md:h-8" />
+        </div>
+        <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+          <Skeleton className="h-3.5 w-40" />
+          <Skeleton className="h-11 w-16 rounded-control md:h-8" />
+        </div>
+      </div>
+      <RowsSkeleton />
+    </div>
   );
 }

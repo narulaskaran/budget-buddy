@@ -1,4 +1,5 @@
 import { CloseIcon, FilterIcon, SearchIcon } from "@/components/icons";
+import { addFilter } from "@/lib/address";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/types";
 import { CategoryMark } from "./category.tsx";
@@ -24,6 +25,10 @@ export interface FilterField {
   field: string;
   label: string;
   options: FilterOption[];
+  /** A value the list of options can't hold, such as a range of dates. */
+  custom?: { label: string; onSelect: (current?: Filter) => void };
+  /** Names a value that is not among the options. */
+  describe?: (value: string) => string | undefined;
 }
 
 export interface FilterSearch {
@@ -79,26 +84,18 @@ export function FilterBar({
       >
         {fields.map((field) => (
           <SubMenu key={field.field} label={field.label}>
-            {field.options.map((option) => (
-              <MenuItem
-                key={option.id}
-                label={option.label}
-                onSelect={() => {
-                  const next = {
+            <Options
+              field={field}
+              onPick={(value) =>
+                onChange(
+                  addFilter(filters, {
                     field: field.field,
-                    value: option.id,
+                    value,
                     negated: false,
-                  };
-                  if (!filters.some((filter) => same(filter, next)))
-                    onChange([...filters, next]);
-                }}
-              >
-                {option.category && (
-                  <CategoryMark category={option.category} size="sm" />
-                )}
-                {option.label}
-              </MenuItem>
-            ))}
+                  }),
+                )
+              }
+            />
           </SubMenu>
         ))}
       </Menu>
@@ -107,7 +104,10 @@ export function FilterBar({
         const label = field?.label ?? filter.field;
         const option = field?.options.find((o) => o.id === filter.value);
         // A filter can outlive what it names, such as a deleted category.
-        const name = option?.label ?? "something removed";
+        const name =
+          option?.label ??
+          field?.describe?.(filter.value) ??
+          "something removed";
         return (
           <span
             key={`${filter.field}:${filter.value}`}
@@ -152,7 +152,29 @@ export function FilterBar({
                 className="mr-1.5 size-6"
               />
             )}
-            <span className="min-w-0 truncate font-medium">{name}</span>
+            {field ? (
+              <Menu
+                trigger={
+                  <button
+                    type="button"
+                    title={`Change ${label.toLowerCase()}`}
+                    className="min-h-11 min-w-0 truncate rounded-tag font-medium hover:underline md:min-h-6"
+                  >
+                    {name}
+                  </button>
+                }
+              >
+                <Options
+                  field={field}
+                  current={filter}
+                  onPick={(value) =>
+                    onChange(addFilter(filters, { ...filter, value }, filter))
+                  }
+                />
+              </Menu>
+            ) : (
+              <span className="min-w-0 truncate font-medium">{name}</span>
+            )}
             <button
               type="button"
               aria-label={`Remove filter: ${label} ${name}`}
@@ -172,5 +194,38 @@ export function FilterBar({
         </Button>
       )}
     </div>
+  );
+}
+
+/** A field's choices, with its own way of typing one if it has it. */
+function Options({
+  field,
+  current,
+  onPick,
+}: {
+  field: FilterField;
+  current?: Filter;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <>
+      {field.options.map((option) => (
+        <MenuItem
+          key={option.id}
+          label={option.label}
+          onSelect={() => onPick(option.id)}
+        >
+          {option.category && (
+            <CategoryMark category={option.category} size="sm" />
+          )}
+          {option.label}
+        </MenuItem>
+      ))}
+      {field.custom && (
+        <MenuItem onSelect={() => field.custom!.onSelect(current)}>
+          {field.custom.label}
+        </MenuItem>
+      )}
+    </>
   );
 }

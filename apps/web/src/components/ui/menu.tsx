@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { CheckIcon, ChevronRightIcon } from "@/components/icons";
 
 export const popupClass =
-  "float-pop min-w-48 max-w-[calc(100vw-1.5rem)] rounded-control border border-(--panel-edge) bg-raised p-1 text-body shadow-raised outline-none";
+  "float-pop max-h-(--available-height) overflow-y-auto min-w-48 max-w-[calc(100vw-1.5rem)] rounded-control border border-(--panel-edge) bg-raised p-1 text-body shadow-raised outline-none";
 export const itemClass =
   "flex min-h-11 cursor-default items-center gap-3 rounded-tag px-3 text-ink outline-none select-none data-highlighted:bg-sunken md:min-h-9";
 
