@@ -9,12 +9,22 @@ import {
   renameSync,
   statSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { open, type Db, durable } from "./database.ts";
 import { loadKey, verifyKey, digest } from "./secrets.ts";
 import { retype } from "./typing.ts";
 import { seedStarterCategories } from "./starter.ts";
 import { clearStage, flush } from "./files.ts";
+import {
+  describeFailure,
+  localDay,
+  overview,
+  parseName,
+  readCopies,
+  retention,
+  type Attempt,
+} from "./backups.ts";
 
 export type Paths = { file: string; backups: string; secret?: string };
 export function migrations(dir = join(import.meta.dirname, "../migrations")) {
@@ -57,49 +67,10 @@ function publish(temp: string, destination: string) {
   renameSync(temp, destination);
   flush(dirname(destination));
 }
-const dailyName = /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/;
 const folderFor = (paths: Paths) => join(paths.backups, basename(paths.file));
-// File names sort by UTC instant, but retention follows the server's TZ.
-function localDay(date: Date) {
-  return (
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
-  );
-}
-function backupDay(file: string) {
-  return localDay(
-    new Date(
-      file.slice(0, 13) +
-        ":" +
-        file.slice(14, 16) +
-        ":" +
-        file.slice(17, 19) +
-        "Z",
-    ),
-  );
-}
-function retain(folder: string, published: string) {
-  const files = readdirSync(folder).sort().reverse();
-  const days = new Set<number>(),
-    weeks = new Set<number>();
-  let upgrades = 0;
-  for (const file of files) {
-    if (file.startsWith("pre-migration-") && dailyName.test(file.slice(14))) {
-      if (++upgrades > 3 && file !== published) unlinkSync(join(folder, file));
-      continue;
-    }
-    if (!dailyName.test(file)) continue;
-    const day = backupDay(file),
-      week = Math.floor((day + 3) / 7);
-    if (!days.has(day)) {
-      days.add(day);
-      if (days.size <= 7) continue;
-      if (weeks.size < 4 && !weeks.has(week)) {
-        weeks.add(week);
-        continue;
-      }
-    }
+function retain(folder: string, published: string, now: Date) {
+  for (const file of retention(readCopies(folder), now).remove)
     if (file !== published) unlinkSync(join(folder, file));
-  }
 }
 function failure(path: string, error: unknown) {
   const cause = error instanceof Error ? error.message : String(error);
@@ -138,7 +109,7 @@ export function backup(
       try {
         db.prepare("VACUUM INTO ?").run(temp);
         publish(temp, dest);
-        retain(folder, name);
+        retain(folder, name, now);
         return dest;
       } finally {
         clearStage(temp);
@@ -152,7 +123,9 @@ export function dailyBackup(db: Db, paths: Paths, now = new Date()) {
   const folder = folderFor(paths);
   if (existsSync(folder)) {
     for (const file of readdirSync(folder)) {
-      if (!dailyName.test(file) || backupDay(file) !== localDay(now)) continue;
+      const copy = parseName(file);
+      if (!copy || copy.upgrade || localDay(copy.at) !== localDay(now))
+        continue;
       const path = join(folder, file);
       try {
         if (
@@ -174,6 +147,45 @@ export function dailyBackup(db: Db, paths: Paths, now = new Date()) {
     }
   }
   return backup(db, paths, now);
+}
+// Kept beside the database: the backup folder may be the thing that's broken.
+function attempts(paths: Paths) {
+  const file = join(dirname(paths.file), "backup-status.json");
+  let last: Attempt | null = null;
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    if (typeof saved?.ok === "boolean" && typeof saved.at === "string")
+      last = {
+        ok: saved.ok,
+        at: saved.at,
+        message: typeof saved.message === "string" ? saved.message : null,
+      };
+  } catch {
+    // No record yet, or an unreadable one. The copies themselves still show.
+  }
+  function record(ok: boolean, at: Date, message: string | null) {
+    last = { ok, at: at.toISOString(), message };
+    try {
+      writeFileSync(file + ".tmp", JSON.stringify(last), { mode: 0o600 });
+      renameSync(file + ".tmp", file);
+    } catch {
+      // A full disk. The result is still held until the server stops.
+    }
+  }
+  return {
+    last: () => last,
+    /** Runs a backup and remembers how it went. Nothing to do is no news. */
+    of<T>(now: Date, run: () => T): T {
+      try {
+        const result = run();
+        if (result !== undefined) record(true, now, null);
+        return result;
+      } catch (error) {
+        record(false, now, describeFailure(error));
+        throw error;
+      }
+    },
+  };
 }
 // Separate SQLite lock survives database replacement and is released by the OS
 // on a crash, including SIGKILL inside a migration.
@@ -231,7 +243,9 @@ function install(stage: string, file: string, savedAside = false) {
   renameSync(stage, file);
   flush(dirname(file));
 }
-function migrate(
+/** Brings the database up to `steps`, atomically. Run it only under the lock,
+ * or, as the upgrade rehearsal does, on a database nothing else can reach. */
+export function migrate(
   paths: Paths,
   key: Buffer,
   steps: ReturnType<typeof migrations>,
@@ -329,13 +343,18 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
       db.close();
       throw error;
     }
-    const save = () => backup(db, paths);
+    const status = attempts(paths);
+    const save = (now = new Date()) =>
+      status.of(now, () => backup(db, paths, now));
     return {
       db,
       key,
-      daily: () => dailyBackup(db, paths),
+      daily: (now = new Date()) =>
+        status.of(now, () => dailyBackup(db, paths, now)),
       backup: save,
       afterBankLinked: save,
+      backups: (now = new Date()) =>
+        overview(folderFor(paths), status.last(), now),
       close() {
         db.close();
         lock.close();
@@ -373,7 +392,19 @@ export function restore(paths: Paths, source: string) {
     install(stage, paths.file, !!aside);
     return aside;
   } catch (error) {
-    throw failure(paths.file + " from " + source, error);
+    const damaged =
+      error instanceof Error &&
+      /integrity|malformed|not a database/i.test(error.message);
+    throw failure(
+      paths.file + " from " + source,
+      damaged
+        ? Error(
+            "This backup is damaged and was not restored. Your database is unchanged; choose another backup. " +
+              (error as Error).message,
+            { cause: error },
+          )
+        : error,
+    );
   } finally {
     clearStage(stage);
     lock.close();

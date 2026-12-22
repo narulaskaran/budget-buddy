@@ -9,6 +9,7 @@ import {
   type Request as Request_,
 } from "@playwright/test";
 import { createApp, serve } from "../../apps/server/src/app.ts";
+import { backupService } from "../../apps/server/src/backups.ts";
 import { start } from "../../packages/db/src/storage.ts";
 import { makeTempDir } from "../../tools/temp-run.ts";
 import { demoServer, type DemoOptions, type DemoServer } from "./demo.ts";
@@ -42,6 +43,7 @@ export const test = base.extend<Fixtures, { origin: string }>({
       });
       const app = createApp({
         db: store.db,
+        backups: backupService(store),
         today: () => "2026-03-10",
         allowedHosts: [],
         version: "0.0.0",

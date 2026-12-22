@@ -119,6 +119,15 @@ async function checkAccess(label) {
   console.log(label,'access rules ok')
 }
 await checkAccess('host')
+// The server made today's backup as it started; Settings can ask for another.
+const post=await request('/api/v1/backups','POST',{origin:new URL(url).origin})
+assert.equal(post.status,200)
+const backups=JSON.parse(post.body)
+assert.equal(backups.folder,'/backups/budget-buddy.db')
+assert.equal(backups.lastAttempt.ok,true)
+assert.equal(backups.warning,null)
+assert.ok(backups.items.length>=1 && backups.items[0].sizeBytes>0)
+console.log('backups API ok')
 const socket = connect(Number(new URL(url).port), '127.0.0.1')
 await once(socket, 'connect')
 socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n')
@@ -243,6 +252,8 @@ const {db,key}=store
 assert.equal(db.pragma("user_version",{simple:true}),migrations().length)
 const id=db.prepare("INSERT INTO connections(environment) VALUES('mock') RETURNING id").pluck().get()
 credentials(db,key).commit(id,'fake-release-access')
+const account=db.prepare("INSERT INTO accounts(kind,balance_cents) VALUES('checking',123456) RETURNING id").pluck().get()
+db.prepare("INSERT INTO transactions(account_id,date,amount_cents,merchant) VALUES(?,'2026-03-01',-4321,'Corner shop')").run(account)
 store.close()
 console.log("Migrated and saved mock connection")
 JS
@@ -269,6 +280,8 @@ import {credentials} from './packages/db/src/secrets.ts'
 const store=start({file:'/data/budget-buddy.db',backups:'/backups',secret:process.env.SECRET_KEY})
 const id=store.db.prepare("SELECT id FROM connections").pluck().get()
 assert.equal(credentials(store.db,store.key).accessToken(id),'fake-release-access')
+assert.equal(store.db.prepare("SELECT sum(amount_cents) FROM v_ledger_lines").pluck().get(),-4321)
+assert.equal(store.db.prepare("SELECT sum(balance_cents) FROM accounts").pluck().get(),123456)
 store.close()
 console.log("Backup, wipe, restore and token decryption OK")
 JS
@@ -279,3 +292,32 @@ if compose run --rm -T --no-deps -v "$tmp/broken.sql:/app/packages/db/migrations
 grep 'Migration .*broken.sql failed' "$tmp/result"
 test "$(checksum)" = "$before"
 echo "Broken migration refused, database unchanged"
+
+# A damaged backup, a read-only folder and a full disk: each says so plainly and
+# leaves the database as it was.
+before=$(checksum)
+run sh -ec 'head -c 8192 "$1" > /backups/damaged.db' sh "$file"
+if cli restore /backups/damaged.db >"$tmp/result" 2>&1; then exit 1; fi
+grep 'damaged and was not restored' "$tmp/result"
+mkdir "$tmp/read-only"
+if compose run --rm -T --no-deps -v "$tmp/read-only:/backups:ro" app node apps/server/src/index.ts backup >"$tmp/result" 2>&1; then exit 1; fi
+grep 'Check directory permissions' "$tmp/result"
+test "$(checksum)" = "$before"
+image=$(docker inspect -f '{{.Image}}' "$id")
+docker run --rm -i --network none --tmpfs /full:size=64k,mode=1777 "$image" node --input-type=module - <<'JS'
+import assert from 'node:assert/strict'
+import {start} from './packages/db/src/storage.ts'
+const store=start({file:'/tmp/full/budget-buddy.db',backups:'/full'})
+assert.throws(()=>store.backup(),/free disk space/)
+const list=store.backups()
+assert.match(list.lastAttempt.message,/disk is full/)
+assert.deepEqual(list.items,[])
+assert.equal(store.db.pragma('integrity_check',{simple:true}),'ok')
+store.db.exec("INSERT INTO accounts(kind) VALUES('cash')")
+store.close()
+console.log('Full disk refused clearly, database still writable')
+JS
+echo "Damaged backup and read-only folder refused, database unchanged"
+
+# Every earlier schema upgrades with the same totals, inside the shipped image.
+run node packages/db/rehearse-upgrade.ts

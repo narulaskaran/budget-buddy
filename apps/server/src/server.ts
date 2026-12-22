@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { start } from "@budget-buddy/db/storage";
 import { createApp, type App } from "./app.ts";
+import { backupService } from "./backups.ts";
 import { calendarToday, daily, type config } from "./config.ts";
 import { openDemo } from "./demo.ts";
 import { ApiError } from "./errors.ts";
@@ -36,6 +37,8 @@ export async function createServer(settings: ReturnType<typeof config>) {
     const timer = save && setInterval(save, 3600000);
     const app = createApp({
       db: store.db,
+      // Demo data is made up again each time, so it has no backups.
+      backups: "backups" in opened ? opened.backups : undefined,
       today,
       allowedHosts: settings.allowedHosts,
       appOrigin: settings.appOrigin,
@@ -83,7 +86,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
       secrets: secrets(),
       log: (line) => console.log(line),
     });
-    return { store, sync };
+    return { store, sync, backups: backupService(store) };
   }
 
   // One switch at a time.

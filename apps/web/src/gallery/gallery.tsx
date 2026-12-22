@@ -2,6 +2,8 @@
 // builders come here first.
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
+import { BackupWarning } from "@/components/backup-warning";
+import { BackupsView } from "@/components/backups";
 import { InOutChart } from "@/charts/bar-chart";
 import { DonutChart } from "@/charts/donut-chart";
 import { PaceChart } from "@/charts/pace-chart";
@@ -57,6 +59,7 @@ import {
   trends,
 } from "@/sample/data";
 import { TransactionsArt } from "@/shell/art";
+import { sampleBackups, sampleBackupsNow } from "@/sample/backups";
 import { PageHeader } from "@/shell/page-header";
 import { setTheme, useThemeChoice } from "@/theme/theme";
 import type { Txn } from "@/types";
@@ -169,6 +172,7 @@ const sections = [
   "Filtering",
   "Controls",
   "Overlays",
+  "Backups",
   "States",
 ];
 const slug = (name: string) => name.toLowerCase().replace(/\s+/g, "-");
@@ -789,6 +793,49 @@ export default function Gallery() {
                 ]}
               />
             )}
+          </Case>
+        </Group>
+
+        <Group name="Backups">
+          {(
+            [
+              ["Normal", sampleBackups.normal, false],
+              ["Running", sampleBackups.normal, true],
+              ["Last one failed, one damaged", sampleBackups.failed, false],
+              ["Empty", sampleBackups.empty, false],
+              ["Loading", undefined, false],
+            ] as const
+          ).map(([name, data, running]) => (
+            <Case key={name} name={name} className="max-w-2xl">
+              <BackupsView
+                data={data}
+                now={sampleBackupsNow}
+                running={running}
+                onBackUp={() => notify("Backed up")}
+                onRetry={() => notify("Trying again")}
+              />
+            </Case>
+          ))}
+          <Case name="Warnings for Overview" className="max-w-2xl">
+            <div className="flex flex-col gap-3">
+              {(["failed", "old", "missing"] as const).map((kind) => (
+                <BackupWarning
+                  key={kind}
+                  linkToSettings
+                  trouble={{
+                    kind,
+                    latestAt:
+                      kind === "missing"
+                        ? null
+                        : sampleBackups.normal.items.at(-1)!.at,
+                    message:
+                      kind === "failed"
+                        ? "The disk is full. Free some space, then back up again."
+                        : null,
+                  }}
+                />
+              ))}
+            </div>
           </Case>
         </Group>
 

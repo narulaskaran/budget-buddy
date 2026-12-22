@@ -1,6 +1,8 @@
 // What the components take. Money is integer cents (negative is money out) and
 // dates are YYYY-MM-DD. The API (backlog item 6 onward) will produce these.
 
+export type { BackupCopy, Backups } from "@budget-buddy/api-client";
+
 /**
  * A category's own colour, for its mark and chip; "other" is grey. Charts do not
  * use it: they colour by position, so that neighbours always differ.
