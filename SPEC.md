@@ -202,7 +202,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 
 Streamable HTTP at `/mcp`, inside the same process.
 
-- Requires a bearer token created in Settings, scoped `read`, `suggest` or `write`. This limits what an agent's MCP tools can do and labels its changes. It is **not** a privacy boundary: the web API has no password, so any process on the network could bypass it.
+- Built to be connected to several agents at once: each gets its own named bearer token, created and revoked in Settings with ready-to-paste setup, scoped `read`, `suggest` or `write`. This limits what an agent's MCP tools can do and labels its changes. It is **not** a privacy boundary: the web API has no password, so any process on the network could bypass it.
 - **Read:** search transactions, cash flow, budget status, recurring, net worth, holdings, anomalies, and a general query tool with the same filters, grouping and date ranges as saved views.
 - **Suggest:** propose categories, which wait in To Review.
 - **Write:** categorise, note, tag, mark reviewed, link transfers, create a rule (dry run first), create a dashboard widget, sync, and undo its own batch.
