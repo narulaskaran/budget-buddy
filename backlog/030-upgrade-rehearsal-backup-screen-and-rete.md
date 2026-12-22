@@ -1,8 +1,8 @@
 ---
 id: 30
 title: 'Upgrade rehearsal, backup screen and retention'
-state: ready
-depends: [22, 23, 24, 25, 26, 27, 28, 29]
+state: active
+depends: [4, 6, 7]
 builder:
 verifier:
 commit:

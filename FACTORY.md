@@ -146,6 +146,7 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 
 50. Demo household on the real server [8]
 51. Layouts of the main screens, with sample data [7]
+52. Factory tuning, round 2: gates by changed files, no leftovers, health check [34, 37]
 
 **M2. Money model**
 14. Categories and budgets API [5, 6]
@@ -168,9 +169,9 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 29. MCP write tools, undo and activity feed [28, 18]
 
 **M4. Release**
-30. Upgrade rehearsal, backup screen and retention [all of M3]
-31. Clone-and-run: README, configuration errors, both CPU architectures [30]
-32. Performance and visual polish [30]
+30. Upgrade rehearsal, backup screen and retention [4, 6, 7]
+31. Clone-and-run: README, configuration errors, both CPU architectures [6, 7]
+32. Performance and visual polish [23–31]
 33. First live deployment, following private notes kept outside the repo [31, 32]
 
 **Factory**
