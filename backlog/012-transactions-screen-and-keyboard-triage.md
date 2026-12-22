@@ -1,11 +1,11 @@
 ---
 id: 12
 title: 'Transactions screen and keyboard triage'
-state: active
+state: merged
 depends: [7, 11, 50]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: 3cfd5f73fa3e31df8672a17a8d21ba29c346f28d
 ---
 
 ## Acceptance

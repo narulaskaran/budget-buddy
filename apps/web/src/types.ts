@@ -37,4 +37,12 @@ export interface Txn {
   recurring?: boolean;
   spreadMonths?: number;
   splits?: SplitPart[];
+  /** An unpaired transfer waiting for "own account, or spending?". */
+  question?: boolean;
+  tags?: string[];
+  note?: string;
+  /** Category ids this merchant usually gets, the likeliest first. */
+  likely?: string[];
+  /** Set for amounts that are not in dollars. */
+  currency?: string;
 }

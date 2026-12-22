@@ -1,4 +1,5 @@
 import { CloseIcon, FilterIcon, SearchIcon } from "@/components/icons";
+import { addFilter } from "@/lib/address";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/types";
 import { CategoryMark } from "./category.tsx";
@@ -24,6 +25,12 @@ export interface FilterField {
   field: string;
   label: string;
   options: FilterOption[];
+  /** A value the list of options can't hold, such as a range of dates. */
+  custom?: { label: string; onSelect: (current?: Filter) => void };
+  /** Names a value that is not among the options. */
+  describe?: (value: string) => string | undefined;
+  /** Only supports "is not", so it cannot be switched to "is". */
+  negatedOnly?: boolean;
 }
 
 export interface FilterSearch {
@@ -48,8 +55,8 @@ export function FilterBar({
   onChange: (filters: Filter[]) => void;
   search?: FilterSearch;
 }) {
-  const same = (a: Filter, b: { field: string; value: string }) =>
-    a.field === b.field && a.value === b.value;
+  const same = (a: Filter, b: Filter) =>
+    a.field === b.field && a.value === b.value && a.negated === b.negated;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       {search && (
@@ -79,26 +86,18 @@ export function FilterBar({
       >
         {fields.map((field) => (
           <SubMenu key={field.field} label={field.label}>
-            {field.options.map((option) => (
-              <MenuItem
-                key={option.id}
-                label={option.label}
-                onSelect={() => {
-                  const next = {
+            <Options
+              field={field}
+              onPick={(value) =>
+                onChange(
+                  addFilter(filters, {
                     field: field.field,
-                    value: option.id,
+                    value,
                     negated: false,
-                  };
-                  if (!filters.some((filter) => same(filter, next)))
-                    onChange([...filters, next]);
-                }}
-              >
-                {option.category && (
-                  <CategoryMark category={option.category} size="sm" />
-                )}
-                {option.label}
-              </MenuItem>
-            ))}
+                  }),
+                )
+              }
+            />
           </SubMenu>
         ))}
       </Menu>
@@ -107,10 +106,13 @@ export function FilterBar({
         const label = field?.label ?? filter.field;
         const option = field?.options.find((o) => o.id === filter.value);
         // A filter can outlive what it names, such as a deleted category.
-        const name = option?.label ?? "something removed";
+        const name =
+          option?.label ??
+          field?.describe?.(filter.value) ??
+          "something removed";
         return (
           <span
-            key={`${filter.field}:${filter.value}`}
+            key={`${filter.field}:${filter.negated ? "not" : "is"}:${filter.value}`}
             role="group"
             aria-label={`${label} ${filter.negated ? "is not" : "is"} ${name}`}
             className={cn(
@@ -121,30 +123,36 @@ export function FilterBar({
             )}
           >
             <span className="shrink-0 pl-3 text-ink-3">{label}</span>
-            <button
-              type="button"
-              title="Switch between is and is not"
-              onClick={() =>
-                onChange(
-                  filters.map((other) =>
-                    same(other, filter)
-                      ? { ...other, negated: !other.negated }
-                      : other,
-                  ),
-                )
-              }
-              className={cn(
-                "mx-1.5 min-h-11 min-w-9 shrink-0 rounded-tag px-1.5 font-semibold md:min-h-6",
-                filter.negated
-                  ? "text-accent-ink md:bg-accent-wash"
-                  : "text-ink-2 hover:bg-sunken",
-              )}
-            >
-              {filter.negated ? "is not" : "is"}
-              <span className="sr-only">
-                , switch to {filter.negated ? "is" : "is not"}
+            {field?.negatedOnly ? (
+              <span className="mx-1.5 shrink-0 rounded-tag px-1.5 font-semibold text-accent-ink md:bg-accent-wash">
+                is not
               </span>
-            </button>
+            ) : (
+              <button
+                type="button"
+                title="Switch between is and is not"
+                onClick={() =>
+                  onChange(
+                    addFilter(
+                      filters,
+                      { ...filter, negated: !filter.negated },
+                      filter,
+                    ),
+                  )
+                }
+                className={cn(
+                  "mx-1.5 min-h-11 min-w-9 shrink-0 rounded-tag px-1.5 font-semibold md:min-h-6",
+                  filter.negated
+                    ? "text-accent-ink md:bg-accent-wash"
+                    : "text-ink-2 hover:bg-sunken",
+                )}
+              >
+                {filter.negated ? "is not" : "is"}
+                <span className="sr-only">
+                  , switch to {filter.negated ? "is" : "is not"}
+                </span>
+              </button>
+            )}
             {option?.category && (
               <CategoryMark
                 category={option.category}
@@ -152,10 +160,32 @@ export function FilterBar({
                 className="mr-1.5 size-6"
               />
             )}
-            <span className="min-w-0 truncate font-medium">{name}</span>
+            {field ? (
+              <Menu
+                trigger={
+                  <button
+                    type="button"
+                    title={`Change ${label.toLowerCase()}`}
+                    className="min-h-11 min-w-0 truncate rounded-tag font-medium hover:underline md:min-h-6"
+                  >
+                    {name}
+                  </button>
+                }
+              >
+                <Options
+                  field={field}
+                  current={filter}
+                  onPick={(value) =>
+                    onChange(addFilter(filters, { ...filter, value }, filter))
+                  }
+                />
+              </Menu>
+            ) : (
+              <span className="min-w-0 truncate font-medium">{name}</span>
+            )}
             <button
               type="button"
-              aria-label={`Remove filter: ${label} ${name}`}
+              aria-label={`Remove filter: ${label} ${filter.negated ? "is not" : "is"} ${name}`}
               onClick={() =>
                 onChange(filters.filter((other) => !same(other, filter)))
               }
@@ -172,5 +202,38 @@ export function FilterBar({
         </Button>
       )}
     </div>
+  );
+}
+
+/** A field's choices, with its own way of typing one if it has it. */
+function Options({
+  field,
+  current,
+  onPick,
+}: {
+  field: FilterField;
+  current?: Filter;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <>
+      {field.options.map((option) => (
+        <MenuItem
+          key={option.id}
+          label={option.label}
+          onSelect={() => onPick(option.id)}
+        >
+          {option.category && (
+            <CategoryMark category={option.category} size="sm" />
+          )}
+          {option.label}
+        </MenuItem>
+      ))}
+      {field.custom && (
+        <MenuItem onSelect={() => field.custom!.onSelect(current)}>
+          {field.custom.label}
+        </MenuItem>
+      )}
+    </>
   );
 }

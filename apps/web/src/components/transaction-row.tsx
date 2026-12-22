@@ -19,6 +19,7 @@ const tagIcon = { width: 12, height: 12, strokeWidth: 2 } as const;
 
 function tags(txn: Txn): ReactNode[] {
   return [
+    txn.currency && <Tag key="currency">{txn.currency}</Tag>,
     txn.needsReview && (
       <Tag key="review" tone="accent">
         Review
@@ -134,7 +135,11 @@ export function TransactionRow({
           <span className="min-w-0 flex-1 truncate text-small text-ink-3">
             {date && `${date} · `}
             {subtitle(txn)}
-            <span className="max-sm:hidden"> · {txn.account}</span>
+            <span className="max-sm:hidden">
+              {" · "}
+              {txn.account}
+              {txn.tags?.map((tag) => ` · #${tag}`)}
+            </span>
           </span>
           {marks.length > 0 && (
             <span className="flex shrink-0 items-center gap-1">
@@ -155,6 +160,7 @@ export function TransactionRow({
   return (
     <div
       data-row
+      data-txn={txn.id}
       data-selected={selected || undefined}
       className={cn(
         "relative flex items-center gap-2 px-4 md:px-5",

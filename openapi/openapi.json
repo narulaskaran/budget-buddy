@@ -1461,6 +1461,29 @@
               },
               "required": ["id", "name"]
             }
+          },
+          "typeReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "amountCents": {
+                  "type": "integer"
+                }
+              },
+              "required": ["categoryId", "amountCents"]
+            }
+          },
+          "recurring": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1480,7 +1503,10 @@
           "reviewed",
           "notes",
           "spreadMonths",
-          "tags"
+          "tags",
+          "typeReason",
+          "splits",
+          "recurring"
         ]
       },
       "TransactionTotals": {

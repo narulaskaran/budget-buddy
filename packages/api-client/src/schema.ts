@@ -361,6 +361,9 @@ export type TransactionListItem = {
   notes: string | null;
   spreadMonths: number;
   tags: { id: string; name: string }[];
+  typeReason: string | null;
+  splits: { categoryId: string | null; amountCents: number }[];
+  recurring: boolean;
 };
 
 export type TransactionTotals = {

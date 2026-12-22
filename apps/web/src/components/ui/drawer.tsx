@@ -1,5 +1,5 @@
 import { Drawer as Base } from "@base-ui/react/drawer";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import { CloseIcon } from "@/components/icons";
 import { usePhone } from "@/lib/use-media";
 import { IconButton } from "./button.tsx";
@@ -12,6 +12,7 @@ export function Drawer({
   children,
   open,
   onOpenChange,
+  initialFocus,
 }: {
   trigger?: ReactElement;
   title: string;
@@ -19,6 +20,8 @@ export function Drawer({
   children: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** What gets the keys when it opens, instead of the close button. */
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const phone = usePhone();
   return (
@@ -32,6 +35,7 @@ export function Drawer({
         <Base.Backdrop className="scrim" />
         <Base.Viewport className="fixed inset-0 z-50 flex items-end justify-end md:items-stretch">
           <Base.Popup
+            initialFocus={initialFocus}
             data-side={phone ? "bottom" : "right"}
             className="drawer-popup flex max-h-[88dvh] w-full flex-col bg-raised shadow-modal md:max-h-none md:w-[27rem]"
           >

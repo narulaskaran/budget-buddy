@@ -14,7 +14,6 @@ import {
   RecurringArt,
   RulesArt,
   SlotsArt,
-  TransactionsArt,
 } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 
@@ -66,19 +65,6 @@ export const OverviewScreen = () => (
   >
     Once a bank is connected you’ll see what’s free to spend, how you’re pacing
     and the few things that need a look.
-  </Empty>
-);
-
-export const TransactionsScreen = () => (
-  <Empty
-    page="Transactions"
-    aside="The household ledger."
-    art={<TransactionsArt />}
-    title="Every purchase, in one place"
-    actions={connect}
-  >
-    Search it, filter it, and clear the To Review pile with a few keys.
-    Connecting a bank brings in up to two years of history.
   </Empty>
 );
 

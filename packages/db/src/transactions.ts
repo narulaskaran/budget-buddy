@@ -46,6 +46,11 @@ export type TransactionListItem = {
   notes: string | null;
   spreadMonths: number;
   tags: TagRow[];
+  /** Why the row has its type: `refund`, `unpaired-transfer`, and so on. */
+  typeReason: string | null;
+  splits: { categoryId: string | null; amountCents: number }[];
+  /** Matched to a recurring bill. */
+  recurring: boolean;
 };
 
 export type TransactionTotals = {
@@ -60,7 +65,10 @@ export type TransactionTotals = {
 const LIST_COLUMNS = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
  t.description, t.account_id AS accountId, a.currency, t.category_id AS categoryId,
  t.category_source AS categorySource, t.type, t.pending, t.excluded,
- t.needs_review AS needsReview, t.reviewed, t.notes, t.spread_months AS spreadMonths
+ t.needs_review AS needsReview, t.reviewed, t.notes, t.spread_months AS spreadMonths,
+ t.type_reason AS typeReason,
+ EXISTS(SELECT 1 FROM recurring_occurrences o WHERE o.matched_transaction_id=t.id
+  AND o.deleted_at IS NULL AND o.status<>'skipped') AS recurring
  FROM transactions t JOIN accounts a ON a.id=t.account_id`;
 
 export function listTransactionsSql(filter: Filter, cursor: boolean) {
@@ -113,7 +121,14 @@ export function listTransactions(
     db,
     items.map((row) => row.id),
   );
-  for (const item of items) item.tags = tags.get(item.id) ?? [];
+  const splits = splitsFor(
+    db,
+    items.map((row) => row.id),
+  );
+  for (const item of items) {
+    item.tags = tags.get(item.id) ?? [];
+    item.splits = splits.get(item.id) ?? [];
+  }
   return takePage(items, page.limit, (row) => row.date);
 }
 
@@ -719,7 +734,33 @@ function asListItem(row: Record<string, unknown>): TransactionListItem {
     notes: (row.notes as string | null) ?? null,
     spreadMonths: Number(row.spreadMonths),
     tags: [],
+    typeReason: (row.typeReason as string | null) ?? null,
+    splits: [],
+    recurring: Boolean(row.recurring),
   };
+}
+
+function splitsFor(db: Db, ids: readonly string[]) {
+  const map = new Map<string, TransactionListItem["splits"]>();
+  if (!ids.length) return map;
+  const rows = db
+    .prepare(
+      `SELECT transaction_id AS id, category_id AS categoryId, amount_cents AS amountCents
+ FROM transaction_splits WHERE deleted_at IS NULL
+ AND transaction_id IN (SELECT value FROM json_each(?))
+ ORDER BY transaction_id, rowid`,
+    )
+    .all(JSON.stringify(ids)) as {
+    id: string;
+    categoryId: string | null;
+    amountCents: number;
+  }[];
+  for (const { id, ...part } of rows) {
+    const list = map.get(id);
+    if (list) list.push(part);
+    else map.set(id, [part]);
+  }
+  return map;
 }
 
 function exact(value: unknown): number {
