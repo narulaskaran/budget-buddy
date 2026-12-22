@@ -21,6 +21,15 @@ Use Node 24. Prefix each pnpm command with `corepack` if pnpm is absent from PAT
 - `pnpm check:release` needs Docker Compose. Commit first. It clones HEAD, builds and probes a temporary deployment and removes it.
 - `pnpm build` builds the web app. `pnpm start` serves it on loopback port 8420.
 
+## Shared machine
+
+This machine runs other services, and several agents work at once. A test that used 20 GB has already taken it down to its last memory.
+
+- Put a hard memory limit on every long, random, large or mutation run, so it fails alone. On Linux with systemd: `systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 <command>`.
+- Run at most four workers. Run one heavy job at a time.
+- Close what each round of a loop opens (databases, servers, browsers) before the next round, not at the end of the test.
+- Memory use must stay flat as a random run gets longer. Check that before you make it long.
+
 ## Before you report
 
 Reviews keep finding these. Each has failed an item already.
