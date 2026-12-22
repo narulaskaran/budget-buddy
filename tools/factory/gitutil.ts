@@ -13,6 +13,12 @@ export type GitResult = { status: number; stdout: Buffer; stderr: string };
 
 const GIT_FLAGS = ["-c", "commit.gpgsign=false", "-c", "core.editor=true"];
 
+export function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value)
+    ? value
+    : `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 export function gitRaw(
   cwd: string,
   args: string[],
@@ -132,6 +138,40 @@ export function treeEntries(
     });
   }
   return map;
+}
+
+export function catFileBatch(
+  repo: string,
+  blobs: string[],
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const unique = [...new Set(blobs)];
+  if (unique.length === 0) return out;
+  const result = gitRaw(repo, ["cat-file", "--batch"], {
+    input: `${unique.join("\n")}\n`,
+  });
+  if (result.status !== 0) {
+    throw new FactoryError(
+      result.stderr.trim() || "git cat-file --batch failed",
+    );
+  }
+  const buf = result.stdout;
+  let pos = 0;
+  for (const requested of unique) {
+    const nl = buf.indexOf(0x0a, pos);
+    if (nl < 0) break;
+    const header = buf.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    if (header.endsWith(" missing")) continue;
+    const parts = header.split(" ");
+    const size = Number(parts[2]);
+    if (!Number.isInteger(size) || size < 0) {
+      throw new FactoryError(`unexpected cat-file header: ${header}`);
+    }
+    out.set(requested, buf.subarray(pos, pos + size).toString("utf8"));
+    pos += size + 1;
+  }
+  return out;
 }
 
 export function changedPaths(repo: string, commit: string): string[] {
