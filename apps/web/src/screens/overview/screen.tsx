@@ -49,6 +49,7 @@ export function toView(page: Page): OverviewData {
     spentByDay: page.pace.flatMap((day) => day.spentCents ?? []),
     paceByDay: pace.includes(null) ? null : (pace as number[]),
     allowanceCents: pace.at(-1) ?? null,
+    projection: page.projection,
     averageCents: month.averageCents,
     averageMonths: month.averageMonths,
     unbudgetedCents: month.unbudgetedSpendCents,

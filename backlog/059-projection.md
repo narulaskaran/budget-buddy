@@ -1,11 +1,11 @@
 ---
 id: 59
 title: "Where the month is heading, and calmer budget bars"
-state: active
+state: merged
 depends: [58]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: ae00c3d202e48c1094a7110ff113e92cba2a3dfc
 ---
 
 ## Acceptance

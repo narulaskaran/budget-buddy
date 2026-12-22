@@ -240,7 +240,6 @@
   }
   [data-mark="today"] {
     background: Highlight;
-    box-shadow: 0 0 0 1.5px Canvas;
   }
   [data-row][data-selected]::before {
     forced-color-adjust: none;

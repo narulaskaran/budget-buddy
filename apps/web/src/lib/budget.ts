@@ -12,7 +12,7 @@ export interface BudgetNumbers {
   rolloverCents?: number;
   /** The server's own figure; without it, worked out from the two above. */
   leftCents?: number;
-  /** Today's day of the month and its length, for the "today" tick. */
+  /** Today's day of the month and its length, to tell whether it runs ahead. */
   day: number;
   daysInMonth: number;
 }

@@ -589,6 +589,23 @@
               "required": ["day", "spentCents", "ceilingCents"]
             }
           },
+          "projection": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "totalCents": {
+                "type": "integer"
+              },
+              "months": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["totalCents", "months"],
+            "description": "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
+          },
           "reviewCount": {
             "type": "integer"
           },
@@ -684,6 +701,7 @@
           "today",
           "summary",
           "pace",
+          "projection",
           "reviewCount",
           "budgets",
           "bills",
@@ -1827,6 +1845,23 @@
               "required": ["day", "spentCents", "ceilingCents"]
             }
           },
+          "projection": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "totalCents": {
+                "type": "integer"
+              },
+              "months": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["totalCents", "months"],
+            "description": "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
+          },
           "reviewCount": {
             "type": "integer"
           },
@@ -2001,6 +2036,7 @@
           "today",
           "summary",
           "pace",
+          "projection",
           "reviewCount",
           "budgets",
           "bills",

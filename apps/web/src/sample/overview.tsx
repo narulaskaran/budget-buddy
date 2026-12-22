@@ -86,6 +86,10 @@ export default function SampleOverview() {
     spentByDay: figures.spentByDay,
     paceByDay: null,
     allowanceCents: figures.allowanceCents,
+    projection: {
+      totalCents: figures.spentCents + 58_000,
+      months: ["2025-12", "2026-01", "2026-02"],
+    },
     averageCents: null,
     averageMonths: [],
     unbudgetedCents: 0,
