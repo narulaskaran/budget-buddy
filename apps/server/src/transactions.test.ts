@@ -497,6 +497,104 @@ test("review queue explains rows, offers likely categories, remembers an answer"
   }
 });
 
+test("detail includes the pair partner, and a missing id is 404", async () => {
+  const ctx = withApp({
+    seed(db) {
+      const ids = seedLedger(db);
+      const card = db
+        .prepare(
+          "INSERT INTO accounts(kind,name,currency) VALUES('credit','Card','USD') RETURNING id",
+        )
+        .pluck()
+        .get() as string;
+      const inflow = db
+        .prepare(
+          `INSERT INTO transactions(account_id,date,amount_cents,merchant,description)
+ VALUES(?, '2026-03-04', 80000, 'Card payment', 'PAYMENT') RETURNING id`,
+        )
+        .pluck()
+        .get(card) as string;
+      const outflow = db
+        .prepare(
+          `INSERT INTO transactions(account_id,date,amount_cents,merchant,description)
+ VALUES(?, '2026-03-04', -80000, 'Card payment', 'PAYMENT') RETURNING id`,
+        )
+        .pluck()
+        .get(ids.checking) as string;
+      db.prepare(
+        "INSERT INTO transfer_pairs(out_id,in_id,derived) VALUES(?,?,0)",
+      ).run(outflow, inflow);
+      retype(db);
+    },
+  });
+  try {
+    const missing = await ctx.app.request(
+      "/api/v1/transactions/00000000-0000-7000-8000-000000000099",
+      { headers: headers() },
+    );
+    expect(missing.status).toBe(404);
+    const outflow = ctx.db
+      .prepare(
+        "SELECT id FROM transactions WHERE amount_cents=-80000 AND merchant='Card payment'",
+      )
+      .pluck()
+      .get() as string;
+    const inflow = ctx.db
+      .prepare(
+        "SELECT id FROM transactions WHERE amount_cents=80000 AND merchant='Card payment'",
+      )
+      .pluck()
+      .get() as string;
+    const detail = await (
+      await ctx.app.request("/api/v1/transactions/" + outflow, {
+        headers: headers(),
+      })
+    ).json();
+    expect(detail.pair.partnerId).toBe(inflow);
+    expect(detail.description).toBe("PAYMENT");
+  } finally {
+    ctx.close();
+  }
+});
+
+test("tags can be created, listed and attached", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const created = await ctx.app.request("/api/v1/tags", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({ name: "shared" }),
+    });
+    expect(created.status).toBe(200);
+    const tag = await created.json();
+    const empty = await ctx.app.request("/api/v1/tags", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({ name: "  " }),
+    });
+    expect(empty.status).toBe(400);
+    const market = ctx.db
+      .prepare("SELECT id FROM transactions WHERE merchant='Market'")
+      .pluck()
+      .get() as string;
+    const patched = await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ tags: [tag.id] }),
+    });
+    expect(patched.status).toBe(200);
+    const listed = await (
+      await ctx.app.request("/api/v1/transactions?tags=" + tag.id, {
+        headers: headers(),
+      })
+    ).json();
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0].tags[0].name).toBe("shared");
+  } finally {
+    ctx.close();
+  }
+});
+
 test("GET transaction routes do not change the database", async () => {
   const ctx = withApp({ seed: seedLedger });
   try {
