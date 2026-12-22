@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
-  activeTransactions,
-  budgetFor,
-  categoryBudget,
   decimalToCents,
   ledgerLines,
   matchPending,
@@ -16,6 +13,8 @@ import {
   spreadAmount,
   typeTransactions,
 } from "../src/index.ts";
+import { budgetFor, categoryBudget } from "../src/budget.ts";
+import { activeTransactions } from "../src/typing.ts";
 import type { Facts, Split, Transaction } from "../src/index.ts";
 import { facts, shuffled, transaction } from "./generate.ts";
 import { forAllSeeds } from "./random.ts";

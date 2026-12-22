@@ -14,11 +14,15 @@ function parseMonth(month: string): { year: number; month: number } {
   return parsed;
 }
 
+const monthLength = (year: number, month: number): number => {
+  if (month === 2)
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+};
+
 export function daysInMonth(month: string): number {
   const { year, month: m } = parseMonth(month);
-  if (m === 2)
-    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
-  return [4, 6, 9, 11].includes(m) ? 30 : 31;
+  return monthLength(year, m);
 }
 
 function parseDate(date: string): { year: number; month: number; day: number } {
@@ -33,7 +37,7 @@ function parseDate(date: string): { year: number; month: number; day: number } {
     month < 1 ||
     month > 12 ||
     day < 1 ||
-    day > daysInMonth(date.slice(0, 7))
+    day > monthLength(year, month)
   ) {
     throw new Error(`Not a calendar date: ${date}`);
   }
@@ -59,7 +63,7 @@ export function addMonths(month: string, count: number): string {
 }
 
 /** Days since a fixed origin (proleptic Gregorian calendar). */
-function dayNumber(date: string): number {
+export function dayNumber(date: string): number {
   const { year, month, day } = parseDate(date);
   // Count years from March so the leap day falls at the end.
   const y = month <= 2 ? year - 1 : year;

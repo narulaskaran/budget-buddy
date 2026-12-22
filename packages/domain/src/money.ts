@@ -1,6 +1,32 @@
 // The connector boundary: Plaid decimals and signs become stored integer cents.
 import type { AccountKind } from "./types.ts";
 
+/** Largest single amount accepted: 10^12 cents, ten billion dollars. */
+export const MAX_CENTS = 1e12;
+
+export function checkCents(cents: number, what: string): void {
+  if (!Number.isInteger(cents) || Math.abs(cents) > MAX_CENTS)
+    throw new Error(`${what} must be whole cents within 10^12: ${cents}`);
+}
+
+/**
+ * Exact sum, whatever the order. Throws rather than return a total that a
+ * number cannot hold to the cent.
+ */
+export function total(values: readonly number[]): number {
+  let sum = 0;
+  let exact = true;
+  for (const v of values) {
+    sum += v;
+    exact &&= Number.isSafeInteger(sum);
+  }
+  // Only a running total that leaves the safe range needs the slow, exact way.
+  if (!exact) sum = Number(values.reduce((acc, v) => acc + BigInt(v), 0n));
+  if (!Number.isSafeInteger(sum))
+    throw new Error(`Total leaves the safe integer range: ${sum}`);
+  return sum;
+}
+
 /** Negation that never produces -0. */
 export const negate = (cents: number): number => (cents === 0 ? 0 : -cents);
 
@@ -20,8 +46,7 @@ export function decimalToCents(value: number): number {
     boundary > 0 ? digits.slice(0, boundary).padEnd(boundary, "0") : "0";
   const next = boundary >= 0 ? (digits[boundary] ?? "0") : "0";
   const cents = Number(kept) + (next >= "5" ? 1 : 0);
-  if (!Number.isSafeInteger(cents))
-    throw new Error(`Amount out of range: ${value}`);
+  if (cents > MAX_CENTS) throw new Error(`Amount out of range: ${value}`);
   return sign ? negate(cents) : cents;
 }
 

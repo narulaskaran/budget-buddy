@@ -1,17 +1,11 @@
 // Transaction typing (SPEC section 5): first match wins, in the spec's order.
-import { daysBetween } from "./dates.ts";
-import { compare, indexById, merchantKey } from "./order.ts";
-import { reconcileSplits } from "./splits.ts";
-import type {
-  Account,
-  Facts,
-  Split,
-  Transaction,
-  TransactionType,
-} from "./types.ts";
-
-export const TRANSFER_WINDOW_DAYS = 5;
-export const REFUND_WINDOW_DAYS = 90;
+import { indexById } from "./order.ts";
+import { pairCandidates } from "./pairing.ts";
+import type { TransferPair } from "./pairing.ts";
+import { matchRefunds } from "./refunds.ts";
+import { reconcileSplits, splitsByParent } from "./splits.ts";
+import { checkFacts } from "./validate.ts";
+import type { Account, Facts, Transaction, TransactionType } from "./types.ts";
 
 export interface Typing {
   type: TransactionType;
@@ -32,11 +26,6 @@ export interface Typing {
   refundOf?: string;
   inheritedCategoryId?: string | null;
   inheritedExcluded?: boolean;
-}
-
-export interface TransferPair {
-  outId: string;
-  inId: string;
 }
 
 /**
@@ -60,6 +49,8 @@ const isCardPayment = (t: Transaction): boolean =>
     t.plaidDetailed?.endsWith("CREDIT_CARD_PAYMENT") ||
     t.plaidPrimary?.endsWith("CREDIT_CARD_PAYMENT"),
   );
+const isOther = (category: string | undefined): boolean =>
+  category === undefined || category === "OTHER" || category === "OTHER_OTHER";
 const isPlaidTransfer = (t: Transaction): boolean =>
   t.plaidPrimary === "TRANSFER_IN" || t.plaidPrimary === "TRANSFER_OUT";
 
@@ -86,7 +77,8 @@ const isLoanInflow = (
  * such a row may be the uncategorised side of a transfer.
  */
 const isBlank = (t: Transaction): boolean =>
-  (t.plaidPrimary === undefined || t.plaidPrimary === "OTHER") &&
+  isOther(t.plaidPrimary) &&
+  isOther(t.plaidDetailed) &&
   !["user", "rule", "agent"].includes(t.categorySource ?? "");
 
 export function recurringTransactionIds(
@@ -110,13 +102,17 @@ export function recurringTransactionIds(
  * than a transfer, recurring matches that are not card payments, and inflows to
  * loan accounts are never paired.
  */
-export function pairTransfers(
-  facts: Pick<Facts, "accounts" | "transactions" | "occurrences">,
+export function pairTransfers(facts: Facts): TransferPair[] {
+  checkFacts(facts);
+  return pairRows(facts);
+}
+
+export function pairRows(
+  facts: Facts,
+  active = activeTransactions(facts.transactions),
 ): TransferPair[] {
   const accounts = indexById(facts.accounts, "account");
   const recurring = recurringTransactionIds(facts.occurrences);
-  const categorised = (t: Transaction): number =>
-    isPlaidTransfer(t) || isCardPayment(t) ? 1 : 0;
   const mayPair = (t: Transaction): boolean => {
     const chosen = chosenType(t);
     if (chosen) return chosen.type === "transfer";
@@ -124,67 +120,26 @@ export function pairTransfers(
     if (isCardPayment(t)) return true;
     return !recurring.has(t.id) && (isPlaidTransfer(t) || isBlank(t));
   };
-  const pool = activeTransactions(facts.transactions).filter(mayPair);
-  const inflows = new Map<number, Transaction[]>();
-  for (const t of pool) {
-    if (t.amountCents > 0)
-      inflows.set(t.amountCents, [...(inflows.get(t.amountCents) ?? []), t]);
-  }
-
-  const candidates = pool
-    .filter((out) => out.amountCents < 0)
-    .flatMap((out) =>
-      (inflows.get(-out.amountCents) ?? []).map((into) => ({
-        out,
-        into,
-        sides: categorised(out) + categorised(into),
-        gap: Math.abs(daysBetween(out.date, into.date)),
-      })),
-    )
-    .filter(
-      ({ out, into, sides, gap }) =>
-        sides > 0 &&
-        gap <= TRANSFER_WINDOW_DAYS &&
-        out.accountId !== into.accountId &&
-        accounts.get(out.accountId)?.currency ===
-          accounts.get(into.accountId)?.currency,
-    )
-    .sort(
-      (a, b) =>
-        b.sides - a.sides ||
-        a.gap - b.gap ||
-        compare(a.out.date, b.out.date) ||
-        compare(a.out.id, b.out.id) ||
-        compare(a.into.date, b.into.date) ||
-        compare(a.into.id, b.into.id),
-    );
-
-  const used = new Set<string>();
-  const pairs: TransferPair[] = [];
-  for (const { out, into } of candidates) {
-    if (used.has(out.id) || used.has(into.id)) continue;
-    used.add(out.id).add(into.id);
-    pairs.push({ outId: out.id, inId: into.id });
-  }
-  return pairs.sort((a, b) => compare(a.outId, b.outId));
+  const candidates = active.filter(mayPair).map((t) => ({
+    transaction: t,
+    categorised: isPlaidTransfer(t) || isCardPayment(t),
+  }));
+  return pairCandidates(candidates, accounts);
 }
 
 /** Types every active transaction, keyed by id. */
-export function typeTransactions(
-  facts: Pick<
-    Facts,
-    | "accounts"
-    | "transactions"
-    | "splits"
-    | "occurrences"
-    | "categories"
-    | "groups"
-  >,
+export function typeTransactions(facts: Facts): Map<string, Typing> {
+  checkFacts(facts);
+  return typeRows(facts);
+}
+
+export function typeRows(
+  facts: Facts,
+  active = activeTransactions(facts.transactions),
 ): Map<string, Typing> {
-  const active = activeTransactions(facts.transactions);
   const recurring = recurringTransactionIds(facts.occurrences);
   const partner = new Map<string, string>();
-  for (const { outId, inId } of pairTransfers(facts))
+  for (const { outId, inId } of pairRows(facts, active))
     partner.set(outId, inId).set(inId, outId);
 
   const accounts = indexById(facts.accounts, "account");
@@ -238,12 +193,7 @@ export function typeTransactions(
       .filter((c) => c.excluded || excludedGroups.has(c.groupId))
       .map((c) => c.id),
   );
-  const splitsOf = new Map<string, Split[]>();
-  for (const s of facts.splits)
-    splitsOf.set(s.transactionId, [
-      ...(splitsOf.get(s.transactionId) ?? []),
-      s,
-    ]);
+  const splitsOf = splitsByParent(facts.splits);
   const hidden = (categoryId: string | null): boolean =>
     categoryId !== null && excludedCategories.has(categoryId);
   /** None of the purchase counts: it, or every one of its parts, is excluded. */
@@ -257,51 +207,25 @@ export function typeTransactions(
       : hidden(t.categoryId);
   };
 
-  const purchases = new Map<string, Transaction[]>();
-  const merchantAccount = (t: Transaction): string =>
-    JSON.stringify([t.accountId, merchantKey(t.merchant)]);
+  const matches = matchRefunds(
+    // Only rows no earlier step explains, so never Plaid income or a transfer.
+    active.filter(
+      (t) => t.amountCents > 0 && typings.get(t.id)?.reason === "default",
+    ),
+    active.filter(
+      (t) => t.amountCents < 0 && typings.get(t.id)?.type === "regular",
+    ),
+    isExcluded,
+  );
   for (const t of active) {
-    if (
-      t.amountCents < 0 &&
-      typings.get(t.id)?.type === "regular" &&
-      merchantKey(t.merchant)
-    ) {
-      purchases.set(merchantAccount(t), [
-        ...(purchases.get(merchantAccount(t)) ?? []),
-        t,
-      ]);
-    }
-  }
-
-  // Refunds are taken oldest first, and together never exceed their purchase.
-  const refunded = new Map<string, number>();
-  for (const t of [...active].sort(
-    (a, b) => compare(a.date, b.date) || compare(a.id, b.id),
-  )) {
-    const current = typings.get(t.id);
-    // Only rows no earlier step explains, and that Plaid calls neither income nor a transfer.
-    if (t.amountCents <= 0 || current?.reason !== "default") continue;
-    const [purchase] = (purchases.get(merchantAccount(t)) ?? [])
-      .filter((p) => {
-        const age = daysBetween(p.date, t.date);
-        const left = -p.amountCents - (refunded.get(p.id) ?? 0);
-        return age >= 0 && age <= REFUND_WINDOW_DAYS && t.amountCents <= left;
-      })
-      // Prefer a counted purchase, then the same amount, then the latest one.
-      .sort(
-        (a, b) =>
-          Number(isExcluded(a)) - Number(isExcluded(b)) ||
-          Number(b.amountCents === -t.amountCents) -
-            Number(a.amountCents === -t.amountCents) ||
-          compare(b.date, a.date) ||
-          compare(a.id, b.id),
-      );
-    if (!purchase) continue;
-    refunded.set(purchase.id, (refunded.get(purchase.id) ?? 0) + t.amountCents);
-    const ownCategory = ["user", "rule", "agent"].includes(
+    const match = matches.get(t.id);
+    if (!match) continue;
+    const { purchase } = match;
+    const split = splitsOf.has(purchase.id);
+    // Automation's category does not survive a split purchase, only the user's.
+    const ownCategory = (split ? ["user"] : ["user", "rule", "agent"]).includes(
       t.categorySource ?? "",
     );
-    const split = splitsOf.has(purchase.id);
     typings.set(t.id, {
       type: "regular",
       reason: "refund",
@@ -312,7 +236,7 @@ export function typeTransactions(
         ? {}
         : {
             inheritedCategoryId: split ? null : purchase.categoryId,
-            inheritedExcluded: isExcluded(purchase),
+            inheritedExcluded: match.excluded,
           }),
     });
   }

@@ -96,6 +96,10 @@ export interface Occurrence {
   matchedTransactionId?: string;
 }
 
+/**
+ * Investment transactions do not belong here: they feed investment views only,
+ * never spending.
+ */
 export interface Facts {
   accounts: Account[];
   groups: CategoryGroup[];
@@ -107,4 +111,6 @@ export interface Facts {
   rollovers: Rollover[];
   occurrences: Occurrence[];
   budgetingOff?: boolean;
+  /** When bank history starts. Without it, the earliest transaction's date. */
+  historyStartDate?: string;
 }

@@ -9,12 +9,12 @@ import {
   matchPending,
   monthOf,
   monthSummary,
-  paced,
   pairTransfers,
   splitError,
   spreadAmount,
   typeTransactions,
 } from "../src/index.ts";
+import { paced } from "../src/budget.ts";
 import type { Facts, Transaction } from "../src/index.ts";
 
 const account = (id: string, currency = "USD") => ({

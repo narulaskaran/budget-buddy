@@ -1,13 +1,15 @@
 // Ledger lines: the one analytical view every total is computed from.
 import { addMonths, firstDay, monthOf } from "./dates.ts";
 import { compare, indexById } from "./order.ts";
-import { reconcileSplits, spreadAmount } from "./splits.ts";
+import { reconcileSplits, splitsByParent, spreadAmount } from "./splits.ts";
 import {
   activeTransactions,
   recurringTransactionIds,
-  typeTransactions,
+  typeRows,
 } from "./typing.ts";
-import type { Facts, TransactionType } from "./types.ts";
+import type { Typing } from "./typing.ts";
+import { checkFacts } from "./validate.ts";
+import type { Facts, Transaction, TransactionType } from "./types.ts";
 
 export interface LedgerLine {
   transactionId: string;
@@ -51,34 +53,48 @@ export const isSpend = (line: LedgerLine): boolean =>
 
 /** Ordered by budget date, transaction and split. */
 export function ledgerLines(facts: Facts): LedgerLine[] {
+  checkFacts(facts);
+  const active = activeTransactions(facts.transactions);
+  return buildLines(facts, active, typeRows(facts, active));
+}
+
+export function buildLines(
+  facts: Facts,
+  active: readonly Transaction[],
+  typings: ReadonlyMap<string, Typing>,
+): LedgerLine[] {
   const accounts = indexById(facts.accounts, "account");
-  indexById(facts.splits, "split");
-  const typings = typeTransactions(facts);
   const excluded = excludedCategoryIds(facts);
   const recurring = recurringTransactionIds(facts.occurrences);
 
-  const lines = activeTransactions(facts.transactions).flatMap((t) => {
+  const splitsOf = splitsByParent(facts.splits);
+  // Filled in transaction and split order, so only the dates need sorting.
+  const byDate = new Map<string, LedgerLine[]>();
+
+  for (const t of active) {
     const account = accounts.get(t.accountId);
     const typing = typings.get(t.id);
     if (!account || !typing)
       throw new Error(`Transaction ${t.id} has no known account`);
-    const splits = reconcileSplits(t, facts.splits);
-    const own = typing.inheritedCategoryId;
+    const own = splitsOf.get(t.id);
+    const splits = own ? reconcileSplits(t, own) : [];
+    const inherited = typing.inheritedCategoryId;
     const parts = splits.length
-      ? splits
+      ? splits.sort((a, b) => compare(a.id, b.id))
       : [
           {
             id: null,
-            categoryId: own === undefined ? t.categoryId : own,
+            categoryId: inherited === undefined ? t.categoryId : inherited,
             amountCents: t.amountCents,
             excluded: false,
             flagged: false,
           },
         ];
 
-    return parts.flatMap((part) =>
-      spreadAmount(part.amountCents, t.spreadMonths ?? 1).map(
-        (amountCents, i): LedgerLine => ({
+    for (const part of parts) {
+      const amounts = spreadAmount(part.amountCents, t.spreadMonths ?? 1);
+      amounts.forEach((amountCents, i) => {
+        const line: LedgerLine = {
           transactionId: t.id,
           splitId: part.id,
           accountId: t.accountId,
@@ -99,15 +115,13 @@ export function ledgerLines(facts: Facts): LedgerLine[] {
           recurring: recurring.has(t.id),
           needsReview: typing.needsReview || Boolean(part.flagged),
           unanswered: typing.reason === "unpaired-transfer",
-        }),
-      ),
-    );
-  });
+        };
+        const day = byDate.get(line.budgetDate);
+        if (day) day.push(line);
+        else byDate.set(line.budgetDate, [line]);
+      });
+    }
+  }
 
-  return lines.sort(
-    (a, b) =>
-      compare(a.budgetDate, b.budgetDate) ||
-      compare(a.transactionId, b.transactionId) ||
-      compare(a.splitId ?? "", b.splitId ?? ""),
-  );
+  return [...byDate.keys()].sort(compare).flatMap((date) => byDate.get(date)!);
 }

@@ -1,7 +1,9 @@
 // Net worth is the sum of account balances. Holdings are never added to it.
 import { CURRENCY } from "./ledger.ts";
+import { total } from "./money.ts";
 import { indexById } from "./order.ts";
 import type { Account } from "./types.ts";
+import { checkAccounts } from "./validate.ts";
 
 export interface NetWorth {
   totalCents: number;
@@ -12,6 +14,8 @@ export interface NetWorth {
 }
 
 export function netWorth(accounts: readonly Account[]): NetWorth {
+  checkAccounts(accounts);
+  const balances: number[] = [];
   const result: NetWorth = {
     totalCents: 0,
     unknownAccountIds: [],
@@ -22,7 +26,8 @@ export function netWorth(accounts: readonly Account[]): NetWorth {
       result.foreignAccountIds.push(account.id);
     else if (account.balanceCents === null)
       result.unknownAccountIds.push(account.id);
-    else result.totalCents += account.balanceCents;
+    else balances.push(account.balanceCents);
   }
+  result.totalCents = total(balances);
   return result;
 }

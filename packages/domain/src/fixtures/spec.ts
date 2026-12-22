@@ -110,7 +110,7 @@ const roommatePayment: Transaction = {
   accountId: "checking",
   date: "2026-03-04",
   amountCents: 100000,
-  merchant: "Riley Park",
+  merchant: "Roommate",
   pending: false,
   categoryId: "rent",
   categorySource: "user",
@@ -224,7 +224,7 @@ const zelle: Transaction = {
   accountId: "checking",
   date: "2026-03-01",
   amountCents: -150000,
-  merchant: "Zelle to J. Rivera",
+  merchant: "Zelle rent payment",
   pending: false,
   categoryId: null,
   plaidPrimary: "TRANSFER_OUT",
@@ -545,6 +545,8 @@ export const specScenarios: Scenario[] = [
             },
           ],
         },
+        // Explains the brokerage balance; net worth never adds it.
+        holdings: [{ accountId: "brokerage", valueCents: 950000 }],
         expected: {
           netWorth: {
             totalCents: 1000000,

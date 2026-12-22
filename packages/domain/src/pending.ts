@@ -1,8 +1,9 @@
 // Pending to posted: whose user edits carry over to which posted row. Totals
 // never depend on the answer.
 import { daysBetween } from "./dates.ts";
-import { byId, merchantKey } from "./order.ts";
+import { byId, indexById, merchantKey } from "./order.ts";
 import type { Transaction } from "./types.ts";
+import { checkTransaction } from "./validate.ts";
 
 export const PENDING_WINDOW_DAYS = 10;
 
@@ -23,6 +24,7 @@ function amountFits(pendingCents: number, postedCents: number): boolean {
 
 const isCandidate = (pending: Transaction, posted: Transaction): boolean =>
   pending.accountId === posted.accountId &&
+  merchantKey(pending.merchant) !== "" &&
   merchantKey(pending.merchant) === merchantKey(posted.merchant) &&
   Math.abs(daysBetween(pending.date, posted.date)) <= PENDING_WINDOW_DAYS &&
   amountFits(pending.amountCents, posted.amountCents);
@@ -36,6 +38,9 @@ export function matchPending(
   removedPending: readonly Transaction[],
   posted: readonly Transaction[],
 ): PendingMatches {
+  const both = [...removedPending, ...posted];
+  indexById(both, "transaction");
+  for (const t of both) checkTransaction(t);
   const rows = byId(posted.filter((p) => !p.pending));
   const unlinked = rows.filter((p) => p.pendingTransactionId === undefined);
   const result: PendingMatches = { carry: [], ask: [], unmatched: [] };

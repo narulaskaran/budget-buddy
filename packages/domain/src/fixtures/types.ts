@@ -59,6 +59,8 @@ export interface Step {
   label: string;
   asOf: string;
   facts: Facts;
+  /** What investment accounts hold. No total reads it. */
+  holdings?: { accountId: string; valueCents: number }[];
   expected: Expected;
 }
 
