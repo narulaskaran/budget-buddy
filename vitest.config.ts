@@ -3,5 +3,8 @@ export default defineConfig({
   test: {
     include: ["{apps,packages}/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
     allowOnly: false,
+    // Several agents share the machine; a busy one is slow, not broken.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

@@ -141,6 +141,76 @@
           "foreignCurrencies"
         ]
       },
+      "Budgets": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "budgetingOff": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryBudget"
+            }
+          }
+        },
+        "required": ["month", "budgetingOff", "items"]
+      },
+      "CategoryBudget": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "budgeted": {
+            "type": "boolean"
+          },
+          "budgetCents": {
+            "type": "integer"
+          },
+          "rolloverInCents": {
+            "type": "integer"
+          },
+          "effectiveCents": {
+            "type": "integer"
+          },
+          "netSpendCents": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["this-month", "from-now-on", null]
+          },
+          "baselineCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "overrideCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rolloverStartMonth": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "categoryId",
+          "budgeted",
+          "budgetCents",
+          "rolloverInCents",
+          "effectiveCents",
+          "netSpendCents",
+          "source",
+          "baselineCents",
+          "overrideCents",
+          "rolloverStartMonth"
+        ]
+      },
       "CategoryGroup": {
         "type": "object",
         "properties": {
@@ -337,6 +407,136 @@
           "action",
           "securityName",
           "ticker"
+        ]
+      },
+      "MonthSummary": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "day": {
+            "type": "integer"
+          },
+          "daysInMonth": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["budget", "no-budget"]
+          },
+          "netSpendCents": {
+            "type": "integer"
+          },
+          "nonRecurringSpendCents": {
+            "type": "integer"
+          },
+          "spentToDateCents": {
+            "type": "integer"
+          },
+          "recurringPaidCents": {
+            "type": "integer"
+          },
+          "recurringExpectedCents": {
+            "type": "integer"
+          },
+          "budgetCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "freeToSpendCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "paceCeilingCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "unbudgetedSpendCents": {
+            "type": "integer"
+          },
+          "unansweredOutCents": {
+            "type": "integer"
+          },
+          "unansweredInCents": {
+            "type": "integer"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryId": {
+                  "type": "string"
+                },
+                "budgeted": {
+                  "type": "boolean"
+                },
+                "budgetCents": {
+                  "type": "integer"
+                },
+                "rolloverInCents": {
+                  "type": "integer"
+                },
+                "effectiveCents": {
+                  "type": "integer"
+                },
+                "netSpendCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "categoryId",
+                "budgeted",
+                "budgetCents",
+                "rolloverInCents",
+                "effectiveCents",
+                "netSpendCents"
+              ]
+            }
+          },
+          "averageCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "averagePaceCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "averageMonths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "foreignAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "day",
+          "daysInMonth",
+          "mode",
+          "netSpendCents",
+          "nonRecurringSpendCents",
+          "spentToDateCents",
+          "recurringPaidCents",
+          "recurringExpectedCents",
+          "budgetCents",
+          "freeToSpendCents",
+          "paceCeilingCents",
+          "unbudgetedSpendCents",
+          "unansweredOutCents",
+          "unansweredInCents",
+          "categories",
+          "averageCents",
+          "averagePaceCents",
+          "averageMonths",
+          "foreignAccountIds"
         ]
       },
       "NetWorth": {
@@ -1395,6 +1595,421 @@
         }
       }
     },
+    "/api/v1/budgets": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "description": "Calendar month as YYYY-MM"
+            },
+            "required": true,
+            "description": "Calendar month as YYYY-MM",
+            "name": "month",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Budgets for a month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/budgets/suggestions": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "description": "Calendar month as YYYY-MM"
+            },
+            "required": true,
+            "description": "Calendar month as YYYY-MM",
+            "name": "month",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Copy-forward suggestion, never applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "categoryId": {
+                            "type": "string"
+                          },
+                          "amountCents": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        },
+                        "required": ["categoryId", "amountCents"]
+                      }
+                    }
+                  },
+                  "required": ["month", "months", "applied", "items"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/budgets/{id}": {
+      "put": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string"
+                  },
+                  "amountCents": {
+                    "type": "integer"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": ["this-month", "from-now-on"]
+                  }
+                },
+                "required": ["month", "amountCents", "scope"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated budgets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "description": "Calendar month as YYYY-MM"
+            },
+            "required": true,
+            "description": "Calendar month as YYYY-MM",
+            "name": "month",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["this-month", "from-now-on"]
+            },
+            "required": true,
+            "name": "scope",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cleared budget",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/rollover": {
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["on", "off", "reset"]
+                  },
+                  "month": {
+                    "type": "string"
+                  }
+                },
+                "required": ["mode"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated rollover",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "groupId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "emoji": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "colour": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "position": {
+                      "type": "integer"
+                    },
+                    "excluded": {
+                      "type": "boolean"
+                    },
+                    "rolloverStartMonth": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "groupId",
+                    "name",
+                    "emoji",
+                    "colour",
+                    "position",
+                    "excluded",
+                    "rolloverStartMonth"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/budgeting": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Whether budgeting is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "off": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["off"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "off": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["off"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated budgeting switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "off": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["off"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/category-groups": {
       "get": {
         "parameters": [
@@ -1445,7 +2060,601 @@
             }
           },
           "400": {
-            "description": "Invalid query",
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "colour": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "position": {
+                    "type": "integer"
+                  },
+                  "excluded": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/category-groups/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "colour": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "position": {
+                    "type": "integer"
+                  },
+                  "excluded": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "deleted"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/category-groups/{id}/merge": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "intoId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["intoId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Merged group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "colour": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "position": {
+                    "type": "integer"
+                  },
+                  "excluded": {
+                    "type": "boolean"
+                  },
+                  "groupId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "moveToId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Category"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["id", "deleted"]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "colour": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "position": {
+                    "type": "integer"
+                  },
+                  "excluded": {
+                    "type": "boolean"
+                  },
+                  "groupId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["name", "groupId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/merge": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "intoId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["intoId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Merged category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1603,6 +2812,43 @@
           },
           "404": {
             "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/months/{month}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "required": true,
+            "name": "month",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Month summary for Overview and Budgets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid month",
             "content": {
               "application/json": {
                 "schema": {

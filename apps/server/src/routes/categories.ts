@@ -1,10 +1,23 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { HttpBindings } from "@hono/node-server";
-import { listCategoryGroups } from "@budget-buddy/db/categories";
-import { CursorError } from "@budget-buddy/db/cursor";
+import {
+  getCategory,
+  getCategoryGroup,
+  listCategoryGroups,
+} from "@budget-buddy/db/categories";
+import {
+  createCategory,
+  createGroup,
+  deleteCategory,
+  deleteGroup,
+  mergeCategories,
+  mergeGroups,
+  updateCategory,
+  updateGroup,
+} from "@budget-buddy/db/catalog";
 import type { AppDeps } from "../app.ts";
-import { ApiError } from "../errors.ts";
 import { ErrorSchema, PageQuery } from "./common.ts";
+import { fromCatalog } from "./catalog.ts";
 
 const CategorySchema = z
   .object({
@@ -31,6 +44,32 @@ const CategoryGroupSchema = z
   })
   .openapi("CategoryGroup");
 
+const IdParam = z.object({ id: z.string().min(1) });
+
+const GroupWrite = z.object({
+  name: z.string().optional(),
+  emoji: z.string().nullable().optional(),
+  colour: z.string().nullable().optional(),
+  position: z.number().int().optional(),
+  excluded: z.boolean().optional(),
+});
+
+const CategoryWrite = GroupWrite.extend({
+  groupId: z.string().optional(),
+});
+
+const MergeBody = z.object({ intoId: z.string().min(1) });
+const DeleteQuery = z.object({ moveToId: z.string().min(1).optional() });
+
+const error = {
+  description: "Invalid request",
+  content: { "application/json": { schema: ErrorSchema } },
+};
+const missing = {
+  description: "Not found",
+  content: { "application/json": { schema: ErrorSchema } },
+};
+
 const groupsRoute = createRoute({
   method: "get",
   path: "/api/v1/category-groups",
@@ -47,10 +86,184 @@ const groupsRoute = createRoute({
         },
       },
     },
-    400: {
-      description: "Invalid query",
-      content: { "application/json": { schema: ErrorSchema } },
+    400: error,
+  },
+});
+
+const createGroupRoute = createRoute({
+  method: "post",
+  path: "/api/v1/category-groups",
+  request: {
+    body: {
+      content: {
+        "application/json": { schema: GroupWrite.extend({ name: z.string() }) },
+      },
     },
+  },
+  responses: {
+    200: {
+      description: "Created group",
+      content: { "application/json": { schema: CategoryGroupSchema } },
+    },
+    400: error,
+  },
+});
+
+const patchGroupRoute = createRoute({
+  method: "patch",
+  path: "/api/v1/category-groups/{id}",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: GroupWrite } } },
+  },
+  responses: {
+    200: {
+      description: "Updated group",
+      content: { "application/json": { schema: CategoryGroupSchema } },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const mergeGroupRoute = createRoute({
+  method: "post",
+  path: "/api/v1/category-groups/{id}/merge",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: MergeBody } } },
+  },
+  responses: {
+    200: {
+      description: "Merged group",
+      content: { "application/json": { schema: CategoryGroupSchema } },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const deleteGroupRoute = createRoute({
+  method: "delete",
+  path: "/api/v1/category-groups/{id}",
+  request: { params: IdParam },
+  responses: {
+    200: {
+      description: "Deleted group",
+      content: {
+        "application/json": {
+          schema: z.object({ id: z.string(), deleted: z.boolean() }),
+        },
+      },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const createCategoryRoute = createRoute({
+  method: "post",
+  path: "/api/v1/categories",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: CategoryWrite.extend({
+            name: z.string(),
+            groupId: z.string(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Created category",
+      content: { "application/json": { schema: CategorySchema } },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const patchCategoryRoute = createRoute({
+  method: "patch",
+  path: "/api/v1/categories/{id}",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: CategoryWrite } } },
+  },
+  responses: {
+    200: {
+      description: "Updated category",
+      content: { "application/json": { schema: CategorySchema } },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const mergeCategoryRoute = createRoute({
+  method: "post",
+  path: "/api/v1/categories/{id}/merge",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: MergeBody } } },
+  },
+  responses: {
+    200: {
+      description: "Merged category",
+      content: { "application/json": { schema: CategorySchema } },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const deleteCategoryRoute = createRoute({
+  method: "delete",
+  path: "/api/v1/categories/{id}",
+  request: { params: IdParam, query: DeleteQuery },
+  responses: {
+    200: {
+      description: "Deleted category",
+      content: {
+        "application/json": {
+          schema: z.union([
+            CategorySchema,
+            z.object({ id: z.string(), deleted: z.boolean() }),
+          ]),
+        },
+      },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const getCategoryRoute = createRoute({
+  method: "get",
+  path: "/api/v1/categories/{id}",
+  request: { params: IdParam },
+  responses: {
+    200: {
+      description: "Category",
+      content: { "application/json": { schema: CategorySchema } },
+    },
+    404: missing,
+  },
+});
+
+const getGroupRoute = createRoute({
+  method: "get",
+  path: "/api/v1/category-groups/{id}",
+  request: { params: IdParam },
+  responses: {
+    200: {
+      description: "Category group",
+      content: { "application/json": { schema: CategoryGroupSchema } },
+    },
+    404: missing,
   },
 });
 
@@ -60,25 +273,117 @@ export function registerCategories(
 ) {
   app.openapi(groupsRoute, (c) => {
     const query = c.req.valid("query");
-    try {
-      return c.json(
+    return c.json(
+      fromCatalog(() =>
         listCategoryGroups(deps.db, {
           cursor: query.cursor,
           limit: query.limit ?? 50,
         }),
-        200,
-      );
-    } catch (error) {
-      if (error instanceof CursorError)
-        throw new ApiError(
-          400,
-          "validation_error",
-          "Check the highlighted fields.",
-          {
-            cursor: "Enter a valid cursor.",
-          },
-        );
-      throw error;
-    }
+      ),
+      200,
+    );
   });
+  app.openapi(getGroupRoute, (c) => {
+    const { id } = c.req.valid("param");
+    const group = getCategoryGroup(deps.db, id);
+    if (!group)
+      return c.json(
+        {
+          error: {
+            code: "not_found",
+            message: "That group does not exist.",
+          },
+        },
+        404,
+      );
+    return c.json(group, 200);
+  });
+  app.openapi(createGroupRoute, (c) =>
+    c.json(
+      fromCatalog(() => createGroup(deps.db, c.req.valid("json"))),
+      200,
+    ),
+  );
+  app.openapi(patchGroupRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        updateGroup(deps.db, c.req.valid("param").id, c.req.valid("json")),
+      ),
+      200,
+    ),
+  );
+  app.openapi(mergeGroupRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        mergeGroups(
+          deps.db,
+          c.req.valid("param").id,
+          c.req.valid("json").intoId,
+        ),
+      ),
+      200,
+    ),
+  );
+  app.openapi(deleteGroupRoute, (c) =>
+    c.json(
+      fromCatalog(() => deleteGroup(deps.db, c.req.valid("param").id)),
+      200,
+    ),
+  );
+  app.openapi(getCategoryRoute, (c) => {
+    const category = getCategory(deps.db, c.req.valid("param").id);
+    if (!category)
+      return c.json(
+        {
+          error: {
+            code: "not_found",
+            message: "That category does not exist.",
+          },
+        },
+        404,
+      );
+    return c.json(category, 200);
+  });
+  app.openapi(createCategoryRoute, (c) =>
+    c.json(
+      fromCatalog(() => createCategory(deps.db, c.req.valid("json"))),
+      200,
+    ),
+  );
+  app.openapi(patchCategoryRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        updateCategory(deps.db, c.req.valid("param").id, c.req.valid("json")),
+      ),
+      200,
+    ),
+  );
+  app.openapi(mergeCategoryRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        mergeCategories(
+          deps.db,
+          c.req.valid("param").id,
+          c.req.valid("json").intoId,
+          undefined,
+          deps.today(),
+        ),
+      ),
+      200,
+    ),
+  );
+  app.openapi(deleteCategoryRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        deleteCategory(
+          deps.db,
+          c.req.valid("param").id,
+          c.req.valid("query").moveToId,
+          undefined,
+          deps.today(),
+        ),
+      ),
+      200,
+    ),
+  );
 }

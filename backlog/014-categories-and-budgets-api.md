@@ -1,11 +1,11 @@
 ---
 id: 14
 title: 'Categories and budgets API'
-state: active
+state: merged
 depends: [5, 6]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: claude-opus-5-6
+commit: ce76dbf2c8784787ca7f0e0d6cad3ae20ad5db54
 ---
 
 ## Acceptance

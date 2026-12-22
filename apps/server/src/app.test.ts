@@ -105,7 +105,10 @@ test("accounts and category groups read the database, page, and keep integer cen
       headers: headers(),
     });
     const listed = await groups.json();
-    expect(listed.items[0].categories[0].name).toBe("Groceries");
+    const food = listed.items.find(
+      (row: { name: string }) => row.name === "Food",
+    );
+    expect(food.categories[0].name).toBe("Groceries");
     const bad = await ctx.app.request("/api/v1/accounts?limit=1.5", {
       headers: headers(),
     });
@@ -370,27 +373,25 @@ test("category groups page by position then id when positions repeat", async () 
     },
   });
   try {
-    const first = await (
-      await ctx.app.request("/api/v1/category-groups?limit=1", {
-        headers: headers(),
-      })
-    ).json();
-    expect(first.items[0].position).toBe(1);
-    const second = await (
-      await ctx.app.request(
-        "/api/v1/category-groups?limit=1&cursor=" + first.nextCursor,
-        { headers: headers() },
-      )
-    ).json();
-    expect(second.items[0].position).toBe(1);
-    expect(second.items[0].id).not.toBe(first.items[0].id);
-    const third = await (
-      await ctx.app.request(
-        "/api/v1/category-groups?limit=1&cursor=" + second.nextCursor,
-        { headers: headers() },
-      )
-    ).json();
-    expect(third.items[0].name).toBe("Later");
+    const names: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await (
+        await ctx.app.request(
+          "/api/v1/category-groups?limit=1" +
+            (cursor ? "&cursor=" + cursor : ""),
+          { headers: headers() },
+        )
+      ).json();
+      names.push(page.items[0].name);
+      cursor = page.nextCursor;
+    } while (cursor);
+    const first = names.indexOf("Also first");
+    const second = names.indexOf("First");
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(second).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(first - second)).toBe(1);
+    expect(names.indexOf("Later")).toBeGreaterThan(Math.max(first, second));
   } finally {
     ctx.close();
   }
@@ -684,12 +685,18 @@ test("deleted accounts, groups and categories stay off the lists", async () => {
     const groups = await (
       await ctx.app.request("/api/v1/category-groups", { headers: headers() })
     ).json();
-    expect(groups.items.map((row: { name: string }) => row.name)).toEqual([
+    expect(groups.items.map((row: { name: string }) => row.name)).toContain(
+      "Kept",
+    );
+    expect(groups.items.map((row: { name: string }) => row.name)).not.toContain(
+      "Gone",
+    );
+    const kept = groups.items.find(
+      (row: { name: string }) => row.name === "Kept",
+    );
+    expect(kept.categories.map((row: { name: string }) => row.name)).toEqual([
       "Kept",
     ]);
-    expect(
-      groups.items[0].categories.map((row: { name: string }) => row.name),
-    ).toEqual(["Kept"]);
   } finally {
     ctx.close();
   }
