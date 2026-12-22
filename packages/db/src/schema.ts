@@ -543,7 +543,8 @@ export const suggestions = table("ai_suggestions", {
 });
 export const views = table("saved_views", {
   ...named(),
-  filters: text().notNull(),
+  /** The whole question and how to show it, as JSON, not only its filters. */
+  config: text("filters").notNull(),
 });
 export const dashboards = table("dashboards", named());
 export const widgets = table("dashboard_widgets", {

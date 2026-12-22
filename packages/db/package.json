@@ -36,6 +36,7 @@
     "./filters": "./src/filters.ts",
     "./transactions": "./src/transactions.ts",
     "./tags": "./src/tags.ts",
+    "./views": "./src/views.ts",
     "./review": "./src/review.ts",
     "./sync": "./src/sync.ts",
     "./after-sync": "./src/after-sync.ts",

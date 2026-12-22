@@ -105,6 +105,7 @@ const creatable = new Set([
   "rules",
   "transfer_pairs",
   "transaction_provider_links",
+  "saved_views",
   "dashboard_widgets",
   "accounts",
   "balance_snapshots",

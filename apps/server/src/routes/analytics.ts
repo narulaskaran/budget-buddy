@@ -22,11 +22,15 @@ const Range = z
   .union([
     z.object({ from: date, to: date }).strict(),
     z
-      .object({ last: z.number().int().min(1), unit: z.enum(UNITS) })
+      .object({
+        last: z.number().int().min(1),
+        unit: z.enum(UNITS),
+        until: z.enum(["end", "today", "last"]).optional(),
+      })
       .strict()
       .openapi({
         description:
-          "Whole calendar units ending with today's: last 1 month is this month.",
+          "Calendar units ending with today's: last 1 month is this month. until says where it stops: end (the default) is the end of today's unit, today is today, and last leaves today's unit out, so that last 1 month is the month before.",
       }),
   ])
   .openapi("AnalyticsRange");
@@ -44,18 +48,21 @@ const scope = {
   includeExcluded: z.boolean().optional(),
 };
 
+const query = {
+  measure: z.enum(MEASURES),
+  ...scope,
+  groupBy: z.array(z.enum(DIMENSIONS)).max(2).optional(),
+  compare: z.enum(COMPARISONS).optional(),
+  sort: z.enum(SORTS).optional(),
+  limit: z.number().int().min(1).max(1000).optional(),
+};
+/** The question a saved view keeps. */
+export const Query = z.object(query).strict().openapi("SavedQuery");
+
 const Request = z
   .discriminatedUnion("kind", [
     z
-      .object({
-        kind: z.literal("query"),
-        measure: z.enum(MEASURES),
-        ...scope,
-        groupBy: z.array(z.enum(DIMENSIONS)).max(2).optional(),
-        compare: z.enum(COMPARISONS).optional(),
-        sort: z.enum(SORTS).optional(),
-        limit: z.number().int().min(1).max(1000).optional(),
-      })
+      .object({ kind: z.literal("query"), ...query })
       .strict()
       .openapi("AnalyticsQuery", {
         description:

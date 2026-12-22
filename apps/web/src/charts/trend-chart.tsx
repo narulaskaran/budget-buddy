@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { monthAndYear, shortMonthName } from "@/lib/date";
 import { compactMoney, formatMoney } from "@/lib/money";
-import { Chart } from "./chart.tsx";
+import { Chart, type ChartHandle } from "./chart.tsx";
 import { escapeHtml, fold, labelStep, slot, type ChartTheme } from "./theme.ts";
 
 export interface TrendSeries {
@@ -10,9 +10,11 @@ export interface TrendSeries {
   cents: (number | null)[];
   /** Points worked out rather than read: drawn dashed, with hollow dots. */
   estimated?: boolean[];
+  /** The time before, to measure against: dashed and quiet. */
+  earlier?: boolean;
 }
 
-/** Lines over months, each named at its end. Colours follow the series order. */
+/** Lines over months, or other steps of time, each named at its end. Colours follow the series order. */
 export function TrendChart({
   months,
   series,
@@ -22,7 +24,16 @@ export function TrendChart({
   format = formatMoney,
   axis = compactMoney,
   empty = "Trends appear once there is spending to compare.",
+  step: stepName = "Month",
+  short = shortMonthName,
+  long = monthAndYear,
+  handle,
 }: {
+  /** What one point is, when it isn't a month, and how it is written. */
+  step?: string;
+  short?: (key: string) => string;
+  long?: (key: string) => string;
+  handle?: ChartHandle;
   axis?: (cents: number) => string;
   /** Said when there is nothing to draw. */
   empty?: string;
@@ -43,7 +54,11 @@ export function TrendChart({
   const option = useCallback(
     (t: ChartTheme, width: number) => {
       const room = width < 420 ? 80 : 104;
-      const step = labelStep(months.length, width - room - 40);
+      const step = labelStep(
+        months.length,
+        width - room - 40,
+        short === shortMonthName ? undefined : 52,
+      );
       return {
         ...t.base,
         grid: {
@@ -60,7 +75,7 @@ export function TrendChart({
           formatter: (items: { dataIndex: number }[]) => {
             const i = items[0]!.dataIndex;
             return [
-              `<b>${monthAndYear(months[i]!)}</b>`,
+              `<b>${long(months[i]!)}</b>`,
               ...lines.map(
                 (s) =>
                   `${escapeHtml(s.name)} ${format(s.cents[i] ?? null)}${s.estimated?.[i] ? " (estimated)" : ""}`,
@@ -70,7 +85,7 @@ export function TrendChart({
         },
         xAxis: {
           type: "category",
-          data: months.map(shortMonthName),
+          data: months.map(short),
           boundaryGap: false,
           axisLine: { lineStyle: { color: t.line } },
           axisTick: { show: false },
@@ -101,9 +116,11 @@ export function TrendChart({
             symbolSize: 8,
             // One month is a dot, not a line.
             showSymbol: months.length === 1,
-            lineStyle: { color: t.color(slot(i)), width: 2.5 },
+            lineStyle: s.earlier
+              ? { color: t.ink3, width: 1.5, type: [5, 5] }
+              : { color: t.color(slot(i)), width: 2.5 },
             itemStyle: {
-              color: t.color(slot(i)),
+              color: s.earlier ? t.ink3 : t.color(slot(i)),
               borderColor: t.surface,
               borderWidth: 2,
             },
@@ -174,19 +191,20 @@ export function TrendChart({
         }),
       };
     },
-    [months, lines, fitValues, format, axis],
+    [months, lines, fitValues, format, axis, short, long],
   );
   return (
     <Chart
       kind="trend"
+      handle={handle}
       empty={months.length === 0 || series.length === 0 ? empty : undefined}
       height={height}
       summary={summary}
       option={option}
       data={{
-        columns: ["Month", ...lines.map((s) => s.name)],
+        columns: [stepName, ...lines.map((s) => s.name)],
         rows: months.map((month, i) => [
-          monthAndYear(month),
+          long(month),
           ...lines.map(
             (s) =>
               format(s.cents[i] ?? null) +

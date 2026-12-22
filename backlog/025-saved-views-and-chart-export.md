@@ -1,11 +1,11 @@
 ---
 id: 25
 title: 'Saved views and chart export'
-state: active
+state: merged
 depends: [7, 22]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: a34168c3fa3a98a7c832a058ef9740e68d01692b
 ---
 
 ## Acceptance

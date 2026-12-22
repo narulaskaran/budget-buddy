@@ -94,6 +94,17 @@ const bill = createRoute({
   staticData: { title: "Bill" },
 });
 
+// A view being changed is in the address, until it is saved.
+const views = () => import("@/screens/views/screen");
+const view = createRoute({
+  getParentRoute: () => root,
+  path: "/views/$viewId",
+  component: lazyRouteComponent(views),
+  staticData: { title: "View" },
+  validateSearch: (search: Record<string, unknown>): { draft?: string } =>
+    typeof search.draft === "string" ? { draft: search.draft } : {},
+});
+
 const routeTree = root.addChildren([
   page(
     "/",
@@ -132,6 +143,14 @@ const routeTree = root.addChildren([
   ),
   cashFlow,
   page("/dashboards", "Dashboards", screen("DashboardsScreen")),
+  page(
+    "/views",
+    "Views",
+    lazyRouteComponent(() =>
+      views().then((mod) => ({ default: mod.ViewsScreen })),
+    ),
+  ),
+  view,
   page(
     "/rules",
     "Rules",
