@@ -1,8 +1,13 @@
+import Budgets from "@/screens/budgets/sample";
 import Detail from "@/screens/transaction-drawer/sample";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import Transactions from "@/screens/transactions/sample";
-const samples = { "transaction-drawer": Detail, transactions: Transactions };
+const samples = {
+  budgets: Budgets,
+  "transaction-drawer": Detail,
+  transactions: Transactions,
+};
 export type Example = "normal" | "loading" | "empty" | "awkward" | "failed";
 export default function Screens() {
   const { name } = useParams({ from: "/gallery/screens/$name" });
