@@ -1,7 +1,7 @@
 ---
 id: 53
 title: 'After a sync: bank categories, rules, bills and types in one step'
-state: ready
+state: active
 depends: [8, 16, 18, 50]
 builder:
 verifier:

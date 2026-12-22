@@ -1,7 +1,7 @@
 ---
 id: 17
 title: 'Recurring screen'
-state: ready
+state: active
 depends: [7, 16, 50]
 builder:
 verifier:

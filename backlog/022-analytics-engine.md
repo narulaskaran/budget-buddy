@@ -1,7 +1,7 @@
 ---
 id: 22
 title: 'Analytics engine'
-state: ready
+state: active
 depends: [14, 16]
 builder:
 verifier:

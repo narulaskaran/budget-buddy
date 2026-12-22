@@ -1,7 +1,7 @@
 ---
 id: 13
 title: 'Detail drawer, splits, spreading'
-state: ready
+state: active
 depends: [12]
 builder:
 verifier:

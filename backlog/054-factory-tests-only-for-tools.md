@@ -1,7 +1,7 @@
 ---
 id: 54
 title: 'Run the factory tests only when tools change'
-state: ready
+state: active
 depends: [52]
 builder:
 verifier:
