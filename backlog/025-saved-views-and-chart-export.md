@@ -10,4 +10,9 @@ commit:
 
 ## Acceptance
 
-_The orchestrator writes these from SPEC.md before dispatch._
+- Any query from item 22 can be built, named, saved, changed, copied and deleted, and shown as bars, line, donut, table or a single figure. Choices that don't fit the data aren't offered
+- The builder shows the result while editing, at every width in the rubric, by keyboard too
+- Relative dates stay relative when saved
+- CSV holds exactly the figures shown; PNG has the title, range and legend and is readable in dark and light
+- A view whose category or account is gone still opens and says what's missing
+- Built with the shared filter and chart components. Tested in Playwright on the demo household

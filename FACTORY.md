@@ -10,10 +10,10 @@ One orchestrator hands work items to builder agents, has a different model verif
 | Role | Model |
 |---|---|
 | Orchestrator: plans, briefs, dispatches, merges, handles stuck items | The owner's main thread |
-| Builder | Grok 4.7 |
+| Builder | Claude Sonnet 5.6 |
 | UX specialist: designs and builds the screens, and judges the look of shared components | GPT-6.3 Astra |
 | Verifier | Gemini 4 Neon |
-| Stand-in, only when the owner agrees | Claude Sonnet 5.6 |
+| Stand-in builder | Grok 4.7 |
 | Small, well-defined jobs: simple fixes, docs, chores, short re-checks | Composer 2.5 |
 
 1. The orchestrator picks a ready item and briefs one builder, in its own worktree.
@@ -21,7 +21,7 @@ One orchestrator hands work items to builder agents, has a different model verif
 3. A verifier from a **different provider** reviews that commit against the item and the spec.
 4. The orchestrator merges on a pass, or sends the findings to a builder on a fail.
 
-A finished agent wakes the orchestrator, so nothing polls. At most five builders run at once, on items that touch different areas, and fewer when the machine is short of memory. Builders whose work meets in one place, such as a migration, are not started together. If a provider is unavailable, the others carry on and still verify each other. The owner hears about parked items, a stopped factory and finished milestones.
+A finished agent wakes the orchestrator, so nothing polls. At most five builders run at once, on items that touch different areas, and fewer when the machine is short of memory. Builders whose work meets in one place, such as a migration, are not started together. If a provider is unavailable, the others carry on and still verify each other. The owner hears when v1 is done, or when something needs them.
 
 ## 2. Local git
 
@@ -62,6 +62,18 @@ Merge rules, enforced by the CLI:
 - **Random tests** use at most 20 seeds per round. Longer runs happen once per milestone.
 
 **Stuck work.** Two failed submissions stop the item. The orchestrator decides: fix the rest itself, simplify the design, narrow the item, or accept the remaining notes. If none of those works, it is parked, its dependents wait, everything else continues, and the owner gets one message.
+
+**Self-checks.** The owner shouldn't have to notice these. The orchestrator checks after every merge, and at least every 30 minutes, and acts without asking:
+
+| Sign | Action |
+|---|---|
+| Less than 10 GB of memory free, load above the number of cores, or a process of ours older than its job | Stop leftovers, start nothing new, fix the cause |
+| A builder slot is free and an item is ready | Start it. If nothing is ready, find out what blocks and split or reorder |
+| A run has ended without a report, or is silent for 20 minutes | Read it and restart or replace it |
+| An item is in its second fix round, or reviews and fixes took longer than the build | Step in: simplify, narrow or finish it |
+| The same kind of finding, test failure or merge conflict appears twice | Make a check or a script for it before the next start |
+| A provider's quota runs low | Move its work before it stops |
+| The gates got 25% slower | Find out why |
 
 **Learning.** After every review the orchestrator sorts the findings by cause. A cause seen in two items gets a permanent fix, in this order of preference: a machine check in the gates, a rule in `AGENTS.md`, a line in the brief. Rules that stop earning their place are removed. The same applies to the process itself: vague briefs, reviewers who disagree on severity, and slow gates are findings too. A change that alters how a gate works, not just what it covers, goes in its own item.
 
@@ -127,20 +139,22 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 **M1. Transactions**
 8. Ingestion: pending to posted, transfer pairing, serialised idempotent sync [5, 6, 35]
 9. Plaid connector, slot protection, token storage [8]
-10. Connections screen, first run, demo mode [9]
+10. Connections screen, first run, demo mode [9, 50]
 11. Transactions API [5, 6, 35]
-12. Transactions screen and keyboard triage [11]
+12. Transactions screen and keyboard triage [11, 50]
 13. Detail drawer, splits, spreading [12]
+
+50. Demo household on the real server [8]
 
 **M2. Money model**
 14. Categories and budgets API [5, 6]
-15. Budgets screen [14]
+15. Budgets screen [14, 50]
 16. Recurring detection API [5, 6, 35]
-17. Recurring screen [16]
+17. Recurring screen [16, 50]
 18. Rules engine [11]
 19. Rules manager [18]
 20. Accounts, balances, holdings and net worth API [5, 6, 35]
-21. Accounts screen [20]
+21. Accounts screen [20, 50]
 
 **M3. Insight**
 22. Analytics engine [14, 16]
