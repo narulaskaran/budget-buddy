@@ -401,7 +401,8 @@ function fitsFortnights(
       payDistance(row.date, anchors.first),
       payDistance(row.date, anchors.second),
     );
-  return fortnights <= monthly;
+  // One payday a day off is a holiday.
+  return (fortnights === 1 ? 0 : fortnights) <= monthly;
 }
 
 function identicalAmounts(rows: readonly RecurringTx[]): boolean {
@@ -439,13 +440,11 @@ function detectInterval(rows: readonly RecurringTx[]): {
 } | null {
   if (rows.length < SUGGEST_OCCURRENCES) return null;
   const gaps = gapsOf(rows);
-  const monthlyCount = perMonth(rows);
   const modes = dayModes(rows);
-  // Shifts over a month's end hide the count per month, so look at the rate too.
+  // Shifts over a month's end distort the count per month, so go by the rate.
   const span = daysBetween(rows[0]!.date, rows[rows.length - 1]!.date);
   const rate = span > 0 ? ((rows.length - 1) * 30.44) / span : 0;
-  const twiceMonthly =
-    (monthlyCount >= 2 && monthlyCount <= 3) || (rate >= 1.7 && rate <= 2.4);
+  const twiceMonthly = rate >= 1.5 && rate <= 2.5;
   const anchors = rows.length >= 4 && twiceMonthly ? twoAnchors(rows) : null;
 
   if (
@@ -477,7 +476,7 @@ function detectInterval(rows: readonly RecurringTx[]): {
       anchorDay2: null,
       anchorDate: rows[0]!.date,
     };
-  if (monthlyCount === 1 && (mostly(gaps, 26, 34) || missedOk(gaps, 26, 34)))
+  if (mostly(gaps, 26, 34) || missedOk(gaps, 26, 34))
     return {
       interval: "monthly",
       anchorDay: modes[0] ?? dayOfMonth(rows[0]!.date),

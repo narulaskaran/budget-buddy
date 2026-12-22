@@ -471,3 +471,43 @@ test("a stopped bill with an edited amount stays stopped", () => {
     [],
   );
 });
+
+test("a bill with an edited amount stays refused at any later price", () => {
+  for (const refuse of [dismissRecurring, stopRecurring])
+    for (const second of [false, true]) {
+      const { db, add } = store();
+      const video = (amount: number, from: number, to: number) =>
+        monthly("Pixel Store", amount, 4, to).slice(from).forEach(add);
+      video(-9_99, 0, 3);
+      if (second) monthly("Pixel Store", -14_99, 18, 6).forEach(add);
+      detectAll(db, "2026-03-25");
+      const { id } = bills(db, "2026-03-25").find(
+        (b) => b.amountCents === -9_99,
+      )!;
+      updateRecurring(db, id, { amountCents: -9_50 }, "2026-03-25");
+      refuse(db, id, "2026-03-25");
+      video(-12_99, 3, 6);
+      sync(db, "Pixel Store", "2026-06-25");
+      assert.deepEqual(
+        bills(db, "2026-06-25")
+          .filter((b) => b.decision !== "dismissed")
+          .map((b) => b.amountCents),
+        second ? [-14_99] : [],
+      );
+    }
+});
+
+test("a new subscription just after a refused charge is its own bill", () => {
+  const { db, add } = store();
+  monthly("Pixel Store", -10_00, 4, 3).forEach(add);
+  detectAll(db, "2026-03-05");
+  dismissRecurring(db, bills(db, "2026-03-05")[0]!.id, "2026-03-05");
+  monthly("Pixel Store", -14_00, 6, 5).slice(2).forEach(add);
+  sync(db, "Pixel Store", "2026-05-25");
+  assert.deepEqual(
+    bills(db, "2026-05-25")
+      .filter((b) => b.decision !== "dismissed")
+      .map((b) => b.amountCents),
+    [-14_00],
+  );
+});

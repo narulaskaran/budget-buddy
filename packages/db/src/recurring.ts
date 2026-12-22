@@ -282,12 +282,18 @@ function userMarks(db: Db) {
   }
   const fields = new Set<string>();
   const rows = new Set<string>();
+  /** The amount each bill had before the user set another. */
+  const amounts = new Map<string, number>();
   for (const [key, { before, after }] of net) {
     if (before === after) continue;
     fields.add(key);
-    rows.add(key.split("\0")[0]!);
+    const [id, field] = key.split("\0") as [string, string];
+    rows.add(id);
+    const amount: unknown = before === null ? null : JSON.parse(before);
+    if (field === "amount_cents" && typeof amount === "number")
+      amounts.set(id, amount);
   }
-  return { fields, rows };
+  return { fields, rows, amounts };
 }
 
 /** Matched transaction ids of each bill's live occurrences. */
@@ -762,9 +768,9 @@ function refresh(
 /** Charges of a refused bill: at its price, then at a new price on its day. */
 function refusedCharges(
   bill: StoredBill,
+  amount: number | null,
   transactions: readonly RecurringTx[],
 ): string[] {
-  const amount = bill.amount_cents;
   if (amount === null) return [];
   const own = transactions.filter(
     (t) =>
@@ -789,7 +795,7 @@ function refusedCharges(
     );
   const later = own.filter(
     (t) =>
-      t.date > last &&
+      daysBetween(last, t.date) >= 20 &&
       !others.has(t.amountCents) &&
       Math.abs(t.amountCents - amount) <= Math.abs(amount) * 0.6 &&
       onDay(t.date),
@@ -827,7 +833,11 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
     ) {
       const ids = [
         ...(matched.get(bill.id) ?? []),
-        ...refusedCharges(bill, transactions),
+        ...refusedCharges(
+          bill,
+          marks.amounts.get(bill.id) ?? bill.amount_cents,
+          transactions,
+        ),
       ];
       matched.set(bill.id, ids);
       // An undone bill has no decision left: nobody refused it.

@@ -504,3 +504,21 @@ test("pay every 14 days is not taken for twice a month, nor the reverse", () => 
       );
     }
 });
+
+test("a holiday shift keeps fortnightly pay, and rent on the 1st stays monthly", () => {
+  const interval = (merchant: string, amount: number, dates: string) =>
+    detectRecurring(series(merchant, amount, dates.split(" ")))[0]?.interval;
+  for (const dates of [
+    "2025-06-20 2025-07-03 2025-07-18 2025-08-01",
+    "2025-01-16 2025-01-31 2025-02-14 2025-02-28 2025-03-14",
+  ])
+    assert.equal(interval("Work Payroll", 200_000, dates), "biweekly");
+  assert.equal(
+    interval(
+      "Home Rent",
+      -150_000,
+      "2025-10-01 2025-10-31 2025-12-01 2026-01-01 2026-01-30",
+    ),
+    "monthly",
+  );
+});
