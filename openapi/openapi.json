@@ -820,6 +820,12 @@
           "totalCents": {
             "type": "integer"
           },
+          "assetsCents": {
+            "type": "integer"
+          },
+          "debtsCents": {
+            "type": "integer"
+          },
           "byKind": {
             "type": "object",
             "additionalProperties": {
@@ -854,6 +860,8 @@
         },
         "required": [
           "totalCents",
+          "assetsCents",
+          "debtsCents",
           "byKind",
           "unknownAccountIds",
           "foreignAccountIds",
@@ -2176,6 +2184,15 @@
             "required": false,
             "name": "to",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["day", "week", "month"]
+            },
+            "required": false,
+            "name": "interval",
+            "in": "query"
           }
         ],
         "responses": {
@@ -2204,9 +2221,25 @@
                         },
                         "required": ["date", "balanceCents", "estimated"]
                       }
+                    },
+                    "change": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "fromDate": {
+                          "type": "string"
+                        },
+                        "toDate": {
+                          "type": "string"
+                        },
+                        "cents": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": ["fromDate", "toDate", "cents"]
                     }
                   },
-                  "required": ["items"]
+                  "required": ["items", "change"]
                 }
               }
             }
@@ -4541,6 +4574,44 @@
                       "type": "string",
                       "nullable": true
                     },
+                    "change": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "fromDate": {
+                          "type": "string"
+                        },
+                        "toDate": {
+                          "type": "string"
+                        },
+                        "cents": {
+                          "type": "integer"
+                        },
+                        "joinedCents": {
+                          "type": "integer"
+                        },
+                        "joinedAccountIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "byKind": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "required": [
+                        "fromDate",
+                        "toDate",
+                        "cents",
+                        "joinedCents",
+                        "joinedAccountIds",
+                        "byKind"
+                      ]
+                    },
                     "points": {
                       "type": "array",
                       "items": {
@@ -4599,7 +4670,14 @@
                       }
                     }
                   },
-                  "required": ["interval", "from", "to", "notice", "points"]
+                  "required": [
+                    "interval",
+                    "from",
+                    "to",
+                    "notice",
+                    "change",
+                    "points"
+                  ]
                 }
               }
             }

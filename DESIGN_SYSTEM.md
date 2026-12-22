@@ -105,6 +105,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 - One y axis. Hairline gridlines, no axis boxes, 2.5 px lines, bars ≤ 24 px with 4 px rounded ends, 2 px surface gaps.
 - **Label directly** (line ends, slice list, node names). A legend box is the last resort.
 - Reference lines (pace, average) are dashed `ink-3` and named.
+- Estimated stretches of a `TrendChart` (`estimated` on a series) are dashed with hollow dots; say what the two strokes mean beside the chart.
 - Text is ink, never the series colour.
 - Every chart has a title, a fixed height, a tooltip and the exact values in text: a **"Show as table"** twin, or a list already beside it (the donut).
 - Legible at 360 px: fewer ticks and labels, never smaller than 12 px. Labels never touch (`labelStep`).

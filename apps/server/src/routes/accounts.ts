@@ -207,6 +207,7 @@ const balancesRoute = createRoute({
     query: z.object({
       from: z.string().optional(),
       to: z.string().optional(),
+      interval: z.enum(["day", "week", "month"]).optional(),
     }),
   },
   responses: {
@@ -222,6 +223,13 @@ const balancesRoute = createRoute({
                 estimated: z.boolean(),
               }),
             ),
+            change: z
+              .object({
+                fromDate: z.string(),
+                toDate: z.string(),
+                cents: z.number().int(),
+              })
+              .nullable(),
           }),
         },
       },
@@ -350,7 +358,10 @@ export function registerAccounts(
   app.openapi(balancesRoute, (c) => {
     try {
       return c.json(
-        listBalances(deps.db, c.req.valid("param").id, c.req.valid("query")),
+        listBalances(deps.db, c.req.valid("param").id, {
+          ...c.req.valid("query"),
+          today: deps.today(),
+        }),
         200,
       );
     } catch (error) {

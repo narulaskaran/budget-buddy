@@ -17,6 +17,8 @@ const screen = <Name extends keyof typeof import("@/routes/screens")>(
 ) =>
   lazyRouteComponent(() => screens().then((mod) => ({ default: mod[name] })));
 
+const accounts = () => import("@/screens/accounts/screen");
+
 const root = createRootRoute({ component: AppShell });
 
 const page = <const Path extends string>(
@@ -55,7 +57,20 @@ const routeTree = root.addChildren([
   transactions.addChildren([transaction]),
   page("/budgets", "Budgets", screen("BudgetsScreen")),
   page("/recurring", "Recurring", screen("RecurringScreen")),
-  page("/accounts", "Accounts", screen("AccountsScreen")),
+  page(
+    "/accounts",
+    "Accounts",
+    lazyRouteComponent(() =>
+      accounts().then((mod) => ({ default: mod.AccountsScreen })),
+    ),
+  ),
+  page(
+    "/accounts/$accountId",
+    "Account",
+    lazyRouteComponent(() =>
+      accounts().then((mod) => ({ default: mod.AccountScreen })),
+    ),
+  ),
   page("/cash-flow", "Cash flow", screen("CashFlowScreen")),
   page("/dashboards", "Dashboards", screen("DashboardsScreen")),
   page("/rules", "Rules", screen("RulesScreen")),

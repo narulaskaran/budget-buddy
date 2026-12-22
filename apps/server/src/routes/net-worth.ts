@@ -16,6 +16,8 @@ const nowRoute = createRoute({
           schema: z
             .object({
               totalCents: z.number().int(),
+              assetsCents: z.number().int(),
+              debtsCents: z.number().int(),
               byKind: z.record(z.string(), z.number().int()),
               unknownAccountIds: z.array(z.string()),
               foreignAccountIds: z.array(z.string()),
@@ -50,6 +52,16 @@ const historyRoute = createRoute({
             from: z.string().nullable(),
             to: z.string(),
             notice: z.string().nullable(),
+            change: z
+              .object({
+                fromDate: z.string(),
+                toDate: z.string(),
+                cents: z.number().int(),
+                joinedCents: z.number().int(),
+                joinedAccountIds: z.array(z.string()),
+                byKind: z.record(z.string(), z.number().int()),
+              })
+              .nullable(),
             points: z.array(
               z.object({
                 date: z.string(),

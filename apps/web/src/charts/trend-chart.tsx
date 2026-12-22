@@ -6,7 +6,10 @@ import { escapeHtml, fold, labelStep, slot, type ChartTheme } from "./theme.ts";
 
 export interface TrendSeries {
   name: string;
-  cents: number[];
+  /** null where the balance was unknown: the line breaks there. */
+  cents: (number | null)[];
+  /** Points worked out rather than read: drawn dashed, with hollow dots. */
+  estimated?: boolean[];
 }
 
 /** Lines over months, each named at its end. Colours follow the series order. */
@@ -16,7 +19,15 @@ export function TrendChart({
   summary,
   height = 260,
   fitValues = false,
+  format = formatMoney,
+  axis = compactMoney,
+  empty = "Trends appear once there is spending to compare.",
 }: {
+  axis?: (cents: number) => string;
+  /** Said when there is nothing to draw. */
+  empty?: string;
+  /** How an amount is written, for money that isn't dollars. */
+  format?: (cents: number | null) => string;
   months: string[];
   series: TrendSeries[];
   summary: string;
@@ -52,7 +63,7 @@ export function TrendChart({
               `<b>${monthAndYear(months[i]!)}</b>`,
               ...lines.map(
                 (s) =>
-                  `${escapeHtml(s.name)} ${formatMoney(s.cents[i] ?? null)}`,
+                  `${escapeHtml(s.name)} ${format(s.cents[i] ?? null)}${s.estimated?.[i] ? " (estimated)" : ""}`,
               ),
             ].join("<br>");
           },
@@ -76,50 +87,98 @@ export function TrendChart({
           splitNumber: 3,
           axisLabel: {
             ...t.axisText,
-            formatter: (v: number) => compactMoney(Math.round(v)),
+            formatter: (v: number) => axis(Math.round(v)),
           },
           splitLine: { lineStyle: { color: t.grid } },
         },
-        series: lines.map((s, i) => ({
-          name: s.name,
-          type: "line",
-          data: s.cents,
-          symbol: "circle",
-          symbolSize: 8,
-          // One month is a dot, not a line.
-          showSymbol: months.length === 1,
-          lineStyle: { color: t.color(slot(i)), width: 2.5 },
-          itemStyle: {
-            color: t.color(slot(i)),
-            borderColor: t.surface,
-            borderWidth: 2,
-          },
-          endLabel: {
-            show: true,
-            formatter: "{a}",
-            color: t.ink2,
-            fontFamily: t.font,
-            fontSize: 12,
-            distance: 8,
-            width: width < 420 ? 72 : 96,
-            overflow: "break",
-            lineHeight: 15,
-          },
-          labelLayout: { moveOverlap: "shiftY" },
-          emphasis: { focus: "series" },
-        })),
+        series: lines.flatMap<object>((s, i) => {
+          const line = {
+            name: s.name,
+            type: "line",
+            data: s.cents,
+            symbol: "circle",
+            symbolSize: 8,
+            // One month is a dot, not a line.
+            showSymbol: months.length === 1,
+            lineStyle: { color: t.color(slot(i)), width: 2.5 },
+            itemStyle: {
+              color: t.color(slot(i)),
+              borderColor: t.surface,
+              borderWidth: 2,
+            },
+            endLabel: {
+              show: true,
+              formatter: "{a}",
+              color: t.ink2,
+              fontFamily: t.font,
+              fontSize: 12,
+              distance: 8,
+              width: width < 420 ? 72 : 96,
+              overflow: "break",
+              lineHeight: 15,
+            },
+            labelLayout: { moveOverlap: "shiftY" },
+            emphasis: { focus: "series" },
+          };
+          const guess = s.estimated;
+          if (!guess?.some(Boolean)) return line;
+          // A stretch is estimated if either of its ends is.
+          const dashed = (at: number) => !!(guess[at] || guess[at + 1]);
+          const last = s.cents.length - 1;
+          const known = (at: number) =>
+            !guess[at] &&
+            ((at > 0 && !dashed(at - 1)) || (at < last && !dashed(at)));
+          const estimate = (at: number) =>
+            !!guess[at] ||
+            (at > 0 && dashed(at - 1)) ||
+            (at < last && dashed(at));
+          const endsEstimated = !!guess[last];
+          const endsAlone = !endsEstimated && !known(last);
+          return [
+            {
+              ...line,
+              z: 3,
+              data: s.cents.map((v, at) => (known(at) ? v : null)),
+              endLabel: {
+                ...line.endLabel,
+                show: !endsEstimated && !endsAlone,
+              },
+              // The newest reading stands out from the estimates before it.
+              showSymbol: true,
+              symbolSize: (_: unknown, p: { dataIndex: number }) =>
+                p.dataIndex === last || months.length === 1 ? 8 : 0,
+            },
+            {
+              ...line,
+              z: 2,
+              data: s.cents.map((v, at) => (estimate(at) ? v : null)),
+              lineStyle: { ...line.lineStyle, type: [6, 5] },
+              endLabel: { ...line.endLabel, show: endsEstimated },
+              showSymbol: true,
+              symbol: "emptyCircle",
+              symbolSize: (_: unknown, p: { dataIndex: number }) =>
+                guess[p.dataIndex] ? 7 : 0,
+              itemStyle: { color: t.color(slot(i)), borderWidth: 1.5 },
+            },
+            // A known point alone between estimates still gets its dot.
+            {
+              ...line,
+              z: 4,
+              data: s.cents.map((v, at) => (guess[at] || known(at) ? null : v)),
+              showSymbol: true,
+              lineStyle: { width: 0 },
+              endLabel: { ...line.endLabel, show: endsAlone },
+            },
+          ];
+        }),
       };
     },
-    [months, lines, fitValues],
+    [months, lines, fitValues, format, axis],
   );
   return (
     <Chart
       kind="trend"
-      empty={
-        months.length === 0 || series.length === 0
-          ? "Trends appear once there is spending to compare."
-          : undefined
-      }
+      empty={months.length === 0 || series.length === 0 ? empty : undefined}
       height={height}
       summary={summary}
       option={option}
@@ -127,7 +186,11 @@ export function TrendChart({
         columns: ["Month", ...lines.map((s) => s.name)],
         rows: months.map((month, i) => [
           monthAndYear(month),
-          ...lines.map((s) => formatMoney(s.cents[i] ?? null)),
+          ...lines.map(
+            (s) =>
+              format(s.cents[i] ?? null) +
+              (s.estimated?.[i] ? " (estimated)" : ""),
+          ),
         ]),
       }}
     />

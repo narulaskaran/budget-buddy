@@ -1,15 +1,19 @@
-import { useState } from "react";
-import { MoneyField, Select, TextField } from "@/components/ui/field";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { stack, row } from "../shared";
+import { MoneyField, Select, TextField } from "@/components/ui/field";
+import { row, stack } from "../shared";
 import type { Account } from "./view";
+
+export type ManualKind = "Cash" | "Car" | "Home" | "Debt";
 export type AccountChange = {
   action: "Save" | "Hide" | "Show" | "Close" | "Reopen";
   name: string;
-  kind?: string;
+  kind?: ManualKind;
+  /** A size; the account's kind says whether it is owed. */
   value?: number;
   date?: string;
 };
+
 export function AccountEditor({
   today,
   account,
@@ -20,23 +24,42 @@ export function AccountEditor({
   save: (change: AccountChange) => void;
 }) {
   const [name, rename] = useState(account?.name ?? "");
-  const [kind, set] = useState(account?.manual ?? "Cash");
+  const [kind, set] = useState<ManualKind>("Cash");
   const [value, update] = useState<number | null>(
     account?.balance == null ? null : Math.abs(account.balance),
   );
   const [date, change] = useState(today);
-  const manual = !account || account.manual;
+  // A value is saved only if it, or its date, was touched.
+  const [touched, touch] = useState(false);
+  const manual = !account || !!account.manual;
+  const owed = account ? account.debt : kind === "Debt";
+  const needsValue = !account || touched;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save({
+      action: "Save",
+      name: name.trim(),
+      ...(manual && needsValue
+        ? { kind, value: value ?? undefined, date }
+        : {}),
+    });
+  };
   return (
-    <div className={stack}>
+    <form className={stack} onSubmit={submit}>
       <TextField
         label="Account name"
         value={name}
         onChange={(e) => rename(e.target.value)}
+        hint={
+          account?.bankName
+            ? `The bank calls it ${account.bankName}`
+            : undefined
+        }
       />
       {!account && (
         <Select
           label="Kind"
-          options={["Cash", "Car", "Home", "Debt"].map((value) => ({
+          options={(["Cash", "Car", "Home", "Debt"] as const).map((value) => ({
             value,
             label: value,
           }))}
@@ -47,27 +70,29 @@ export function AccountEditor({
       {manual && (
         <>
           <MoneyField
-            label={kind === "Debt" ? "Amount owed" : "Value"}
+            label={owed ? "Amount owed" : "Value"}
             defaultCents={value ?? undefined}
-            onCents={update}
+            onCents={(cents) => {
+              update(cents);
+              touch(true);
+            }}
           />
           <TextField
             type="date"
             label="As of"
             value={date}
-            onChange={(e) => change(e.target.value)}
+            onChange={(e) => {
+              change(e.target.value);
+              touch(true);
+            }}
           />
         </>
       )}
       <Button
+        type="submit"
         variant="primary"
-        disabled={!name.trim() || (!!manual && (!date || value === null))}
-        onClick={() =>
-          save({
-            action: "Save",
-            name,
-            ...(manual ? { kind, value: value ?? undefined, date } : {}),
-          })
+        disabled={
+          !name.trim() || (manual && needsValue && (!date || value === null))
         }
       >
         Save account
@@ -96,6 +121,6 @@ export function AccountEditor({
           </Button>
         </div>
       )}
-    </div>
+    </form>
   );
 }

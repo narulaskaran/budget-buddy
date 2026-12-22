@@ -38,8 +38,8 @@ export default function Sample(d: Demo) {
           {
             name: "Outside USD · not included",
             accounts: [
-              a("International savings and foreign currency account", null, {
-                foreignBalance: "EUR 1,500.00",
+              a("International savings and foreign currency account", 150000, {
+                currency: "EUR",
               }),
             ],
           },
@@ -87,6 +87,8 @@ export default function Sample(d: Demo) {
       assets={assets}
       debts={debts}
       delta={balance === null ? null : balance - history[0]!}
+      since={balance === null ? undefined : "2026-02-28"}
+      estimated={history.map((_, i) => i < history.length - 2)}
       notice={awkward ? "Estimate · one balance is unavailable." : undefined}
       months={history.map((_, i) =>
         new Date(Date.UTC(2026, 3 - n + i)).toISOString().slice(0, 7),
@@ -121,20 +123,25 @@ export default function Sample(d: Demo) {
       }
       activity={
         invested
-          ? [
-              {
-                id: "buy",
-                merchant: "Total market · Buy",
-                category: null,
-                amountCents: -50000,
-                account: account.name,
-                date: TODAY,
-              },
-            ]
+          ? {
+              title: "Investment activity",
+              rows: [
+                {
+                  id: "buy",
+                  title: "Buy · Total market",
+                  amount: -50000,
+                  date: TODAY,
+                },
+              ],
+            }
+          : undefined
+      }
+      transactions={
+        invested
+          ? []
           : transactions.filter((t) => t.account === account?.name).toReversed()
       }
       today={TODAY}
-      onTransaction={(t) => notify(t.merchant)}
     />
   );
 }

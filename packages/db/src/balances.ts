@@ -8,6 +8,9 @@ export type HistoryInterval = "day" | "week" | "month";
 
 export type NetWorthNow = {
   totalCents: number;
+  /** What is owned and what is owed, both as sizes; the difference is the total. */
+  assetsCents: number;
+  debtsCents: number;
   byKind: Record<string, number>;
   unknownAccountIds: string[];
   foreignAccountIds: string[];
@@ -43,6 +46,18 @@ type Snapshot = {
   estimated: number;
 };
 
+/** What moved between the first and last day of a range. */
+export type NetWorthChange = {
+  fromDate: string;
+  toDate: string;
+  cents: number;
+  /** Balances of accounts first recorded inside the range. */
+  joinedCents: number;
+  joinedAccountIds: string[];
+  /** The rest, by kind of account. With `joinedCents` it adds up to `cents`. */
+  byKind: Record<string, number>;
+};
+
 export function netWorthNow(db: Db): NetWorthNow {
   const accounts = liveAccounts(db);
   const worth = netWorth(
@@ -63,6 +78,7 @@ export function netWorthNow(db: Db): NetWorthNow {
     .map((account) => account.id);
   return {
     totalCents: worth.totalCents,
+    ...assetsAndDebts(accounts),
     byKind: totalsByKind(accounts),
     unknownAccountIds: worth.unknownAccountIds,
     foreignAccountIds: worth.foreignAccountIds,
@@ -111,6 +127,7 @@ export function netWorthHistory(
       from: query.from ?? null,
       to,
       points: [] as NetWorthPoint[],
+      change: null,
       notice: noticeText(foreignAccountIds, unknownAccountIds),
     };
   const from = query.from && query.from > first ? query.from : first;
@@ -120,6 +137,7 @@ export function netWorthHistory(
       from,
       to,
       points: [] as NetWorthPoint[],
+      change: null,
       notice: noticeText(foreignAccountIds, unknownAccountIds),
     };
   const days = walkDays(accounts, snapshots, first, from, to);
@@ -130,6 +148,7 @@ export function netWorthHistory(
     from,
     to,
     points,
+    change: changeOver(days, accounts, snapshots),
     notice: noticeText(
       foreignAccountIds,
       last?.unknownAccountIds.length
@@ -139,18 +158,65 @@ export function netWorthHistory(
   };
 }
 
+function changeOver(
+  days: NetWorthPoint[],
+  accounts: LiveAccount[],
+  snapshots: Map<string, Snapshot[]>,
+): NetWorthChange | null {
+  const start = days[0];
+  const end = days[days.length - 1];
+  if (!start || !end) return null;
+  const unknownNow = new Set(end.unknownAccountIds);
+  const byKind: Record<string, number> = {};
+  for (const kind of new Set([
+    ...Object.keys(start.byKind),
+    ...Object.keys(end.byKind),
+  ]))
+    byKind[kind] = (end.byKind[kind] ?? 0) - (start.byKind[kind] ?? 0);
+  let joinedCents = 0;
+  const joinedAccountIds: string[] = [];
+  for (const account of accounts) {
+    if (account.currency !== CURRENCY || unknownNow.has(account.id)) continue;
+    const first = snapshots
+      .get(account.id)
+      ?.find((row) => row.balanceCents !== null);
+    if (!first || first.date <= start.date || first.date > end.date) continue;
+    joinedAccountIds.push(account.id);
+    joinedCents += first.balanceCents!;
+    byKind[account.kind] = (byKind[account.kind] ?? 0) - first.balanceCents!;
+  }
+  for (const [kind, cents] of Object.entries(byKind))
+    if (cents === 0) delete byKind[kind];
+  return {
+    fromDate: start.date,
+    toDate: end.date,
+    cents: end.totalCents - start.totalCents,
+    joinedCents,
+    joinedAccountIds,
+    byKind,
+  };
+}
+
+/**
+ * One account's balances. With an interval, a balance is carried until the next
+ * one, a point closes each week or month, and the change over the range is told.
+ * Without one, only the dated balances themselves.
+ */
 export function listBalances(
   db: Db,
   accountId: string,
-  query: { from?: string; to?: string },
+  query: {
+    from?: string;
+    to?: string;
+    interval?: HistoryInterval;
+    today?: string;
+  },
 ) {
-  const account = db
-    .prepare("SELECT id FROM accounts WHERE id=? AND deleted_at IS NULL")
-    .pluck()
-    .get(accountId);
+  const account = liveAccounts(db).find((row) => row.id === accountId);
   if (!account) throw new AccountError(404, "That account does not exist.");
   if (query.from) requireDate(query.from, "from");
   if (query.to) requireDate(query.to, "to");
+  if (query.interval) return carriedBalances(db, account, query);
   let sql = `SELECT date, balance_cents AS balanceCents, estimated
     FROM balance_snapshots WHERE account_id=? AND deleted_at IS NULL`;
   const params: (string | number)[] = [accountId];
@@ -174,7 +240,48 @@ export function listBalances(
     balanceCents: row.balanceCents,
     estimated: Boolean(row.estimated),
   }));
-  return { items };
+  return { items, change: null };
+}
+
+function carriedBalances(
+  db: Db,
+  account: LiveAccount,
+  query: {
+    from?: string;
+    to?: string;
+    interval?: HistoryInterval;
+    today?: string;
+  },
+) {
+  const to = query.to ?? query.today ?? "";
+  requireDate(to, "to");
+  // An account stands alone here, so its own currency is the one counted.
+  const alone = [{ ...account, currency: CURRENCY }];
+  const snapshots = loadSnapshots(db, to, alone);
+  const first = firstKnownDate(alone, snapshots);
+  if (!first) return { items: [], change: null };
+  const from = query.from && query.from > first ? query.from : first;
+  if (from > to) return { items: [], change: null };
+  const days = walkDays(alone, snapshots, first, from, to);
+  const known = (point: NetWorthPoint) => !point.unknownAccountIds.length;
+  const items = bucket(days, query.interval!, to).map((point) => ({
+    date: point.date,
+    balanceCents: known(point) ? point.totalCents : null,
+    estimated: point.estimated,
+  }));
+  const start = days.find(known);
+  const end = days.findLast(known);
+  return {
+    items,
+    change:
+      start && end
+        ? {
+            fromDate: start.date,
+            toDate: end.date,
+            cents: end.totalCents - start.totalCents,
+          }
+        : null,
+  };
 }
 
 function liveAccounts(db: Db) {
@@ -354,6 +461,17 @@ function bucket(days: NetWorthPoint[], interval: HistoryInterval, to: string) {
     }
   }
   return points;
+}
+
+function assetsAndDebts(accounts: LiveAccount[]) {
+  let assetsCents = 0;
+  let debtsCents = 0;
+  for (const { currency, balanceCents } of accounts) {
+    if (currency !== CURRENCY || balanceCents === null) continue;
+    if (balanceCents < 0) debtsCents -= balanceCents;
+    else assetsCents += balanceCents;
+  }
+  return { assetsCents, debtsCents };
 }
 
 function totalsByKind(
