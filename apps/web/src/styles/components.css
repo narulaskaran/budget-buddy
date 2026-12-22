@@ -238,6 +238,9 @@
   [data-mark="notch"] {
     background: Canvas;
   }
+  [data-mark="today"] {
+    background: Highlight;
+  }
   [data-row][data-selected]::before {
     forced-color-adjust: none;
     background: Highlight;
