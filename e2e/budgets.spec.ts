@@ -30,9 +30,10 @@ const amounts = (part: Locator) =>
     .allTextContents()
     .then((all) =>
       all.map((text) => {
-        const shown = text.match(/\$[\d,]+(\.\d\d)?/)![0];
-        const [dollars = "", cents = "00"] = shown.slice(1).split(".");
-        return Number(dollars.replaceAll(",", "") + cents);
+        const [, minus, whole = "", cents = "00"] = text.match(
+          /(−)?\$([\d,]+)(?:\.(\d\d))?/,
+        )!;
+        return (minus ? -1 : 1) * Number(whole.replaceAll(",", "") + cents);
       }),
     );
 
@@ -215,6 +216,7 @@ test("merging shows what will move, and Undo brings it back", async ({
     before.item("Coffee").netSpendCents,
     before.item("Coffee").budgetCents,
   ]);
+  await expect(preview).toContainText("added to the Restaurants budget.");
   await form.getByRole("button", { name: "Merge" }).click();
 
   await expect(line(page, coffee)).toHaveCount(0);
@@ -288,6 +290,161 @@ test("by keyboard: reorder, then switch budgeting off and on", async ({
   await expect(line(page, before.id("Coffee"))).toBeVisible();
 });
 
+/** Holds matching requests until released. */
+async function hold(page: Page, pattern: string, method = "GET") {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(pattern, async (route) => {
+    if (route.request().method() === method) await held;
+    await route.fallback();
+  });
+  return release;
+}
+
+test("another month shows only once all of it has answered", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const march = await figures(request, url);
+  const february = await figures(request, url, "2026-02");
+  const id = march.id("Groceries");
+  const shown = (from: typeof march) => [
+    from.item("Groceries").netSpendCents,
+    from.item("Groceries").effectiveCents,
+  ];
+  await page.goto(url + "/budgets");
+  await expect(line(page, id)).toBeVisible();
+  const release = await hold(page, "**/api/v1/months/2026-02");
+  const budgets = page.waitForResponse("**/api/v1/budgets?month=2026-02");
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await budgets;
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Free to spend in March")).toBeVisible();
+  expect(await amounts(line(page, id))).toEqual(shown(march));
+  release();
+  await expect(page.getByText("Left over in February")).toBeVisible();
+  await expect.poll(() => amounts(line(page, id))).toEqual(shown(february));
+});
+
+test("what shows before the server answers agrees with itself", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const api = await figures(request, url);
+  const id = api.id("Groceries");
+  const spent = api.item("Groceries").netSpendCents;
+  await page.goto(url + "/budgets");
+  const release = await hold(page, "**/api/v1/budgets/*", "PUT");
+  await edit(page, id, "200", "This month only");
+  await drawer(page).getByRole("button", { name: "Save budget" }).click();
+  await expect.poll(() => amounts(line(page, id))).toEqual([spent, 20000]);
+  await expect(line(page, id).getByRole("meter")).toHaveAttribute(
+    "aria-valuetext",
+    new RegExp(`Over by \\$${((spent - 20000) / 100).toFixed(2)}`),
+  );
+  release();
+});
+
+test("Undo of an older change, or a failed one, ends as the server has it", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const id = (await figures(request, url)).id("Groceries");
+  const budget = async () =>
+    (await figures(request, url)).item("Groceries").budgetCents;
+  await page.goto(url + "/budgets");
+  const save = async (amount: string, cents: number) => {
+    await edit(page, id, amount, "This month only");
+    await drawer(page).getByRole("button", { name: "Save budget" }).click();
+    await expect.poll(budget).toBe(cents);
+    await expect.poll(() => amounts(line(page, id))).toContain(cents);
+  };
+  await save("500", 50000);
+  await save("600", 60000);
+  const toasts = page.locator(".toast", { hasText: "Groceries saved" });
+  await expect(toasts).toHaveCount(2);
+  // Newest first, so the last is the older one. The server keeps the newer
+  // amount.
+  await toasts.last().getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Partly undone")).toBeVisible();
+  await expect.poll(() => amounts(line(page, id))).toContain(60000);
+  expect(await budget()).toBe(60000);
+
+  await save("700", 70000);
+  await page.route("**/api/v1/undo", (route) => route.abort());
+  await toasts.first().getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Couldn’t undo that")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await amounts(line(page, id))).toContain(await budget());
+});
+
+test("a refunded month is never written with two minus signs", async ({
+  demo,
+  page,
+}) => {
+  const url = await demo();
+  await page.route("**/api/v1/months/*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      json: { ...(await response.json()), nonRecurringSpendCents: -2000 },
+    });
+  });
+  await page.goto(url + "/budgets");
+  await expect(page.locator('dl[aria-label="How it adds up"]')).toContainText(
+    "refunded+$20",
+  );
+});
+
+test("a category without its own colour uses its group’s", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const food = (await figures(request, url)).groups.find(
+    (g) => g.name === "Food",
+  )!;
+  const write = { origin: url, "content-type": "application/json" };
+  await request.patch(`${url}/api/v1/category-groups/${food.id}`, {
+    headers: write,
+    data: { colour: "#c23933" },
+  });
+  const created = await (
+    await request.post(`${url}/api/v1/categories`, {
+      headers: write,
+      data: { name: "Market", groupId: food.id },
+    })
+  ).json();
+  await request.put(`${url}/api/v1/budgets/${created.id}`, {
+    headers: write,
+    data: { month: MONTH, amountCents: 10000, scope: "from-now-on" },
+  });
+  await page.goto(url + "/budgets");
+  await expect(
+    line(page, created.id).locator("[data-category]"),
+  ).toHaveAttribute("style", /--chart-8/);
+});
+
+test("the month buttons wait for today", async ({ demo, page }) => {
+  const url = await demo();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const release = await hold(page, "**/api/v1/status");
+  await page.goto(url + "/budgets");
+  const next = page.getByRole("button", { name: "Next month" });
+  await expect(next).toBeDisabled();
+  release();
+  await next.click();
+  await expect(page).toHaveURL(/month=2026-04/);
+  expect(errors).toEqual([]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
 
@@ -330,5 +487,47 @@ test.describe("on a phone", () => {
           document.documentElement.clientWidth,
       ),
     ).toBe(0);
+  });
+
+  test("a handle drags down without swiping the drawer away", async ({
+    demo,
+    page,
+    context,
+    request,
+  }) => {
+    const url = await demo();
+    await page.goto(url + "/budgets");
+    await page.getByRole("button", { name: "Manage Food" }).tap();
+    await drawer(page).getByRole("button", { name: "Reorder" }).tap();
+    const handle = drawer(page).getByRole("button", { name: /^Move Home\./ });
+    await expect(handle).toBeInViewport();
+    // Let the drawer finish sliding in before measuring.
+    await page.waitForTimeout(500);
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    let y = box.y + box.height / 2;
+    const touch = await context.newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd") =>
+      touch.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    await send("touchStart");
+    for (let i = 0; i < 20; i++) {
+      y += 11;
+      await send("touchMove");
+    }
+    await send("touchEnd");
+    await page.waitForTimeout(600);
+    await expect(
+      page.getByRole("dialog", { name: "Organise budgets" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        (await figures(request, url)).groups.findIndex(
+          (g) => g.name === "Home",
+        ),
+      )
+      .toBeGreaterThan(2);
   });
 });

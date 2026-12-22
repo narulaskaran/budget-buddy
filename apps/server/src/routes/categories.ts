@@ -318,7 +318,13 @@ const usageRoute = createRoute({
   path: "/api/v1/categories/{id}/usage",
   request: {
     params: IdParam,
-    query: z.object({ intoId: z.string().min(1).optional() }),
+    query: z.object({
+      intoId: z.string().min(1).optional(),
+      month: z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .optional(),
+    }),
   },
   responses: {
     200: {
@@ -326,6 +332,10 @@ const usageRoute = createRoute({
       content: {
         "application/json": {
           schema: z.object({
+            month: z.string(),
+            spentCents: z.number().int(),
+            budgetCents: z.number().int().nullable(),
+            intoExcluded: z.boolean(),
             inUse: z.boolean(),
             transactions: z.number().int(),
             recurrings: z.number().int(),
@@ -380,7 +390,7 @@ export function registerCategories(
         categoryUsage(
           deps.db,
           c.req.valid("param").id,
-          c.req.valid("query").intoId,
+          c.req.valid("query"),
           deps.today(),
         ),
       ),

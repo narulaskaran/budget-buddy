@@ -876,44 +876,85 @@ export function reorderCategories(
   return { batch: reorder(db, "categories", live, given, who) };
 }
 
-/** What merging or deleting a category would move, to show before it happens. */
+/**
+ * What merging or deleting a category would move, to show before it happens.
+ * Money is for `month`, and counts the source even while it is excluded, since
+ * it counts again wherever it lands.
+ */
 export function categoryUsage(
   db: Db,
   id: string,
-  intoId: string | undefined,
+  input: { intoId?: string; month?: string },
   today: string,
 ) {
-  liveCategory(db, id);
-  if (intoId) liveCategory(db, intoId);
-  const count = (sql: string) => db.prepare(sql).pluck().get(id) as number;
+  const month = input.month ?? today.slice(0, 7);
+  const source = liveCategory(db, id);
+  const into = input.intoId ? liveCategory(db, input.intoId) : undefined;
   const rules = db
     .prepare("SELECT conditions, actions FROM rules WHERE deleted_at IS NULL")
     .all() as { conditions: string; actions: string }[];
-  const rollover = intoId ? getCategory(db, intoId)!.rolloverStartMonth : null;
-  const own = getCategory(db, id)!.rolloverStartMonth;
+  // The view's rows are the ones a person sees: no deleted, voided or
+  // replaced pending rows, and a split transaction as its parts.
+  const transactions = db
+    .prepare(
+      "SELECT count(DISTINCT transaction_id) FROM v_ledger_lines WHERE category_id=?",
+    )
+    .pluck()
+    .get(id) as number;
+  const spent = db
+    .prepare(
+      `SELECT coalesce(-sum(l.amount_cents),0) FROM v_ledger_lines l
+       JOIN transactions t ON t.id=l.transaction_id
+       LEFT JOIN transaction_splits s ON s.id=l.split_id
+       WHERE l.category_id=? AND substr(l.budget_date,1,7)=?
+         AND l.type='regular' AND l.is_foreign=0 AND t.excluded=0
+         AND t.inherited_excluded=0 AND coalesce(s.excluded,0)=0`,
+    )
+    .pluck()
+    .get(id, month) as number;
+  const baselines = db
+    .prepare(
+      `SELECT id, category_id, from_month, amount_cents FROM budget_baselines
+       WHERE deleted_at IS NULL AND category_id=?`,
+    )
+    .all(id) as BaselineRow[];
+  const overrides = db
+    .prepare(
+      `SELECT id, category_id, month, amount_cents FROM budget_overrides
+       WHERE deleted_at IS NULL AND category_id=?`,
+    )
+    .all(id) as OverrideRow[];
+  const budgeted =
+    overrides.some((row) => row.month === month) ||
+    baselines.some((row) => row.from_month <= month);
+  const rollover = into?.rolloverStartMonth ?? null;
   return {
+    month,
     inUse: categoryInUse(db, id),
-    transactions: db
+    transactions,
+    recurrings: db
       .prepare(
-        `SELECT count(*) FROM (
-           SELECT id FROM transactions
-             WHERE category_id=@id AND deleted_at IS NULL AND voided=0
-           UNION
-           SELECT transaction_id FROM transaction_splits
-             WHERE category_id=@id AND deleted_at IS NULL)`,
+        "SELECT count(*) FROM recurrings WHERE category_id=? AND deleted_at IS NULL",
       )
       .pluck()
-      .get({ id }) as number,
-    recurrings: count(
-      "SELECT count(*) FROM recurrings WHERE category_id=? AND deleted_at IS NULL",
-    ),
+      .get(id) as number,
     rules: rules.filter(
       (rule) =>
         ruleMentionsCategory(rule.conditions, id) ||
         ruleMentionsCategory(rule.actions, id),
     ).length,
+    spentCents: spent,
+    budgetCents: budgeted
+      ? amountInForce(baselines, overrides, id, month)
+      : null,
+    /** What moves stops counting. */
+    intoExcluded: Boolean(
+      into && (into.excluded || getCategoryGroup(db, into.groupId)?.excluded),
+    ),
     /** The target's carried amount starts again this month. */
     restartsRollover:
-      rollover !== null && rollover !== own && rollover !== today.slice(0, 7),
+      rollover !== null &&
+      rollover !== source.rolloverStartMonth &&
+      rollover !== today.slice(0, 7),
   };
 }

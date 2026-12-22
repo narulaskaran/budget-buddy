@@ -168,6 +168,10 @@ test("usage says what a merge would move", async () => {
       recurrings: 0,
       rules: 0,
       restartsRollover: false,
+      month: "2026-03",
+      spentCents: 0,
+      budgetCents: null,
+      intoExcluded: false,
     });
     await ok("PUT", `/budgets/${a.id}`, {
       month: "2026-03",
@@ -196,6 +200,114 @@ test("the month says how many days are left and what goes to bills", async () =>
     });
     expect((await ok("GET", "/months/2026-02")).daysLeft).toBe(0);
     expect((await ok("GET", "/months/2026-04")).daysLeft).toBe(30);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("the preview's figures are what the merge then does", async () => {
+  const { ctx, ok } = setUp();
+  try {
+    const { a, b } = await household(ok);
+    const db = ctx.db;
+    const account = db
+      .prepare("INSERT INTO accounts(kind) VALUES ('checking') RETURNING id")
+      .pluck()
+      .get();
+    const add = (cents: number, extra: Record<string, unknown> = {}) => {
+      const row = {
+        account_id: account,
+        date: "2026-03-02",
+        amount_cents: cents,
+        merchant: "Corner Cafe",
+        category_id: a.id,
+        ...extra,
+      };
+      const names = Object.keys(row);
+      return db
+        .prepare(
+          `INSERT INTO transactions(${names}) VALUES(${names.map((n) => "@" + n)}) RETURNING id`,
+        )
+        .pluck()
+        .get(row) as string;
+    };
+    add(-1000);
+    add(-200, { excluded: 1 });
+    add(-300, { deleted_at: "2026-03-03" });
+    add(-400, { voided: 1 });
+    const pending = add(-500, { pending: 1 });
+    add(-550, { pending_transaction_id: pending });
+    const parts = add(-900, { category_id: null });
+    for (const [category, cents] of [
+      [a.id, -600],
+      [b.id, -300],
+    ])
+      db.prepare(
+        "INSERT INTO transaction_splits(transaction_id,category_id,amount_cents) VALUES(?,?,?)",
+      ).run(parts, category, cents);
+    for (const [id, amountCents] of [
+      [a.id, 5000],
+      [b.id, 100],
+    ])
+      await ok("PUT", `/budgets/${id}`, {
+        month: "2026-03",
+        amountCents,
+        scope: "from-now-on",
+      });
+    // Excluded, the source is in no figure of the month, yet it all moves.
+    await ok("PATCH", `/categories/${a.id}`, { excluded: true });
+    const usage = await ok(
+      "GET",
+      `/categories/${a.id}/usage?intoId=${b.id}&month=2026-03`,
+    );
+    expect(usage).toMatchObject({
+      transactions: 4,
+      spentCents: 2150,
+      budgetCents: 5000,
+      intoExcluded: false,
+    });
+    const before = budgetOf(await ok("GET", "/budgets?month=2026-03"), b.id);
+    await ok("POST", `/categories/${a.id}/merge`, { intoId: b.id });
+    const after = budgetOf(await ok("GET", "/budgets?month=2026-03"), b.id);
+    expect(after.netSpendCents).toBe(
+      (before.netSpendCents as number) + usage.spentCents,
+    );
+    expect(after.budgetCents).toBe(
+      (before.budgetCents as number) + usage.budgetCents,
+    );
+  } finally {
+    ctx.close();
+  }
+});
+
+test("a removed budget can be undone, and what rolled over stays counted", async () => {
+  const { ctx, ok } = setUp();
+  try {
+    const { group, a } = await household(ok);
+    await ok("PUT", `/budgets/${a.id}`, {
+      month: "2026-02",
+      amountCents: 800,
+      scope: "this-month",
+      rollover: { mode: "on", month: "2026-02" },
+    });
+    // March has no amount of its own, only February's 800.
+    const march = await ok("GET", "/budgets?month=2026-03");
+    expect(budgetOf(march, a.id)).toMatchObject({
+      budgeted: false,
+      effectiveCents: 800,
+    });
+    expect(march.groups).toContainEqual(
+      expect.objectContaining({ groupId: group.id, limitCents: 800 }),
+    );
+    const cleared = await ok(
+      "DELETE",
+      `/budgets/${a.id}?month=2026-02&scope=this-month`,
+    );
+    expect(budgetOf(cleared, a.id).budgeted).toBe(false);
+    await ok("POST", "/undo", { batchId: cleared.batch });
+    expect(
+      budgetOf(await ok("GET", "/budgets?month=2026-02"), a.id).budgetCents,
+    ).toBe(800);
   } finally {
     ctx.close();
   }

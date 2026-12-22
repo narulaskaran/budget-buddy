@@ -93,8 +93,10 @@ export type BudgetProps = Status & {
   onStart: (amounts: Record<string, number>) => void;
 };
 
+/** Has an amount to measure against: its own, or one carried over. */
+const planned = (line: Line) => line.budgeted || line.rolloverCents !== 0;
 const shown = (line: Line, enabled: boolean) =>
-  enabled ? line.budgeted : line.spentCents !== 0;
+  enabled ? planned(line) : line.spentCents !== 0;
 
 export function Budgets(p: BudgetProps) {
   const [organise, manage] = useState<string>();
@@ -102,7 +104,7 @@ export function Budgets(p: BudgetProps) {
   const [editing, open] = useState<string>();
   const lines = p.groups.flatMap((g) => g.items);
   const line = lines.find((i) => i.category.id === editing);
-  const unbudgeted = lines.filter((i) => !i.budgeted && i.spentCents !== 0);
+  const unbudgeted = lines.filter((i) => !planned(i) && i.spentCents !== 0);
   const first = !p.planned && p.enabled;
   const offer = p.suggestions.length > 0;
   const groups = p.groups.filter((g) =>
@@ -117,6 +119,7 @@ export function Budgets(p: BudgetProps) {
             <Button
               size="sm"
               aria-label="Previous month"
+              disabled={!p.month}
               onClick={() => p.onMonth(-1)}
             >
               ←
@@ -127,6 +130,7 @@ export function Budgets(p: BudgetProps) {
             <Button
               size="sm"
               aria-label="Next month"
+              disabled={!p.month}
               onClick={() => p.onMonth(1)}
             >
               →
@@ -174,7 +178,8 @@ export function Budgets(p: BudgetProps) {
               <>
                 <FreeToSpend {...p.summary} />
                 {/* Without bills, the sum above already says it. */}
-                {p.summary.billsCents !== 0 && (
+                {(p.summary.billsCents !== 0 ||
+                  p.totalCents !== p.summary.spentCents) && (
                   <p className={meta} data-total="">
                     <MoneyAmount cents={p.totalCents} display="auto" /> spent in{" "}
                     {monthName(p.month)}, bills included.
@@ -312,6 +317,7 @@ export function Budgets(p: BudgetProps) {
       >
         {organise !== undefined && (
           <Organise
+            month={p.month}
             groups={p.catalog}
             lines={lines}
             initial={organise}

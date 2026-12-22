@@ -5,6 +5,7 @@ import { TextField, Select } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MoneyAmount } from "@/components/money-amount";
+import { monthName } from "@/lib/date";
 import { stack, meta } from "../shared";
 import { chartColor, swatches } from "@/lib/colour";
 import { api, unwrap } from "@/lib/api";
@@ -36,6 +37,7 @@ type Action =
   | "Delete";
 
 export function Organise({
+  month,
   groups,
   lines,
   initial,
@@ -43,6 +45,7 @@ export function Organise({
   close,
   budget,
 }: {
+  month: string;
   groups: Group[];
   lines: Line[];
   initial: string;
@@ -89,13 +92,13 @@ export function Organise({
   const line = lines.find((l) => l.category.id === item?.id);
 
   const usage = useQuery({
-    queryKey: monthKeys.usage(item?.id ?? "", target),
+    queryKey: monthKeys.usage(item?.id ?? "", target, month),
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/categories/{id}/usage", {
           params: {
             path: { id: item!.id },
-            query: { intoId: target || undefined },
+            query: { intoId: target || undefined, month },
           },
         }),
       ),
@@ -245,13 +248,21 @@ export function Organise({
               label="Colour"
               value={colour}
               onChange={set}
-              options={swatches.map((s) => ({
-                value: s.hex as string,
-                label:
-                  s.color === chartColor(item?.colour ?? null)
-                    ? `${s.name} (now)`
-                    : s.name,
-              }))}
+              options={swatches.map((s) => {
+                const current =
+                  item?.colour ??
+                  (item && !item.group
+                    ? groups.find((g) => g.id === item.groupId)?.colour
+                    : null) ??
+                  null;
+                return {
+                  value: s.hex as string,
+                  label:
+                    s.color === chartColor(current)
+                      ? `${s.name} (now)`
+                      : s.name,
+                };
+              })}
             />
           )}
           {action === "Move to group" && item && (
@@ -325,20 +336,25 @@ export function Organise({
                     {moved(usage.data!)} to{" "}
                     {into?.name ?? "the category you pick"}.
                   </p>
-                  {line && line.spentCents !== 0 && (
+                  {usage.data!.spentCents !== 0 && (
                     <p>
-                      Includes <MoneyAmount cents={line.spentCents} /> spent
-                      this month.
+                      Includes <MoneyAmount cents={usage.data!.spentCents} />{" "}
+                      spent in {monthName(month)}.
                     </p>
                   )}
-                  {line?.budgeted && (
+                  {usage.data!.budgetCents !== null && (
                     <p>
-                      Its <MoneyAmount cents={line.budgetCents} /> budget is
-                      added to {into ? `${into.name}’s` : "that category’s"}.
+                      Its <MoneyAmount cents={usage.data!.budgetCents} /> budget
+                      is added to the {into?.name ?? "other"} budget.
+                    </p>
+                  )}
+                  {usage.data!.intoExcluded && (
+                    <p>
+                      {into?.name} is excluded, so none of it will count there.
                     </p>
                   )}
                   {usage.data!.restartsRollover && (
-                    <p>{into?.name}’s rollover starts again this month.</p>
+                    <p>Rollover for {into?.name} starts again this month.</p>
                   )}
                 </>
               )}

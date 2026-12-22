@@ -10,9 +10,11 @@ import {
   useWrite,
   type Budgets as Data,
   type Group,
+  type Page,
   type Write,
 } from "./data";
 import type { Change } from "./organise";
+import { predict } from "./predict";
 import { Budgets, type GroupLines, type Line } from "./view";
 
 export function BudgetsScreen() {
@@ -25,11 +27,14 @@ export function BudgetsScreen() {
 
   const ready = budgets && summary && groups;
   const byId = new Map(budgets?.items.map((i) => [i.categoryId, i]));
-  const category = (c: Group["categories"][number]): Category => ({
+  const category = (
+    c: Group["categories"][number],
+    group: Group,
+  ): Category => ({
     id: c.id,
     name: c.name,
-    emoji: c.emoji ?? "🏷️",
-    color: chartColor(c.colour),
+    emoji: c.emoji ?? group.emoji ?? "🏷️",
+    color: chartColor(c.colour ?? group.colour),
   });
   const totals = new Map(budgets?.groups.map((g) => [g.groupId, g]));
   const lines: GroupLines[] = ready
@@ -45,7 +50,7 @@ export function BudgetsScreen() {
           if (!item) return [];
           return [
             {
-              category: category(c),
+              category: category(c, g),
               budgeted: item.budgeted,
               budgetCents: item.budgetCents,
               rolloverCents: item.rolloverInCents,
@@ -110,11 +115,10 @@ export function BudgetsScreen() {
             unwrap(api.PATCH("/api/v1/budgeting", { body: { off: !on } })),
         })
       }
-      onMonth={(step) =>
-        void navigate({
-          search: { month: addMonths(data.month ?? month, step) },
-        })
-      }
+      onMonth={(step) => {
+        const from = data.month;
+        if (from) void navigate({ search: { month: addMonths(from, step) } });
+      }}
       onSave={({ id, amountCents, scope, rollover }) => {
         const name = categories.get(id)?.category.name ?? "Budget";
         write({
@@ -122,13 +126,11 @@ export function BudgetsScreen() {
           now: (client) =>
             patch(client, month, (b) => ({
               ...b,
-              items: b.items.map((i) => {
-                // What this month shows at once; the server sends the rest.
-                if (i.categoryId !== id || amountCents === undefined) return i;
-                if (scope === "from-now-on" && i.source === "this-month")
-                  return i;
-                return { ...i, budgeted: true, budgetCents: amountCents };
-              }),
+              items: b.items.map((i) =>
+                i.categoryId === id
+                  ? predict(i, { amountCents, scope, rollover })
+                  : i,
+              ),
             })),
           run: () =>
             unwrap(
@@ -176,7 +178,10 @@ export function BudgetsScreen() {
 }
 
 function patch(client: QueryClient, month: string, to: (b: Data) => Data) {
-  client.setQueryData<Data>(monthKeys.budgets(month), (old) => old && to(old));
+  client.setQueryData<Page>(
+    monthKeys.page(month),
+    (old) => old && { ...old, budgets: to(old.budgets) },
+  );
 }
 
 function catalog(client: QueryClient, to: (groups: Group[]) => Group[]) {

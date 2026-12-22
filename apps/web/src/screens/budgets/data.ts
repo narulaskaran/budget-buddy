@@ -19,6 +19,12 @@ type Ok<P extends keyof paths, M extends keyof paths[P]> = paths[P][M] extends {
   : never;
 export type Budgets = Ok<"/api/v1/budgets", "get">;
 export type Month = Ok<"/api/v1/months/{month}", "get">;
+export type Suggestions = Ok<"/api/v1/budgets/suggestions", "get">;
+export type Page = {
+  budgets: Budgets;
+  summary: Month;
+  suggestions: Suggestions;
+};
 export type Group = Ok<"/api/v1/category-groups", "get">["items"][number];
 
 /**
@@ -28,10 +34,14 @@ export type Group = Ok<"/api/v1/category-groups", "get">["items"][number];
 export const monthKeys = {
   all: keys.months,
   groups: [...keys.months, "category-groups"],
-  budgets: (month: string) => [...keys.months, "budgets", month],
-  summary: (month: string) => [...keys.months, "summary", month],
-  suggestions: (month: string) => [...keys.months, "suggestions", month],
-  usage: (id: string, intoId: string) => [...keys.months, "usage", id, intoId],
+  page: (month: string) => [...keys.months, "page", month],
+  usage: (id: string, intoId: string, month: string) => [
+    ...keys.months,
+    "usage",
+    id,
+    intoId,
+    month,
+  ],
 };
 
 const allGroups = () =>
@@ -48,42 +58,39 @@ export function useBudgetData(asked: string | undefined) {
   const status = useStatus();
   const today = status.data?.today;
   const month = asked ?? (today && monthOf(today));
-  const enabled = month !== undefined;
-  const common = { enabled, retry: 1, placeholderData: keepPreviousData };
-  const query = () => ({ params: { query: { month: month! } } });
-  const budgets = useQuery({
-    ...common,
-    queryKey: monthKeys.budgets(month ?? ""),
-    queryFn: () => unwrap(api.GET("/api/v1/budgets", query())),
-  });
-  const summary = useQuery({
-    ...common,
-    queryKey: monthKeys.summary(month ?? ""),
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/v1/months/{month}", {
-          params: { path: { month: month! } },
-        }),
-      ),
+  // One read of everything the month shows, so the screen never puts one
+  // month's budgets beside another's sum: the old month stays until all of the
+  // new one has answered.
+  const page = useQuery({
+    queryKey: monthKeys.page(month ?? ""),
+    enabled: month !== undefined,
+    retry: 1,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const query = { params: { query: { month: month! } } };
+      const [budgets, summary, suggestions] = await Promise.all([
+        unwrap(api.GET("/api/v1/budgets", query)),
+        unwrap(
+          api.GET("/api/v1/months/{month}", {
+            params: { path: { month: month! } },
+          }),
+        ),
+        unwrap(api.GET("/api/v1/budgets/suggestions", query)),
+      ]);
+      return { budgets, summary, suggestions };
+    },
   });
   const groups = useQuery({
     queryKey: monthKeys.groups,
     queryFn: allGroups,
     retry: 1,
   });
-  const suggestions = useQuery({
-    ...common,
-    queryKey: monthKeys.suggestions(month ?? ""),
-    queryFn: () => unwrap(api.GET("/api/v1/budgets/suggestions", query())),
-  });
-  const all = [status, budgets, summary, groups, suggestions];
+  const all = [status, page, groups];
   return {
     month,
     today,
-    budgets: budgets.data,
-    summary: summary.data,
+    ...page.data,
     groups: groups.data,
-    suggestions: suggestions.data,
     failed: all.some((q) => q.isError && q.data === undefined),
     retry: () => {
       for (const q of all) if (q.isError) void q.refetch();
@@ -108,10 +115,6 @@ export function useWrite() {
   const client = useQueryClient();
   const changes = useChanges();
   return useMemo(() => {
-    // Other screens' names for categories: read again when they next look.
-    const forget = () =>
-      client.removeQueries({ queryKey: keys.categories, type: "inactive" });
-    const reread = () => client.invalidateQueries({ queryKey: monthKeys.all });
     return ({ title, run, now }: Write) => {
       void changes.run({
         title,
@@ -119,15 +122,13 @@ export function useWrite() {
           void client.cancelQueries({ queryKey: monthKeys.all });
           const before = client.getQueriesData({ queryKey: monthKeys.all });
           now?.(client);
-          forget();
           return () => {
             for (const [key, data] of before) client.setQueryData(key, data);
-            forget();
           };
         },
         send: () => {
           const sent = queue.then(run);
-          queue = sent.catch(() => reread());
+          queue = sent.catch(() => {});
           return sent.then((done) => ({
             batch: (done as { batch?: string | null }).batch ?? null,
           }));

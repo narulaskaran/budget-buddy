@@ -29,10 +29,15 @@ export function FreeToSpend({
   const over = freeCents < 0;
   const done = daysLeft === 0;
   const perDay = Math.floor(Math.max(0, freeCents) / Math.max(1, daysLeft));
+  // A month refunded beyond its spending adds back: never two minus signs.
+  const takes = (cents: number, label: string, back = "refunded") =>
+    cents < 0
+      ? { sign: "+", cents: -cents, label: back }
+      : { sign: MINUS, cents, label };
   const sum = [
     { sign: "", cents: budgetCents, label: "budgeted" },
-    { sign: MINUS, cents: billsCents, label: "bills" },
-    { sign: MINUS, cents: spentCents, label: "spent" },
+    takes(billsCents, "bills", "credits"),
+    takes(spentCents, "spent"),
   ];
   return (
     <div>
@@ -66,10 +71,10 @@ export function FreeToSpend({
         aria-label="How it adds up"
         className="mt-4 flex w-fit max-w-full items-stretch gap-3 border-t border-line pt-3 sm:gap-4"
       >
-        {sum.map((part) => (
+        {sum.map((part, index) => (
           // The sign hangs in its own column, so each label starts under its number.
           <div
-            key={part.label}
+            key={index}
             className={cn(
               "relative flex flex-col-reverse",
               part.sign && "pl-4 sm:pl-5",

@@ -264,19 +264,20 @@ export function clearBudget(
     throw new CatalogError(400, "Check the highlighted fields.", {
       scope: "Choose this month only or from now on.",
     });
-  if (existing)
-    edit(db, who, [
-      {
-        entity:
-          input.scope === "this-month"
-            ? "budget_overrides"
-            : "budget_baselines",
-        rowId: existing.id,
-        field: "deleted_at",
-        value: new Date().toISOString(),
-      },
-    ]);
-  return readBudgets(db, month);
+  const batch = existing
+    ? edit(db, who, [
+        {
+          entity:
+            input.scope === "this-month"
+              ? "budget_overrides"
+              : "budget_baselines",
+          rowId: existing.id,
+          field: "deleted_at",
+          value: new Date().toISOString(),
+        },
+      ])
+    : null;
+  return { ...readBudgets(db, month), batch };
 }
 
 export function readBudgets(db: Db, month: string) {
@@ -337,7 +338,8 @@ export function readBudgets(db: Db, month: string) {
       limit: [],
     };
     group.spent.push(c.netSpendCents);
-    if (c.budgeted) {
+    // A carried amount is part of the budget with or without one of its own.
+    if (c.budgeted || c.rolloverInCents !== 0) {
       group.budgeted.push(c.netSpendCents);
       group.limit.push(c.effectiveCents);
     }
