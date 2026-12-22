@@ -1,3 +1,29 @@
+-- Pair inserts must stay cheap as the table grows. The earlier trigger asked
+-- SQLite for "this id is already an out or an in", which scanned every pair.
+-- The same rule, looked up through the unique indexes on each side:
+DROP TRIGGER pair_insert;
+DROP TRIGGER pair_update;
+CREATE TRIGGER pair_insert BEFORE INSERT ON transfer_pairs
+WHEN new.deleted_at IS NULL AND (
+ new.out_id=new.in_id
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND out_id=new.out_id)
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND in_id=new.out_id)
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND out_id=new.in_id)
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND in_id=new.in_id)
+) BEGIN
+ SELECT RAISE(ABORT,'Transaction already paired');
+END;
+CREATE TRIGGER pair_update BEFORE UPDATE ON transfer_pairs
+WHEN new.deleted_at IS NULL AND (
+ new.out_id=new.in_id
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND out_id=new.out_id)
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND in_id=new.out_id)
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND out_id=new.in_id)
+ OR EXISTS(SELECT 1 FROM transfer_pairs WHERE deleted_at IS NULL AND id IS NOT new.id AND in_id=new.in_id)
+) BEGIN
+ SELECT RAISE(ABORT,'Transaction already paired');
+END;
+
 -- Results of transaction typing. Only typing.ts writes these.
 ALTER TABLE transactions ADD COLUMN type_reason text CONSTRAINT valid_type_reason CHECK(type_reason IS NULL OR type_reason IN ('user','rule','recurring','card-payment','loan-inflow','transfer-pair','refund','income','unpaired-transfer','default'));
 ALTER TABLE transactions ADD COLUMN inherits_category integer NOT NULL DEFAULT 0 CONSTRAINT valid_inherits_category CHECK(inherits_category IN (0,1));
@@ -11,6 +37,8 @@ CREATE INDEX pair_amounts ON transactions(abs(amount_cents), date) WHERE pair_ca
 CREATE INDEX refunded ON transactions(refund_of) WHERE refund_of IS NOT NULL;
 CREATE INDEX spread_rows ON transactions(date) WHERE spread_months>1;
 CREATE INDEX unanswered_rows ON transactions(id) WHERE type_reason='unpaired-transfer';
+CREATE INDEX pending_posted ON transactions(pending_transaction_id)
+WHERE pending_transaction_id IS NOT NULL AND deleted_at IS NULL AND voided=0 AND pending=0;
 
 -- What changed since typing last ran, with the values it had. A row of NULLs
 -- asks for everything to be typed.

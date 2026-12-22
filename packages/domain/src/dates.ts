@@ -62,19 +62,24 @@ export function addMonths(month: string, count: number): string {
   return `${pad(Math.floor(index / 12), 4)}-${pad((index % 12) + 1, 2)}`;
 }
 
+const dayNumbers = new Map<string, number>();
+
 /** Days since a fixed origin (proleptic Gregorian calendar). */
 export function dayNumber(date: string): number {
+  const cached = dayNumbers.get(date);
+  if (cached !== undefined) return cached;
   const { year, month, day } = parseDate(date);
   // Count years from March so the leap day falls at the end.
   const y = month <= 2 ? year - 1 : year;
   const dayOfYear = Math.floor((153 * ((month + 9) % 12) + 2) / 5) + day - 1;
-  return (
+  const value =
     y * 365 +
     Math.floor(y / 4) -
     Math.floor(y / 100) +
     Math.floor(y / 400) +
-    dayOfYear
-  );
+    dayOfYear;
+  dayNumbers.set(date, value);
+  return value;
 }
 
 /** Positive when `to` is after `from`. */

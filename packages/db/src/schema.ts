@@ -390,6 +390,11 @@ export const transactions = sqliteTable(
     index("by_merchant").on(t.merchant, t.date),
     index("review_queue").on(t.needsReview, t.reviewed, t.date),
     index("pending_link").on(t.pendingTransactionId),
+    index("pending_posted")
+      .on(t.pendingTransactionId)
+      .where(
+        sql`pending_transaction_id is not null and deleted_at is null and voided=0 and pending=0`,
+      ),
     index("pair_amounts")
       .on(sql`abs(amount_cents)`, t.date)
       .where(sql`pair_candidate=1`),

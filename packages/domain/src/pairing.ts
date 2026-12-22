@@ -43,6 +43,7 @@ export function pairCandidates(
   ): string => `${cents} ${day} ${categorised} ${money}`;
 
   const inflows = new Map<string, Queue[]>();
+  const queuesOf = new Map<string, Map<string, Queue>>();
   const incoming = new Set<number>();
   const sorted = [...candidates].sort((a, b) =>
     compare(a.transaction.id, b.transaction.id),
@@ -51,27 +52,41 @@ export function pairCandidates(
     if (t.amountCents <= 0) continue;
     incoming.add(t.amountCents);
     const at = key(t.amountCents, dayNumber(t.date), categorised, currency(t));
-    const queues = inflows.get(at) ?? [];
-    if (!queues.length) inflows.set(at, queues);
-    let queue = queues.find((q) => q.accountId === t.accountId);
+    let queues = inflows.get(at);
+    let byAccount = queuesOf.get(at);
+    if (!queues || !byAccount) {
+      queues = [];
+      byAccount = new Map();
+      inflows.set(at, queues);
+      queuesOf.set(at, byAccount);
+    }
+    let queue = byAccount.get(t.accountId);
     if (!queue) {
       queue = { accountId: t.accountId, ids: [], next: 0 };
+      byAccount.set(t.accountId, queue);
       queues.push(queue);
     }
     queue.ids.push(t.id);
   }
 
-  let outflows = sorted
+  const outflows = sorted
     .filter((c) => incoming.has(-c.transaction.amountCents))
-    .map((c) => ({ ...c, day: dayNumber(c.transaction.date) }))
+    .map((c) => ({
+      transaction: c.transaction,
+      categorised: c.categorised,
+      day: dayNumber(c.transaction.date),
+      taken: false,
+    }))
     .sort((a, b) => a.day - b.day);
 
   const pairs: TransferPair[] = [];
   for (const sides of [2, 1]) {
     for (let gap = 0; gap <= TRANSFER_WINDOW_DAYS; gap += 1) {
-      outflows = outflows.filter(({ transaction: out, categorised, day }) => {
+      for (const outflow of outflows) {
+        if (outflow.taken) continue;
+        const { transaction: out, categorised, day } = outflow;
         const needed = sides - Number(categorised);
-        if (needed !== 0 && needed !== 1) return true;
+        if (needed !== 0 && needed !== 1) continue;
         // The earlier day first: it holds the earlier inflow.
         for (const at of gap ? [day - gap, day + gap] : [day]) {
           let best: Queue | undefined;
@@ -86,11 +101,11 @@ export function pairCandidates(
           if (best) {
             pairs.push({ outId: out.id, inId: best.ids[best.next]! });
             best.next += 1;
-            return false;
+            outflow.taken = true;
+            break;
           }
         }
-        return true;
-      });
+      }
     }
   }
   return pairs.sort((a, b) => compare(a.outId, b.outId));

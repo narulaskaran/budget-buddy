@@ -298,6 +298,29 @@ test("a very large batch of changes types everything", () => {
   assert.equal(retype(db).full, false);
 });
 
+test("saving many transfer pairs stays cheap as the table grows", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const ids: string[] = [];
+  for (let i = 0; i < 4000; i += 1) ids.push(f.add(-1), f.add(1));
+  const insert = db.prepare(
+    "INSERT INTO transfer_pairs(out_id,in_id,derived) VALUES(?,?,1)",
+  );
+  const time = (from: number, to: number) => {
+    const before = performance.now();
+    db.transaction(() => {
+      for (let i = from; i < to; i += 1) insert.run(ids[i * 2], ids[i * 2 + 1]);
+    })();
+    return performance.now() - before;
+  };
+  const first = time(0, 2000);
+  const second = time(2000, 4000);
+  assert.ok(
+    second < first * 3 + 50,
+    `pair inserts slowed from ${first.toFixed(1)} ms to ${second.toFixed(1)} ms`,
+  );
+});
+
 test("a refund stored further back keeps what it took", () => {
   const { db } = setup();
   const f = fixture(db);

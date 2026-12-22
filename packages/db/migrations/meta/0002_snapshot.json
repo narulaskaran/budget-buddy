@@ -2963,6 +2963,12 @@
           "columns": ["pending_transaction_id"],
           "isUnique": false
         },
+        "pending_posted": {
+          "name": "pending_posted",
+          "columns": ["pending_transaction_id"],
+          "isUnique": false,
+          "where": "pending_transaction_id is not null and deleted_at is null and voided=0 and pending=0"
+        },
         "pair_amounts": {
           "name": "pair_amounts",
           "columns": ["abs(amount_cents)", "date"],

@@ -112,7 +112,8 @@ function build(db: Db, shape: Shape) {
       null,
       random(200) ? 1 : 12,
     );
-    if (random(100) === 0) {
+    const extra = random(100);
+    if (extra === 0) {
       const t = db
         .prepare("SELECT amount_cents FROM transactions WHERE id=?")
         .pluck()
@@ -122,7 +123,7 @@ function build(db: Db, shape: Shape) {
       );
       split.run(id, categories[0], Math.trunc(t / 2));
       split.run(id, categories[1], t - Math.trunc(t / 2));
-    } else if (random(100) === 0 && !refund)
+    } else if (extra === 1 && !refund)
       db.prepare(
         "INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents,matched_transaction_id) VALUES(?,?,?,?)",
       ).run(recurring, day(date), -100, id);
@@ -173,8 +174,15 @@ function plans(db: Db, label: string, fn: (spy: Db) => unknown) {
   console.log(`\nQuery plans: ${label}`);
   for (const sql of seen) {
     if (!/^\s*(SELECT|UPDATE|DELETE)/.test(sql)) continue;
-    const bound = sql.replace(/\?|@ids/g, "'1'");
-    const steps = prepare("EXPLAIN QUERY PLAN " + bound).all() as {
+    const explained = prepare("EXPLAIN QUERY PLAN " + sql);
+    const positional = [...sql.matchAll(/\?/g)].map(() =>
+      /date|merchant|account_id/.test(sql) ? "2026-03-01" : "1",
+    );
+    const steps = (
+      sql.includes("@ids")
+        ? explained.all({ ids: '["1"]' })
+        : explained.all(...positional)
+    ) as {
       id: number;
       parent: number;
       detail: string;

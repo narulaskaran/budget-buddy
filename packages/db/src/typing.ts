@@ -6,9 +6,12 @@
 // no writer has to remember to say what it did. Three things can spread a change
 // beyond the rows themselves:
 //
-// - Pairing. Only rows of one absolute amount can pair, and only within 5 days,
-//   so a run of candidate dates with no gap over 5 days is paired on its own. A
-//   change re-pairs the runs around the old and new values of the changed rows.
+// - Pairing. Only rows of one absolute amount can pair, and only within 5 days.
+//   Pairing is greedy from the earliest outflow, in two passes. A change dated d
+//   cannot alter a pair whose outflow is more than 30 days earlier: those
+//   outflows, and the partners they already hold, stay locked, and only the
+//   later rows of that amount are paired again. Thirty days is six transfer
+//   windows, enough for the two pairing passes to settle.
 // - Refunds. Money only comes back from the same account and merchant, is handed
 //   out oldest first, and draws on purchases at most 90 days older. So a change
 //   dated d can move only refunds dated d or later, in its account and merchant.
@@ -53,6 +56,12 @@ const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.inherits_category, t.inherited_category_id,
  t.inherited_excluded, t.pair_candidate, ${ACTIVE} AS active
+ FROM transactions t`;
+const CANDIDATE_SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
+ t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
+ t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
+ t.needs_review, t.inherits_category, t.inherited_category_id,
+ t.inherited_excluded, t.pair_candidate, 1 AS active
  FROM transactions t`;
 
 /** The stored result of typing one row, in the order of the UPDATE below. */
@@ -250,9 +259,18 @@ function savePairs(
 ) {
   const select =
     "SELECT id,out_id,in_id FROM transfer_pairs WHERE deleted_at IS NULL AND derived=1";
+  // A large change set is cheaper to filter in memory than to pass as JSON.
   const stored = (
-    scope === null
-      ? db.prepare(select).all()
+    scope === null || scope.size > 500
+      ? (
+          db.prepare(select).all() as {
+            id: string;
+            out_id: string;
+            in_id: string;
+          }[]
+        ).filter(
+          (p) => scope === null || scope.has(p.out_id) || scope.has(p.in_id),
+        )
       : db
           .prepare(
             `${select} AND out_id IN (SELECT value FROM json_each(@ids))
@@ -275,30 +293,53 @@ function savePairs(
     changed.add(p.out_id).add(p.in_id);
     writes += 1;
   }
-  const add = db.prepare(
-    "INSERT INTO transfer_pairs(out_id,in_id,derived) VALUES(?,?,1)",
-  );
-  for (const p of wanted) {
-    if (have.has(key(p.outId, p.inId))) continue;
-    add.run(p.outId, p.inId);
-    changed.add(p.outId).add(p.inId);
-    writes += 1;
+  const adding = wanted.filter((p) => !have.has(key(p.outId, p.inId)));
+  if (adding.length > 32) {
+    db.prepare(
+      `INSERT INTO transfer_pairs(out_id,in_id,derived)
+       SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]'), 1
+       FROM json_each(?)`,
+    ).run(JSON.stringify(adding.map((p) => [p.outId, p.inId])));
+  } else {
+    const add = db.prepare(
+      "INSERT INTO transfer_pairs(out_id,in_id,derived) VALUES(?,?,1)",
+    );
+    for (const p of adding) add.run(p.outId, p.inId);
   }
+  for (const p of adding) changed.add(p.outId).add(p.inId);
+  writes += adding.length;
   return { changed, writes };
 }
 
 /** Writes the rows whose stored result differs. */
 function saveRows(db: Db, rows: Iterable<[Row, Derived]>): number {
-  const update = db.prepare(
-    `UPDATE transactions SET ${DERIVED.map((c) => c + "=?").join(",")} WHERE id=?`,
-  );
-  let writes = 0;
+  const pending: [string, Derived][] = [];
   for (const [row, next] of rows) {
     if (DERIVED.every((c) => row[c] === next[c])) continue;
-    update.run(...DERIVED.map((c) => next[c]), row.id);
-    writes += 1;
+    pending.push([row.id, next]);
   }
-  return writes;
+  if (pending.length <= 32) {
+    const update = db.prepare(
+      `UPDATE transactions SET ${DERIVED.map((c) => c + "=?").join(",")} WHERE id=?`,
+    );
+    for (const [id, next] of pending)
+      update.run(...DERIVED.map((c) => next[c]), id);
+    return pending.length;
+  }
+  const groups = new Map<string, { next: Derived; ids: string[] }>();
+  for (const [id, next] of pending) {
+    const key = DERIVED.map((c) => String(next[c])).join("\0");
+    const group = groups.get(key);
+    if (group) group.ids.push(id);
+    else groups.set(key, { next, ids: [id] });
+  }
+  for (const { next, ids } of groups.values()) {
+    db.prepare(
+      `UPDATE transactions SET ${DERIVED.map((c) => c + "=?").join(",")}
+       WHERE id IN (SELECT value FROM json_each(?))`,
+    ).run(...DERIVED.map((c) => next[c]), JSON.stringify(ids));
+  }
+  return pending.length;
 }
 
 function typeEverything(db: Db): number {
@@ -342,9 +383,12 @@ function typeEverything(db: Db): number {
   );
 }
 
+const shiftDate = (db: Db, date: string, days: number): string =>
+  db.prepare("SELECT date(?, ?)").pluck().get(date, `${days} days`) as string;
+
 /**
  * The rows that could pair differently: for each amount a changed candidate has
- * or had, the unbroken runs of candidate dates around those values.
+ * or had, later candidates of that amount, leaving earlier locked pairs alone.
  */
 function pairingRows(
   db: Db,
@@ -352,14 +396,17 @@ function pairingRows(
   changed: ReadonlyMap<string, Row>,
   candidates: ReadonlySet<string>,
 ): Row[] {
-  const dates = db
-    .prepare(
-      "SELECT DISTINCT date FROM transactions WHERE pair_candidate=1 AND abs(amount_cents)=?",
-    )
-    .pluck();
-  const between = db.prepare(
-    `${SELECT} WHERE t.pair_candidate=1 AND abs(t.amount_cents)=? AND t.date BETWEEN ? AND ?`,
+  const later = db.prepare(
+    `${CANDIDATE_SELECT} WHERE t.pair_candidate=1 AND abs(t.amount_cents)=? AND t.date>=?`,
   );
+  const locked = db
+    .prepare(
+      `SELECT p.in_id, p.out_id, o.date, abs(o.amount_cents) amount
+     FROM transfer_pairs p JOIN transactions o ON o.id=p.out_id
+     WHERE p.deleted_at IS NULL`,
+    )
+    .all() as { in_id: string; out_id: string; date: string; amount: number }[];
+  const byId = db.prepare(`${CANDIDATE_SELECT} WHERE t.id=?`);
   // Changed rows count with their new values, not the stored candidacy.
   const fresh = new Map<number, Row[]>();
   for (const id of candidates) {
@@ -371,28 +418,25 @@ function pairingRows(
   }
   const found: Row[] = [];
   for (const [amount, seeds] of amounts) {
-    const all = [
-      ...new Set([...(dates.all(amount) as string[]), ...seeds]),
-    ].sort();
-    const own = fresh.get(amount) ?? [];
-    let first = 0;
-    for (let i = 0; i < all.length; i += 1) {
-      const next = all[i + 1];
-      if (
-        next !== undefined &&
-        daysBetween(all[i]!, next) <= TRANSFER_WINDOW_DAYS
-      )
-        continue;
-      const run = all.slice(first, i + 1);
-      first = i + 1;
-      if (!run.some((d) => seeds.has(d))) continue;
-      const from = run[0]!;
-      const to = run.at(-1)!;
-      for (const row of between.all(amount, from, to) as Row[])
-        if (!changed.has(row.id)) found.push(row);
-      for (const row of own)
-        if (row.date >= from && row.date <= to) found.push(row);
+    const earliest = [...seeds].sort()[0]!;
+    const from = shiftDate(db, earliest, -6 * TRANSFER_WINDOW_DAYS);
+    const held = new Map(
+      locked
+        .filter((p) => p.amount === amount && p.date < from)
+        .map((p) => [p.in_id, p.out_id] as const),
+    );
+    // A changed row cannot stay locked to an earlier partner.
+    for (const id of changed.keys()) {
+      const out = held.get(id);
+      if (out === undefined) continue;
+      held.delete(id);
+      if (!changed.has(out)) found.push(byId.get(out) as Row);
     }
+    const own = fresh.get(amount) ?? [];
+    for (const row of later.all(amount, from) as Row[])
+      if (!changed.has(row.id) && !held.has(row.id)) found.push(row);
+    for (const row of own)
+      if (row.date >= from && !held.has(row.id)) found.push(row);
   }
   return found;
 }
