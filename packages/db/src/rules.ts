@@ -34,6 +34,7 @@ import { edit, keepBankMerchant, type Actor, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
+import { loadProviderCategories, resolveProviderCategory } from "./starter.ts";
 import { retype } from "./typing.ts";
 
 // The server builds its request schema from these.
@@ -190,8 +191,7 @@ function parsed(row: RuleRow, refs: References) {
   return { rule, broken, stored: row };
 }
 
-function loadRules(db: Db) {
-  const refs = references(db);
+function loadRules(db: Db, refs = references(db)) {
   return (
     db.prepare(RULE_COLUMNS + " ORDER BY priority, id").all() as RuleRow[]
   ).map((row) => parsed(row, refs));
@@ -361,7 +361,7 @@ export function reorderRules(
 }
 // What the rules would write.
 
-type Row = {
+export type RuleTxRow = {
   id: string;
   accountId: string;
   date: string;
@@ -387,6 +387,7 @@ type Row = {
   pending: number;
   split: number;
 };
+type Row = RuleTxRow;
 
 const ROW_COLUMNS = `SELECT t.id, t.account_id AS accountId, t.date,
  t.amount_cents AS amountCents, t.description, t.merchant,
@@ -400,6 +401,16 @@ const ROW_COLUMNS = `SELECT t.id, t.account_id AS accountId, t.date,
   AND s.deleted_at IS NULL) AS split`;
 
 /** By id, the listed rows are looked up one by one, never by scanning. */
+export function loadRuleRows(db: Db, ids: readonly string[]): RuleTxRow[] {
+  if (!ids.length) return [];
+  return db
+    .prepare(
+      `${ROW_COLUMNS} FROM json_each(?) j CROSS JOIN transactions t ON t.id=j.value
+ WHERE ${VISIBLE}`,
+    )
+    .all(JSON.stringify(ids)) as Row[];
+}
+
 function loadRows(db: Db, ids: readonly string[] | null): Row[] {
   if (ids === null)
     return db
@@ -408,12 +419,7 @@ function loadRows(db: Db, ids: readonly string[] | null): Row[] {
  ORDER BY t.date DESC, t.id ASC`,
       )
       .all() as Row[];
-  return db
-    .prepare(
-      `${ROW_COLUMNS} FROM json_each(?) j CROSS JOIN transactions t ON t.id=j.value
- WHERE ${VISIBLE}`,
-    )
-    .all(JSON.stringify(ids)) as Row[];
+  return loadRuleRows(db, ids);
 }
 
 type Link = { id: string; tagId: string; source: string };
@@ -449,15 +455,17 @@ function loadTags(db: Db, ids: readonly string[] | null) {
 }
 
 /** The type the bank's facts give, before anyone's choice or any pairing. */
-function bankType(db: Db) {
-  const accounts = new Map(
-    (
-      db.prepare("SELECT id,kind,currency FROM accounts").all() as Pick<
-        Account,
-        "id" | "kind" | "currency"
-      >[]
-    ).map((a) => [a.id, { ...a, balanceCents: null }]),
-  );
+function bankType(db: Db, sharedAccounts?: ReadonlyMap<string, Account>) {
+  const accounts =
+    sharedAccounts ??
+    new Map(
+      (
+        db.prepare("SELECT id,kind,currency FROM accounts").all() as Pick<
+          Account,
+          "id" | "kind" | "currency"
+        >[]
+      ).map((a) => [a.id, { ...a, balanceCents: null }]),
+    );
   const recurring = new Set(
     db
       .prepare(
@@ -485,6 +493,13 @@ function bankType(db: Db) {
   };
 }
 
+export interface RuleShared {
+  categories: Set<string>;
+  accounts: Map<string, Account>;
+  liveAccounts: Set<string>;
+  providerKeys: ReadonlyMap<string, string>;
+}
+
 type Plan = {
   row: Row;
   /** Columns to write. A value always comes before its source. */
@@ -507,23 +522,19 @@ function plan(
   rules: readonly Rule[],
   ids: readonly string[] | null,
   only?: ReadonlySet<Cleared>,
+  prefetched?: { rows: readonly Row[]; shared: RuleShared },
 ): Plan[] {
-  const rows = loadRows(db, ids);
+  const rows = prefetched ? prefetched.rows : loadRows(db, ids);
   if (!rows.length) return [];
   const evaluate = compileRules(rules);
-  const tags = loadTags(db, ids);
+  const tagIds = prefetched ? rows.map((r) => r.id) : ids;
+  const tags = loadTags(db, tagIds);
   const usesType = rules.some((r) =>
     conditionList(r.conditions).some((c) => c.field === "type"),
   );
-  const typeOf = usesType ? bankType(db) : null;
-  const providerKeys = new Map(
-    db
-      .prepare(
-        "SELECT provider_key, category_id FROM category_provider_keys WHERE deleted_at IS NULL",
-      )
-      .raw()
-      .all() as [string, string][],
-  );
+  const typeOf = usesType ? bankType(db, prefetched?.shared.accounts) : null;
+  const providerKeys =
+    prefetched?.shared.providerKeys ?? loadProviderCategories(db);
   const wants = (name: Cleared) => !only || only.has(name);
   const noTags: Tags = { live: [], removed: new Set() };
   const plans: Plan[] = [];
@@ -561,10 +572,11 @@ function plan(
           set.category_source = "rule";
         }
       } else if (row.categorySource === "rule") {
-        const back =
-          providerKeys.get(row.plaidDetailed ?? "") ??
-          providerKeys.get(row.plaidPrimary ?? "") ??
-          null;
+        const back = resolveProviderCategory(
+          providerKeys,
+          row.plaidDetailed,
+          row.plaidPrimary,
+        );
         set.category_id = back;
         set.category_source = back ? "provider" : "none";
       }
@@ -692,6 +704,11 @@ export function ruleChanges(
   return mutations(plan(db, active(rules), ids, new Set(cleared)));
 }
 
+export function adoptPendingSources(db: Db, ids: readonly string[]) {
+  if (!ids.length) return;
+  adoptSources(db, JSON.stringify(ids));
+}
+
 /**
  * A posted row takes over from its pending row, and the sync copies the values
  * across. This brings along who set them.
@@ -753,6 +770,58 @@ function writePlans(db: Db, plans: readonly Plan[]) {
     for (const link of p.removeTags) removeTag.run(now, link.id);
     for (const tagId of p.addTags) addTag.run(p.row.id, tagId);
   }
+}
+
+/**
+ * Runs the rules on already-loaded rows inside the caller's transaction,
+ * reusing shared catalog/account lookups from `afterSync`.
+ */
+export function applyRulesShared(
+  db: Db,
+  rows: readonly RuleTxRow[],
+  shared: RuleShared,
+): { changed: number; merchants: string[] } {
+  const rules = loadRules(db, {
+    categories: shared.categories,
+    tags: liveIds(db, "tags"),
+    accounts: shared.liveAccounts,
+  });
+  switchOff(db, rules);
+  if (!rows.length) return { changed: 0, merchants: [] };
+  const activeRules = active(rules);
+  if (
+    !activeRules.length &&
+    !rows.some(
+      (r) =>
+        r.categorySource === "rule" ||
+        r.merchantSource === "rule" ||
+        r.notesSource === "rule" ||
+        r.excludedSource === "rule" ||
+        r.reviewedSource === "rule" ||
+        r.ruleType !== null,
+    )
+  ) {
+    // Still check for rule-added tags only if any exist on these rows.
+    const hasRuleTag = db
+      .prepare(
+        `SELECT 1 FROM json_each(?) j CROSS JOIN transaction_tags x
+         ON x.transaction_id=j.value WHERE x.deleted_at IS NULL AND x.tag_source='rule' LIMIT 1`,
+      )
+      .get(JSON.stringify(rows.map((r) => r.id)));
+    if (!hasRuleTag) return { changed: 0, merchants: [] };
+  }
+  const plans = plan(db, activeRules, null, undefined, {
+    rows,
+    shared,
+  }).filter(changes);
+  writePlans(db, plans);
+  const merchants: string[] = [];
+  for (const p of plans) {
+    if (typeof p.set.merchant === "string") {
+      merchants.push(p.row.merchant, p.set.merchant);
+    }
+  }
+  return { changed: plans.length, merchants };
 }
 
 /**

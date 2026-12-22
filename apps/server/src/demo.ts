@@ -17,11 +17,7 @@ import type { Db } from "@budget-buddy/db/database";
 import { answerReview, listReview } from "@budget-buddy/db/review";
 import { categoryForPlaid } from "@budget-buddy/db/starter";
 import { start } from "@budget-buddy/db/storage";
-import {
-  applyBulk,
-  patchTransaction,
-  setSplits,
-} from "@budget-buddy/db/transactions";
+import { patchTransaction, setSplits } from "@budget-buddy/db/transactions";
 import { addMonths, monthOf } from "@budget-buddy/domain";
 import { createSync } from "./sync.ts";
 
@@ -103,7 +99,6 @@ export async function openDemo(
     sync.register(meta.connectionId, await connect(dir, meta, today));
     // Catch up on the days since the last run before anyone looks.
     await sync.sync(meta.connectionId);
-    categorise(store.db);
     return { store, sync };
   } catch (error) {
     store.close();
@@ -155,26 +150,10 @@ export async function buildDemo(dir: string, linked: string) {
 
 /** What the household has done with its money since linking the bank. */
 function furnish(db: Db, today: string) {
-  // Bills (item 16) are confirmed here once the recurring API is merged.
-  categorise(db);
+  // Categories and confirmed bills already come from sync's afterSync step.
   tidyReview(db);
   markRows(db, today);
   budget(db, today);
-}
-
-/**
- * Sync does not yet give a row the category the bank suggests, so ask for it
- * the way clearing a category does.
- */
-function categorise(db: Db) {
-  const ids = db
-    .prepare(
-      `SELECT id FROM transactions WHERE deleted_at IS NULL AND voided=0
-       AND category_id IS NULL AND category_source='none'`,
-    )
-    .pluck()
-    .all() as string[];
-  if (ids.length) applyBulk(db, { ids }, ids.length, { categoryId: null });
 }
 
 /**

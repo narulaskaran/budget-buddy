@@ -237,6 +237,68 @@ test("a failed sync records a plain reason and does not throw", async () => {
   ).toBeTruthy();
 });
 
+test("a failure inside one bank's sync rolls it back and does not block other banks", async () => {
+  const ctx = await linked();
+  const secondConn = ctx.store.db
+    .prepare(
+      "INSERT INTO connections(environment,name) VALUES('mock','Second Bank') RETURNING id",
+    )
+    .pluck()
+    .get() as string;
+  const secondBank = mockBank({ today: TODAY, seed: 9 });
+  const { accessToken: secondToken } = await secondBank.connector.exchange(
+    secondBank.completeLink().publicToken,
+    new AbortController().signal,
+  );
+  // First bank returns a broken batch (unknown account id on a transaction) that fails inside applySync.
+  const firstToken = (
+    await ctx.bank.connector.exchange(
+      ctx.bank.completeLink().publicToken,
+      new AbortController().signal,
+    )
+  ).accessToken;
+  ctx.sync.register(ctx.connectionId, {
+    connector: {
+      ...ctx.bank.connector,
+      async syncPage(access, cursor, signal) {
+        const page = await ctx.bank.connector.syncPage(access, cursor, signal);
+        return {
+          ...page,
+          added: page.added.map((row, i) =>
+            i === 0 ? { ...row, providerAccountId: "missing-account" } : row,
+          ),
+        };
+      },
+    },
+    token: firstToken,
+  });
+  ctx.sync.register(secondConn, {
+    connector: secondBank.connector,
+    token: secondToken,
+  });
+
+  const reports = await ctx.sync.sync();
+  expect(reports).toHaveLength(2);
+  const first = reports.find((r) => r.connectionId === ctx.connectionId);
+  const second = reports.find((r) => r.connectionId === secondConn);
+  expect(first?.ok).toBe(false);
+  expect(second?.ok, second?.error).toBe(true);
+  // First bank left no half state.
+  expect(
+    ctx.store.db
+      .prepare("SELECT count(*) FROM accounts WHERE connection_id=?")
+      .pluck()
+      .get(ctx.connectionId),
+  ).toBe(0);
+  // Second bank synced completely.
+  expect(
+    ctx.store.db
+      .prepare("SELECT count(*) FROM accounts WHERE connection_id=?")
+      .pluck()
+      .get(secondConn),
+  ).toBeGreaterThan(0);
+});
+
 test("an account edit during a worker import waits and then succeeds", async () => {
   const ctx = await linked({ size: 20_000 });
   const sync = createSync({

@@ -17,7 +17,6 @@ import {
   recordSyncFailure,
   type SyncBatch,
 } from "@budget-buddy/db/sync";
-import { afterSync } from "./after-sync.ts";
 import { collectBatch } from "./sync-collect.ts";
 import { redactSecrets } from "./log.ts";
 
@@ -114,7 +113,6 @@ export function createSync(options: {
         endWrite,
         workers,
       });
-      afterSync(options.db, options.today());
       failures.delete(connectionId);
       nextAt.delete(connectionId);
       return { connectionId, ok: true, cursor: result.cursor };
