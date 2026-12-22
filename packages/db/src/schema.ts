@@ -402,6 +402,9 @@ export const transactions = sqliteTable(
     inheritedCategoryId: text("inherited_category_id"),
     inheritedExcluded: flag("inherited_excluded"),
     pairCandidate: flag("pair_candidate"),
+    // Kept by triggers on transaction_splits, so that totals read only the
+    // splits of the few rows that have them.
+    hasSplits: flag("has_splits"),
   },
   (t) => [
     ...constraints(t),
@@ -428,6 +431,18 @@ export const transactions = sqliteTable(
     index("unanswered_rows")
       .on(t.id)
       .where(sql`type_reason='unpaired-transfer'`),
+    index("split_rows")
+      .on(t.date)
+      .where(sql`has_splits=1`),
+    index("inherited")
+      .on(t.inheritedCategoryId)
+      .where(sql`inherits_category=1`),
+    index("asked")
+      .on(t.reviewed)
+      .where(sql`pending_ask=1`),
+    index("posted_amounts")
+      .on(t.accountId, t.date, t.amountCents)
+      .where(sql`pending=0 and deleted_at is null and voided=0`),
   ],
 );
 const tx = (name = "transaction_id") => ref(name, () => transactions.id);
@@ -523,6 +538,9 @@ export const occurrences = sqliteTable(
       .on(t.matchedTransactionId)
       .where(sql`deleted_at is null`),
     index("due").on(t.dueDate),
+    index("by_bill")
+      .on(t.recurringId, t.dueDate)
+      .where(sql`deleted_at is null`),
   ],
 );
 export const rules = table("rules", {
@@ -613,4 +631,6 @@ export const audit = sqliteTable(
 export const clock = sqliteTable("sync_clock", {
   seq: integer().notNull(),
   writing: integer().notNull().default(0),
+  /** Set only while sync writes the description the bank changed. */
+  bank: integer().notNull().default(0),
 });

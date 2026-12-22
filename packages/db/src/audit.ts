@@ -33,6 +33,7 @@ const derived = new Set([
   "transactions.inherited_category_id",
   "transactions.inherited_excluded",
   "transactions.pair_candidate",
+  "transactions.has_splits",
   "transfer_pairs.derived",
 ]);
 // A large batch runs the same few statements many thousands of times. Preparing

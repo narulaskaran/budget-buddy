@@ -8,7 +8,7 @@ import { CatalogError } from "./catalog.ts";
 import { getCategory } from "./categories.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
-import { categoryTotals } from "./ledger.ts";
+import { categoryTotals, monthlyCategoryTotals } from "./ledger.ts";
 import { firstDate, summarizeMonth } from "./summary.ts";
 
 const USER: Actor = { actor: "user" };
@@ -421,14 +421,13 @@ export function budgetSuggestions(db: Db, month: string, asOf: string) {
   monthOrThrow(month);
   const months = completeMonths(db, month, asOf);
   const facts = loadBudgetFacts(db);
-  const summaries = months.map((m) => summarizeMonth(db, { asOf, month: m }));
+  const spent = months.length
+    ? monthlyCategoryTotals(db, months[0]!, months.at(-1)!)
+    : new Map<string, Map<string | null, number>>();
   const items = facts.categories.map((c) => {
     if (!months.length)
       return { categoryId: c.id, amountCents: null as number | null };
-    const sum = summaries.reduce((n, summary) => {
-      const row = summary.categories.find((x) => x.categoryId === c.id);
-      return n + (row?.netSpendCents ?? 0);
-    }, 0);
+    const sum = total(months.map((m) => spent.get(m)?.get(c.id) ?? 0));
     return {
       categoryId: c.id,
       amountCents: Math.max(0, Math.floor(sum / months.length)),

@@ -147,38 +147,31 @@ export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
         )
         .safeIntegers()
         .get() as Record<string, bigint | null>)
-    : (db
-        .prepare(
-          `SELECT
- (SELECT count(*) FROM transactions t WHERE t.id IN
-  (SELECT l.transaction_id FROM v_ledger_lines l WHERE ${where.sql})) AS count,
- (SELECT count(*) FROM transactions t JOIN accounts a ON a.id=t.account_id
-  WHERE a.currency<>'USD' AND t.id IN
-  (SELECT l.transaction_id FROM v_ledger_lines l WHERE ${where.sql})) AS foreignCount`,
-        )
-        .safeIntegers()
-        .get(...where.params, ...where.params) as Record<
-        string,
-        bigint | null
-      >);
+    : null;
   const row = db
     .prepare(
       `SELECT
  sum(CASE WHEN l.is_foreign=0 AND l.amount_cents>0 THEN l.amount_cents ELSE 0 END) AS moneyIn,
  sum(CASE WHEN l.is_foreign=0 AND l.amount_cents<0 THEN -l.amount_cents ELSE 0 END) AS moneyOut,
  sum(CASE WHEN l.is_foreign=0 THEN l.amount_cents ELSE 0 END) AS net,
- -sum(CASE WHEN l.counts_as_spending=1 THEN l.amount_cents ELSE 0 END) AS netSpend
+ -sum(CASE WHEN l.counts_as_spending=1 THEN l.amount_cents ELSE 0 END) AS netSpend${
+   counts
+     ? ""
+     : `,
+ count(DISTINCT l.transaction_id) AS count,
+ count(DISTINCT CASE WHEN l.is_foreign=1 THEN l.transaction_id END) AS foreignCount`
+ }
  FROM v_ledger_lines l WHERE ${where.sql}`,
     )
     .safeIntegers()
     .get(...where.params) as Record<string, bigint | null>;
   return {
-    count: exact(counts.count),
+    count: exact((counts ?? row).count),
     moneyInCents: exact(row.moneyIn),
     moneyOutCents: exact(row.moneyOut),
     netCents: exact(row.net),
     netSpendCents: exact(row.netSpend),
-    foreignCount: exact(counts.foreignCount),
+    foreignCount: exact((counts ?? row).foreignCount),
   };
 }
 
@@ -324,7 +317,9 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
   const pair = db
     .prepare(
       `SELECT id, out_id AS outId, in_id AS inId, derived FROM transfer_pairs
- WHERE deleted_at IS NULL AND (out_id=? OR in_id=?)`,
+ WHERE deleted_at IS NULL AND out_id=?
+ UNION ALL SELECT id, out_id, in_id, derived FROM transfer_pairs
+ WHERE deleted_at IS NULL AND in_id=?`,
     )
     .get(id, id) as
     { id: string; outId: string; inId: string; derived: number } | undefined;

@@ -449,3 +449,86 @@ test("changing a purchase rewrites later refunds and leaves earlier ones", () =>
   assert.equal(f.get(early).sync_seq, earlySeq);
   assert.equal(f.get(late).refund_of, null);
 });
+
+test("reviewing a row asks typing for nothing unless a question was open", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const plain = f.add(-100);
+  const asked = f.add(-200, { pending_ask: 1 });
+  const suggested = f.add(-300);
+  insert(db, "ai_suggestions", {
+    id: randomUUIDv7(),
+    transaction_id: suggested,
+  });
+  retype(db);
+  const review = (id: string) => {
+    db.prepare("UPDATE transactions SET reviewed=1 WHERE id=?").run(id);
+    return db.prepare("SELECT count(*) FROM typing_queue").pluck().get();
+  };
+  assert.equal(review(plain), 0);
+  for (const id of [asked, suggested]) {
+    assert.equal(f.get(id).needs_review, 1);
+    assert.equal(review(id), 2);
+    retype(db);
+    assert.equal(f.get(id).needs_review, 0);
+  }
+  assert.equal(f.get(asked).pending_ask, 0);
+});
+
+test("a row knows whether it is split, whatever happens to its splits", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const [a, b] = [f.add(-1000), f.add(-1000)];
+  const split = db.prepare("SELECT has_splits FROM transactions WHERE id=?");
+  const is = (left: number, right: number) =>
+    assert.deepEqual(
+      [a, b].map((id) => split.pluck().get(id)),
+      [left, right],
+    );
+  const ids = [randomUUIDv7(), randomUUIDv7()];
+  for (const id of ids)
+    insert(db, "transaction_splits", {
+      id,
+      transaction_id: a,
+      amount_cents: -500,
+    });
+  is(1, 0);
+  const run = (sql: string, id: string) =>
+    db.prepare(`${sql} WHERE id=?`).run(id);
+  const gone = "UPDATE transaction_splits SET deleted_at='x'";
+  run(gone, ids[0]!);
+  is(1, 0);
+  run(gone, ids[1]!);
+  is(0, 0);
+  run("UPDATE transaction_splits SET deleted_at=NULL", ids[1]!);
+  is(1, 0);
+  db.prepare("UPDATE transaction_splits SET transaction_id=?").run(b);
+  is(0, 1);
+  run("DELETE FROM transaction_splits", ids[1]!);
+  is(0, 0);
+});
+
+test("an upgrade finds the rows already split and changes nothing else", () => {
+  const p = paths();
+  const old = start(p, migrations().slice(0, 10));
+  const f = fixture(old.db);
+  const [whole, parts] = [f.add(-1000), f.add(-1000)];
+  insert(old.db, "transaction_splits", {
+    id: randomUUIDv7(),
+    transaction_id: parts,
+    amount_cents: -1000,
+  });
+  retype(old.db);
+  const before = [whole, parts].map(f.get);
+  old.close();
+  const store = start(p);
+  try {
+    const now = store.db.prepare("SELECT * FROM transactions WHERE id=?");
+    assert.deepEqual(
+      [whole, parts].map((id) => now.get(id)),
+      before.map((row, i) => ({ ...row, has_splits: i })),
+    );
+  } finally {
+    store.close();
+  }
+});

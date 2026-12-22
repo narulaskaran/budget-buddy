@@ -1,11 +1,11 @@
 ---
 id: 40
 title: 'Faster ledger: shared indexes, one-pass totals, batched queries'
-state: active
+state: merged
 depends: [16, 18, 22, 53]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: aad4c6d5df40ea6dc22b6a0c361d345ae347c027
 ---
 
 ## Acceptance

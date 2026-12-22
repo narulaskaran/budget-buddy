@@ -351,9 +351,10 @@ test("month queries reach transactions by index", () => {
   monthTotals(spy, "2026-03", "2026-03-10");
   assert.ok(plans.some((p) => /SEARCH t USING INDEX .*date/.test(p)));
   assert.ok(plans.some((p) => /USING INDEX spread_rows/.test(p)));
-  // A scan is only allowed through the partial index that holds spread rows.
+  // A scan is only allowed through the partial indexes that hold the few
+  // spread and split rows.
   const scans = plans.filter(
-    (p) => /^SCAN (t|s|o|p|x|a)\b/.test(p) && !p.includes("spread_rows"),
+    (p) => /^SCAN (t|s|o|p|x|a)\b/.test(p) && !/spread_rows|split_rows/.test(p),
   );
   assert.deepEqual(scans, []);
 });

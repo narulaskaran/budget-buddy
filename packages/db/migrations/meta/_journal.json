@@ -71,6 +71,13 @@
       "when": 1797931523862,
       "tag": "0009_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797932795517,
+      "tag": "0010_faster_ledger",
+      "breakpoints": true
     }
   ]
 }
