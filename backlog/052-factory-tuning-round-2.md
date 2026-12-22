@@ -1,11 +1,11 @@
 ---
 id: 52
 title: 'Factory tuning, round 2: gates by changed files, no leftovers, health check'
-state: active
+state: merged
 depends: [34, 37]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-6
+verifier: gemini-4-neon
+commit: f6266c5c8eacc4bf27cc90b1bae3097604f37506
 ---
 
 ## Acceptance

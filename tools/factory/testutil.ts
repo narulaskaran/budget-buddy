@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ProviderMap } from "./config.ts";
+import type { Gate, ProviderMap } from "./config.ts";
 import { shellQuote } from "./gitutil.ts";
 
 export const CLI = path.join(
@@ -38,6 +38,9 @@ export type CliResult = { status: number; stdout: string; stderr: string };
 
 export function createHarness() {
   const temps: string[] = [];
+  let home: string | null = null;
+  // Gate folders and doctor's caches live under HOME; keep them in a throwaway.
+  const testHome = () => (home ??= tempDir("factory-home-"));
   const children: ChildProcess[] = [];
 
   function cleanup(): void {
@@ -52,6 +55,7 @@ export function createHarness() {
     }
     for (const dir of temps) rmSync(dir, { recursive: true, force: true });
     temps.length = 0;
+    home = null;
     children.length = 0;
   }
 
@@ -86,7 +90,8 @@ export function createHarness() {
   function writeConfig(
     repo: string,
     opts: {
-      gates?: string[];
+      gates?: Gate[];
+      extra?: Record<string, unknown>;
       artifacts?: string[];
       providers?: ProviderMap;
       gateFiles?: string[];
@@ -100,14 +105,19 @@ export function createHarness() {
         artifacts: opts.artifacts ?? [],
         providers: opts.providers ?? TEST_PROVIDERS,
         ...(opts.gateFiles ? { gateFiles: opts.gateFiles } : {}),
+        ...opts.extra,
       })}\n`,
     );
   }
 
   function initRepo(
-    gates: string[] = [PASS],
+    gates: Gate[] = [PASS],
     prefix = "factory-repo-",
-    extra: { providers?: ProviderMap; gateFiles?: string[] } = {},
+    extra: {
+      providers?: ProviderMap;
+      gateFiles?: string[];
+      extra?: Record<string, unknown>;
+    } = {},
   ): string {
     const repo = tempDir(prefix);
     git(repo, ["init", "-b", "main"]);
@@ -153,7 +163,7 @@ export function createHarness() {
   ): ChildProcess {
     const child = spawn(NODE, [CLI, ...args], {
       cwd: repo,
-      env: { ...process.env, ...env },
+      env: { ...process.env, HOME: testHome(), ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     children.push(child);
@@ -244,6 +254,7 @@ exec ${shellQuote(REAL_GIT)} "$@"
 
   return {
     cleanup,
+    testHome,
     tempDir,
     git,
     writeItem,

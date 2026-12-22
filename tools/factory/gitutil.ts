@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -291,4 +292,33 @@ export function reportGitLocks(repo: string, worktree: string | null): void {
       }
     }
   }
+}
+
+// The identity of a change: its patch, whitespace included, plus what a patch
+// ID leaves out (modes, and the content of binary files).
+export function patchId(repo: string, base: string, tip: string): string {
+  const range = ["--no-renames", "--no-ext-diff", "--no-textconv", base, tip];
+  const diff = gitRaw(repo, ["diff", "--full-index", ...range]);
+  if (diff.status !== 0) throw new FactoryError(diff.stderr.trim());
+  const id = git(repo, ["patch-id", "--verbatim"], {
+    input: diff.stdout,
+  }).split(/\s+/)[0];
+  const binary = new Set(
+    gitNul(repo, ["diff", "-z", "--numstat", ...range])
+      .filter((row) => row.startsWith("-\t-\t"))
+      .map((row) => row.slice(4)),
+  );
+  const raw = gitNul(repo, ["diff", "-z", "--raw", "--no-abbrev", ...range]);
+  const rows: string[] = [];
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const [before, after, , blob, status] = (raw[i] ?? "").split(" ");
+    const file = raw[i + 1] ?? "";
+    rows.push(
+      [before, after, status, file, binary.has(file) ? blob : ""].join(" "),
+    );
+  }
+  const fingerprint = createHash("sha256")
+    .update(rows.join("\n"))
+    .digest("hex");
+  return `${id ?? ""}:${fingerprint}`;
 }

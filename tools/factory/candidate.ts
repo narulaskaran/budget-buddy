@@ -1,19 +1,23 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import {
-  closeSync,
   cpSync,
   existsSync,
   mkdirSync,
-  openSync,
-  readdirSync,
+  mkdtempSync,
   readFileSync,
-  readlinkSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
-import { loadConfig, type FactoryConfig } from "./config.ts";
+import {
+  compilePathPattern,
+  loadConfig,
+  selectGates,
+  type FactoryConfig,
+  type Gate,
+  type ProviderMap,
+} from "./config.ts";
 import {
   FactoryError,
   commonDir,
@@ -21,11 +25,19 @@ import {
   gitNul,
   gitRaw,
   mergeBase,
+  patchId,
   resolveCommit,
   showFile,
 } from "./gitutil.ts";
 import { acquireLock } from "./lock.ts";
 import { providerOf } from "./providers.ts";
+import {
+  detectScope,
+  killStrays,
+  startGate,
+  stopUnit,
+  type Running,
+} from "./run.ts";
 
 export type GateResult = {
   command: string;
@@ -39,19 +51,22 @@ export type CandidateRecord = {
   item: number;
   branch: string;
   builder: string;
-  gates: string[];
+  gates: Gate[];
   configGateFiles: string[];
   gateFiles: string[];
+  // Absent from records written before gates could be skipped.
+  known?: string[];
+  providers?: ProviderMap;
+  skipped?: string[];
+  full?: boolean;
+  patchId?: string;
+  createdAt?: number;
   results: GateResult[];
   logs: string;
   artifacts: string;
 };
 
 type BuilderNote = { builder: string; item: number };
-
-let activeGate: ChildProcess | null = null;
-let cleanupRepo: string | null = null;
-let cleanupWorktree: string | null = null;
 
 function factoryDir(repo: string): string {
   return path.join(commonDir(repo), "factory");
@@ -80,94 +95,42 @@ function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
-function stopWorktreeProcesses(worktree: string): void {
-  const root = path.resolve(worktree);
-  for (const pidText of readdirSync("/proc")) {
-    if (!/^\d+$/.test(pidText) || Number(pidText) === process.pid) continue;
-    try {
-      const cwd = readlinkSync(`/proc/${pidText}/cwd`);
-      if (cwd === root || cwd.startsWith(`${root}/`))
-        process.kill(Number(pidText), "SIGKILL");
-    } catch {
-      // Process exited or cwd is unreadable.
-    }
-  }
-}
-
 function removeOwnedWorktree(repo: string, worktree: string): void {
-  stopWorktreeProcesses(worktree);
+  killStrays([worktree]);
   gitRaw(repo, ["worktree", "remove", "--force", worktree]);
   rmSync(worktree, { recursive: true, force: true });
+}
+
+export function projectName(repo: string): string {
+  return path
+    .basename(path.dirname(commonDir(repo)))
+    .replace(/[^A-Za-z0-9_.]+/g, "-");
+}
+
+export function gatesCache(repo: string): string {
+  return path.join(homedir(), ".cache", `${projectName(repo)}-gates`);
+}
+
+type Owner = { worktree?: string; tmp?: string; unit?: string };
+
+function removeOwned(repo: string, owned: Owner): void {
+  if (owned.unit) stopUnit(owned.unit);
+  if (owned.tmp) killStrays([owned.tmp]);
+  if (owned.worktree) removeOwnedWorktree(repo, owned.worktree);
+  if (owned.tmp) rmSync(owned.tmp, { recursive: true, force: true });
+  rmSync(ownerFile(repo), { force: true });
 }
 
 function cleanupPrevious(repo: string): void {
   const file = ownerFile(repo);
   if (!existsSync(file)) return;
+  let owned: Owner = {};
   try {
-    const owned = JSON.parse(readFileSync(file, "utf8")) as {
-      worktree?: string;
-    };
-    if (owned.worktree) removeOwnedWorktree(repo, owned.worktree);
+    owned = JSON.parse(readFileSync(file, "utf8")) as Owner;
   } catch {
     // Replaced by this run.
   }
-  rmSync(file, { force: true });
-}
-
-function killGateGroup(): void {
-  const pid = activeGate?.pid;
-  if (!pid) return;
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {
-      // Already gone.
-    }
-  }
-}
-
-function installSignalCleanup(): () => void {
-  const stop = (signal: NodeJS.Signals) => {
-    killGateGroup();
-    if (cleanupRepo && cleanupWorktree)
-      removeOwnedWorktree(cleanupRepo, cleanupWorktree);
-    if (cleanupRepo) rmSync(ownerFile(cleanupRepo), { force: true });
-    process.exit(signal === "SIGINT" ? 130 : 143);
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  return () => {
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
-  };
-}
-
-function runCommand(
-  command: string,
-  cwd: string,
-  logPath: string,
-): Promise<number> {
-  mkdirSync(path.dirname(logPath), { recursive: true });
-  const fd = openSync(logPath, "w");
-  return new Promise((resolve) => {
-    const child = spawn(command, {
-      cwd,
-      shell: true,
-      detached: true,
-      stdio: ["ignore", fd, fd],
-      env: process.env,
-    });
-    activeGate = child;
-    const done = (code: number) => {
-      activeGate = null;
-      closeSync(fd);
-      resolve(code);
-    };
-    child.on("exit", (code, signal) => done(signal ? 1 : (code ?? 1)));
-    child.on("error", () => done(1));
-  });
+  removeOwned(repo, owned);
 }
 
 function assertUnchanged(
@@ -197,7 +160,7 @@ function assertUnchanged(
     throw new FactoryError(`${label} left untracked files: ${untracked[0]}`);
 }
 
-function branchPaths(repo: string, base: string, tip: string): string[] {
+export function branchPaths(repo: string, base: string, tip: string): string[] {
   return gitNul(repo, ["diff", "-z", "--no-renames", "--name-only", base, tip]);
 }
 
@@ -231,20 +194,6 @@ function packageGateChanged(
     }
   };
   return pick(before) !== pick(after);
-}
-
-function compilePathPattern(pattern: string): RegExp {
-  let body = "";
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i]!;
-    if (ch === "*" && pattern[i + 1] === "*") {
-      body += ".*";
-      i++;
-    } else if (ch === "*") body += "[^/]*";
-    else if (ch === "?") body += "[^/]";
-    else body += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${body}$`);
 }
 
 function isGateFile(file: string, extraMatchers: RegExp[]): boolean {
@@ -340,14 +289,26 @@ export async function runCandidate(args: {
   item: number;
   configPath: string | null;
   allowGateChanges: boolean;
+  full: boolean;
 }): Promise<void> {
   const config: FactoryConfig = loadConfig(args.repo, args.configPath);
   providerOf(args.builder, config.providers);
   const dir = factoryDir(args.repo);
   mkdirSync(dir, { recursive: true });
   const release = acquireLock(dir, "candidate");
-  const uninstallSignals = installSignalCleanup();
-  cleanupRepo = args.repo;
+  const owned: Owner = {};
+  let gate: Running | null = null;
+  let stopping = false;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (stopping) return;
+    stopping = true;
+    void (gate?.stop() ?? Promise.resolve()).then(() => {
+      removeOwned(args.repo, owned);
+      process.exit(signal === "SIGINT" ? 130 : signal === "SIGHUP" ? 129 : 143);
+    });
+  };
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  for (const signal of signals) process.on(signal, onSignal);
   try {
     cleanupPrevious(args.repo);
     const branchCommit = requireBranch(args.repo, args.branch);
@@ -357,8 +318,14 @@ export async function runCandidate(args: {
     const main = resolveCommit(args.repo, "main");
     const worktree = path.join(dir, "worktrees", `candidate-${process.pid}`);
     mkdirSync(path.dirname(worktree), { recursive: true });
-    writeFileSync(ownerFile(args.repo), `${JSON.stringify({ worktree })}\n`);
-    cleanupWorktree = worktree;
+    const cache = gatesCache(args.repo);
+    mkdirSync(cache, { recursive: true });
+    owned.worktree = worktree;
+    owned.tmp = mkdtempSync(path.join(cache, `${process.pid}-`));
+    const tmp = owned.tmp;
+    const saveOwner = () =>
+      writeFileSync(ownerFile(args.repo), `${JSON.stringify(owned)}\n`);
+    saveOwner();
 
     git(args.repo, ["worktree", "add", "--detach", worktree, branchCommit]);
     const rebase = gitRaw(worktree, ["rebase", "--no-update-refs", "main"]);
@@ -414,22 +381,62 @@ export async function runCandidate(args: {
     const artifactDir = path.join(dir, "artifacts", commit);
     mkdirSync(logDir, { recursive: true });
     mkdirSync(artifactDir, { recursive: true });
+    const selected = selectGates(
+      config,
+      paths,
+      args.full || gateFiles.length > 0,
+    );
+    if (selected.run.length === 0)
+      throw new FactoryError(
+        "no gate would run for these changes; pass --full or fix the gate paths",
+      );
+    const scope = detectScope();
+    if (!scope)
+      console.error(
+        "no systemd user session: gates run without a scope or memory limit",
+      );
+    const started = Math.floor(Date.now() / 1000);
 
     const results: GateResult[] = [];
     try {
-      for (let i = 0; i < config.gates.length; i++) {
-        const command = config.gates[i] ?? "";
+      for (let i = 0; i < selected.run.length; i++) {
+        const command = selected.run[i] ?? "";
         const logPath = path.join(
           logDir,
           `${String(i + 1).padStart(2, "0")}.log`,
         );
+        const unit = `factory-${projectName(args.repo)}-${process.pid}-${started}-${i + 1}`;
+        if (scope) owned.unit = `${unit}.scope`;
+        saveOwner();
         const start = performance.now();
-        const exitCode = await runCommand(command, worktree, logPath);
+        const running = startGate({
+          command,
+          cwd: worktree,
+          log: logPath,
+          tmp,
+          scope,
+          unit,
+          memory: config.memory,
+        });
+        gate = running;
+        let timedOut: Promise<void> | null = null;
+        const timer = setTimeout(() => {
+          timedOut = running.stop();
+        }, config.timeoutSec * 1000);
+        const code = await running.exit;
+        clearTimeout(timer);
+        // Let the rest of a timed-out group finish its cleanup.
+        await timedOut;
+        // The signal handler cleans up and exits.
+        if (stopping) await new Promise(() => {});
+        running.kill();
+        gate = null;
+        const exitCode = timedOut ? 124 : code;
         const durationMs = Math.max(0, Math.round(performance.now() - start));
         results.push({ command, exitCode, durationMs, log: logPath });
         if (exitCode !== 0) {
           throw new FactoryError(
-            `gate failed (${formatDuration(durationMs)}): ${command}\nlog: ${logPath}`,
+            `gate ${timedOut ? "timed out" : "failed"} (${formatDuration(durationMs)}): ${command}\nlog: ${logPath}`,
           );
         }
         try {
@@ -463,6 +470,12 @@ export async function runCandidate(args: {
       gates: config.gates,
       configGateFiles: config.gateFiles,
       gateFiles,
+      known: config.known,
+      providers: config.providers,
+      skipped: selected.skipped,
+      full: args.full,
+      patchId: patchId(args.repo, base, commit),
+      createdAt: Date.now(),
       results,
       logs: logDir,
       artifacts: artifactDir,
@@ -484,13 +497,14 @@ export async function runCandidate(args: {
         `gate ${i + 1} (${formatDuration(res.durationMs)}): ${res.command}`,
       );
     }
+    for (const command of selected.skipped) console.log(`skipped: ${command}`);
     if (gateFiles.length > 0)
       console.log(`gate files: ${gateFiles.join(", ")}`);
   } finally {
-    uninstallSignals();
-    if (cleanupWorktree) removeOwnedWorktree(args.repo, cleanupWorktree);
-    rmSync(ownerFile(args.repo), { force: true });
-    cleanupWorktree = null;
-    release();
+    if (!stopping) {
+      for (const signal of signals) process.off(signal, onSignal);
+      removeOwned(args.repo, owned);
+      release();
+    }
   }
 }
