@@ -55,7 +55,9 @@ test("charts and overlays keep the policy", async ({ page }) => {
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Show toast" }).click();
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeVisible();
   expect(await cspViolations(page), "toast").toEqual([]);
 
   await page.keyboard.press("?");
