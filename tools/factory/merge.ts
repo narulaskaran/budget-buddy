@@ -94,8 +94,6 @@ function assertPaths(
 function checkoutIssue(worktree: string): string | null {
   if (gitRaw(worktree, ["diff", "--quiet"]).status !== 0)
     return "tracked files differ";
-  if (gitRaw(worktree, ["diff", "--cached", "--quiet"]).status !== 0)
-    return "staged files differ";
   const untracked = gitNul(worktree, [
     "ls-files",
     "-z",
@@ -103,26 +101,28 @@ function checkoutIssue(worktree: string): string | null {
     "--exclude-standard",
   ]);
   if (untracked.length > 0) return `untracked file ${untracked[0]}`;
+  if (gitRaw(worktree, ["diff", "--cached", "--quiet"]).status !== 0)
+    return "staged files differ";
   return null;
 }
 
-function inspectHint(worktree: string, finish: string): string {
-  return [
-    `Inspect with: git -C ${worktree} status --short`,
-    `git -C ${worktree} diff`,
-    `git -C ${worktree} diff --cached`,
-    `If the checkout has no edits of its own, finish with: ${finish}`,
-  ].join("\n");
+// Moving the ref is the merge. Updating the checkout comes after it and can
+// always be redone. A two-way read-tree keeps local edits or refuses.
+function syncCheckout(worktree: string, from: string, to: string): void {
+  gitRaw(worktree, ["update-index", "-q", "--refresh"]);
+  const result = gitRaw(worktree, ["read-tree", "-m", "-u", from, to]);
+  if (result.status !== 0) throw staleCheckout(worktree, result.stderr.trim());
 }
 
-function assertCheckoutClean(repo: string, finish: string): void {
-  const wt = mainWorktree(repo);
-  if (!wt) return;
-  const issue = checkoutIssue(wt);
-  if (issue)
-    throw new FactoryError(
-      `main checkout is dirty (${issue}).\n${inspectHint(wt, finish)}`,
-    );
+function staleCheckout(worktree: string, reason: string): FactoryError {
+  return new FactoryError(
+    [
+      `The merge is on main, but its checkout could not be brought up to date (${reason}).`,
+      `Look first: git -C ${worktree} status; git -C ${worktree} diff main`,
+      "Copy any edits of your own somewhere safe. The next command discards them.",
+      `Then finish: git -C ${worktree} reset --hard main`,
+    ].join("\n"),
+  );
 }
 
 function assertIgnoredSafe(
@@ -261,24 +261,6 @@ function findMergeCommit(
   return null;
 }
 
-function moveMain(repo: string, finalCommit: string, previous: string): void {
-  const wt = mainWorktree(repo);
-  if (wt) {
-    const result = gitRaw(wt, [
-      "merge",
-      "--ff-only",
-      "--no-overwrite-ignore",
-      finalCommit,
-    ]);
-    if (result.status !== 0)
-      throw new FactoryError(
-        result.stderr.trim() || "fast-forward of main failed",
-      );
-    return;
-  }
-  git(repo, ["update-ref", "refs/heads/main", finalCommit, previous]);
-}
-
 export function runMerge(args: {
   repo: string;
   commit: string;
@@ -313,10 +295,18 @@ export function runMerge(args: {
       }
       const main = resolveCommit(args.repo, "main");
       const wt = mainWorktree(args.repo);
-      if (wt && checkoutIssue(wt)) {
-        throw new FactoryError(
-          `main is already at the merge ${main}, but the checkout is dirty.\n${inspectHint(wt, `git -C ${wt} merge --ff-only ${main}`)}`,
-        );
+      const issue = wt && checkoutIssue(wt);
+      if (wt && issue) {
+        // Killed after the ref moved and before the checkout did: the index
+        // still holds the old main and nothing was edited, so finish the job.
+        const old = `${merged}^1`;
+        const untouched =
+          main === merged &&
+          issue === "staged files differ" &&
+          gitRaw(wt, ["diff", "--cached", "--quiet", old]).status === 0;
+        if (!untouched) throw staleCheckout(wt, issue);
+        assertIgnoredSafe(wt, old, merged);
+        syncCheckout(wt, old, merged);
       }
       console.log("already merged");
       console.log(`main ${main}`);
@@ -353,7 +343,6 @@ export function runMerge(args: {
     );
     if (base !== main) assertPaths(args.repo, base, main, true, "stale base");
 
-    assertCheckoutClean(args.repo, "rerun the same merge command");
     const finalCommit = buildFinalCommit(
       args.repo,
       main,
@@ -366,23 +355,21 @@ export function runMerge(args: {
     const wt = mainWorktree(args.repo);
     if (wt) {
       const issue = checkoutIssue(wt);
-      if (issue) {
-        const staged = git(wt, ["write-tree"]).trim();
-        const planned = git(args.repo, [
-          "rev-parse",
-          `${finalCommit}^{tree}`,
-        ]).trim();
-        const extra =
-          staged === planned
-            ? `the staged content equals the merge ${finalCommit} an interrupted run was making.\n`
-            : "";
+      if (issue)
         throw new FactoryError(
-          `main checkout is dirty (${issue}).\n${extra}${inspectHint(wt, `git -C ${wt} merge --ff-only ${finalCommit}`)}`,
+          `main checkout is dirty (${issue}). Nothing was changed. Commit or move that work, then rerun.`,
         );
-      }
       assertIgnoredSafe(wt, main, finalCommit);
     }
-    moveMain(args.repo, finalCommit, main);
+    git(args.repo, [
+      "update-ref",
+      "-m",
+      `factory: merge item ${args.item}`,
+      "refs/heads/main",
+      finalCommit,
+      main,
+    ]);
+    if (wt) syncCheckout(wt, main, finalCommit);
     console.log(`merged ${args.item}`);
     console.log(`main ${finalCommit}`);
     console.log(`candidate ${candidate}`);

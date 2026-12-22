@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gateFilesChanged } from "./candidate.ts";
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const NODE = process.execPath;
@@ -622,7 +623,7 @@ test("two merges at once and a killed merge rerun", async () => {
 
 test("SIGINT kills the gate process group", async () => {
   const repo = initRepo([
-    "node -e \"const {spawn}=require('child_process'); const c=spawn('sleep',['30']); require('fs').writeFileSync(process.env.GATE_PID, String(c.pid)); setTimeout(()=>{}, 30000)\"",
+    "node -e \"const {spawn}=require('child_process'); const c=spawn('sleep',['30'],{cwd:'/'}); require('fs').writeFileSync(process.env.GATE_PID, String(c.pid)); setTimeout(()=>{}, 30000)\"",
   ]);
   makeBranch(repo);
   const pidFile = path.join(repo, ".git", "gate.pid");
@@ -734,4 +735,23 @@ test("ignored overwrite, mixed factory changes and rebase conflict", () => {
     ]).stderr,
     /conflict/,
   );
+});
+
+test("every file that can weaken a gate is recognised", () => {
+  const repo = initRepo();
+  const gate = [
+    ".oxlintrc.json",
+    ".prettierrc",
+    "Dockerfile",
+    "docker-compose.yml",
+    "playwright.config.ts",
+    "tools/factory/gates.json",
+    "tools/release.sh",
+    "tsconfig.json",
+    "vitest.config.ts",
+  ];
+  for (const file of [...gate, "apps/web/src/main.tsx", "tools/factory/x.ts"])
+    commitFile(repo, file, "{}\n", file);
+  const base = git(repo, ["rev-list", "--max-parents=0", "main"]).trim();
+  assert.deepEqual(gateFilesChanged(repo, base, "main"), gate);
 });

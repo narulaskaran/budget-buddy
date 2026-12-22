@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { acquireLock } from "./lock.ts";
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "cli.ts");
 const NODE = process.execPath;
@@ -176,7 +177,7 @@ function waitExit(
   });
 }
 
-function installGitWrapper(dir: string, onCommand = ""): string {
+function installGitWrapper(dir: string): string {
   const bin = path.join(dir, "bin");
   mkdirSync(bin, { recursive: true });
   const wrapper = path.join(bin, "git");
@@ -192,7 +193,8 @@ let n = 0;
 try { n = Number(readFileSync(countFile, "utf8") || "0"); } catch {}
 n += 1;
 if (countFile) writeFileSync(countFile, String(n));
-if (killAt > 0 && n === killAt) {
+const killOn = process.env.GIT_WRAP_KILL_ON;
+if ((killAt > 0 && n === killAt) || (killOn && args.includes(killOn))) {
   process.kill(process.ppid, "SIGKILL");
   process.exit(137);
 }
@@ -202,13 +204,13 @@ if (hook && args.includes(hook)) {
   const dirty = process.env.GIT_WRAP_DIRTY;
   if (dirty === "tracked") writeFileSync("README.md", "dirty\\n");
   if (dirty === "untracked") writeFileSync("scratch.txt", "dirt\\n");
+  if (dirty === "incoming") writeFileSync("feature.txt", "mine\\n");
 }
 const result = spawnSync(${JSON.stringify(REAL_GIT)}, args, { stdio: "inherit" });
 process.exit(result.status ?? 1);
 `,
   );
   chmodSync(wrapper, 0o755);
-  void onCommand;
   return bin;
 }
 
@@ -228,7 +230,6 @@ test("late dirty checks refuse tracked and untracked files", async () => {
       });
       assert.notEqual(result.status, 0, kind);
       assert.match(result.stderr, /dirty/);
-      assert.match(result.stderr, /git -C /);
       assert.equal(git(repo, ["rev-parse", "main"]).trim(), main);
     }),
   );
@@ -278,4 +279,107 @@ test("crash sample reruns cleanly", async () => {
       assert.equal(git(one, ["status", "--porcelain"]).trim(), "");
     }),
   );
+});
+
+function killedBeforeCheckout(): { repo: string; sha: string; old: string } {
+  const repo = initRepo();
+  makeBranch(repo);
+  const sha = prepareCandidate(repo);
+  const old = git(repo, ["rev-parse", "main"]).trim();
+  const bin = installGitWrapper(tempDir("wrap-"));
+  runCli(repo, mergeArgs(sha), {
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    GIT_WRAP_KILL_ON: "-u",
+  });
+  assert.notEqual(git(repo, ["rev-parse", "main"]).trim(), old);
+  assert.notEqual(git(repo, ["status", "--porcelain"]).trim(), "");
+  return { repo, sha, old };
+}
+
+test("a kill between the ref and the checkout is finished by a rerun", () => {
+  const { repo, sha } = killedBeforeCheckout();
+  const rerun = runCli(repo, mergeArgs(sha));
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.match(rerun.stdout, /already merged/);
+  assert.equal(git(repo, ["status", "--porcelain"]).trim(), "");
+});
+
+test("a half-updated checkout with edits is refused and recoverable", () => {
+  for (const [file, text] of [
+    ["feature.txt", "half"],
+    ["README.md", "my edit\n"],
+  ] as const) {
+    const { repo, sha } = killedBeforeCheckout();
+    writeFileSync(path.join(repo, file), text);
+    const rerun = runCli(repo, mergeArgs(sha));
+    assert.notEqual(rerun.status, 0);
+    assert.equal(readFileSync(path.join(repo, file), "utf8"), text);
+    const finish = /Then finish: git (.*)$/m.exec(rerun.stderr);
+    assert.ok(finish, rerun.stderr);
+    git(repo, finish[1]!.split(" "));
+    const last = runCli(repo, mergeArgs(sha));
+    assert.equal(last.status, 0, last.stderr);
+    assert.equal(git(repo, ["status", "--porcelain"]).trim(), "");
+  }
+});
+
+test("git killed while moving main leaves a merge that can be rerun", () => {
+  const repo = initRepo();
+  makeBranch(repo);
+  const sha = prepareCandidate(repo);
+  const old = git(repo, ["rev-parse", "main"]).trim();
+  const hook = path.join(repo, ".git", "empty-hooks", "reference-transaction");
+  writeFileSync(
+    hook,
+    '#!/bin/sh\nif [ "$1" = prepared ] && grep -q refs/heads/main; then kill -9 $PPID; fi\n',
+  );
+  chmodSync(hook, 0o755);
+  assert.notEqual(runCli(repo, mergeArgs(sha)).status, 0);
+  rmSync(hook);
+  assert.equal(git(repo, ["rev-parse", "main"]).trim(), old);
+  assert.equal(git(repo, ["status", "--porcelain"]).trim(), "");
+  const locked = runCli(repo, mergeArgs(sha));
+  assert.match(locked.stderr, /git lock file exists/);
+  rmSync(path.join(repo, ".git", "refs", "heads", "main.lock"));
+  rmSync(path.join(repo, ".git", "HEAD.lock"), { force: true });
+  const rerun = runCli(repo, mergeArgs(sha));
+  assert.equal(rerun.status, 0, rerun.stderr);
+});
+
+test("an edit made just before the checkout update survives", () => {
+  for (const [dirty, file, status] of [
+    ["tracked", "README.md", 0],
+    ["incoming", "feature.txt", 1],
+  ] as const) {
+    const repo = initRepo();
+    makeBranch(repo);
+    const sha = prepareCandidate(repo);
+    const bin = installGitWrapper(tempDir("wrap-"));
+    const result = runCli(repo, mergeArgs(sha), {
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      GIT_WRAP_HOOK: "-u",
+      GIT_WRAP_DIRTY: dirty,
+      GIT_WRAP_HOOK_FILE: path.join(repo, ".git", "hook-hit"),
+    });
+    assert.equal(result.status, status, result.stderr);
+    assert.match(
+      readFileSync(path.join(repo, file), "utf8"),
+      dirty === "tracked" ? /^dirty/ : /^mine/,
+    );
+  }
+});
+
+test("merge waits for the state lock", async () => {
+  const repo = initRepo();
+  makeBranch(repo);
+  const sha = prepareCandidate(repo);
+  const old = git(repo, ["rev-parse", "main"]).trim();
+  const release = acquireLock(path.join(repo, ".git", "factory"), "state");
+  const child = spawnCli(repo, mergeArgs(sha));
+  // An unlocked merge finishes well within this time.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(child.exitCode, null);
+  assert.equal(git(repo, ["rev-parse", "main"]).trim(), old);
+  release();
+  assert.equal((await waitExit(child)).code, 0);
 });

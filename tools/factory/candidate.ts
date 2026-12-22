@@ -208,6 +208,7 @@ function packageGateChanged(repo: string, base: string, tip: string): boolean {
 }
 
 function isGateFile(file: string): boolean {
+  if (file === "tools/factory/gates.json") return true;
   if (file.startsWith("tools/") && !file.startsWith("tools/factory/"))
     return true;
   if (
@@ -217,7 +218,7 @@ function isGateFile(file: string): boolean {
     file === "compose.yaml"
   )
     return true;
-  return /(^|\/)(tsconfig.*\.json|vitest\.config\..*|playwright\.config\..*|.*eslint.*|.*prettier.*|oxlint[^/]*)$/.test(
+  return /(^|\/)(tsconfig.*\.json|vitest\.config\..*|playwright\.config\..*|.*eslint.*|.*prettier.*|\.?oxlint[^/]*)$/.test(
     file,
   );
 }
