@@ -7,11 +7,13 @@
 // beyond the rows themselves:
 //
 // - Pairing. Only rows of one absolute amount can pair, and only within 5 days.
-//   Pairing is greedy from the earliest outflow, in two passes. A change dated d
-//   cannot alter a pair whose outflow is more than 30 days earlier: those
-//   outflows, and the partners they already hold, stay locked, and only the
-//   later rows of that amount are paired again. Thirty days is six transfer
-//   windows, enough for the two pairing passes to settle.
+//   Pairing runs in steps: two passes over gaps of 0 to 5 days, each from the
+//   earliest outflow. Within a step an outflow only sees changes at or after its
+//   own day less the gap, because earlier ones have already chosen. So a step
+//   carries a change back by at most its gap, and all of them by at most
+//   2 x (0+1+2+3+4+5) = 30 days. Outflows before that stay locked with the
+//   partners they hold. Later ones are paired again, with every inflow they can
+//   reach, which may be up to 5 days older than the cut-off.
 // - Refunds. Money only comes back from the same account and merchant, is handed
 //   out oldest first, and draws on purchases at most 90 days older. So a change
 //   dated d can move only refunds dated d or later, in its account and merchant.
@@ -45,6 +47,9 @@ import { write, type Db } from "./database.ts";
 
 /** Past this many changed rows, typing everything is as quick and simpler. */
 const FULL_ABOVE = 5000;
+
+/** How far back a change can alter pairs: both passes over gaps of 0 to 5. */
+const PAIRING_REACH_DAYS = TRANSFER_WINDOW_DAYS * (TRANSFER_WINDOW_DAYS + 1);
 
 /** True of rows the ledger counts. The view says the same in migration 0002. */
 const ACTIVE = `(t.deleted_at IS NULL AND t.voided=0 AND NOT (t.pending=1 AND EXISTS(
@@ -397,7 +402,8 @@ function pairingRows(
   candidates: ReadonlySet<string>,
 ): Row[] {
   const later = db.prepare(
-    `${CANDIDATE_SELECT} WHERE t.pair_candidate=1 AND abs(t.amount_cents)=? AND t.date>=?`,
+    `${CANDIDATE_SELECT} WHERE t.pair_candidate=1 AND abs(t.amount_cents)=@amount
+ AND t.date>=@reach AND (t.date>=@from OR t.amount_cents>0)`,
   );
   const locked = db
     .prepare(
@@ -419,7 +425,8 @@ function pairingRows(
   const found: Row[] = [];
   for (const [amount, seeds] of amounts) {
     const earliest = [...seeds].sort()[0]!;
-    const from = shiftDate(db, earliest, -6 * TRANSFER_WINDOW_DAYS);
+    const from = shiftDate(db, earliest, -PAIRING_REACH_DAYS);
+    const reach = shiftDate(db, from, -TRANSFER_WINDOW_DAYS);
     const held = new Map(
       locked
         .filter((p) => p.amount === amount && p.date < from)
@@ -433,7 +440,7 @@ function pairingRows(
       if (!changed.has(out)) found.push(byId.get(out) as Row);
     }
     const own = fresh.get(amount) ?? [];
-    for (const row of later.all(amount, from) as Row[])
+    for (const row of later.all({ amount, from, reach }) as Row[])
       if (!changed.has(row.id) && !held.has(row.id)) found.push(row);
     for (const row of own)
       if (row.date >= from && !held.has(row.id)) found.push(row);

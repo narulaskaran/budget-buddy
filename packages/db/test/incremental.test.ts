@@ -19,15 +19,24 @@ const SEED_FROM = Number(process.env.LEDGER_SEED_FROM ?? 1);
  * refunds chain and tie. "sparse" spreads over two years, so there are gaps the
  * 5 and 90 day windows cannot cross. "edges" lands on those limits. "chains" is
  * one busy merchant on one account over a year, with many small refunds, so that
- * one change can move who gets what for months afterwards.
+ * one change can move who gets what for months afterwards. "transfers" is one
+ * amount moving back and forth for three months, so that pairs run in chains and
+ * straddle the 30-day pairing cut-off.
  */
-type Shape = "dense" | "sparse" | "edges" | "chains";
+type Shape = "dense" | "sparse" | "edges" | "chains" | "transfers";
 
 const dayText = (day: number) =>
   new Date(Date.UTC(2025, 0, 1) + day * 86400000).toISOString().slice(0, 10);
 
 function world(db: Db, r: Random) {
-  const shape = r.pick<Shape>(["dense", "sparse", "edges", "chains"]);
+  const shape = r.pick<Shape>([
+    "dense",
+    "sparse",
+    "edges",
+    "chains",
+    "transfers",
+  ]);
+  const transfers = shape === "transfers";
   const chains = shape === "chains";
   const date = () =>
     dayText(
@@ -35,13 +44,15 @@ function world(db: Db, r: Random) {
         ? r.int(0, 14)
         : chains
           ? r.int(0, 360)
-          : shape === "sparse"
-            ? r.int(0, 700)
-            : r.pick([0, 1, 5, 6, 10, 11, 90, 91, 95, 96, 180, 181]),
+          : transfers
+            ? r.int(0, 90)
+            : shape === "sparse"
+              ? r.int(0, 700)
+              : r.pick([0, 1, 5, 6, 10, 11, 90, 91, 95, 96, 180, 181]),
     );
   const amounts = chains
     ? [-5000, -3000, -2000, 1000, 1000, 2000, 3000]
-    : r.chance(0.4)
+    : transfers || r.chance(0.4)
       ? [-1000, 1000]
       : [-5000, -2500, -1000, 1000, 2500, 5000];
   const merchants =
@@ -70,6 +81,8 @@ function world(db: Db, r: Random) {
     chains && r.chance(0.95) ? accounts[0]! : r.pick(accounts);
 
   const plaid = () => {
+    if (transfers && r.chance(0.8))
+      return { plaid_primary: "TRANSFER_OUT", plaid_detailed: null };
     if (chains && r.chance(0.8))
       return { plaid_primary: null, plaid_detailed: null };
     const [primary, detailed] = r.pick<[string | null, string | null]>([

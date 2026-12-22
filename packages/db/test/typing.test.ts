@@ -75,6 +75,19 @@ test("typing is saved in the caller's transaction and rolls back with it", () =>
   assert.deepEqual(f.pairs(), []);
 });
 
+test("a change a month later leaves a pair alone whose inflow came first", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  // The cut-off is 30 days before the change, between the two sides.
+  const out = f.out(5000, { date: "2026-03-05" });
+  const into = f.into(5000, { date: "2026-03-03" });
+  retype(db);
+  f.out(5000, { date: "2026-04-04" });
+  retype(db);
+  assert.deepEqual(f.pairs(), [{ out_id: out, in_id: into, derived: 1 }]);
+  assert.equal(retype(db, { full: true }).written, 0);
+});
+
 test("running twice writes nothing, and unrelated rows keep their sync_seq", () => {
   const { db } = setup();
   const f = fixture(db);
