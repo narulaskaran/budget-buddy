@@ -6,6 +6,10 @@ CREATE TABLE `accounts` (
 	`provider_id` text,
 	`kind` text NOT NULL,
 	`name` text,
+	`user_name` text,
+	`closed_date` text,
+	`credit_limit_cents` integer,
+	`available_balance_cents` integer,
 	`mask` text,
 	`currency` text DEFAULT 'USD' NOT NULL,
 	`balance_cents` integer,
@@ -13,11 +17,14 @@ CREATE TABLE `accounts` (
 	FOREIGN KEY (`connection_id`) REFERENCES `connections`(`id`) ON UPDATE no action ON DELETE restrict,
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*')),
 	CONSTRAINT "valid_kind" CHECK("kind" is null or ("kind" in ('checking','savings','cash','credit','loan','investment','property','other'))),
+	CONSTRAINT "valid_closed_date" CHECK("closed_date" is null or (length("closed_date")=10 and date("closed_date",'+0 days') is "closed_date" and "closed_date">='0001-01-01')),
+	CONSTRAINT "valid_credit_limit_cents" CHECK("credit_limit_cents" is null or (typeof("credit_limit_cents")='integer' and abs("credit_limit_cents")<=1000000000000)),
+	CONSTRAINT "valid_available_balance_cents" CHECK("available_balance_cents" is null or (typeof("available_balance_cents")='integer' and abs("available_balance_cents")<=1000000000000)),
 	CONSTRAINT "valid_balance_cents" CHECK("balance_cents" is null or (typeof("balance_cents")='integer' and abs("balance_cents")<=1000000000000)),
 	CONSTRAINT "account_owner" CHECK(provider_id is null or connection_id is not null)
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `account_provider` ON `accounts` (`connection_id`,`provider_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `account_provider` ON `accounts` (`connection_id`,`provider_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `audit_log` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`batch_id` text NOT NULL,
@@ -49,7 +56,7 @@ CREATE TABLE `balance_snapshots` (
 	CONSTRAINT "valid_estimated" CHECK("estimated" is null or ("estimated" in (0,1)))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `balance_day` ON `balance_snapshots` (`account_id`,`date`);--> statement-breakpoint
+CREATE UNIQUE INDEX `balance_day` ON `balance_snapshots` (`account_id`,`date`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `budget_baselines` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`sync_seq` integer DEFAULT 0 NOT NULL,
@@ -63,7 +70,7 @@ CREATE TABLE `budget_baselines` (
 	CONSTRAINT "valid_amount_cents" CHECK("amount_cents" is null or (typeof("amount_cents")='integer' and abs("amount_cents")<=1000000000000))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `baseline_month` ON `budget_baselines` (`category_id`,`from_month`);--> statement-breakpoint
+CREATE UNIQUE INDEX `baseline_month` ON `budget_baselines` (`category_id`,`from_month`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `audit_batches` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`actor` text NOT NULL,
@@ -78,6 +85,9 @@ CREATE TABLE `categories` (
 	`sync_seq` integer DEFAULT 0 NOT NULL,
 	`deleted_at` text,
 	`name` text NOT NULL,
+	`emoji` text,
+	`colour` text,
+	`position` integer DEFAULT 0 NOT NULL,
 	`group_id` text NOT NULL,
 	`excluded` integer DEFAULT false NOT NULL,
 	`rollover_start_month` text,
@@ -87,8 +97,20 @@ CREATE TABLE `categories` (
 	CONSTRAINT "valid_rollover_start_month" CHECK("rollover_start_month" is null or (length("rollover_start_month")=7 and date("rollover_start_month"||'-01') is ("rollover_start_month"||'-01') and "rollover_start_month">='0001-01'))
 );
 --> statement-breakpoint
+CREATE TABLE `category_provider_keys` (
+	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
+	`sync_seq` integer DEFAULT 0 NOT NULL,
+	`deleted_at` text,
+	`provider_key` text NOT NULL,
+	`category_id` text NOT NULL,
+	FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON UPDATE no action ON DELETE restrict,
+	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `category_key` ON `category_provider_keys` (`provider_key`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `sync_clock` (
-	`seq` integer NOT NULL
+	`seq` integer NOT NULL,
+	`writing` integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `connections` (
@@ -128,11 +150,25 @@ CREATE TABLE `dashboards` (
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
 );
 --> statement-breakpoint
+CREATE TABLE `group_provider_keys` (
+	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
+	`sync_seq` integer DEFAULT 0 NOT NULL,
+	`deleted_at` text,
+	`provider_key` text NOT NULL,
+	`group_id` text NOT NULL,
+	FOREIGN KEY (`group_id`) REFERENCES `category_groups`(`id`) ON UPDATE no action ON DELETE restrict,
+	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `group_key` ON `group_provider_keys` (`provider_key`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `category_groups` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`sync_seq` integer DEFAULT 0 NOT NULL,
 	`deleted_at` text,
 	`name` text NOT NULL,
+	`emoji` text,
+	`colour` text,
+	`position` integer DEFAULT 0 NOT NULL,
 	`excluded` integer DEFAULT false NOT NULL,
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*')),
 	CONSTRAINT "valid_excluded" CHECK("excluded" is null or ("excluded" in (0,1)))
@@ -153,12 +189,14 @@ CREATE TABLE `holding_snapshots` (
 	FOREIGN KEY (`security_id`) REFERENCES `securities`(`id`) ON UPDATE no action ON DELETE restrict,
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*')),
 	CONSTRAINT "valid_date" CHECK("date" is null or (length("date")=10 and date("date",'+0 days') is "date" and "date">='0001-01-01')),
+	CONSTRAINT "decimal_quantity" CHECK(quantity is null or (json_valid(quantity) and json_type(quantity) in ('integer','real') and quantity not glob '*[^0-9.-]*')),
 	CONSTRAINT "valid_price_cents" CHECK("price_cents" is null or (typeof("price_cents")='integer' and abs("price_cents")<=1000000000000)),
 	CONSTRAINT "valid_value_cents" CHECK("value_cents" is null or (typeof("value_cents")='integer' and abs("value_cents")<=1000000000000)),
 	CONSTRAINT "valid_cost_basis_cents" CHECK("cost_basis_cents" is null or (typeof("cost_basis_cents")='integer' and abs("cost_basis_cents")<=1000000000000))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `holding_day` ON `holding_snapshots` (`account_id`,`date`,`security_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `cash_holding_day` ON `holding_snapshots` (`account_id`,`date`) WHERE security_id is null and deleted_at is null;--> statement-breakpoint
+CREATE UNIQUE INDEX `holding_day` ON `holding_snapshots` (`account_id`,`date`,`security_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `investment_transactions` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`sync_seq` integer DEFAULT 0 NOT NULL,
@@ -179,12 +217,13 @@ CREATE TABLE `investment_transactions` (
 	FOREIGN KEY (`connection_id`) REFERENCES `connections`(`id`) ON UPDATE no action ON DELETE restrict,
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*')),
 	CONSTRAINT "valid_date" CHECK("date" is null or (length("date")=10 and date("date",'+0 days') is "date" and "date">='0001-01-01')),
+	CONSTRAINT "decimal_quantity" CHECK(quantity is null or (json_valid(quantity) and json_type(quantity) in ('integer','real') and quantity not glob '*[^0-9.-]*')),
 	CONSTRAINT "valid_price_cents" CHECK("price_cents" is null or (typeof("price_cents")='integer' and abs("price_cents")<=1000000000000)),
 	CONSTRAINT "valid_amount_cents" CHECK("amount_cents" is null or (typeof("amount_cents")='integer' and abs("amount_cents")<=1000000000000)),
 	CONSTRAINT "valid_fees_cents" CHECK("fees_cents" is null or (typeof("fees_cents")='integer' and abs("fees_cents")<=1000000000000))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `investment_provider` ON `investment_transactions` (`connection_id`,`provider_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `investment_provider` ON `investment_transactions` (`connection_id`,`provider_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE INDEX `investment_date` ON `investment_transactions` (`account_id`,`date`);--> statement-breakpoint
 CREATE TABLE `transaction_provider_links` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
@@ -197,7 +236,7 @@ CREATE TABLE `transaction_provider_links` (
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `transaction_provider_links_provider_transaction_id_unique` ON `transaction_provider_links` (`provider_transaction_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `provider_link` ON `transaction_provider_links` (`provider_transaction_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE INDEX `linked` ON `transaction_provider_links` (`transaction_id`);--> statement-breakpoint
 CREATE TABLE `recurring_occurrences` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
@@ -233,7 +272,7 @@ CREATE TABLE `budget_overrides` (
 	CONSTRAINT "valid_amount_cents" CHECK("amount_cents" is null or (typeof("amount_cents")='integer' and abs("amount_cents")<=1000000000000))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `override_month` ON `budget_overrides` (`category_id`,`month`);--> statement-breakpoint
+CREATE UNIQUE INDEX `override_month` ON `budget_overrides` (`category_id`,`month`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `transfer_pairs` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`sync_seq` integer DEFAULT 0 NOT NULL,
@@ -257,7 +296,7 @@ CREATE TABLE `provider_transactions` (
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `transaction_provider` ON `provider_transactions` (`connection_id`,`provider_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `transaction_provider` ON `provider_transactions` (`connection_id`,`provider_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE INDEX `provider_pending` ON `provider_transactions` (`connection_id`,`pending_provider_id`);--> statement-breakpoint
 CREATE TABLE `recurrings` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
@@ -305,7 +344,7 @@ CREATE TABLE `securities` (
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `security_provider` ON `securities` (`connection_id`,`provider_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `security_provider` ON `securities` (`connection_id`,`provider_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `link_sessions` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`connection_id` text,
@@ -325,6 +364,7 @@ CREATE TABLE `settings` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`sync_seq` integer DEFAULT 0 NOT NULL,
 	`deleted_at` text,
+	`epoch` text DEFAULT (uuid7()) NOT NULL,
 	`budgeting_off` integer DEFAULT false NOT NULL,
 	`history_start_date` text,
 	`key_confirmed` integer DEFAULT false NOT NULL,
@@ -334,6 +374,7 @@ CREATE TABLE `settings` (
 	CONSTRAINT "valid_key_confirmed" CHECK("key_confirmed" is null or ("key_confirmed" in (0,1)))
 );
 --> statement-breakpoint
+CREATE UNIQUE INDEX `singleton` ON `settings` ((1));--> statement-breakpoint
 CREATE TABLE `connection_slots` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`connection_id` text NOT NULL,
@@ -395,7 +436,7 @@ CREATE TABLE `transaction_tags` (
 	CONSTRAINT "valid_id" CHECK("id" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `tagged` ON `transaction_tags` (`transaction_id`,`tag_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `tagged` ON `transaction_tags` (`transaction_id`,`tag_id`) WHERE deleted_at is null;--> statement-breakpoint
 CREATE TABLE `transactions` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`sync_seq` integer DEFAULT 0 NOT NULL,
@@ -490,8 +531,10 @@ CREATE TABLE `mcp_tokens` (
 	`id` text PRIMARY KEY DEFAULT (uuid7()) NOT NULL,
 	`hash` text NOT NULL,
 	`scope` text NOT NULL,
+	`created_at` text DEFAULT CURRENT_TIMESTAMP NOT NULL,
 	`last_used` text,
 	`label` text,
+	CONSTRAINT "valid_id" CHECK(length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'),
 	CONSTRAINT "valid_scope" CHECK(scope in ('read','suggest','write'))
 );
 --> statement-breakpoint

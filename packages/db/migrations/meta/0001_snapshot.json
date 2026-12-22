@@ -1,6 +1,6 @@
 {
-  "id": "bb1bbadc-f313-499f-9101-31a8273f2590",
-  "prevId": "755847f4-e35c-4502-b858-d70eb110b530",
+  "id": "02295b97-9853-47d1-a017-77269af6e4ba",
+  "prevId": "53feffcb-1c28-4f38-9212-9586717bc866",
   "version": "6",
   "dialect": "sqlite",
   "tables": {
@@ -58,6 +58,34 @@
           "notNull": false,
           "autoincrement": false
         },
+        "user_name": {
+          "name": "user_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_date": {
+          "name": "closed_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "credit_limit_cents": {
+          "name": "credit_limit_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "available_balance_cents": {
+          "name": "available_balance_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "mask": {
           "name": "mask",
           "type": "text",
@@ -92,6 +120,7 @@
         "account_provider": {
           "name": "account_provider",
           "columns": ["connection_id", "provider_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -116,6 +145,18 @@
         "valid_kind": {
           "name": "valid_kind",
           "value": "\"kind\" is null or (\"kind\" in ('checking','savings','cash','credit','loan','investment','property','other'))"
+        },
+        "valid_closed_date": {
+          "name": "valid_closed_date",
+          "value": "\"closed_date\" is null or (length(\"closed_date\")=10 and date(\"closed_date\",'+0 days') is \"closed_date\" and \"closed_date\">='0001-01-01')"
+        },
+        "valid_credit_limit_cents": {
+          "name": "valid_credit_limit_cents",
+          "value": "\"credit_limit_cents\" is null or (typeof(\"credit_limit_cents\")='integer' and abs(\"credit_limit_cents\")<=1000000000000)"
+        },
+        "valid_available_balance_cents": {
+          "name": "valid_available_balance_cents",
+          "value": "\"available_balance_cents\" is null or (typeof(\"available_balance_cents\")='integer' and abs(\"available_balance_cents\")<=1000000000000)"
         },
         "valid_balance_cents": {
           "name": "valid_balance_cents",
@@ -284,6 +325,7 @@
         "balance_day": {
           "name": "balance_day",
           "columns": ["account_id", "date"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -371,6 +413,7 @@
         "baseline_month": {
           "name": "baseline_month",
           "columns": ["category_id", "from_month"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -483,6 +526,28 @@
           "notNull": true,
           "autoincrement": false
         },
+        "emoji": {
+          "name": "emoji",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "colour": {
+          "name": "colour",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "group_id": {
           "name": "group_id",
           "type": "text",
@@ -535,6 +600,75 @@
         }
       }
     },
+    "category_provider_keys": {
+      "name": "category_provider_keys",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(uuid7())"
+        },
+        "sync_seq": {
+          "name": "sync_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "provider_key": {
+          "name": "provider_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "category_key": {
+          "name": "category_key",
+          "columns": ["provider_key"],
+          "where": "deleted_at is null",
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "category_provider_keys_category_id_categories_id_fk": {
+          "name": "category_provider_keys_category_id_categories_id_fk",
+          "tableFrom": "category_provider_keys",
+          "columnsFrom": ["category_id"],
+          "tableTo": "categories",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_id": {
+          "name": "valid_id",
+          "value": "\"id\" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*')"
+        }
+      }
+    },
     "sync_clock": {
       "name": "sync_clock",
       "columns": {
@@ -544,6 +678,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "writing": {
+          "name": "writing",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {},
@@ -773,6 +915,75 @@
         }
       }
     },
+    "group_provider_keys": {
+      "name": "group_provider_keys",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(uuid7())"
+        },
+        "sync_seq": {
+          "name": "sync_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "provider_key": {
+          "name": "provider_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "group_key": {
+          "name": "group_key",
+          "columns": ["provider_key"],
+          "where": "deleted_at is null",
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "group_provider_keys_group_id_category_groups_id_fk": {
+          "name": "group_provider_keys_group_id_category_groups_id_fk",
+          "tableFrom": "group_provider_keys",
+          "columnsFrom": ["group_id"],
+          "tableTo": "category_groups",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_id": {
+          "name": "valid_id",
+          "value": "\"id\" is null or (length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*')"
+        }
+      }
+    },
     "category_groups": {
       "name": "category_groups",
       "columns": {
@@ -805,6 +1016,28 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "emoji": {
+          "name": "emoji",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "colour": {
+          "name": "colour",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "excluded": {
           "name": "excluded",
@@ -907,9 +1140,16 @@
         }
       },
       "indexes": {
+        "cash_holding_day": {
+          "name": "cash_holding_day",
+          "columns": ["account_id", "date"],
+          "where": "security_id is null and deleted_at is null",
+          "isUnique": true
+        },
         "holding_day": {
           "name": "holding_day",
           "columns": ["account_id", "date", "security_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -943,6 +1183,10 @@
         "valid_date": {
           "name": "valid_date",
           "value": "\"date\" is null or (length(\"date\")=10 and date(\"date\",'+0 days') is \"date\" and \"date\">='0001-01-01')"
+        },
+        "decimal_quantity": {
+          "name": "decimal_quantity",
+          "value": "quantity is null or (json_valid(quantity) and json_type(quantity) in ('integer','real') and quantity not glob '*[^0-9.-]*')"
         },
         "valid_price_cents": {
           "name": "valid_price_cents",
@@ -1066,6 +1310,7 @@
         "investment_provider": {
           "name": "investment_provider",
           "columns": ["connection_id", "provider_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         },
         "investment_date": {
@@ -1113,6 +1358,10 @@
         "valid_date": {
           "name": "valid_date",
           "value": "\"date\" is null or (length(\"date\")=10 and date(\"date\",'+0 days') is \"date\" and \"date\">='0001-01-01')"
+        },
+        "decimal_quantity": {
+          "name": "decimal_quantity",
+          "value": "quantity is null or (json_valid(quantity) and json_type(quantity) in ('integer','real') and quantity not glob '*[^0-9.-]*')"
         },
         "valid_price_cents": {
           "name": "valid_price_cents",
@@ -1170,9 +1419,10 @@
         }
       },
       "indexes": {
-        "transaction_provider_links_provider_transaction_id_unique": {
-          "name": "transaction_provider_links_provider_transaction_id_unique",
+        "provider_link": {
+          "name": "provider_link",
           "columns": ["provider_transaction_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         },
         "linked": {
@@ -1395,6 +1645,7 @@
         "override_month": {
           "name": "override_month",
           "columns": ["category_id", "month"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -1556,6 +1807,7 @@
         "transaction_provider": {
           "name": "transaction_provider",
           "columns": ["connection_id", "provider_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         },
         "provider_pending": {
@@ -1849,6 +2101,7 @@
         "security_provider": {
           "name": "security_provider",
           "columns": ["connection_id", "provider_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -1988,6 +2241,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "epoch": {
+          "name": "epoch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(uuid7())"
+        },
         "budgeting_off": {
           "name": "budgeting_off",
           "type": "integer",
@@ -2012,7 +2273,13 @@
           "default": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "singleton": {
+          "name": "singleton",
+          "columns": ["(1)"],
+          "isUnique": true
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -2385,6 +2652,7 @@
         "tagged": {
           "name": "tagged",
           "columns": ["transaction_id", "tag_id"],
+          "where": "deleted_at is null",
           "isUnique": true
         }
       },
@@ -2983,6 +3251,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        },
         "last_used": {
           "name": "last_used",
           "type": "text",
@@ -3009,6 +3285,10 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
+        "valid_id": {
+          "name": "valid_id",
+          "value": "length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'"
+        },
         "valid_scope": {
           "name": "valid_scope",
           "value": "scope in ('read','suggest','write')"
@@ -3026,6 +3306,13 @@
   "internal": {
     "indexes": {
       "one_link": {
+        "columns": {
+          "(1)": {
+            "isExpression": true
+          }
+        }
+      },
+      "singleton": {
         "columns": {
           "(1)": {
             "isExpression": true

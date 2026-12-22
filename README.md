@@ -23,32 +23,49 @@ Use Node 24 with Corepack. Run `corepack pnpm install --frozen-lockfile`, then `
 
 ## Save the encryption key
 
-After the first start, run these commands in a private terminal.
+After first startup run this command in a private terminal.
 
 ```sh
 docker compose exec app node apps/server/src/index.ts key
-docker compose exec app node apps/server/src/index.ts check-code
 ```
 
-Save the first result in a password manager, separately from the backups. The second is a short code to confirm you saved the key. The code alone cannot restore your connections. Losing the key can cost you bank connection slots.
+Save the first line in a password manager, separately from backups. The second line gives a short check code to confirm you saved the key. The code alone cannot restore bank connections. Losing the key can cost you connection slots.
 
-By default the app creates `/data/secret.key` with owner-only access. To supply a key yourself, set `SECRET_KEY` in `.env` to 32 random bytes encoded as standard base64. Keep the same key for the life of the database. Bank tokens are encrypted. The rest of your financial data is readable in a backup, so protect the backup files too.
+By default the app creates `/data/secret.key` with owner-only access. To supply a key yourself, set `SECRET_KEY` in `.env` to 32 random bytes encoded as standard base64. It takes precedence over a different key file and the app prints a warning. Keep the same key for the life of the database.
 
 ## Back up and restore
 
-The server saves a copy on startup, daily and before upgrades. It keeps seven daily and four weekly copies. To save an extra copy and see the files, run
+The app checks for today's backup at startup and saves one if missing. It keeps the newest copy from each of seven days, four older weekly copies and three separate pre-migration copies. The bank tokens are encrypted. Protect backups because other financial data is readable.
+
+To take a backup and copy it off the host, set `BACKUP_DEST` to a writable directory on a mounted external drive. This writes a new file owned by your host user with owner-only permissions. Use a new destination directory each time.
 
 ```sh
-docker compose exec app node apps/server/src/index.ts backup
-docker compose exec app ls /backups/budget-buddy.db
+umask 077
+mkdir -p "${BACKUP_DEST:?Set BACKUP_DEST to an external directory}"
+file=$(docker compose exec -T app node apps/server/src/index.ts backup)
+docker compose exec -T app cat "$file" > "$BACKUP_DEST/budget-buddy.db"
+chmod 600 "$BACKUP_DEST/budget-buddy.db"
 ```
 
-Keep copies outside the Docker host. To restore, put the backup in the backup volume and replace `FILE.db` below with its name. If the original key file is gone, first put the saved key in `SECRET_KEY` in `.env`.
+To restore, mount that drive and set `BACKUP_DEST` to the same directory. If the original key file is gone, first set `SECRET_KEY` in `.env` to the saved first line. Stop the app and copy the file back as container user 1000 with mode 0600.
 
 ```sh
 docker compose stop app
-docker compose run --rm app node apps/server/src/index.ts restore /backups/budget-buddy.db/FILE.db
+docker compose run --rm -T --user 1000:1000 app sh -ec 'umask 077; cat > /backups/incoming.tmp; mv /backups/incoming.tmp /backups/incoming.db' < "${BACKUP_DEST:?}/budget-buddy.db"
+docker compose run --rm app node apps/server/src/index.ts restore /backups/incoming.db
+```
+
+For a backup already in the volume, use its full path under `/backups/budget-buddy.db/` in the restore command. Restore checks integrity and the key first, then saves the previous database alongside it in `/data` with a `.before-` suffix. Keep any matching WAL file with that copy. Only after restore succeeds, restart with
+
+```sh
 docker compose up -d
 ```
 
-Restart only after the restore succeeds. Restore checks the file and key first and saves the previous database alongside it in `/data` with a `.before-` suffix. Keep any matching WAL file with that copy. Avoid `docker compose down -v` because it deletes named volumes, including backups.
+If the database is missing but backups exist, startup stops. Restore as above. To deliberately start empty instead, run the following only when you no longer need the old connections. This refuses to replace an existing database. Normal backup rotation will eventually remove old backups, so save them and the old key elsewhere first.
+
+```sh
+docker compose run --rm app node apps/server/src/index.ts start-fresh
+docker compose up -d
+```
+
+Avoid `docker compose down -v` because it deletes named volumes, including backups.

@@ -1,5 +1,6 @@
-INSERT INTO sync_clock VALUES (0);
-CREATE UNIQUE INDEX item_environment ON connections(environment,item_id);
+CREATE INDEX tag_links ON transaction_tags(tag_id) WHERE deleted_at IS NULL;
+INSERT INTO sync_clock(seq) VALUES (0);
+CREATE UNIQUE INDEX item_environment ON connections(environment,item_id) WHERE deleted_at IS NULL;
 CREATE TRIGGER preserve_slots BEFORE DELETE ON connection_slots BEGIN
  SELECT RAISE(ABORT,'Connection slots are permanent');
 END;
@@ -12,7 +13,7 @@ WHEN old.description IS NOT new.description BEGIN
 END;
 
 CREATE VIRTUAL TABLE transaction_search USING fts5(
- id UNINDEXED, description, merchant, notes, amount, tokenize='unicode61 remove_diacritics 2',prefix='2 3'
+ id UNINDEXED, description, merchant, notes, amount, tokenize='unicode61 remove_diacritics 2',prefix='1 2 3'
 );
 CREATE TRIGGER search_insert AFTER INSERT ON transactions WHEN new.deleted_at IS NULL BEGIN
  INSERT INTO transaction_search(rowid,id,description,merchant,notes,amount)
@@ -46,278 +47,489 @@ WHEN new.deleted_at IS NULL AND (new.out_id=new.in_id OR EXISTS(
  SELECT RAISE(ABORT,'Transaction already paired');
 END;
 
-CREATE TRIGGER accounts_insert AFTER insert ON accounts BEGIN
- UPDATE sync_clock SET seq=seq+1;
+
+CREATE TRIGGER accounts_guard BEFORE UPDATE OF sync_seq ON accounts
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER accounts_insert AFTER insert ON accounts
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
  UPDATE accounts SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
 END;
-
-CREATE TRIGGER accounts_update AFTER UPDATE OF id,deleted_at,connection_id,provider_id,kind,name,mask,currency,balance_cents,as_of ON accounts BEGIN
- UPDATE sync_clock SET seq=seq+1;
+CREATE TRIGGER accounts_update AFTER update ON accounts
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
  UPDATE accounts SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
 END;
-
-CREATE TRIGGER balance_snapshots_insert AFTER insert ON balance_snapshots BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE balance_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER balance_snapshots_update AFTER UPDATE OF id,deleted_at,account_id,date,balance_cents,estimated ON balance_snapshots BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE balance_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER budget_baselines_insert AFTER insert ON budget_baselines BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE budget_baselines SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER budget_baselines_update AFTER UPDATE OF id,deleted_at,category_id,from_month,amount_cents ON budget_baselines BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE budget_baselines SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER categories_insert AFTER insert ON categories BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE categories SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER categories_update AFTER UPDATE OF id,deleted_at,name,group_id,excluded,rollover_start_month ON categories BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE categories SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER connections_insert AFTER insert ON connections BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE connections SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER connections_update AFTER UPDATE OF id,deleted_at,environment,item_id,institution_id,name,connection_state,error,consent_expires_at ON connections BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE connections SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER dashboards_insert AFTER insert ON dashboards BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE dashboards SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER dashboards_update AFTER UPDATE OF id,deleted_at,name ON dashboards BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE dashboards SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER category_groups_insert AFTER insert ON category_groups BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE category_groups SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER category_groups_update AFTER UPDATE OF id,deleted_at,name,excluded ON category_groups BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE category_groups SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER holding_snapshots_insert AFTER insert ON holding_snapshots BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE holding_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER holding_snapshots_update AFTER UPDATE OF id,deleted_at,account_id,date,security_id,quantity,price_cents,value_cents,cost_basis_cents ON holding_snapshots BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE holding_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER investment_transactions_insert AFTER insert ON investment_transactions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE investment_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER investment_transactions_update AFTER UPDATE OF id,deleted_at,account_id,date,security_id,quantity,price_cents,connection_id,provider_id,amount_cents,fees_cents,action,payload ON investment_transactions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE investment_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transaction_provider_links_insert AFTER insert ON transaction_provider_links BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transaction_provider_links SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transaction_provider_links_update AFTER UPDATE OF id,deleted_at,transaction_id,provider_transaction_id ON transaction_provider_links BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transaction_provider_links SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER recurring_occurrences_insert AFTER insert ON recurring_occurrences BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE recurring_occurrences SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER recurring_occurrences_update AFTER UPDATE OF id,deleted_at,recurring_id,due_date,amount_cents,category_id,status,matched_transaction_id ON recurring_occurrences BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE recurring_occurrences SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER budget_overrides_insert AFTER insert ON budget_overrides BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE budget_overrides SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER budget_overrides_update AFTER UPDATE OF id,deleted_at,category_id,month,amount_cents ON budget_overrides BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE budget_overrides SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transfer_pairs_insert AFTER insert ON transfer_pairs BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transfer_pairs SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transfer_pairs_update AFTER UPDATE OF id,deleted_at,out_id,in_id ON transfer_pairs BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transfer_pairs SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER provider_transactions_insert AFTER insert ON provider_transactions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE provider_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER provider_transactions_update AFTER UPDATE OF id,deleted_at,connection_id,provider_id,payload,pending_provider_id ON provider_transactions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE provider_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER recurrings_insert AFTER insert ON recurrings BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE recurrings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER recurrings_update AFTER UPDATE OF id,deleted_at,name,merchant,interval,amount_cents,expected_credit_cents,category_id,decision,price_changed ON recurrings BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE recurrings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER rules_insert AFTER insert ON rules BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE rules SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER rules_update AFTER UPDATE OF id,deleted_at,name,priority,conditions,actions,stop ON rules BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE rules SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER securities_insert AFTER insert ON securities BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE securities SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER securities_update AFTER UPDATE OF id,deleted_at,connection_id,provider_id,name,ticker,currency ON securities BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE securities SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER settings_insert AFTER insert ON settings BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE settings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER settings_update AFTER UPDATE OF id,deleted_at,budgeting_off,history_start_date,key_confirmed ON settings BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE settings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transaction_splits_insert AFTER insert ON transaction_splits BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transaction_splits SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transaction_splits_update AFTER UPDATE OF id,deleted_at,transaction_id,category_id,amount_cents,flagged,excluded ON transaction_splits BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transaction_splits SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER ai_suggestions_insert AFTER insert ON ai_suggestions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE ai_suggestions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER ai_suggestions_update AFTER UPDATE OF id,deleted_at,transaction_id,category_id,decision,reason ON ai_suggestions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE ai_suggestions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER tags_insert AFTER insert ON tags BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER tags_update AFTER UPDATE OF id,deleted_at,name ON tags BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transaction_tags_insert AFTER insert ON transaction_tags BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transaction_tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transaction_tags_update AFTER UPDATE OF id,deleted_at,transaction_id,tag_id ON transaction_tags BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transaction_tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transactions_insert AFTER insert ON transactions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER transactions_update AFTER UPDATE OF id,deleted_at,account_id,date,amount_cents,description,merchant,merchant_source,notes,pending,category_id,category_source,plaid_primary,plaid_detailed,user_type,rule_type,type,excluded,voided,spread_months,pending_transaction_id,refund_of,needs_review,reviewed,flags ON transactions BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER saved_views_insert AFTER insert ON saved_views BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE saved_views SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER saved_views_update AFTER UPDATE OF id,deleted_at,name,filters ON saved_views BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE saved_views SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER dashboard_widgets_insert AFTER insert ON dashboard_widgets BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE dashboard_widgets SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
-
-CREATE TRIGGER dashboard_widgets_update AFTER UPDATE OF id,deleted_at,dashboard_id,position,config ON dashboard_widgets BEGIN
- UPDATE sync_clock SET seq=seq+1;
- UPDATE dashboard_widgets SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
-END;
--- Backfill sequence numbers and FTS for a database stopped after migration zero.
 UPDATE accounts SET deleted_at=deleted_at;
+
+CREATE TRIGGER balance_snapshots_guard BEFORE UPDATE OF sync_seq ON balance_snapshots
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER balance_snapshots_insert AFTER insert ON balance_snapshots
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE balance_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER balance_snapshots_update AFTER update ON balance_snapshots
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE balance_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE balance_snapshots SET deleted_at=deleted_at;
+
+CREATE TRIGGER budget_baselines_guard BEFORE UPDATE OF sync_seq ON budget_baselines
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER budget_baselines_insert AFTER insert ON budget_baselines
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE budget_baselines SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER budget_baselines_update AFTER update ON budget_baselines
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE budget_baselines SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE budget_baselines SET deleted_at=deleted_at;
+
+CREATE TRIGGER categories_guard BEFORE UPDATE OF sync_seq ON categories
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER categories_insert AFTER insert ON categories
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE categories SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER categories_update AFTER update ON categories
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE categories SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE categories SET deleted_at=deleted_at;
+
+CREATE TRIGGER category_provider_keys_guard BEFORE UPDATE OF sync_seq ON category_provider_keys
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER category_provider_keys_insert AFTER insert ON category_provider_keys
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE category_provider_keys SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER category_provider_keys_update AFTER update ON category_provider_keys
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE category_provider_keys SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+UPDATE category_provider_keys SET deleted_at=deleted_at;
+
+CREATE TRIGGER connections_guard BEFORE UPDATE OF sync_seq ON connections
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER connections_insert AFTER insert ON connections
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE connections SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER connections_update AFTER update ON connections
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE connections SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE connections SET deleted_at=deleted_at;
+
+CREATE TRIGGER dashboards_guard BEFORE UPDATE OF sync_seq ON dashboards
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER dashboards_insert AFTER insert ON dashboards
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE dashboards SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER dashboards_update AFTER update ON dashboards
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE dashboards SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE dashboards SET deleted_at=deleted_at;
+
+CREATE TRIGGER group_provider_keys_guard BEFORE UPDATE OF sync_seq ON group_provider_keys
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER group_provider_keys_insert AFTER insert ON group_provider_keys
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE group_provider_keys SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER group_provider_keys_update AFTER update ON group_provider_keys
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE group_provider_keys SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+UPDATE group_provider_keys SET deleted_at=deleted_at;
+
+CREATE TRIGGER category_groups_guard BEFORE UPDATE OF sync_seq ON category_groups
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER category_groups_insert AFTER insert ON category_groups
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE category_groups SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER category_groups_update AFTER update ON category_groups
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE category_groups SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE category_groups SET deleted_at=deleted_at;
+
+CREATE TRIGGER holding_snapshots_guard BEFORE UPDATE OF sync_seq ON holding_snapshots
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER holding_snapshots_insert AFTER insert ON holding_snapshots
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE holding_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER holding_snapshots_update AFTER update ON holding_snapshots
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE holding_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE holding_snapshots SET deleted_at=deleted_at;
+
+CREATE TRIGGER investment_transactions_guard BEFORE UPDATE OF sync_seq ON investment_transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER investment_transactions_insert AFTER insert ON investment_transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE investment_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER investment_transactions_update AFTER update ON investment_transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE investment_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE investment_transactions SET deleted_at=deleted_at;
+
+CREATE TRIGGER transaction_provider_links_guard BEFORE UPDATE OF sync_seq ON transaction_provider_links
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER transaction_provider_links_insert AFTER insert ON transaction_provider_links
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transaction_provider_links SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER transaction_provider_links_update AFTER update ON transaction_provider_links
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transaction_provider_links SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE transaction_provider_links SET deleted_at=deleted_at;
+
+CREATE TRIGGER recurring_occurrences_guard BEFORE UPDATE OF sync_seq ON recurring_occurrences
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER recurring_occurrences_insert AFTER insert ON recurring_occurrences
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE recurring_occurrences SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER recurring_occurrences_update AFTER update ON recurring_occurrences
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE recurring_occurrences SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE recurring_occurrences SET deleted_at=deleted_at;
+
+CREATE TRIGGER budget_overrides_guard BEFORE UPDATE OF sync_seq ON budget_overrides
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER budget_overrides_insert AFTER insert ON budget_overrides
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE budget_overrides SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER budget_overrides_update AFTER update ON budget_overrides
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE budget_overrides SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE budget_overrides SET deleted_at=deleted_at;
+
+CREATE TRIGGER transfer_pairs_guard BEFORE UPDATE OF sync_seq ON transfer_pairs
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER transfer_pairs_insert AFTER insert ON transfer_pairs
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transfer_pairs SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER transfer_pairs_update AFTER update ON transfer_pairs
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transfer_pairs SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE transfer_pairs SET deleted_at=deleted_at;
+
+CREATE TRIGGER provider_transactions_guard BEFORE UPDATE OF sync_seq ON provider_transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER provider_transactions_insert AFTER insert ON provider_transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE provider_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER provider_transactions_update AFTER update ON provider_transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE provider_transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE provider_transactions SET deleted_at=deleted_at;
+
+CREATE TRIGGER recurrings_guard BEFORE UPDATE OF sync_seq ON recurrings
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER recurrings_insert AFTER insert ON recurrings
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE recurrings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER recurrings_update AFTER update ON recurrings
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE recurrings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE recurrings SET deleted_at=deleted_at;
+
+CREATE TRIGGER rules_guard BEFORE UPDATE OF sync_seq ON rules
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER rules_insert AFTER insert ON rules
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE rules SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER rules_update AFTER update ON rules
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE rules SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE rules SET deleted_at=deleted_at;
+
+CREATE TRIGGER securities_guard BEFORE UPDATE OF sync_seq ON securities
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER securities_insert AFTER insert ON securities
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE securities SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER securities_update AFTER update ON securities
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE securities SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE securities SET deleted_at=deleted_at;
+
+CREATE TRIGGER settings_guard BEFORE UPDATE OF sync_seq ON settings
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER settings_insert AFTER insert ON settings
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE settings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER settings_update AFTER update ON settings
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE settings SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE settings SET deleted_at=deleted_at;
+
+CREATE TRIGGER transaction_splits_guard BEFORE UPDATE OF sync_seq ON transaction_splits
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER transaction_splits_insert AFTER insert ON transaction_splits
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transaction_splits SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER transaction_splits_update AFTER update ON transaction_splits
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transaction_splits SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE transaction_splits SET deleted_at=deleted_at;
+
+CREATE TRIGGER ai_suggestions_guard BEFORE UPDATE OF sync_seq ON ai_suggestions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER ai_suggestions_insert AFTER insert ON ai_suggestions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE ai_suggestions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER ai_suggestions_update AFTER update ON ai_suggestions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE ai_suggestions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE ai_suggestions SET deleted_at=deleted_at;
+
+CREATE TRIGGER tags_guard BEFORE UPDATE OF sync_seq ON tags
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER tags_insert AFTER insert ON tags
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER tags_update AFTER update ON tags
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE tags SET deleted_at=deleted_at;
+
+CREATE TRIGGER transaction_tags_guard BEFORE UPDATE OF sync_seq ON transaction_tags
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER transaction_tags_insert AFTER insert ON transaction_tags
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transaction_tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER transaction_tags_update AFTER update ON transaction_tags
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transaction_tags SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE transaction_tags SET deleted_at=deleted_at;
+
+CREATE TRIGGER transactions_guard BEFORE UPDATE OF sync_seq ON transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER transactions_insert AFTER insert ON transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER transactions_update AFTER update ON transactions
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE transactions SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE transactions SET deleted_at=deleted_at;
+
+CREATE TRIGGER saved_views_guard BEFORE UPDATE OF sync_seq ON saved_views
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER saved_views_insert AFTER insert ON saved_views
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE saved_views SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER saved_views_update AFTER update ON saved_views
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE saved_views SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE saved_views SET deleted_at=deleted_at;
+
+CREATE TRIGGER dashboard_widgets_guard BEFORE UPDATE OF sync_seq ON dashboard_widgets
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ SELECT RAISE(ABORT,'sync_seq is managed by the database');
+END;
+CREATE TRIGGER dashboard_widgets_insert AFTER insert ON dashboard_widgets
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE dashboard_widgets SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
+CREATE TRIGGER dashboard_widgets_update AFTER update ON dashboard_widgets
+WHEN (SELECT writing FROM sync_clock)=0 BEGIN
+ UPDATE sync_clock SET seq=seq+1,writing=1;
+ UPDATE dashboard_widgets SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
+ UPDATE sync_clock SET writing=0;
+END;
 UPDATE dashboard_widgets SET deleted_at=deleted_at;

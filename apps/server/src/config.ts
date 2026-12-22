@@ -1,6 +1,6 @@
 import { isIPv4 } from "node:net";
 import { resolve } from "node:path";
-import { parseKey } from "../../../packages/db/src/secrets.ts";
+import { parseKey } from "@budget-buddy/db/secrets";
 
 export function config(env: NodeJS.ProcessEnv) {
   const port = Number(env.PORT ?? 8420);
@@ -57,8 +57,9 @@ export function daily(save: () => unknown) {
       try {
         save();
         day = today;
-      } catch {
+      } catch (error) {
         console.error(
+          error instanceof Error ? error.message : "",
           "Daily backup failed. Check free space and backup directory permissions. Retrying in one hour.",
         );
       }

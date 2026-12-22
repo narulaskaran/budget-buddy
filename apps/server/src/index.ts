@@ -2,13 +2,9 @@ import { serve } from "@hono/node-server";
 import { dirname, join } from "node:path";
 import { app } from "./app.ts";
 import { config, daily } from "./config.ts";
-import { start, restore, backup } from "../../../packages/db/src/storage.ts";
-import { open } from "../../../packages/db/src/database.ts";
-import {
-  loadKey,
-  checkCode,
-  verifyKey,
-} from "../../../packages/db/src/secrets.ts";
+import { start, restore, backup } from "@budget-buddy/db/storage";
+import { open } from "@budget-buddy/db/database";
+import { loadKey, checkCode, verifyKey } from "@budget-buddy/db/secrets";
 
 function main() {
   const { port, hostname, paths } = config(process.env);
@@ -22,31 +18,33 @@ function main() {
     );
     return;
   }
-  if (["key", "check-code", "backup"].includes(command)) {
+  if (["key", "backup"].includes(command)) {
     const key = loadKey(join(dirname(paths.file), "secret.key"), paths.secret);
     const db = open(paths.file, true);
     try {
       verifyKey(db, key);
       console.log(
         command === "key"
-          ? key.toString("base64")
-          : command === "check-code"
-            ? checkCode(key)
-            : backup(db, paths),
+          ? key.toString("base64") + "\nCheck code: " + checkCode(key)
+          : backup(db, paths),
       );
     } finally {
       db.close();
     }
     return;
   }
+  if (command === "start-fresh") {
+    start(paths, undefined, true).close();
+    return;
+  }
   if (command !== "serve")
-    throw Error("Expected serve, key, check-code, backup or restore.");
+    throw Error("Expected serve, key, start-fresh, backup or restore.");
   const store = start(paths);
   if (process.env.BIND_ADDRESS === "0.0.0.0")
     console.warn(
       "Warning: published on all IPv4 interfaces without authentication.",
     );
-  const save = daily(store.backup);
+  const save = daily(store.daily);
   save();
   const timer = setInterval(save, 3600000);
   const server = serve({ fetch: app.fetch, hostname, port });

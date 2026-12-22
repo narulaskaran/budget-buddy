@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { randomUUIDv7 } from "node:crypto";
 import { setup, seed } from "./helpers.ts";
-import { write, durable } from "../src/database.ts";
+import { open, write, durable } from "../src/database.ts";
 import { replaceSplits } from "../src/splits.ts";
 import { edit, undo } from "../src/audit.ts";
 import { search } from "../src/search.ts";
@@ -22,12 +22,14 @@ test("connection settings, rollback and durable synchronous writes", () => {
   expect(db.pragma("synchronous", { simple: true })).toBe(1);
   expect(() =>
     write(db, (() => {
-      db.exec("INSERT INTO settings DEFAULT VALUES");
+      db.exec("UPDATE settings SET budgeting_off=1");
       return Promise.resolve();
     }) as () => void),
   ).toThrow("synchronous");
   expect(db.inTransaction).toBe(false);
-  expect(db.prepare("SELECT * FROM settings").get()).toBeUndefined();
+  expect(
+    db.prepare("SELECT * FROM settings WHERE budgeting_off=1").get(),
+  ).toBeUndefined();
 });
 test("constraints, global sync sequence and foreign keys", () => {
   const { db } = setup();
@@ -246,4 +248,194 @@ test("calendar months, category references and dated holdings are constrained", 
   save.run("2026-01-02", 200);
   expect(() => save.run("2026-01-02", 300)).toThrow();
   expect(() => save.run("2026-01-03", 0.1)).toThrow();
+});
+test("write reserves the writer immediately", () => {
+  const { db } = setup(),
+    other = open(db.name);
+  try {
+    expect(db.pragma("recursive_triggers", { simple: true })).toBe(1);
+    other.pragma("busy_timeout=0");
+    write(db, () => {
+      expect(() => other.exec("BEGIN IMMEDIATE")).toThrow("locked");
+    });
+  } finally {
+    other.close();
+  }
+});
+test("provider mappings, account fields, live uniqueness and singleton", () => {
+  const { db } = setup(),
+    id = seed(db)();
+  db.exec(`INSERT INTO connections(environment,item_id) VALUES('mock','item');
+ INSERT INTO connection_slots(connection_id,created_at) SELECT id,'today' FROM connections;
+ INSERT INTO provider_transactions(connection_id,provider_id,payload) SELECT id,'p','{}' FROM connections;
+ INSERT INTO category_groups(name,emoji,colour,position) VALUES('group','*','red',1);
+ INSERT INTO categories(name,emoji,colour,position,group_id) SELECT 'name','+','green',2,id FROM category_groups;
+ UPDATE accounts SET name='bank',user_name='user',closed_date='2026-02-28',credit_limit_cents=100,available_balance_cents=50;`);
+  const link = db.prepare(
+    "INSERT INTO transaction_provider_links(transaction_id,provider_transaction_id) SELECT ?,id FROM provider_transactions",
+  );
+  link.run(id);
+  expect(() => link.run(id)).toThrow();
+  db.exec("UPDATE transaction_provider_links SET deleted_at='today'");
+  link.run(id);
+  for (const [source, keys, field] of [
+    ["categories", "category_provider_keys", "category_id"],
+    ["category_groups", "group_provider_keys", "group_id"],
+  ]) {
+    const map = db.prepare(
+      `INSERT INTO ${keys}(provider_key,${field}) SELECT ?,id FROM ${source}`,
+    );
+    map.run("A");
+    map.run("B");
+    expect(() => map.run("A")).toThrow();
+  }
+  for (const sql of [
+    "INSERT INTO settings DEFAULT VALUES",
+    "INSERT INTO connections(environment,item_id) VALUES('mock','item')",
+    "UPDATE connection_slots SET created_at='changed'",
+    "UPDATE accounts SET available_balance_cents=0.5",
+    "UPDATE accounts SET credit_limit_cents=0.1",
+    "UPDATE accounts SET closed_date='2026-02-29'",
+  ])
+    expect(() => db.exec(sql), sql).toThrow();
+  const holding = db.prepare(
+    "INSERT INTO holding_snapshots(account_id,date,value_cents,quantity) SELECT id,'2026-01-01',30,? FROM accounts",
+  );
+  for (const invalid of ["one", "1.2.3", "-", "1e2"])
+    expect(() => holding.run(invalid)).toThrow();
+  holding.run("-0.25");
+  expect(() => holding.run("1")).toThrow();
+});
+test("amount grouping, recent first and bounded terms", () => {
+  const { db } = setup(),
+    add = seed(db),
+    a = add(),
+    b = add();
+  db.exec("UPDATE transactions SET amount_cents=-123456");
+  db.prepare("UPDATE transactions SET date='2026-01-01' WHERE id=?").run(a);
+  for (const q of ["$1,234.56", "1,234", "store cafe 1234 56 ignored"])
+    expect(search(db, q)).toEqual([a, b]);
+});
+test("undo creations and split sets, skip changed and missing rows", () => {
+  const { db } = setup(),
+    add = seed(db),
+    a = add(),
+    b = add(),
+    c = add(),
+    who = { actor: "user" } as const;
+  const tag = randomUUIDv7();
+  const batch = edit(db, who, [
+    { entity: "tags", rowId: tag, create: { name: "test" } },
+    {
+      entity: "transaction_tags",
+      rowId: randomUUIDv7(),
+      create: { transaction_id: a, tag_id: tag },
+    },
+    {
+      entity: "rules",
+      rowId: randomUUIDv7(),
+      create: { name: "test", priority: 1, conditions: "[]", actions: "[]" },
+    },
+  ]);
+  expect(undo(db, who, batch).skipped).toEqual([]);
+  for (const t of ["tags", "transaction_tags", "rules"])
+    expect(
+      db
+        .prepare("SELECT deleted_at FROM " + t)
+        .pluck()
+        .get(),
+    ).toBeTruthy();
+  const part = {
+    id: randomUUIDv7(),
+    transactionId: a,
+    categoryId: null,
+    amountCents: -1234,
+  };
+  const initial = replaceSplits(db, a, [part]);
+  const split = replaceSplits(db, a, [
+    { ...part, amountCents: -1000 },
+    { ...part, id: randomUUIDv7(), amountCents: -234 },
+  ]);
+  expect(undo(db, who, split).skipped).toEqual([]);
+  expect(
+    db
+      .prepare(
+        "SELECT amount_cents FROM transaction_splits WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .all(),
+  ).toEqual([-1234]);
+  expect(undo(db, who, initial).skipped).toHaveLength(1);
+  const edits = edit(
+    db,
+    who,
+    [a, b, c].map((rowId) => ({
+      rowId,
+      entity: "transactions",
+      field: "notes",
+      value: "test",
+    })),
+  );
+  db.prepare("DELETE FROM transactions WHERE id=?").run(b);
+  db.prepare("UPDATE transactions SET notes='raw' WHERE id=?").run(c);
+  expect(
+    undo(db, who, edits)
+      .skipped.map((s) => s.reason)
+      .sort(),
+  ).toEqual(["current value changed", "missing row"]);
+  expect(
+    db.prepare("SELECT notes FROM transactions WHERE id=?").pluck().get(a),
+  ).toBeNull();
+});
+test("every synced column update advances the clock, including future columns", () => {
+  const { db } = setup();
+  // Generate minimal fixture rows. References may point forward during this
+  // transaction, so roll it back after exercising the triggers.
+  db.exec("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys=ON");
+  try {
+    for (const table of Object.values(schema)) {
+      if (!("syncSeq" in table)) continue;
+      const name = getTableName(table);
+      db.exec(`ALTER TABLE "${name}" ADD COLUMN future_field TEXT`);
+      const cols = db.pragma("table_info(" + name + ")") as {
+        name: string;
+        notnull: number;
+        dflt_value: string | null;
+      }[];
+      if (name !== "settings") {
+        const needed = cols
+          .filter((c) => c.notnull && c.dflt_value === null)
+          .map((c) => c.name);
+        const values: Record<string, string> = {
+          date: "2026-01-01",
+          due_date: "2026-01-01",
+          month: "2026-01",
+          from_month: "2026-01",
+          kind: "cash",
+          environment: "mock",
+          amount_cents: "1",
+          value_cents: "1",
+        };
+        db.prepare(
+          `INSERT INTO "${name}" (${needed.map((n) => '"' + n + '"')}) VALUES(${needed.map(() => "?")})`,
+        ).run(...needed.map((n) => values[n] ?? randomUUIDv7()));
+      }
+      const seq = () =>
+        db.prepare(`SELECT sync_seq FROM "${name}"`).pluck().get() as number;
+      expect(seq()).toBeGreaterThan(0);
+      for (const { name: field } of cols) {
+        if (field === "sync_seq") {
+          expect(() => db.exec(`UPDATE "${name}" SET sync_seq=0`)).toThrow(
+            "sync_seq",
+          );
+          continue;
+        }
+        const prev = seq();
+        db.exec(`UPDATE "${name}" SET "${field}"="${field}"`);
+        expect(seq(), name + "." + field).toBeGreaterThan(prev);
+      }
+    }
+  } finally {
+    db.exec("ROLLBACK");
+  }
 });

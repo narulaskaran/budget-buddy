@@ -23,8 +23,17 @@ export const tokens = sqliteTable(
       .default(sql`(uuid7())`),
     hash: text().notNull().unique(),
     scope: text().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
     lastUsed: text("last_used"),
     label: text(),
   },
-  () => [check("valid_scope", sql`scope in ('read','suggest','write')`)],
+  () => [
+    check(
+      "valid_id",
+      sql`length(id)=36 and id glob '????????-????-7???-[89ab]???-????????????' and length(replace(id,'-',''))=32 and id not glob '*[^0-9a-f-]*'`,
+    ),
+    check("valid_scope", sql`scope in ('read','suggest','write')`),
+  ],
 );

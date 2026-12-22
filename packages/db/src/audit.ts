@@ -3,7 +3,10 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import * as schema from "./schema.ts";
 import { type Db, write } from "./database.ts";
 
-type Actor = { actor: "user" | "rule" | "agent" | "sync"; actorId?: string };
+export type Actor = {
+  actor: "user" | "rule" | "agent" | "sync";
+  actorId?: string;
+};
 type Change = {
   entity: string;
   rowId: string;
@@ -31,34 +34,87 @@ function read(db: Db, { entity, rowId, field }: Omit<Change, "value">) {
     .prepare(`SELECT "${field}" FROM "${entity}" WHERE id=?`)
     .pluck()
     .get(rowId);
-  if (value === undefined) throw Error("Missing audit row");
+
   return value;
 }
-export function edit(db: Db, who: Actor, changes: Change[]) {
+import { replaceSplits, splitState } from "./split-store.ts";
+import type { Split } from "@budget-buddy/domain";
+type Creation = {
+  entity: string;
+  rowId: string;
+  create: Record<string, Change["value"]>;
+};
+type Parts = { entity: "transactions"; rowId: string; parts: Split[] };
+type Mutation = Change | Creation | Parts;
+const creatable = new Set([
+  "tags",
+  "transaction_tags",
+  "rules",
+  "transfer_pairs",
+  "transaction_provider_links",
+  "dashboard_widgets",
+]);
+export function edit(db: Db, who: Actor, changes: Mutation[]) {
   return write(db, () => {
     const batch = randomUUIDv7();
     db.prepare(
       "INSERT INTO audit_batches(id,actor,actor_id,created_at) VALUES(?,?,?,?)",
     ).run(batch, who.actor, who.actorId ?? null, new Date().toISOString());
+    const log = db.prepare(
+      "INSERT INTO audit_log(batch_id,actor,entity,row_id,field,before,after) VALUES(?,?,?,?,?,?,?)",
+    );
     for (const change of changes) {
-      const { entity, rowId, field, value } = change;
-      const before = read(db, change);
-      if (before === value) continue;
-      db.prepare(`UPDATE "${entity}" SET "${field}"=? WHERE id=?`).run(
-        value,
-        rowId,
-      );
-      db.prepare(
-        "INSERT INTO audit_log(batch_id,actor,entity,row_id,field,before,after) VALUES(?,?,?,?,?,?,?)",
-      ).run(
-        batch,
-        who.actor,
-        entity,
-        rowId,
-        field,
-        JSON.stringify(before),
-        JSON.stringify(read(db, change)),
-      );
+      const { entity, rowId } = change;
+      function record(field: string, before: unknown, after: unknown) {
+        log.run(
+          batch,
+          who.actor,
+          entity,
+          rowId,
+          field,
+          JSON.stringify(before),
+          JSON.stringify(after),
+        );
+      }
+      if ("create" in change) {
+        const fields = Object.keys(change.create);
+        if (
+          !creatable.has(entity) ||
+          fields.some(
+            (f) =>
+              !allowed.get(entity)?.includes(f) ||
+              ["id", "sync_seq", "deleted_at"].includes(f),
+          )
+        )
+          throw Error("Unknown creation field");
+        const names = ["id", ...fields];
+        db.prepare(
+          `INSERT INTO "${entity}" (${names.map((n) => '"' + n + '"')}) VALUES(${names.map(() => "?")})`,
+        ).run(rowId, ...Object.values(change.create));
+        const row = db
+          .prepare(`SELECT * FROM "${entity}" WHERE id=?`)
+          .get(rowId) as Record<string, unknown>;
+        for (const field of fields) record(field, null, row[field]);
+        record("$created", null, row.sync_seq);
+      } else if ("parts" in change) {
+        // One logical field: partial undo would violate conservation of cents.
+        const before = splitState(db, rowId);
+        if (change.parts.length) replaceSplits(db, rowId, change.parts);
+        else
+          db.prepare(
+            "UPDATE transaction_splits SET deleted_at=datetime('now') WHERE transaction_id=? AND deleted_at IS NULL",
+          ).run(rowId);
+        record("$splits", before, splitState(db, rowId));
+      } else {
+        const before = read(db, change);
+        if (before === undefined) throw Error("Missing audit row");
+        if (before === change.value) continue;
+        db.prepare(`UPDATE "${entity}" SET "${change.field}"=? WHERE id=?`).run(
+          change.value,
+          rowId,
+        );
+        record(change.field, before, read(db, change));
+      }
     }
     return batch;
   });
@@ -76,23 +132,108 @@ export function undo(db: Db, who: Actor, batch: string) {
           who.actorId !== owner.actor_id))
     )
       throw Error("Cannot undo this batch");
-    // Even a later edit back to the same value protects the field.
     const rows = db
       .prepare(
-        `SELECT entity,row_id rowId,field,before,after FROM audit_log a WHERE batch_id=?
- AND NOT EXISTS(SELECT 1 FROM audit_log b WHERE b.entity=a.entity AND b.row_id=a.row_id AND b.field=a.field AND b.rowid>a.rowid AND b.batch_id<>a.batch_id)
- ORDER BY a.rowid DESC`,
+        `SELECT entity,row_id rowId,field,before,after,
+ EXISTS(SELECT 1 FROM audit_log b WHERE b.entity=a.entity AND b.row_id=a.row_id AND b.field=a.field AND b.rowid>a.rowid AND b.batch_id<>a.batch_id) later
+ FROM audit_log a WHERE batch_id=? ORDER BY a.rowid DESC`,
       )
-      .all(batch) as (Change & { before: string; after: string })[];
-    const changes = new Map<string, Change>();
-    const seen = new Set<string>();
+      .all(batch) as (Change & {
+      before: string;
+      after: string;
+      later: number;
+    })[];
+    const created = new Set(
+      rows.filter((r) => r.field === "$created").map((r) => r.entity + r.rowId),
+    );
+    const skipped: {
+      entity: string;
+      rowId: string;
+      field: string;
+      reason: string;
+    }[] = [];
+    const changes: Mutation[] = [];
+    const removingLinks = new Set<string>();
+    const seen = new Map<string, Mutation | null>();
     for (const row of rows) {
-      const key = JSON.stringify([row.entity, row.rowId, row.field]);
-      if (seen.has(key) && !changes.has(key)) continue;
-      seen.add(key);
-      if (changes.has(key) || JSON.stringify(read(db, row)) === row.after)
-        changes.set(key, { ...row, value: JSON.parse(row.before) });
+      const { entity, rowId, field } = row;
+      if (created.has(entity + rowId) && field !== "$created") continue;
+      const key = JSON.stringify([entity, rowId, field]);
+      if (seen.has(key)) {
+        const prior = seen.get(key);
+        if (prior && "value" in prior) prior.value = JSON.parse(row.before);
+        if (prior && "parts" in prior) prior.parts = JSON.parse(row.before);
+        continue;
+      }
+      seen.set(key, null);
+      function skip(reason: string) {
+        skipped.push({ entity, rowId, field, reason });
+      }
+      if (row.later) {
+        skip("later edit");
+        continue;
+      }
+      let change: Mutation;
+      if (field === "$created") {
+        if (!creatable.has(entity)) throw Error("Unknown creation");
+        const seq = db
+          .prepare(`SELECT sync_seq FROM "${entity}" WHERE id=?`)
+          .pluck()
+          .get(rowId);
+        if (seq !== JSON.parse(row.after)) {
+          skip(seq === undefined ? "missing row" : "changed since creation");
+          continue;
+        }
+        if (entity === "transaction_tags") removingLinks.add(rowId);
+        if (
+          entity === "tags" &&
+          db
+            .prepare(
+              "SELECT id FROM transaction_tags WHERE tag_id=? AND deleted_at IS NULL",
+            )
+            .pluck()
+            .all(rowId)
+            .some((id) => !removingLinks.has(String(id)))
+        ) {
+          skip("tag still in use");
+          continue;
+        }
+        change = {
+          entity,
+          rowId,
+          field: "deleted_at",
+          value: new Date().toISOString(),
+        };
+      } else if (field === "$splits") {
+        const amount = db
+          .prepare("SELECT amount_cents FROM transactions WHERE id=?")
+          .pluck()
+          .get(rowId);
+        const parts = JSON.parse(row.before) as Split[];
+        if (amount === undefined) {
+          skip("missing row");
+          continue;
+        }
+        if (
+          JSON.stringify(splitState(db, rowId)) !== row.after ||
+          (parts.length &&
+            parts.reduce((n, p) => n + p.amountCents, 0) !== amount)
+        ) {
+          skip("splits or parent changed");
+          continue;
+        }
+        change = { entity: "transactions", rowId, parts };
+      } else {
+        const current = read(db, row);
+        if (JSON.stringify(current) !== row.after) {
+          skip(current === undefined ? "missing row" : "current value changed");
+          continue;
+        }
+        change = { entity, rowId, field, value: JSON.parse(row.before) };
+      }
+      seen.set(key, change);
+      changes.push(change);
     }
-    return edit(db, who, [...changes.values()]);
+    return { batch: edit(db, who, changes), skipped };
   });
 }

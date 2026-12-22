@@ -1,3 +1,6 @@
+import { matchesCode, digest } from "../src/secrets.ts";
+import { vi } from "vitest";
+import { linkSync } from "node:fs";
 import { test, expect } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -64,6 +67,10 @@ test("key and token lifecycle, row binding, tampering and MCP hashing", () => {
   expect(
     db.prepare("SELECT last_used FROM mcp_tokens").pluck().get(),
   ).toBeTruthy();
+  expect(
+    db.prepare("SELECT created_at FROM mcp_tokens").pluck().get(),
+  ).toBeTruthy();
+  expect(() => db.exec("UPDATE mcp_tokens SET id='bad'")).toThrow();
   expect(() => db.exec("UPDATE mcp_tokens SET scope='all'")).toThrow();
 });
 test("backup, restore, missing key, wrong key, locked server and corruption", () => {
@@ -108,8 +115,23 @@ test("retention has seven days and four weekly copies, no partial files", () => 
     let last = "";
     for (let i = 0; i < 40; i++)
       last = backup(s.db, p, new Date(Date.UTC(2030, 0, 1 + i)));
-    const files = readdirSync(dirname(last));
+    const files = readdirSync(dirname(last)).filter(
+      (f) => !f.startsWith("pre-migration-"),
+    );
     expect(files).toHaveLength(11);
+    expect(files.map((f) => f.slice(0, 10))).toEqual([
+      "2030-01-13",
+      "2030-01-20",
+      "2030-01-27",
+      "2030-02-02",
+      "2030-02-03",
+      "2030-02-04",
+      "2030-02-05",
+      "2030-02-06",
+      "2030-02-07",
+      "2030-02-08",
+      "2030-02-09",
+    ]);
     expect(files.every((f) => f.endsWith(".db"))).toBe(true);
     expect(existsSync(last)).toBe(true);
   } finally {
@@ -175,8 +197,11 @@ test("restore preserves uncheckpointed WAL in the aside and drops it from the re
   );
   expect(child.signal).toBe("SIGKILL");
   expect(statSync(p.file + "-wal").size).toBeGreaterThan(0);
+  const original = p.file + ".inode";
+  linkSync(p.file, original);
   const aside = restore(p, file)!;
   for (const [path, n] of [
+    [original, 1],
     [aside, 1],
     [p.file, 0],
   ] as const) {
@@ -240,4 +265,148 @@ test("failed backup leaves the newest published file alone", () => {
   } finally {
     s.close();
   }
+});
+test("failed pre-migration backup aborts before schema changes", () => {
+  const p = paths(),
+    s = start(p);
+  s.close();
+  const original = readFileSync(p.file);
+  const blocked = p.backups + "-blocked";
+  writeFileSync(blocked, "file");
+  expect(() =>
+    start({ ...p, backups: blocked }, [
+      ...migrations(),
+      { name: "valid", sql: "CREATE TABLE added(id INTEGER)" },
+    ]),
+  ).toThrow(blocked);
+  expect(readFileSync(p.file).equals(original)).toBe(true);
+});
+
+test("restart skips today, stale temp files are removed and upgrades have their own retention", () => {
+  const p = paths(),
+    s = start(p);
+  const file = s.daily()!;
+  s.close();
+  const next = start(p);
+  try {
+    expect(next.daily()).toBeUndefined();
+    const dir = dirname(file);
+    writeFileSync(join(dir, "stale.tmp"), "unfinished");
+    for (let i = 1; i <= 5; i++)
+      backup(next.db, p, new Date(Date.UTC(2030, 0, i)), true);
+    for (let i = 0; i < 3; i++)
+      backup(next.db, p, new Date(Date.UTC(2030, 0, 6, i)));
+    const files = readdirSync(dir);
+    expect(
+      files
+        .filter((f) => f.startsWith("pre-migration-"))
+        .map((f) => f.slice(14, 24)),
+    ).toEqual(["2030-01-03", "2030-01-04", "2030-01-05"]);
+    expect(
+      files
+        .filter((f) => f.startsWith("2030-01-06"))
+        .map((f) => f.slice(11, 13)),
+    ).toEqual(["02"]);
+    expect(files).not.toContain("stale.tmp");
+  } finally {
+    next.close();
+  }
+});
+test("missing live file requires deliberate recovery and restore never generates a key", () => {
+  const p = paths(),
+    s = start(p),
+    file = s.backup();
+  s.close();
+  const key = join(dirname(p.file), "secret.key");
+  unlinkSync(p.file);
+  unlinkSync(key);
+  expect(() => start(p)).toThrow("restore");
+  expect(() => restore(p, file)).toThrow("Missing encryption key");
+  expect(existsSync(key)).toBe(false);
+  start(p, undefined, true).close();
+  expect(() => start(p, undefined, true)).toThrow("already exists");
+});
+test("restore rejects newer schema and CHECK corruption, backup verifies integrity too", () => {
+  const p = paths(),
+    s = start(p);
+  seed(s.db)();
+  s.db.exec(
+    "CREATE TABLE probe(n INTEGER CHECK(n=1));INSERT INTO probe VALUES(1)",
+  );
+  const file = s.backup();
+  s.db.exec(
+    "PRAGMA ignore_check_constraints=ON; UPDATE probe SET n=2; PRAGMA ignore_check_constraints=OFF",
+  );
+  expect(() => s.backup()).toThrow("integrity");
+  s.close();
+  const db = open(file);
+  db.pragma("user_version=999");
+  db.close();
+  expect(() => restore(p, file)).toThrow("newer");
+  const bad = open(file);
+  bad.exec(
+    "PRAGMA user_version=2; PRAGMA ignore_check_constraints=ON; UPDATE probe SET n=2",
+  );
+  bad.close();
+  expect(() => restore(p, file)).toThrow("integrity");
+});
+test("damaged live database and WAL are kept aside, restore rotates epoch", () => {
+  const p = paths(),
+    s = start(p),
+    file = s.backup();
+  const epoch = s.db.prepare("SELECT epoch FROM settings").pluck().get();
+  s.close();
+  writeFileSync(p.file, "damaged");
+  writeFileSync(p.file + "-wal", "bad wal");
+  writeFileSync(p.file + "-shm", "bad shm");
+  const aside = restore(p, file)!;
+  expect(readFileSync(aside + "-wal", "utf8")).toBe("bad wal");
+  for (const suffix of ["-wal", "-shm", "-journal"])
+    expect(existsSync(p.file + suffix)).toBe(false);
+  const next = start(p);
+  try {
+    expect(
+      next.db.prepare("SELECT epoch FROM settings").pluck().get(),
+    ).not.toBe(epoch);
+  } finally {
+    next.close();
+  }
+});
+test("confirmation is independent of the database digest, environment wins with warning", () => {
+  const p = paths(),
+    s = start(p);
+  const code = checkCode(s.key);
+  expect(matchesCode(s.key, code)).toBe(true);
+  expect(matchesCode(s.key, "wrong")).toBe(false);
+  expect(digest(s.key)).not.toContain(code);
+  expect(readFileSync(s.backup()).includes(code)).toBe(false);
+  const secret = s.key.toString("base64");
+  s.close();
+  writeFileSync(join(dirname(p.file), "secret.key"), "different");
+  const warn = vi.spyOn(console, "warn");
+  try {
+    start({ ...p, secret }).close();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("SECRET_KEY"));
+  } finally {
+    warn.mockRestore();
+  }
+});
+test("data path errors include the path and actionable cause", () => {
+  const p = paths();
+  writeFileSync(p.file, "block");
+  expect(() => start({ ...p, file: join(p.file, "data.db") })).toThrow(
+    /data.db.*permissions/,
+  );
+});
+test("wipe with orphaned sidecars cannot replay the old WAL", () => {
+  const p = paths(),
+    s = start(p),
+    file = s.backup();
+  s.close();
+  unlinkSync(p.file);
+  for (const suffix of ["-wal", "-shm", "-journal"])
+    writeFileSync(p.file + suffix, "stale");
+  restore(p, file);
+  for (const suffix of ["-wal", "-shm", "-journal"])
+    expect(existsSync(p.file + suffix)).toBe(false);
 });

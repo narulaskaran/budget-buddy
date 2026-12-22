@@ -29,7 +29,12 @@ export function loadKey(
   provided: string | undefined,
   create = false,
 ) {
-  if (provided) return parseKey(provided);
+  if (provided) {
+    const key = parseKey(provided);
+    if (existsSync(path) && readFileSync(path, "utf8").trim() !== provided)
+      console.warn("SECRET_KEY differs from secret.key. Using SECRET_KEY.");
+    return key;
+  }
   if (existsSync(path)) return parseKey(readFileSync(path, "utf8").trim());
   if (!create)
     throw Error(
@@ -53,7 +58,13 @@ export function loadKey(
 }
 export const digest = (key: Buffer) =>
   createHmac("sha256", key).update("Budget Buddy database key").digest("hex");
-export const checkCode = (key: Buffer) => digest(key).slice(0, 8);
+export const checkCode = (key: Buffer) =>
+  createHmac("sha256", key)
+    .update("Budget Buddy saved key confirmation")
+    .digest("hex")
+    .slice(0, 8);
+export const matchesCode = (key: Buffer, code: string) =>
+  checkCode(key) === code;
 export function verifyKey(db: Db, key: Buffer) {
   if (db.prepare("SELECT digest FROM key_check").pluck().get() !== digest(key))
     throw Error(
@@ -73,7 +84,9 @@ function seal(key: Buffer, row: string, value: string) {
 }
 function unseal(key: Buffer, row: string, value: string) {
   const bytes = Buffer.from(value, "base64");
-  const cipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
+  const cipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12), {
+    authTagLength: 16,
+  });
   cipher.setAAD(Buffer.from(row));
   cipher.setAuthTag(bytes.subarray(-16));
   return Buffer.concat([

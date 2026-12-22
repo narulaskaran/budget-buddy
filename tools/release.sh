@@ -100,8 +100,9 @@ credentials(db,key).commit(id,'fake-release-access')
 store.close()
 console.log("Migrated and saved mock connection")
 JS
-saved=$(cli key)
-code=$(cli check-code)
+output=$(cli key)
+saved=$(printf '%s\n' "$output" | head -1)
+code=$(printf '%s\n' "$output" | sed -n 's/^Check code: //p')
 test "${#code}" = 8
 file=$(cli backup)
 case "$file" in /backups/budget-buddy.db/*.db) ;; *) exit 1 ;; esac
@@ -114,7 +115,7 @@ grep 'Wrong encryption key' "$tmp/result"
 sed -i '/^SECRET_KEY=/d' .env
 printf 'SECRET_KEY=%s\n' "$saved" >> .env
 cli restore "$file"
-test "$(cli check-code)" = "$code"
+test "$(cli key)" = "$output"
 run node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'
 import {start} from './packages/db/src/storage.ts'

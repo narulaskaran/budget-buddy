@@ -50,44 +50,104 @@ function version(db: Db, count: number) {
 }
 function publish(temp: string, destination: string) {
   flush(temp);
-  using(temp, inspect, true);
+  using(temp, inspect);
+  flush(temp);
   renameSync(temp, destination);
   flush(dirname(destination));
 }
+const dailyName = /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/;
+const folderFor = (paths: Paths) => join(paths.backups, basename(paths.file));
 function retain(folder: string, published: string) {
-  const files = readdirSync(folder)
-    .filter((f) => /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/.test(f))
-    .sort()
-    .reverse();
+  const files = readdirSync(folder).sort().reverse();
   const days = new Set<string>(),
     weeks = new Set<number>();
+  let upgrades = 0;
   for (const file of files) {
-    const day = file.slice(0, 10);
-    const week = Math.floor((Date.parse(day) / 86400000 + 3) / 7);
-    if (days.size < 7 && !days.has(day)) days.add(day);
-    else if (weeks.size < 4 && !weeks.has(week)) weeks.add(week);
-    else if (file !== published) unlinkSync(join(folder, file));
+    if (file.startsWith("pre-migration-") && dailyName.test(file.slice(14))) {
+      if (++upgrades > 3 && file !== published) unlinkSync(join(folder, file));
+      continue;
+    }
+    if (!dailyName.test(file)) continue;
+    const day = file.slice(0, 10),
+      week = Math.floor((Date.parse(day) / 86400000 + 3) / 7);
+    if (!days.has(day)) {
+      days.add(day);
+      if (days.size <= 7) continue;
+      if (weeks.size < 4 && !weeks.has(week)) {
+        weeks.add(week);
+        continue;
+      }
+    }
+    if (file !== published) unlinkSync(join(folder, file));
   }
 }
-export function backup(db: Db, paths: Paths, now = new Date()) {
-  const folder = join(paths.backups, basename(paths.file));
-  mkdirSync(folder, { recursive: true });
+function failure(path: string, error: unknown) {
+  const cause = error instanceof Error ? error.message : String(error);
+  return Error(
+    path + " — " + cause + ". Check directory permissions and free disk space.",
+    { cause: error },
+  );
+}
+export function backup(
+  db: Db,
+  paths: Paths,
+  now = new Date(),
+  upgrade = false,
+) {
+  const folder = folderFor(paths);
   const name =
-    now.toISOString().replace(/[:.]/g, "-") + "-" + randomUUIDv7() + ".db";
-  const dest = join(folder, name);
-  const temp = dest + ".tmp";
+    (upgrade ? "pre-migration-" : "") +
+    now.toISOString().replace(/[:.]/g, "-") +
+    "-" +
+    randomUUIDv7() +
+    ".db";
+  const dest = join(folder, name),
+    temp = dest + ".tmp";
   try {
-    db.prepare("VACUUM INTO ?").run(temp);
-    publish(temp, dest);
-    retain(folder, name);
-    return dest;
-  } finally {
-    clearStage(temp);
+    mkdirSync(folder, { recursive: true });
+    // Serialize cleanup and publication across the server and CLI.
+    return using(folder + ".lock", (lock) => {
+      lock.exec("BEGIN IMMEDIATE");
+      for (const file of readdirSync(folder))
+        if (file.endsWith(".tmp")) clearStage(join(folder, file));
+      try {
+        db.prepare("VACUUM INTO ?").run(temp);
+        publish(temp, dest);
+        retain(folder, name);
+        return dest;
+      } finally {
+        clearStage(temp);
+      }
+    });
+  } catch (error) {
+    throw failure(folder, error);
   }
+}
+export function dailyBackup(db: Db, paths: Paths, now = new Date()) {
+  const folder = folderFor(paths);
+  if (
+    existsSync(folder) &&
+    readdirSync(folder).some(
+      (f) =>
+        dailyName.test(f) &&
+        new Date(
+          f.slice(0, 13) + ":" + f.slice(14, 16) + ":" + f.slice(17, 19) + "Z",
+        ).toDateString() === now.toDateString(),
+    )
+  )
+    return;
+  return backup(db, paths, now);
 }
 // Separate SQLite lock survives database replacement and is released by the OS
 // on a crash, including SIGKILL inside a migration.
 function acquire(paths: Paths) {
+  try {
+    return acquireLock(paths);
+  } catch (error) {
+    throw failure(paths.file, error);
+  }
+}
+function acquireLock(paths: Paths) {
   mkdirSync(dirname(paths.file), { recursive: true });
   const lock = open(paths.file + ".lock");
   try {
@@ -110,7 +170,7 @@ function checkpoint(file: string) {
       throw Error("Database in use");
   });
 }
-function install(stage: string, file: string) {
+function install(stage: string, file: string, savedAside = false) {
   // Only touch live sidecars once the replacement is fully checked and durable.
   checkpoint(stage);
   flush(stage);
@@ -119,7 +179,14 @@ function install(stage: string, file: string) {
     existsSync(file + "-wal") &&
     statSync(file + "-wal").size
   )
-    checkpoint(file);
+    try {
+      checkpoint(file);
+    } catch (error) {
+      if (!savedAside) throw error;
+      console.warn(
+        "Could not checkpoint damaged database. Original database and WAL saved separately.",
+      );
+    }
   // A wipe may have left sidecars without a main file. Never replay them
   // against a replacement. Any live WAL has already been checkpointed.
   for (const suffix of ["-shm", "-wal", "-journal"])
@@ -155,9 +222,10 @@ function migrate(
       for (const [i, step] of steps.entries()) {
         if (i < start) continue;
         try {
-          if (i > 0) backup(db, paths);
+          if (i > 0) backup(db, paths, new Date(), true);
           durable(db, () => {
             db.exec(step.sql);
+            if (i === 0) db.exec("INSERT INTO settings DEFAULT VALUES");
             if (i === 0)
               db.prepare("INSERT INTO key_check VALUES(?)").run(digest(key));
             db.pragma("user_version=" + (i + 1));
@@ -166,7 +234,10 @@ function migrate(
           verifyKey(db, key);
         } catch (error) {
           throw Error(
-            "Migration " + step.name + " failed. Original database kept.",
+            "Migration " +
+              step.name +
+              " failed. Original database kept. " +
+              (error instanceof Error ? error.message : String(error)),
             { cause: error },
           );
         }
@@ -177,9 +248,23 @@ function migrate(
     clearStage(stage);
   }
 }
-export function start(paths: Paths, steps = migrations()) {
+export function start(paths: Paths, steps = migrations(), fresh = false) {
   const lock = acquire(paths);
   try {
+    const missing = !existsSync(paths.file) || !statSync(paths.file).size;
+    if (fresh && !missing) throw Error("A database already exists");
+    if (
+      missing &&
+      !fresh &&
+      ((existsSync(folderFor(paths)) &&
+        readdirSync(folderFor(paths)).some((f) => f.endsWith(".db"))) ||
+        existsSync(join(paths.backups, "incoming.db")))
+    )
+      throw Error(
+        "Database missing but backups exist. Run docker compose run --rm app node apps/server/src/index.ts restore " +
+          folderFor(paths) +
+          "/FILE.db",
+      );
     const key = loadKey(
       join(dirname(paths.file), "secret.key"),
       paths.secret,
@@ -191,6 +276,7 @@ export function start(paths: Paths, steps = migrations()) {
     return {
       db,
       key,
+      daily: () => dailyBackup(db, paths),
       backup: save,
       afterBankLinked: save,
       close() {
@@ -200,7 +286,7 @@ export function start(paths: Paths, steps = migrations()) {
     };
   } catch (error) {
     lock.close();
-    throw error;
+    throw failure(paths.file, error);
   }
 }
 
@@ -215,6 +301,9 @@ export function restore(paths: Paths, source: string) {
       inspect(db);
       version(db, migrations().length);
       verifyKey(db, key);
+      durable(db, () => {
+        db.exec("UPDATE settings SET epoch=uuid7()");
+      });
     });
     let aside: string | undefined;
     if (existsSync(paths.file)) {
@@ -224,8 +313,10 @@ export function restore(paths: Paths, source: string) {
       if (existsSync(aside + "-wal")) flush(aside + "-wal");
       flush(dirname(aside));
     }
-    install(stage, paths.file);
+    install(stage, paths.file, !!aside);
     return aside;
+  } catch (error) {
+    throw failure(paths.file + " from " + source, error);
   } finally {
     clearStage(stage);
     lock.close();

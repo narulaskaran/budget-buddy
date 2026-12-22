@@ -1,4 +1,4 @@
-import { reconcileSplits } from "../../domain/src/splits.ts";
+import { reconcileSplits } from "@budget-buddy/domain";
 import { test, expect } from "vitest";
 import { randomUUIDv7 } from "node:crypto";
 import { drizzle } from "drizzle-orm/better-sqlite3";
@@ -6,7 +6,7 @@ import {
   specScenarios,
   typeScenarios,
   ruleScenarios,
-} from "../../domain/src/fixtures/index.ts";
+} from "@budget-buddy/domain/fixtures";
 import { setup } from "./helpers.ts";
 import * as s from "../src/schema.ts";
 import { replaceSplits } from "../src/splits.ts";
@@ -22,10 +22,10 @@ test("every domain step loads with real keys and foreign keys enabled", () => {
       }
       const f = step.facts;
       orm
-        .insert(s.settings)
-        .values({
-          budgetingOff: f.budgetingOff,
-          historyStartDate: f.historyStartDate,
+        .update(s.settings)
+        .set({
+          budgetingOff: f.budgetingOff ?? false,
+          historyStartDate: f.historyStartDate ?? null,
         })
         .run();
       for (const a of f.accounts)

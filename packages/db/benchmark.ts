@@ -23,13 +23,18 @@ try {
     console.time("100,000 inserts");
     write(db, () => {
       for (let i = 0; i < 100000; i++)
-        insert.run(account, -i, "Café " + (i % 1000), "Purchase " + i);
+        insert.run(account, -123456, "Café", "Purchase " + i);
     });
     console.timeEnd("100,000 inserts");
     console.time("prefix search");
     const rows = search(db, "cafe purch 98765");
     console.timeEnd("prefix search");
     assert.equal(rows.length, 1);
+    for (const query of ["cafe", "$1,234.56", Array(32).fill("c").join(" ")]) {
+      console.time(query);
+      assert.equal(search(db, query).length, 100);
+      console.timeEnd(query);
+    }
   } finally {
     store.close();
   }

@@ -20,3 +20,13 @@ test("backup on start and on each new local day", () => {
   for (const hour of [0, 1, 23, 24, 25]) save(new Date(2026, 0, 1, hour));
   expect(count).toBe(2);
 });
+test("failed daily backup retries the same day", () => {
+  let attempts = 0;
+  const run = daily(() => {
+    if (++attempts === 1) throw Error("disk full");
+  });
+  run();
+  run();
+  run();
+  expect(attempts).toBe(2);
+});
