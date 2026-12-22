@@ -7,6 +7,7 @@ import {
 import { ErrorPage } from "@/routes/error-page";
 import { NotFound } from "@/routes/not-found";
 import { PendingPage } from "@/routes/pending";
+import { watchHistory } from "@/lib/history";
 import { AppShell } from "@/shell/app-shell";
 
 // Screens load with their route, so the first page does not carry every other.
@@ -79,6 +80,8 @@ export const router = createRouter({
   defaultPendingMs: 150,
   defaultPendingMinMs: 300,
 });
+
+watchHistory(router.history);
 
 declare module "@tanstack/react-router" {
   interface Register {

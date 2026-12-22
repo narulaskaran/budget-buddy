@@ -165,6 +165,12 @@ Look here first; then the gallery. Paths start at `@/`.
 
 **The server's security policy** allows scripts, styles and fonts from our own origin only: no inline scripts, `<style>` elements or `style` attributes written into HTML. Styles set from JavaScript are fine.
 
+**Data in a screen** comes from shared pieces in `@/lib`. `api`: the typed client, `unwrap`, `everyPage` and the query `keys`; `queries`: today (`useStatus`), categories, accounts, tags.
+`changes`: `useChanges().run({title, apply, send})` shows a change at once, puts it back if the server refuses, and offers Undo; `undo()` takes back the last one.
+`address`: filters as the API's own query parameters, so put them in the route's search and pass the same object to the server.
+`months`: `monthOf`, `addMonths`, `monthDates`, `readMonth` (a `?month=YYYY-MM` from the address). Dates stay strings.
+`history`: `cameBack()` says to return to the old place instead of the top.
+
 ## 10. Density
 
 Comfortable, not airy. A transaction row is 60 px; on a 390 × 844 phone at least six rows are visible on the list screen. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1160 px wide.
