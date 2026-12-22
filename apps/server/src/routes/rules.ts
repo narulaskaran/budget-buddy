@@ -8,6 +8,7 @@ import {
   applyHistory,
   countRules,
   createRule,
+  createRuleOverHistory,
   deleteRule,
   getRule,
   listRules,
@@ -203,8 +204,28 @@ const oneRoute = createRoute({
 const createDef = createRoute({
   method: "post",
   path: "/api/v1/rules",
-  request: { query: NoQuery, body: json(z.object(definition).strict()) },
-  responses: { 200: ok("Created", Saved), 400: invalid },
+  request: {
+    query: NoQuery,
+    body: json(
+      z
+        .object({
+          ...definition,
+          token: z.string().optional().openapi({
+            description:
+              "From a preview of this rule. Also applies the rules to history, in the same batch.",
+          }),
+        })
+        .strict(),
+    ),
+  },
+  responses: {
+    200: ok(
+      "Created, and how many transactions changed with it",
+      Saved.extend({ count: z.number().int() }),
+    ),
+    400: invalid,
+    409: ok("Data changed since the preview", ErrorSchema),
+  },
 });
 
 const updateDef = createRoute({
@@ -317,7 +338,15 @@ export function registerRules(
     run(() => c.json(getRule(deps.db, c.req.valid("param").id), 200)),
   );
   app.openapi(createDef, (c) =>
-    run(() => c.json(createRule(deps.db, c.req.valid("json")), 200)),
+    run(() => {
+      const { token, ...rule } = c.req.valid("json");
+      return c.json(
+        token === undefined
+          ? { ...createRule(deps.db, rule), count: 0 }
+          : createRuleOverHistory(deps.db, rule, token),
+        200,
+      );
+    }),
   );
   app.openapi(updateDef, (c) =>
     run(() =>

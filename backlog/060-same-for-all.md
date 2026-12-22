@@ -1,11 +1,11 @@
 ---
 id: 60
 title: "Label one, and do the same for all with its name"
-state: active
+state: merged
 depends: [59]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: b83eca7a864c3a2794c0f01cf2fb07cb4b61e519
 ---
 
 ## Acceptance

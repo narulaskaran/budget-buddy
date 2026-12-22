@@ -396,6 +396,65 @@ export function draftFrom(t: {
   };
 }
 
+/**
+ * What was set by hand on one transaction, as a rule for all with its name.
+ * Null when nothing was.
+ */
+export function sameForAll(t: {
+  merchant: string;
+  merchantSource: string;
+  bankMerchant: string;
+  categoryId: string | null;
+  categorySource: string;
+  userType: string | null;
+  reviewed: boolean;
+  splits: readonly unknown[];
+}): { conditions: Conditions; actions: Actions } | null {
+  const actions: Actions = {
+    ...(t.categorySource === "user" &&
+      t.categoryId &&
+      !t.splits.length && { categoryId: t.categoryId }),
+    ...(t.merchantSource === "user" &&
+      t.merchant !== t.bankMerchant && { merchant: t.merchant }),
+    ...(t.userType && { type: t.userType as Actions["type"] }),
+  };
+  if (!t.bankMerchant.trim() || !Object.keys(actions).length) return null;
+  return {
+    // Rules read the bank's name, which is what it will send next time.
+    conditions: {
+      all: [{ field: "merchant", op: "eq", value: t.bankMerchant }],
+    },
+    // Setting any of these by hand settles it, so it does for the rest.
+    actions: { ...actions, ...(t.reviewed && { reviewed: true }) },
+  };
+}
+
+/** Whether a rule that is on already does all of this. */
+export const covers = (
+  rule: Pick<Rule, "conditions" | "actions" | "enabled">,
+  wanted: { conditions: Conditions; actions: Actions },
+) => {
+  const [has, ...more] = listOf(rule.conditions);
+  const [asks] = listOf(wanted.conditions);
+  return (
+    rule.enabled &&
+    !more.length &&
+    !has?.not &&
+    has?.field === asks?.field &&
+    has?.op === asks?.op &&
+    has?.value === asks?.value &&
+    Object.entries(wanted.actions).every(
+      ([key, value]) => rule.actions[key as keyof Actions] === value,
+    )
+  );
+};
+
+/** "Count it as a transfer and mark it reviewed". */
+export function doing(actions: Actions, names: Names): string {
+  const text = spoken(joined(actionPieces(actions, names), "and"));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 // Before and after.
 
 /** What changes on one transaction, as short pairs of words. */

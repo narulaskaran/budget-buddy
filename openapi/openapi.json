@@ -8346,6 +8346,10 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "token": {
+                    "type": "string",
+                    "description": "From a preview of this rule. Also applies the rules to history, in the same batch."
                   }
                 },
                 "required": ["name", "conditions", "actions"],
@@ -8356,7 +8360,7 @@
         },
         "responses": {
           "200": {
-            "description": "Created",
+            "description": "Created, and how many transactions changed with it",
             "content": {
               "application/json": {
                 "schema": {
@@ -8367,15 +8371,28 @@
                     },
                     "batch": {
                       "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
                     }
                   },
-                  "required": ["id", "batch"]
+                  "required": ["id", "batch", "count"]
                 }
               }
             }
           },
           "400": {
             "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data changed since the preview",
             "content": {
               "application/json": {
                 "schema": {

@@ -4010,6 +4010,7 @@ export interface paths {
             actions: RuleActions;
             stop?: boolean;
             enabled?: boolean;
+            token?: string;
           };
         };
       };
@@ -4017,10 +4018,16 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": { id: string; batch: string };
+            "application/json": { id: string; batch: string; count: number };
           };
         };
         400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        409: {
           headers: { [name: string]: unknown };
           content: {
             "application/json": Error;

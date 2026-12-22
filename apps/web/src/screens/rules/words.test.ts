@@ -1,9 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
   changesOf,
+  covers,
+  doing,
   draftFrom,
   readDraft,
   ruleName,
+  sameForAll,
   sentence,
   spoken,
   whyHeld,
@@ -234,4 +237,74 @@ test("before and after say only what differs, and why something stays", () => {
   expect(whyHeld(["category", "type", "notes"])).toBe(
     "You chose its category, chose its type and wrote its note.",
   );
+});
+
+describe("the same for all with a name", () => {
+  const untouched = {
+    merchant: "CORNER CAFE",
+    merchantSource: "provider",
+    bankMerchant: "CORNER CAFE",
+    categoryId: "food",
+    categorySource: "provider",
+    userType: null,
+    reviewed: false,
+    splits: [],
+  };
+  const all = [{ field: "merchant", op: "eq", value: "CORNER CAFE" }];
+
+  test("repeats what was set by hand and nothing else", () => {
+    expect(sameForAll(untouched)).toBeNull();
+    expect(sameForAll({ ...untouched, categorySource: "rule" })).toBeNull();
+    expect(
+      sameForAll({ ...untouched, userType: "transfer", reviewed: true }),
+    ).toEqual({
+      conditions: { all },
+      actions: { type: "transfer", reviewed: true },
+    });
+    expect(
+      sameForAll({
+        ...untouched,
+        categorySource: "user",
+        merchant: "Corner Cafe",
+        merchantSource: "user",
+      }),
+    ).toEqual({
+      conditions: { all },
+      actions: { categoryId: "food", merchant: "Corner Cafe" },
+    });
+  });
+
+  test("leaves a split's category alone, and needs a name to look for", () => {
+    const filed = { ...untouched, categorySource: "user" };
+    expect(sameForAll({ ...filed, splits: [{}] })).toBeNull();
+    expect(sameForAll({ ...filed, bankMerchant: " " })).toBeNull();
+  });
+
+  test("knows a rule that does it already", () => {
+    const wanted = sameForAll({ ...untouched, userType: "transfer" })!;
+    const rule = { ...wanted, enabled: true };
+    expect(covers(rule, wanted)).toBe(true);
+    expect(covers({ ...rule, enabled: false }, wanted)).toBe(false);
+    expect(covers({ ...rule, actions: { type: "income" } }, wanted)).toBe(
+      false,
+    );
+    const [is] = all as Condition[];
+    for (const other of [
+      { ...is!, not: true },
+      { ...is!, op: "contains" as const },
+      { ...is!, value: "SOMEWHERE ELSE" },
+    ])
+      expect(covers({ ...rule, conditions: { all: [other] } }, wanted)).toBe(
+        false,
+      );
+    expect(covers({ ...rule, conditions: { all: [is!, is!] } }, wanted)).toBe(
+      false,
+    );
+  });
+
+  test("says what it will do", () => {
+    expect(doing({ type: "transfer", reviewed: true }, names)).toBe(
+      "Count it as a transfer and mark it reviewed",
+    );
+  });
 });

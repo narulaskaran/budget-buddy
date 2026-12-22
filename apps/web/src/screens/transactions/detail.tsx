@@ -2,7 +2,7 @@
 // behind it, and saves each change as it is made.
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { use, useEffect, useRef } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { ApiError } from "@budget-buddy/api-client";
 import { notify } from "@/components/ui/toast";
 import { api, keys, unwrap } from "@/lib/api";
@@ -20,6 +20,7 @@ import { patchRows, type Detail as Row, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
 import { suggestionOf } from "./suggestion.tsx";
 import { Neighbors } from "./neighbors.ts";
+import { SameForAll } from "./same-for-all.tsx";
 
 const isGone = (error: unknown) =>
   error instanceof ApiError && error.status === 404;
@@ -54,6 +55,9 @@ export default function TransactionDetail() {
   const accounts = useAccounts();
   const tags = useTags();
   const data = detail.data;
+
+  // Offered only for what was just set here, not each time an old one is opened.
+  const [set, touched] = useState<ReadonlySet<string>>(new Set());
 
   const partners = useQueries({
     queries: [
@@ -126,6 +130,8 @@ export default function TransactionDetail() {
   };
 
   function act(row: Row, action: Action) {
+    if (["merchant", "category", "kind", "answer"].includes(action.do))
+      touched((ids) => new Set(ids).add(id));
     switch (action.do) {
       case "merchant":
         if (action.value === null)
@@ -329,6 +335,20 @@ export default function TransactionDetail() {
       }
       previous={previous ? () => go(previous, true) : undefined}
       next={next ? () => go(next, true) : undefined}
+      offer={
+        ready &&
+        set.has(data.id) && (
+          <SameForAll
+            key={data.id}
+            row={data}
+            names={{
+              category: categoryName,
+              account: () => undefined,
+              tag: () => undefined,
+            }}
+          />
+        )
+      }
       onLink={(to) => go(to, false)}
       onBills={() => void navigate({ to: "/recurring" })}
       onUndo={changes.undo}
