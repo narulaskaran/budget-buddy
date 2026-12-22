@@ -80,6 +80,7 @@ export function portfolio(
   start: string,
   today: string,
   accountId: string,
+  anchor = today,
 ): Portfolio {
   const transactions: ProviderInvestmentTransaction[] = [];
   const shares = { stock: funds.stock.opening, bond: funds.bond.opening };
@@ -143,7 +144,7 @@ export function portfolio(
       buy(paid, number % 3 === 0 ? "bond" : "stock", 250_00);
     }
     const extra = on(lumpSum.day);
-    if (extra && month === addMonths(thisMonth, -lumpSum.monthsAgo)) {
+    if (extra && month === addMonths(monthOf(anchor), -lumpSum.monthsAgo)) {
       record(extra, "Transfer from savings", "cash", "deposit", lumpSum.cents);
       buy(extra, "stock", lumpSum.cents);
     }
@@ -164,7 +165,7 @@ export function portfolio(
       record(quarter, "Account fee", "fee", "account fee", -6_00);
     }
     const rebalance = on(24);
-    if (rebalance && month === addMonths(thisMonth, -4)) {
+    if (rebalance && month === addMonths(monthOf(anchor), -4)) {
       const price = priceCents(seed, "bond", month);
       const units = 6 * SHARE;
       cost.bond -= Math.round((cost.bond * units) / shares.bond);

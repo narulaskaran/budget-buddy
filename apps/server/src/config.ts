@@ -41,6 +41,8 @@ export function config(env: NodeJS.ProcessEnv) {
     throw Error(
       "Set PLAID_CLIENT_ID and PLAID_SECRET together or leave both empty.",
     );
+  if (env.DATA_MODE && env.DATA_MODE !== "demo")
+    throw Error("DATA_MODE must be demo or left empty.");
   if (env.SECRET_KEY) parseKey(env.SECRET_KEY);
   if (env.APP_ORIGIN) parseAppOrigin(env.APP_ORIGIN, allowedHosts);
   return {
@@ -49,6 +51,7 @@ export function config(env: NodeJS.ProcessEnv) {
     allowedHosts,
     appOrigin: env.APP_ORIGIN || undefined,
     dataMode: env.PLAID_ENV ?? "mock",
+    demo: env.DATA_MODE === "demo",
     plaidKeysSet: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
     timeZone: env.TZ ?? "UTC",
     bindAddress: env.BIND_ADDRESS,

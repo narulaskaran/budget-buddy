@@ -56,11 +56,15 @@ function paydays(month: string): string[] {
   });
 }
 
-/** Every posted transaction from `start` to `today`, in date order. */
+/**
+ * Every posted transaction from `start` to `today`, in date order. "Months ago"
+ * counts from `anchor`, so a later `today` only adds rows after it.
+ */
 export function postedHistory(
   seed: number,
   start: string,
   today: string,
+  anchor = today,
 ): Entry[] {
   const entries: Entry[] = [];
   const counts = new Map<string, number>();
@@ -109,7 +113,7 @@ export function postedHistory(
       on(addDays(date, days), { account, merchant, category, cents: back });
   }
 
-  const thisMonth = monthOf(today);
+  const thisMonth = monthOf(anchor);
   const [thisYear, thisNumber] = thisMonth.split("-").map(Number);
   let paid: string[] = [];
   let paidMonth = "";

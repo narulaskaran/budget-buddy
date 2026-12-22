@@ -19,7 +19,7 @@ import { changePages, historyPages, pager } from "./pages.ts";
 import { portfolio, securities } from "./portfolio.ts";
 import { accountId, accountRecords } from "./records.ts";
 import { padHistory } from "./stress.ts";
-import { timeline } from "./timeline.ts";
+import { timeline, type Change } from "./timeline.ts";
 
 const BEHAVIOURS = [
   "emptyHistory",
@@ -42,6 +42,12 @@ export type MockCase = FailureKind | (typeof BEHAVIOURS)[number];
 export interface MockOptions {
   /** `YYYY-MM-DD`. The mock never reads the clock. */
   today: string;
+  /**
+   * The day the bank was first linked, if earlier than `today`. History up to
+   * it never changes; each later day arrives as new changes behind the old
+   * cursor, so a stored cursor stays good.
+   */
+  linked?: string;
   seed: number;
   /** Total transactions, for speed tests. */
   size?: number;
@@ -75,7 +81,9 @@ export function mockBank(options: MockOptions): MockBank {
   if (!Number.isSafeInteger(seed)) throw new Error(`Invalid seed: ${seed}`);
   if (scenario !== undefined && !MOCK_CASES.includes(scenario))
     throw new Error(`Unknown mock case: ${scenario}`);
-  const start = addDays(today, -HISTORY_DAYS);
+  const linked = options.linked ?? today;
+  if (linked > today) throw new Error(`Linked after today: ${linked}`);
+  const start = addDays(linked, -HISTORY_DAYS);
 
   const suffix = scenario === "duplicateAccounts" ? "-2" : "";
   const itemId = `item-mock-${seed}${suffix}`;
@@ -83,21 +91,38 @@ export function mockBank(options: MockOptions): MockBank {
   const secret = `access-mock-${seed}${suffix}`;
 
   const { current, steps } = timeline(
-    today,
+    linked,
     scenario === "unlinkedPending"
       ? "unlinked"
       : scenario === "ambiguousPending"
         ? "ambiguous"
         : "linked",
   );
-  let history = [...postedHistory(seed, start, today), ...current];
-  if (size !== undefined) history = padHistory(history, size, start, today);
+  const posted = postedHistory(seed, start, today, linked);
+  let history = [...posted.filter((row) => row.date <= linked), ...current];
+  if (size !== undefined) history = padHistory(history, size, start, linked);
   const firstPages = historyPages(history);
+  // One entry per day since linking. The first two also settle what was
+  // pending on the day of linking.
+  const since: Change[] = [];
+  for (let day = linked; day < today;) {
+    day = addDays(day, 1);
+    const settled = steps[since.length];
+    since.push({
+      removed: settled?.removed ?? [],
+      modified: settled?.modified ?? [],
+      added: [
+        ...(settled?.added ?? []),
+        ...posted.filter((row) => row.date === day),
+      ],
+    });
+  }
   const invested = portfolio(
     seed,
     start,
     today,
     accountId("brokerage", suffix),
+    linked,
   );
 
   const faults = new Faults(
@@ -105,7 +130,7 @@ export function mockBank(options: MockOptions): MockBank {
   );
   const page = pager(
     {
-      name: `mock:${seed}:${today}`,
+      name: `mock:${seed}:${linked}`,
       suffix,
       emptyHistory: scenario === "emptyHistory",
       repeatPages: scenario === "repeatedPages",
@@ -113,7 +138,9 @@ export function mockBank(options: MockOptions): MockBank {
     },
     faults,
   );
-  let step = 0;
+  // Steps of the timeline already behind the days that have passed.
+  const passed = Math.min(since.length, steps.length);
+  let step = passed;
   let consentDays = scenario === "consentExpiring" ? 10 : 335;
   let removed = false;
   let breaks = scenario === "brokenConnection";
@@ -140,7 +167,7 @@ export function mockBank(options: MockOptions): MockBank {
   /** Every row as the bank holds it now. */
   function rowsNow(): Entry[] {
     const rows = new Map(history.map((row) => [row.id, row]));
-    for (const change of steps.slice(0, step)) {
+    for (const change of [...since, ...steps.slice(passed, step)]) {
       for (const row of change.removed) rows.delete(row.id);
       for (const row of [...change.modified, ...change.added])
         rows.set(row.id, row);
@@ -175,7 +202,8 @@ export function mockBank(options: MockOptions): MockBank {
 
   const log = () => [
     ...firstPages,
-    ...steps.slice(0, step).flatMap(changePages),
+    ...since.flatMap(changePages),
+    ...steps.slice(passed, step).flatMap(changePages),
   ];
 
   const link = (mode: Product | "repair") => {

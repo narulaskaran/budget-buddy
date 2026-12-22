@@ -21,6 +21,8 @@ cleanup() {
       down --volumes --rmi local --remove-orphans
     $detach docker compose -p "$project_lan" -f "$tmp/repo/docker-compose.yml" \
       down --volumes --rmi local --remove-orphans
+    $detach docker compose -p "${project}-demo" -f "$tmp/repo/docker-compose.yml" \
+      down --volumes --rmi local --remove-orphans
   fi
   rm -rf "$tmp"
 }
@@ -29,9 +31,10 @@ trap 'exit 1' HUP INT TERM
 git clone --quiet --no-local . "$tmp/repo"
 cd "$tmp/repo"
 git log -1 --format='Checking %H'
+printf 'services:\n  app:\n    environment:\n      DATA_MODE: demo\n' > "$tmp/demo.yml"
 sed -e '/^BIND_ADDRESS=/d' -e '/^PORT=/d' -e '/^ALLOWED_HOSTS=/d' .env.example > .env
 echo ALLOWED_HOSTS=budget.test >> .env
-unset PORT BIND_ADDRESS DATA_VOLUME BACKUP_VOLUME COMPOSE_FILE
+unset PORT BIND_ADDRESS DATA_MODE DATA_VOLUME BACKUP_VOLUME COMPOSE_FILE
 check_port() {
   compose config --format json | node -e '
     const ports = JSON.parse(require("fs").readFileSync(0)).services.app.ports
@@ -199,6 +202,27 @@ docker rm "$warn_id" >/dev/null
 warn_id=
 compose stop -t 5 app
 echo "0.0.0.0 warning ok"
+# Demo data, built before the health check passes, in its own database.
+demo_project="${project}-demo"
+PORT=0 docker compose -p "$demo_project" -f docker-compose.yml -f "$tmp/demo.yml" up -d --wait --wait-timeout 60
+demo_id=$(docker compose -p "$demo_project" -f docker-compose.yml ps -q app)
+node --input-type=module - "$(docker port "$demo_id" 8420/tcp)" <<'JS'
+import assert from 'node:assert/strict'
+const url='http://'+process.argv[2]
+const get=async path=>(await fetch(url+path)).json()
+const status=await get('/api/v1/status')
+assert.equal(status.dataMode,'demo')
+// Last month's internet and phone bills, the same on any day.
+const last=new Date(status.today.slice(0,7)+'-01T00:00:00Z')
+last.setUTCMonth(last.getUTCMonth()-1)
+const month=await get('/api/v1/months/'+last.toISOString().slice(0,7))
+const groups=await get('/api/v1/category-groups')
+const id=groups.items.flatMap(g=>g.categories).find(c=>c.name==='Internet and phone').id
+assert.equal(month.categories.find(c=>c.categoryId===id).netSpendCents,11700)
+console.log('demo data ok')
+JS
+docker compose -p "$demo_project" -f docker-compose.yml exec -T app test ! -e /data/budget-buddy.db
+docker compose -p "$demo_project" -f docker-compose.yml down --volumes
 echo "Public peer refusal is best effort and is covered by unit tests; Docker hides the real source address."
 
 run() {

@@ -11,12 +11,27 @@ import {
 import { createApp, serve } from "../../apps/server/src/app.ts";
 import { start } from "../../packages/db/src/storage.ts";
 import { makeTempDir } from "../../tools/temp-run.ts";
+import { demoServer, type DemoOptions, type DemoServer } from "./demo.ts";
 
 /** Written out here, so loosening the server's policy fails a test. */
 export const CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
-export const test = base.extend<object, { origin: string }>({
+type Fixtures = {
+  /** A fresh demo server: `await page.goto((await demo()) + "/budgets")`. */
+  demo: (options?: DemoOptions) => Promise<string>;
+};
+
+export const test = base.extend<Fixtures, { origin: string }>({
+  demo: async ({ headless: _unused }, use) => {
+    const servers: DemoServer[] = [];
+    await use(async (options) => {
+      const server = await demoServer(options);
+      servers.push(server);
+      return server.url;
+    });
+    for (const server of servers) server.close();
+  },
   origin: [
     // Playwright wants a destructuring pattern here; we need nothing from it.
     async ({ headless: _unused }, use) => {
