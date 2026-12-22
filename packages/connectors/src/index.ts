@@ -11,3 +11,5 @@ export type { MockBank, MockCase, MockOptions } from "./mock/bank.ts";
 export { plaidBank } from "./plaid/bank.ts";
 export type { PlaidBankOptions } from "./plaid/bank.ts";
 export type { PlaidEnvironment, ProductionLock } from "./plaid/host.ts";
+export { readVenmo } from "./venmo.ts";
+export type { VenmoEmail } from "./venmo.ts";
