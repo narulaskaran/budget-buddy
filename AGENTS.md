@@ -20,3 +20,16 @@ Use Node 24. Prefix each pnpm command with `corepack` if pnpm is absent from PAT
 - `pnpm check:full` adds the Vite build and Playwright with axe. Screenshots go to test-results/.
 - `pnpm check:release` needs Docker Compose. Commit first. It clones HEAD, builds and probes a temporary deployment and removes it.
 - `pnpm build` builds the web app. `pnpm start` serves it on loopback port 8420.
+
+## Before you report
+
+Reviews keep finding these. Each has failed an item already.
+
+- **Prove your tests can fail.** Break every rule your item adds, one at a time, and confirm a red test. Untested rules are the most common finding. The same goes for a gate: it must fail when it finds nothing to run.
+- **Run it for real once.** Use the default configuration, in a fresh clone, on this machine, not only fakes and fixtures.
+- **Reject bad input.** Impossible dates, duplicate IDs, dangling references and fractional cents get a clear error, never a wrong total.
+- **Never lose data.** Think through a kill at every step, a second copy running at once, and a rerun. Prefer one atomic step to several steps plus recovery code.
+- **Try 100,000 rows,** including awkward shapes: many equal amounts, one very busy merchant. Look for a loop inside a loop.
+- **Read your spec sections once more, line by line,** and check that every fact and state in them has a home.
+- **Dependencies** must be old enough for pnpm's release-age rule. Never add an exemption.
+- **Sample data** uses generic labels such as "roommate", not names that look like real people.

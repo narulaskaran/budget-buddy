@@ -44,6 +44,8 @@ Merge rules, enforced by the CLI:
 
 **Stuck work.** Three failed submissions, or the same failure twice, stops the item with a written diagnosis. The orchestrator replans or splits it once. If that fails, it is parked, its dependents wait, everything else continues, and the owner gets one message.
 
+**Learning.** After every review the orchestrator sorts the findings by cause. A cause seen in two items gets a permanent fix, in this order of preference: a machine check in the gates, a rule in `AGENTS.md`, a line in the brief. Rules that stop earning their place are removed. The same applies to the process itself: vague briefs, reviewers who disagree on severity, and slow gates are findings too. Gate changes still go in their own item.
+
 These rules stop mistakes, not a hostile agent: every agent runs as the same user on the same machine.
 
 ## 4. Gates
