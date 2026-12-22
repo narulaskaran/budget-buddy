@@ -54,7 +54,7 @@ function publish(temp: string, destination: string) {
   renameSync(temp, destination);
   flush(dirname(destination));
 }
-function retain(folder: string) {
+function retain(folder: string, published: string) {
   const files = readdirSync(folder)
     .filter((f) => /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/.test(f))
     .sort()
@@ -66,7 +66,7 @@ function retain(folder: string) {
     const week = Math.floor((Date.parse(day) / 86400000 + 3) / 7);
     if (days.size < 7 && !days.has(day)) days.add(day);
     else if (weeks.size < 4 && !weeks.has(week)) weeks.add(week);
-    else unlinkSync(join(folder, file));
+    else if (file !== published) unlinkSync(join(folder, file));
   }
 }
 export function backup(db: Db, paths: Paths, now = new Date()) {
@@ -79,7 +79,7 @@ export function backup(db: Db, paths: Paths, now = new Date()) {
   try {
     db.prepare("VACUUM INTO ?").run(temp);
     publish(temp, dest);
-    retain(folder);
+    retain(folder, name);
     return dest;
   } finally {
     clearStage(temp);
@@ -114,7 +114,16 @@ function install(stage: string, file: string) {
   // Only touch live sidecars once the replacement is fully checked and durable.
   checkpoint(stage);
   flush(stage);
-  if (existsSync(file)) checkpoint(file);
+  if (
+    existsSync(file) &&
+    existsSync(file + "-wal") &&
+    statSync(file + "-wal").size
+  )
+    checkpoint(file);
+  // A wipe may have left sidecars without a main file. Never replay them
+  // against a replacement. Any live WAL has already been checkpointed.
+  for (const suffix of ["-shm", "-wal", "-journal"])
+    if (existsSync(file + suffix)) unlinkSync(file + suffix);
   renameSync(stage, file);
   flush(dirname(file));
 }

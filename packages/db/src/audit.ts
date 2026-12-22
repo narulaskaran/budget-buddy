@@ -85,8 +85,11 @@ export function undo(db: Db, who: Actor, batch: string) {
       )
       .all(batch) as (Change & { before: string; after: string })[];
     const changes = new Map<string, Change>();
+    const seen = new Set<string>();
     for (const row of rows) {
       const key = JSON.stringify([row.entity, row.rowId, row.field]);
+      if (seen.has(key) && !changes.has(key)) continue;
+      seen.add(key);
       if (changes.has(key) || JSON.stringify(read(db, row)) === row.after)
         changes.set(key, { ...row, value: JSON.parse(row.before) });
     }

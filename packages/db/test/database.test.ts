@@ -213,3 +213,37 @@ test("undo protects later fields even after a change back", () => {
     edit(db, agent, [{ ...change("hash", "bad"), entity: "mcp_tokens" }]),
   ).toThrow();
 });
+
+test("revision makes cursor compare-and-swap reject stale pages even after a cursor repeats", () => {
+  const { db } = setup();
+  db.exec(
+    "INSERT INTO connections(environment) VALUES('mock'); INSERT INTO sync_cursors(connection_id) SELECT id FROM connections",
+  );
+  const commit = db.prepare(
+    "UPDATE sync_cursors SET cursor=?,revision=revision+1 WHERE cursor IS ? AND revision=?",
+  );
+  expect(commit.run("next", null, 0).changes).toBe(1);
+  expect(commit.run(null, "next", 1).changes).toBe(1);
+  expect(commit.run("stale", null, 0).changes).toBe(0);
+});
+test("calendar months, category references and dated holdings are constrained", () => {
+  const { db } = setup();
+  db.exec(
+    "INSERT INTO category_groups(name) VALUES('mock'); INSERT INTO categories(name,group_id) SELECT 'sample',id FROM category_groups",
+  );
+  for (const month of ["2026-13", "2026-00", "0000-10", "2026-1", "bad"])
+    expect(() =>
+      db.prepare("UPDATE categories SET rollover_start_month=?").run(month),
+    ).toThrow();
+  expect(() => db.exec("DELETE FROM category_groups")).toThrow();
+  db.exec(
+    "INSERT INTO connections(environment) VALUES('mock'); INSERT INTO accounts(kind) VALUES('investment'); INSERT INTO securities(connection_id,provider_id) SELECT id,'mock' FROM connections",
+  );
+  const save = db.prepare(
+    "INSERT INTO holding_snapshots(account_id,security_id,date,value_cents) SELECT accounts.id,securities.id,?,? FROM accounts,securities",
+  );
+  save.run("2026-01-01", 100);
+  save.run("2026-01-02", 200);
+  expect(() => save.run("2026-01-02", 300)).toThrow();
+  expect(() => save.run("2026-01-03", 0.1)).toThrow();
+});

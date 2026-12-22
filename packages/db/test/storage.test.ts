@@ -188,3 +188,56 @@ test("restore preserves uncheckpointed WAL in the aside and drops it from the re
     }
   }
 });
+
+test("upgrade backfills search and sequence and keeps a pre-upgrade backup", () => {
+  const p = paths(),
+    first = start(p, migrations().slice(0, 1));
+  const id = seed(first.db)();
+  first.close();
+  const upgraded = start(p);
+  try {
+    expect(search(upgraded.db, "café")).toEqual([id]);
+    expect(
+      upgraded.db.prepare("SELECT sync_seq FROM transactions").pluck().get(),
+    ).toBeGreaterThan(0);
+    const folder = join(p.backups, "example.db");
+    const before = open(join(folder, readdirSync(folder)[0]), true);
+    try {
+      expect(before.pragma("user_version", { simple: true })).toBe(1);
+      expect(before.prepare("SELECT id FROM transactions").pluck().get()).toBe(
+        id,
+      );
+    } finally {
+      before.close();
+    }
+  } finally {
+    upgraded.close();
+  }
+});
+test("restore can replace a damaged file and saves its original bytes", () => {
+  const p = paths(),
+    s = start(p),
+    file = s.backup();
+  s.close();
+  writeFileSync(p.file, "damaged");
+  const aside = restore(p, file)!;
+  expect(readFileSync(aside, "utf8")).toBe("damaged");
+  start(p).close();
+});
+test("failed backup leaves the newest published file alone", () => {
+  const p = paths(),
+    s = start(p);
+  try {
+    const file = s.backup();
+    const bytes = readFileSync(file);
+    s.db.exec("BEGIN IMMEDIATE");
+    expect(() => s.backup()).toThrow();
+    s.db.exec("ROLLBACK");
+    expect(readFileSync(file).equals(bytes)).toBe(true);
+    expect(readdirSync(dirname(file)).every((f) => f.endsWith(".db"))).toBe(
+      true,
+    );
+  } finally {
+    s.close();
+  }
+});
