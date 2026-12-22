@@ -6,8 +6,13 @@ compose() {
   docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" "$@"
 }
 cleanup() {
+  # A second Ctrl-C must not interrupt cleanup, so detach it where possible.
+  trap '' HUP INT TERM
+  detach=
+  if command -v setsid >/dev/null; then detach="setsid -w"; fi
   if [ -f "$tmp/repo/.env" ]; then
-    compose down --volumes --rmi local
+    $detach docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" \
+      down --volumes --rmi local
   fi
   rm -rf "$tmp"
 }
@@ -16,9 +21,8 @@ trap 'exit 1' HUP INT TERM
 git clone --quiet --no-local . "$tmp/repo"
 cd "$tmp/repo"
 git log -1 --format='Checking %H'
-sed '/^BIND_ADDRESS=/d' .env.example > .env
-export PORT=0
-unset BIND_ADDRESS DATA_VOLUME BACKUP_VOLUME COMPOSE_FILE
+sed -e '/^BIND_ADDRESS=/d' -e '/^PORT=/d' .env.example > .env
+unset PORT BIND_ADDRESS DATA_VOLUME BACKUP_VOLUME COMPOSE_FILE
 check_port() {
   compose config --format json | node -e '
     const ports = JSON.parse(require("fs").readFileSync(0)).services.app.ports
@@ -28,6 +32,10 @@ check_port() {
   ' "$1" "$2"
 }
 # Check before starting so a regression cannot expose the test app.
+check_port 127.0.0.1 8420
+# A port other than 8420 proves that .env can't change the port inside the container.
+echo PORT=18420 >> .env
+export PORT=0
 check_port 127.0.0.1 0
 BIND_ADDRESS=127.0.0.2 PORT=18421 check_port 127.0.0.2 18421
 compose up -d --wait --wait-timeout 60
