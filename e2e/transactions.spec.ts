@@ -147,7 +147,7 @@ test("an account's link from elsewhere opens its ledger", async ({
     request,
     `${url}/api/v1/accounts`,
   );
-  const account = items[0]!;
+  const account = items.find((a) => a.name === "Everyday checking")!;
   await page.goto(`${url}/transactions?accounts=${account.id}`);
   await expect(
     page.getByRole("group", { name: `Account is ${account.name}` }),
@@ -192,7 +192,10 @@ test("filters are added, negated, edited and removed, and survive a reload and g
   await expect(page).toHaveURL(/not\.categories=/);
   // Edit the value in place.
   await chip.getByRole("button", { name: "Coffee", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Groceries" }).click();
+  await page
+    .getByRole("menu", { name: "Coffee" })
+    .getByRole("menuitem", { name: "Groceries" })
+    .click();
   await expect(
     page.getByRole("group", { name: "Category is not Groceries" }),
   ).toBeVisible();

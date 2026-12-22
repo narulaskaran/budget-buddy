@@ -770,3 +770,23 @@ test("explicit includeExcluded: false overrides an excluded filter", () => {
     expect(query(db, { filters: { excluded: true } }).total).toBe(4000);
   });
 });
+
+test("a range in weeks is compared with the same days of the weeks before", () => {
+  withDb((db) => {
+    // Tuesday: this week so far is two days.
+    const asked = (range: Ask) =>
+      query(db, { range, compare: "previous-period" });
+    expect(asked({ last: 1, unit: "week", until: "today" })).toMatchObject({
+      range: { from: "2026-03-09", to: "2026-03-10" },
+      previousRange: { from: "2026-03-02", to: "2026-03-03" },
+    });
+    expect(asked({ last: 2, unit: "week", until: "last" })).toMatchObject({
+      range: { from: "2026-02-23", to: "2026-03-08" },
+      previousRange: { from: "2026-02-09", to: "2026-02-22" },
+    });
+    expect(asked({ last: 1, unit: "month", until: "last" })).toMatchObject({
+      range: { from: "2026-02-01", to: "2026-02-28" },
+      previousRange: { from: "2026-01-01", to: "2026-01-31" },
+    });
+  });
+});

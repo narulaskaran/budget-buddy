@@ -49,4 +49,5 @@ export const keys = {
   review: ["review"],
   months: ["months"],
   rules: ["rules"],
+  views: ["views"],
 } as const;

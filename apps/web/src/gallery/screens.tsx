@@ -1,4 +1,5 @@
 import Connections from "@/screens/connections/sample";
+import Views from "@/screens/views/sample";
 import CashFlow from "@/screens/cash-flow/sample";
 import Recurring from "@/screens/recurring/sample";
 import Accounts from "@/screens/accounts/sample";
@@ -10,6 +11,7 @@ import Transactions from "@/screens/transactions/sample";
 const samples = {
   connections: Connections,
   "cash-flow": CashFlow,
+  views: Views,
   recurring: Recurring,
   accounts: Accounts,
   budgets: Budgets,

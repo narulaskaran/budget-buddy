@@ -21,6 +21,8 @@ export type {
   RuleConditions,
   RulePreview,
   RuleSample,
+  SavedQuery,
+  SavedView,
   Status,
 } from "./schema.ts";
 export type { Error as ApiErrorBody } from "./schema.ts";

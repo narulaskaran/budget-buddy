@@ -6,8 +6,15 @@ import {
   addMonths,
   daysBetween,
   daysInMonth,
+  monthEnd,
   monthOf,
+  resolveRange,
+  RANGE_UNITS,
+  weekOf,
+  type DateRange,
   type MonthSummary,
+  type RangeUnit,
+  type RelativeRange,
 } from "@budget-buddy/domain";
 import { negate, total } from "../../domain/src/money.ts";
 import { completeMonths } from "./budgets.ts";
@@ -43,7 +50,7 @@ export const MEASURES = [
   "count",
   "average",
 ] as const;
-const PERIODS = ["day", "week", "month", "year"] as const;
+const PERIODS = RANGE_UNITS;
 export const DIMENSIONS = [
   "category",
   "group",
@@ -59,18 +66,19 @@ export const UNITS = PERIODS;
 
 export type Measure = (typeof MEASURES)[number];
 export type Dimension = (typeof DIMENSIONS)[number];
-type Period = (typeof PERIODS)[number];
-export type DateRange = { from: string; to: string };
-/** Fixed dates, or the last n calendar units up to and including today's. */
-export type RangeInput = DateRange | { last: number; unit: Period };
+type Period = RangeUnit;
+export type { DateRange };
 
 type Scope = {
   range: DateRange;
   date: DateBasis;
   filter: Filter;
   includeExcluded: boolean;
-  /** "The last 10 days" is compared by days, whatever day it starts on. */
-  byDays?: boolean;
+  /**
+   * Set for a range said in days or weeks: how many days back it is compared
+   * with. "The last 10 days" goes back 10, whatever day it starts on.
+   */
+  daysBack?: number;
 };
 export type Query = Scope & {
   measure: Measure;
@@ -267,7 +275,7 @@ function oneOf<T extends string>(
 function parseRange(value: unknown, today: string): DateRange {
   const raw = record(value, "range");
   if (raw.last !== undefined || raw.unit !== undefined) {
-    known(raw, ["last", "unit"]);
+    known(raw, ["last", "unit", "until"]);
     const unit = oneOf(raw.unit, UNITS, "range.unit");
     const last = raw.last as number;
     if (!Number.isInteger(last) || last < 1 || last > MAX_LAST[unit])
@@ -275,19 +283,11 @@ function parseRange(value: unknown, today: string): DateRange {
         "range.last",
         `Enter a whole number from 1 to ${MAX_LAST[unit]}.`,
       );
-    if (unit === "day") return { from: addDays(today, 1 - last), to: today };
-    if (unit === "week") {
-      const monday = weekOf(today);
-      return { from: addDays(monday, 7 - 7 * last), to: addDays(monday, 6) };
-    }
-    const month = monthOf(today);
-    if (unit === "month")
-      return {
-        from: `${addMonths(month, 1 - last)}-01`,
-        to: monthEnd(month),
-      };
-    const year = Number(today.slice(0, 4));
-    return { from: `${year - last + 1}-01-01`, to: `${year}-12-31` };
+    const until =
+      raw.until === undefined
+        ? undefined
+        : oneOf(raw.until, ["end", "today", "last"], "range.until");
+    return resolveRange({ last, unit, until }, today);
   }
   known(raw, ["from", "to"]);
   const day = (name: "from" | "to") => {
@@ -310,6 +310,9 @@ function parseRange(value: unknown, today: string): DateRange {
   return range;
 }
 
+const daysBack = ({ last = 0, unit }: Partial<RelativeRange>) =>
+  unit === "day" ? last : unit === "week" ? 7 * last : undefined;
+
 function parseScope(
   raw: Record<string, unknown>,
   today: string,
@@ -329,9 +332,7 @@ function parseScope(
     throw new FilterError("includeExcluded", "Enter true or false.");
   return {
     range: parseRange(raw.range, today),
-    byDays: ["day", "week"].includes(
-      (raw.range as { unit?: string }).unit ?? "",
-    ),
+    daysBack: daysBack(raw.range as Partial<RelativeRange>),
     date,
     filter: { ...filter, date },
     // Asking for excluded rows by filter includes them unless opted out.
@@ -410,9 +411,6 @@ export function parseQuery(input: unknown, today: string): Query {
 
 const isPeriod = (d: Dimension): d is Period =>
   (PERIODS as readonly string[]).includes(d);
-const monthEnd = (month: string) => `${month}-${daysInMonth(month)}`;
-const weekOf = (date: string) =>
-  addDays(date, -(((daysBetween("2001-01-01", date) % 7) + 7) % 7));
 
 type Shift = { months: number } | { days: number };
 
@@ -428,9 +426,9 @@ function shift(date: string, by: Shift): string {
  * The range before. One that starts on the first of a month moves by whole
  * months, so a month so far meets the same days of the last one, rent included.
  */
-function comparedRange(query: Pick<Query, "range" | "compare" | "byDays">) {
+function comparedRange(query: Pick<Query, "range" | "compare" | "daysBack">) {
   const { from, to } = query.range;
-  const monthly = !query.byDays && from.endsWith("-01");
+  const monthly = !query.daysBack && from.endsWith("-01");
   const whole = monthly && to === monthEnd(to.slice(0, 7));
   const by: Shift =
     query.compare === "last-year"
@@ -444,7 +442,7 @@ function comparedRange(query: Pick<Query, "range" | "compare" | "byDays">) {
               1
             ),
           }
-        : { days: -(daysBetween(from, to) + 1) };
+        : { days: -(query.daysBack ?? daysBetween(from, to) + 1) };
   const range = {
     from: shift(from, by),
     to: whole ? monthEnd(shift(to, by).slice(0, 7)) : shift(to, by),

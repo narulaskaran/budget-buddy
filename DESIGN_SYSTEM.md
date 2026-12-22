@@ -101,7 +101,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 
 ## 7. Charts
 
-- One theme (`charts/theme.ts`), lazy ECharts, SVG renderer. Import parts in `charts/echarts.ts` only.
+- One theme (`charts/theme.ts`), lazy ECharts, SVG renderer. Import parts in `charts/echarts.ts` only; `echarts-canvas.ts` adds what a PNG needs.
 - One y axis. Hairline gridlines, no axis boxes, 2.5 px lines, bars ≤ 24 px with 4 px rounded ends, 2 px surface gaps.
 - **Label directly** (line ends, slice list, node names). A legend box is the last resort.
 - Reference lines (pace, average) are dashed `ink-3` and named.
@@ -129,7 +129,7 @@ Look here first; then the gallery. Paths start at `@/`.
 | Questions to answer             | `ReviewList`                                              | `components/review-list`                   | `items`, `today`, `onAnswer`                                                   |
 | Sortable columns of figures     | `DataTable`                                               | `components/data-table`                    | `caption`, `columns`, `rows`, `rowKey`                                         |
 | Search and filters              | `FilterBar`                                               | `components/filter-bar`                    | `fields` (options `{id, label, category?}`), `filters`, `search`               |
-| Date range                      | `DateRangePicker`                                         | `components/date-range`                    | `value`, `today`, `onChange`                                                   |
+| Date range                      | `DateRangePicker`                                         | `components/date-range`                    | `value`, `today`, `onChange`; `onAsk` keeps "Last month" as said               |
 | A category                      | `CategoryMark`, `CategoryChip`                            | `components/category`                      | `category`; emoji appear nowhere else                                          |
 | State of a row                  | `Tag`                                                     | `components/tag`                           | `tone`, `icon`                                                                 |
 | Spend against a budget          | `BudgetBar`                                               | `components/budget-bar`                    | `category`, `spentCents`, `budgetCents`, `rolloverCents`, `day`, `daysInMonth` |
@@ -139,6 +139,8 @@ Look here first; then the gallery. Paths start at `@/`.
 | A figure and its change         | `Kpi`                                                     | `components/kpi`                           | `label`, `cents`, `deltaCents` with `versus`                                   |
 | Charts                          | `PaceChart`, `TrendChart`, `InOutChart`                   | `charts/pace-chart`, `trend-`, `bar-`      | cents; months as `YYYY-MM`                                                     |
 | Parts of a whole, flows         | `DonutChart`, `SankeyChart`                               | `charts/donut-chart`, `sankey-chart`       | `slices`, `label`; `nodes`, `links`, `summary`                                 |
+| Bars by name or over time       | `BarsChart`                                               | `charts/bars-chart`                        | `points`, `series` (≤ 8, or then and now), `lying` for names, `each`           |
+| A saved view, drawn             | `ViewChart`, `Total`                                      | `screens/views/view-chart`, `view`         | `show`, `query`, `result`                                                      |
 | Actions                         | `Button`, `IconButton`, `buttonClass`                     | `components/ui/button`                     | `variant`, `size`; `label` on icon buttons                                     |
 | Detail beside a list            | `Drawer`                                                  | `components/ui/drawer`                     | `title`, `open`, `onOpenChange`                                                |
 | A short task; a destructive one | `Dialog`, `ConfirmDialog`                                 | `components/ui/dialog`                     | `title`; `confirmLabel`, `onConfirm`                                           |

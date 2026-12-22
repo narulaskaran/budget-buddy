@@ -83,12 +83,12 @@ export const DashboardsScreen = () => (
     art={<DashboardsArt />}
     title="Pin the questions you keep asking"
     actions={
-      <Link to="/transactions" className={buttonClass()}>
-        Go to Transactions
+      <Link to="/views" className={buttonClass()}>
+        See your views
       </Link>
     }
   >
     Save a question, such as dining by month, and keep it here as a chart or a
-    table. Start by filtering your transactions.
+    table.
   </Empty>
 );

@@ -209,7 +209,11 @@ export type AnalyticsQuery = {
 
 export type AnalyticsRange =
   | { from: string; to: string }
-  | { last: number; unit: "day" | "week" | "month" | "year" };
+  | {
+      last: number;
+      unit: "day" | "week" | "month" | "year";
+      until?: "end" | "today" | "last";
+    };
 
 export type AnalyticsCashFlowRequest = {
   kind: "cash-flow";
@@ -680,6 +684,41 @@ export type TransactionDetail = {
     before: string;
     after: string;
   }[];
+};
+
+export type SavedView = {
+  id: string;
+  name: string;
+  show: "bars" | "line" | "donut" | "table" | "figure";
+  query: SavedQuery;
+  missing: {
+    kind: "category" | "group" | "account" | "tag";
+    id: string;
+    name: string | null;
+  }[];
+};
+
+export type SavedQuery = {
+  measure: "spending" | "income" | "net" | "count" | "average";
+  range: AnalyticsRange;
+  date?: "cash" | "budget";
+  filters?: string | { [key: string]: unknown | null };
+  includeExcluded?: boolean;
+  groupBy?: (
+    | "category"
+    | "group"
+    | "merchant"
+    | "account"
+    | "tag"
+    | "type"
+    | "day"
+    | "week"
+    | "month"
+    | "year"
+  )[];
+  compare?: "previous-period" | "last-year";
+  sort?: "value-desc" | "value-asc" | "label";
+  limit?: number;
 };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
@@ -4384,6 +4423,185 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v1/views": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: { cursor?: string; limit?: number };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              items: SavedView[];
+              nextCursor: string | null;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            name: string;
+            show: "bars" | "line" | "donut" | "table" | "figure";
+            query: SavedQuery;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { view: SavedView; batch: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/views/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": SavedView;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { batch: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            name?: string;
+            show?: "bars" | "line" | "donut" | "table" | "figure";
+            query?: SavedQuery;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { view: SavedView; batch: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
     trace?: never;
   };
 }

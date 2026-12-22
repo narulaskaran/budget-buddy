@@ -911,11 +911,15 @@
               "unit": {
                 "type": "string",
                 "enum": ["day", "week", "month", "year"]
+              },
+              "until": {
+                "type": "string",
+                "enum": ["end", "today", "last"]
               }
             },
             "required": ["last", "unit"],
             "additionalProperties": false,
-            "description": "Whole calendar units ending with today's: last 1 month is this month."
+            "description": "Calendar units ending with today's: last 1 month is this month. until says where it stops: end (the default) is the end of today's unit, today is today, and last leaves today's unit out, so that last 1 month is the month before."
           }
         ]
       },
@@ -2898,6 +2902,114 @@
           "refunds",
           "history"
         ]
+      },
+      "SavedView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "show": {
+            "type": "string",
+            "enum": ["bars", "line", "donut", "table", "figure"]
+          },
+          "query": {
+            "$ref": "#/components/schemas/SavedQuery"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["category", "group", "account", "tag"]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": ["kind", "id", "name"]
+            },
+            "description": "What the filters name that is gone."
+          }
+        },
+        "required": ["id", "name", "show", "query", "missing"],
+        "description": "Relative dates are kept as asked, so the view moves on with the calendar."
+      },
+      "SavedQuery": {
+        "type": "object",
+        "properties": {
+          "measure": {
+            "type": "string",
+            "enum": ["spending", "income", "net", "count", "average"]
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRange"
+          },
+          "date": {
+            "type": "string",
+            "enum": ["cash", "budget"]
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "nullable": true
+                }
+              }
+            ],
+            "description": "The transaction filters, as text or an object, without from, to or date."
+          },
+          "includeExcluded": {
+            "type": "boolean"
+          },
+          "groupBy": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "category",
+                "group",
+                "merchant",
+                "account",
+                "tag",
+                "type",
+                "day",
+                "week",
+                "month",
+                "year"
+              ]
+            },
+            "maxItems": 2
+          },
+          "compare": {
+            "type": "string",
+            "enum": ["previous-period", "last-year"]
+          },
+          "sort": {
+            "type": "string",
+            "enum": ["value-desc", "value-asc", "label"]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": ["measure", "range"],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -8942,6 +9054,297 @@
           },
           "404": {
             "description": "Missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/views": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Opaque cursor from the previous page"
+            },
+            "required": false,
+            "description": "Opaque cursor from the previous page",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved views by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SavedView"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["items", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "show": {
+                    "type": "string",
+                    "enum": ["bars", "line", "donut", "table", "figure"]
+                  },
+                  "query": {
+                    "$ref": "#/components/schemas/SavedQuery"
+                  }
+                },
+                "required": ["name", "show", "query"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "view": {
+                      "$ref": "#/components/schemas/SavedView"
+                    },
+                    "batch": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["view", "batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/views/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "show": {
+                    "type": "string",
+                    "enum": ["bars", "line", "donut", "table", "figure"]
+                  },
+                  "query": {
+                    "$ref": "#/components/schemas/SavedQuery"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "view": {
+                      "$ref": "#/components/schemas/SavedView"
+                    },
+                    "batch": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["view", "batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "batch": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

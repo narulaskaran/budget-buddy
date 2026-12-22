@@ -106,6 +106,8 @@ export const screens = [
   "/accounts",
   "/cash-flow",
   "/dashboards",
+  "/views",
+  "/views/new",
   "/rules",
   "/connections",
   "/settings",

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,15 @@ const load = () =>
   }));
 
 /** What is drawn; tests find their way round the SVG by it. */
-export type ChartKind = "pace" | "trend" | "in-out" | "donut" | "sankey";
+export type ChartKind =
+  "pace" | "trend" | "in-out" | "bars" | "donut" | "sankey";
+
+/** What a chart draws, for drawing it again elsewhere, such as in a picture. */
+export type ChartDrawing = (
+  theme: ChartTheme,
+  width: number,
+) => EChartsCoreOption;
+export type ChartHandle = RefObject<ChartDrawing | null>;
 
 export interface ChartData {
   columns: string[];
@@ -54,13 +63,15 @@ export function Chart({
   option,
   children,
   listed,
+  handle,
 }: ChartProps & {
+  handle?: ChartHandle;
   kind: ChartKind;
   /** There is nothing to draw: say what will be here instead. */
   empty?: string;
   /** The same figures are already listed beside the chart, so no table twin. */
   listed?: boolean;
-  option: (theme: ChartTheme, width: number) => EChartsCoreOption;
+  option: ChartDrawing;
   /** Drawn over the plot, such as a donut's total. */
   children?: ReactNode;
 }) {
@@ -73,6 +84,13 @@ export function Chart({
   const pick = useRef(onPoint);
   pick.current = onPoint;
   build.current = option;
+  useLayoutEffect(() => {
+    if (!handle) return;
+    handle.current = empty ? null : option;
+    return () => {
+      handle.current = null;
+    };
+  }, [handle, option, empty]);
   const redraw = useRef<(animate?: boolean) => void>(undefined);
   const drawnTheme = useRef(theme);
   const tableId = useId();
@@ -111,10 +129,11 @@ export function Chart({
           );
         };
         redraw.current();
-        let width = element.clientWidth;
+        let { clientWidth: width, clientHeight: tall } = element;
         const observer = new ResizeObserver(() => {
-          if (element.clientWidth === width) return;
-          width = element.clientWidth;
+          if (element.clientWidth === width && element.clientHeight === tall)
+            return;
+          ({ clientWidth: width, clientHeight: tall } = element);
           chart.resize();
           redraw.current?.();
         });
