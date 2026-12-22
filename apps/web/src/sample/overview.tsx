@@ -134,18 +134,20 @@ export default function SampleOverview() {
             data-slot="answer"
             className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
           >
-            {items ? (
-              <FreeToSpend
-                month={MONTH}
-                freeCents={figures.freeCents}
-                budgetCents={figures.budgetCents}
-                billsCents={figures.paidCents + figures.expectedCents}
-                spentCents={figures.spentCents}
-                daysLeft={figures.daysLeft}
-              />
-            ) : (
-              <FreeToSpendSkeleton />
-            )}
+            <div data-slot="free">
+              {items ? (
+                <FreeToSpend
+                  month={MONTH}
+                  freeCents={figures.freeCents}
+                  budgetCents={figures.budgetCents}
+                  billsCents={figures.paidCents + figures.expectedCents}
+                  spentCents={figures.spentCents}
+                  daysLeft={figures.daysLeft}
+                />
+              ) : (
+                <FreeToSpendSkeleton />
+              )}
+            </div>
             <div className="min-w-0" data-slot="pace">
               <div className="flex min-h-6 flex-wrap items-baseline justify-between gap-x-4">
                 <h2 className="text-body font-medium text-ink-2">
@@ -206,7 +208,10 @@ export default function SampleOverview() {
             </div>
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-10">
               <Section title="Budgets under pressure" aside="The mark is today">
-                <Panel className="flex flex-col gap-5 p-4 md:p-5">
+                <Panel
+                  data-slot="budgets"
+                  className="flex flex-col gap-5 p-4 md:p-5"
+                >
                   {pressured.map((id) =>
                     items ? (
                       <BudgetBar
