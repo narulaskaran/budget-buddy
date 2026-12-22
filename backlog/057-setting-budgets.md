@@ -1,11 +1,11 @@
 ---
 id: 57
 title: 'Setting a first budget never gets stuck'
-state: active
+state: merged
 depends: [56]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 3d38fd646bb27c9cbcf9a99af38bd1646fed25f7
 ---
 
 ## Acceptance

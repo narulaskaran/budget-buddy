@@ -417,33 +417,41 @@ function Suggest({
   suggestions: Suggestion[];
   apply: (amounts: Record<string, number>) => void;
 }) {
-  const [amounts, adjust] = useState<Record<string, number | null>>({});
-  const of = (s: Suggestion) =>
-    amounts[s.category.id] === undefined ? s.cents : amounts[s.category.id];
+  // Null once a suggestion is blanked, "unreadable" while it isn't an amount.
+  const [amounts, adjust] = useState<
+    Record<string, number | null | "unreadable">
+  >({});
+  const all = suggestions.map(({ category, cents }) => {
+    const typed = amounts[category.id];
+    return [category.id, typed === undefined ? cents : typed] as const;
+  });
+  const set = all.filter(
+    (one): one is readonly [string, number] => typeof one[1] === "number",
+  );
+  const unreadable = all.some(([, amount]) => amount === "unreadable");
   return (
     <div className={stack}>
       <p className={meta}>
         Averages of your recent months. Each becomes the monthly amount from{" "}
-        {monthName(month)} on.
+        {monthName(month)} on. Leave one blank to skip it.
       </p>
       {suggestions.map((s) => (
         <MoneyField
           key={s.category.id}
           label={s.category.name}
           defaultCents={s.cents}
-          onCents={(n) => adjust((all) => ({ ...all, [s.category.id]: n }))}
+          onCents={(n, invalid) =>
+            adjust((old) => ({
+              ...old,
+              [s.category.id]: invalid ? "unreadable" : n,
+            }))
+          }
         />
       ))}
       <Button
         variant="primary"
-        disabled={suggestions.some((s) => of(s) === null)}
-        onClick={() =>
-          apply(
-            Object.fromEntries(
-              suggestions.map((s) => [s.category.id, of(s) ?? 0]),
-            ),
-          )
-        }
+        disabled={unreadable || set.length === 0}
+        onClick={() => apply(Object.fromEntries(set))}
       >
         Apply budgets
       </Button>
@@ -479,8 +487,20 @@ function Edit({
         : undefined;
   const following = monthName(addMonths(month, 1));
   const before = monthName(addMonths(month, -1));
+  const ready = changed || !!rollover;
   return (
-    <div className={stack}>
+    <form
+      className={stack}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready)
+          save({
+            id: line.category.id,
+            ...(changed ? { amountCents: amount, scope } : {}),
+            rollover,
+          });
+      }}
+    >
       <MoneyField
         label="Monthly budget"
         defaultCents={line.budgeted ? line.budgetCents : undefined}
@@ -575,19 +595,9 @@ function Edit({
           </Button>
         </div>
       )}
-      <Button
-        variant="primary"
-        disabled={!changed && !rollover}
-        onClick={() =>
-          save({
-            id: line.category.id,
-            ...(changed ? { amountCents: amount, scope } : {}),
-            rollover,
-          })
-        }
-      >
+      <Button type="submit" variant="primary" disabled={!ready}>
         Save budget
       </Button>
-    </div>
+    </form>
   );
 }
