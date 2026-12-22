@@ -1,11 +1,11 @@
 ---
 id: 51
 title: 'Layouts of the main screens, with sample data'
-state: active
+state: merged
 depends: [7]
-builder:
-verifier:
-commit:
+builder: gpt-6.3-astra
+verifier: claude-opus-5-6
+commit: 577cb2aaa3db13c2aa68a4fe5a520d0936bae500
 ---
 
 ## Acceptance

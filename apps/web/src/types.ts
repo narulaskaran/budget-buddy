@@ -33,5 +33,6 @@ export interface Txn {
   income?: boolean;
   needsReview?: boolean;
   recurring?: boolean;
+  spreadMonths?: number;
   splits?: SplitPart[];
 }

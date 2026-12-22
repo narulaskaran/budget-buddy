@@ -20,11 +20,13 @@ export interface FlowLink {
  */
 export function SankeyChart({
   nodes: all,
+  onPick,
   links: flows,
   summary,
   height = 340,
 }: {
   nodes: FlowNode[];
+  onPick?: (name: string, link?: FlowLink) => void;
   links: FlowLink[];
   summary: string;
   height?: number;
@@ -125,6 +127,9 @@ export function SankeyChart({
   return (
     <Chart
       kind="sankey"
+      onPoint={(name, index) =>
+        onPick?.(name, index === undefined ? undefined : links[index])
+      }
       empty={
         links.length === 0
           ? "Cash flow appears once money has moved."

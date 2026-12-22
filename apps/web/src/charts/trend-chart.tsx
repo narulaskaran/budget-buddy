@@ -15,11 +15,13 @@ export function TrendChart({
   series,
   summary,
   height = 260,
+  fitValues = false,
 }: {
   months: string[];
   series: TrendSeries[];
   summary: string;
   height?: number;
+  fitValues?: boolean;
 }) {
   const lines = fold(series, (rest) => ({
     name: "Other",
@@ -70,6 +72,7 @@ export function TrendChart({
         },
         yAxis: {
           type: "value",
+          scale: fitValues,
           splitNumber: 3,
           axisLabel: {
             ...t.axisText,
@@ -107,7 +110,7 @@ export function TrendChart({
         })),
       };
     },
-    [months, lines],
+    [months, lines, fitValues],
   );
   return (
     <Chart
