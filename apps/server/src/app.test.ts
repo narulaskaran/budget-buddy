@@ -53,6 +53,7 @@ test("status reports flags and today, never secret values", async () => {
     expect(text).not.toContain(planted.key);
     expect(text).not.toContain(planted.token);
     expect(ctx.logs.some((line) => line.includes("/api/v1/status"))).toBe(true);
+    expect(ctx.logs.some((line) => line.includes("/healthz"))).toBe(false);
     expect(ctx.logs.join("\n")).not.toContain("q=");
     const denied = await ctx.app.request("/api/v1/status", {
       headers: headers({ host: "example.com" }),
@@ -91,7 +92,8 @@ test("accounts and category groups read the database, page, and keep integer cen
     const page = await first.json();
     expect(page.items).toHaveLength(1);
     expect(Number.isInteger(page.items[0].balanceCents)).toBe(true);
-    expect(page.nextCursor).toBe(page.items[0].id);
+    expect(page.nextCursor).toEqual(expect.any(String));
+    expect(page.nextCursor).not.toBe(page.items[0].id);
     const second = await ctx.app.request(
       "/api/v1/accounts?limit=1&cursor=" + page.nextCursor,
       { headers: headers() },
@@ -108,11 +110,21 @@ test("accounts and category groups read the database, page, and keep integer cen
       headers: headers(),
     });
     expect(bad.status).toBe(400);
-    expect(await bad.json()).toMatchObject({
+    const badBody = await bad.json();
+    expect(badBody).toMatchObject({
       error: {
         code: "validation_error",
         fields: { limit: expect.any(String) },
       },
+    });
+    expect(badBody.error.fields.limit).not.toMatch(/Too big|expected number/i);
+    const badCursor = await ctx.app.request(
+      "/api/v1/accounts?cursor=not-a-cursor",
+      { headers: headers() },
+    );
+    expect(badCursor.status).toBe(400);
+    expect(await badCursor.json()).toMatchObject({
+      error: { fields: { cursor: "Enter a valid cursor." } },
     });
   } finally {
     ctx.close();
@@ -292,9 +304,13 @@ test("openapi document matches the committed contract", () => {
 
 test("client routes are HTML GETs without a file extension", () => {
   expect(clientRoute("/budgets", "text/html")).toBe(true);
+  expect(clientRoute("/budgets", "*/*")).toBe(false);
+  expect(clientRoute("/budgets", undefined)).toBe(false);
   expect(clientRoute("/api/v1/accounts", "text/html")).toBe(false);
   expect(clientRoute("/mcp", "text/html")).toBe(false);
   expect(clientRoute("/app.js", "text/html")).toBe(false);
+  expect(clientRoute("/assets/missing", "text/html")).toBe(false);
+  expect(clientRoute("/fonts/missing", "text/html")).toBe(false);
 });
 
 test("calendar today uses the configured zone and 0.0.0.0 warns", () => {
@@ -338,3 +354,210 @@ test("paging 100000 accounts stays linear", async () => {
     ctx.close();
   }
 }, 30_000);
+
+test("category groups page by position then id when positions repeat", async () => {
+  const ctx = withApp({
+    seed(db) {
+      db.prepare(
+        "INSERT INTO category_groups(name,position) VALUES('Later',2)",
+      ).run();
+      db.prepare(
+        "INSERT INTO category_groups(name,position) VALUES('First',1)",
+      ).run();
+      db.prepare(
+        "INSERT INTO category_groups(name,position) VALUES('Also first',1)",
+      ).run();
+    },
+  });
+  try {
+    const first = await (
+      await ctx.app.request("/api/v1/category-groups?limit=1", {
+        headers: headers(),
+      })
+    ).json();
+    expect(first.items[0].position).toBe(1);
+    const second = await (
+      await ctx.app.request(
+        "/api/v1/category-groups?limit=1&cursor=" + first.nextCursor,
+        { headers: headers() },
+      )
+    ).json();
+    expect(second.items[0].position).toBe(1);
+    expect(second.items[0].id).not.toBe(first.items[0].id);
+    const third = await (
+      await ctx.app.request(
+        "/api/v1/category-groups?limit=1&cursor=" + second.nextCursor,
+        { headers: headers() },
+      )
+    ).json();
+    expect(third.items[0].name).toBe("Later");
+  } finally {
+    ctx.close();
+  }
+});
+
+test("JSON writes reject malformed bodies and wrong content types", async () => {
+  const ctx = withApp();
+  try {
+    const { createRoute, z } = await import("@hono/zod-openapi");
+    const { HTTPException } = await import("hono/http-exception");
+    ctx.app.post("/api/v1/conflict", () => {
+      throw new HTTPException(409, { message: "nope" });
+    });
+    ctx.app.openapi(
+      createRoute({
+        method: "post",
+        path: "/api/v1/echo",
+        request: {
+          body: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: z.object({ name: z.string() }),
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Echo",
+            content: {
+              "application/json": { schema: z.object({ name: z.string() }) },
+            },
+          },
+        },
+      }),
+      (c) => c.json(c.req.valid("json"), 200),
+    );
+    const write = {
+      origin: "http://localhost",
+    };
+    const malformed = await ctx.app.request("/api/v1/echo", {
+      method: "POST",
+      headers: headers({ ...write, "content-type": "application/json" }),
+      body: "{",
+    });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({
+      error: { code: "bad_request" },
+    });
+    const wrongType = await ctx.app.request("/api/v1/echo", {
+      method: "POST",
+      headers: headers({ ...write, "content-type": "text/plain" }),
+      body: "name=Household",
+    });
+    expect(wrongType.status).toBe(415);
+    expect(await wrongType.json()).toMatchObject({
+      error: { code: "unsupported_media_type" },
+    });
+    const conflict = await ctx.app.request("/api/v1/conflict", {
+      method: "POST",
+      headers: headers(write),
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      error: { code: "request_failed" },
+    });
+  } finally {
+    ctx.close();
+  }
+});
+
+test("security and cache headers are set on errors, API and static files", async () => {
+  const ctx = withApp();
+  try {
+    mkdirSync(join(ctx.dir, "web", "assets"), { recursive: true });
+    writeFileSync(
+      join(ctx.dir, "web", "index.html"),
+      "<!doctype html><title>Budget Buddy</title>",
+    );
+    writeFileSync(join(ctx.dir, "web", "assets", "app-abc123.js"), "ok");
+    ctx.app.get("/boom", () => {
+      throw Error("boom");
+    });
+    const check = async (path: string, status: number, extra = {}) => {
+      const response = await ctx.app.request(path, {
+        headers: headers(extra),
+      });
+      expect(response.status, path).toBe(status);
+      expect(response.headers.get("x-frame-options"), path).toBe("DENY");
+      expect(response.headers.get("x-content-type-options"), path).toBe(
+        "nosniff",
+      );
+      return response;
+    };
+    expect(
+      (await check("/api/v1/status", 403, { host: "example.com" })).headers.get(
+        "cache-control",
+      ),
+    ).toBe("no-store");
+    await check("/api/v1/missing", 404, { accept: "text/html" });
+    const limited = withApp({ bodyLimitBytes: 4 });
+    try {
+      const tooBig = await limited.app.request("/api/v1/status", {
+        method: "POST",
+        headers: headers({
+          origin: "http://localhost",
+          "content-type": "application/json",
+        }),
+        body: "0123456789",
+      });
+      expect(tooBig.status).toBe(413);
+      expect(tooBig.headers.get("x-frame-options")).toBe("DENY");
+    } finally {
+      limited.close();
+    }
+    await check("/boom", 500);
+    const api = await check("/api/v1/status", 200);
+    expect(api.headers.get("cache-control")).toBe("no-store");
+    const page = await check("/", 200, { accept: "text/html" });
+    expect(page.headers.get("cache-control")).toBe("no-cache");
+    const asset = await check("/assets/app-abc123.js", 200);
+    expect(asset.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    const missingAsset = await ctx.app.request("/assets/missing", {
+      headers: headers({ accept: "*/*" }),
+    });
+    expect(missingAsset.status).toBe(404);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("successful health checks are not logged", async () => {
+  const ctx = withApp();
+  try {
+    await ctx.app.request("/healthz", { headers: headers() });
+    expect(ctx.logs).toEqual([]);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("schema.ts matches the generated contract", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const generated = execFileSync(
+    "corepack",
+    ["pnpm", "exec", "prettier", "--stdin-filepath", "schema.ts"],
+    {
+      encoding: "utf8",
+      input: execFileSync(
+        process.execPath,
+        [
+          resolve(
+            import.meta.dirname,
+            "../../../packages/api-client/generate-schema.mjs",
+          ),
+          "--stdout",
+        ],
+        { encoding: "utf8" },
+      ),
+    },
+  );
+  const committed = readFileSync(
+    resolve(import.meta.dirname, "../../../packages/api-client/src/schema.ts"),
+    "utf8",
+  );
+  expect(generated).toBe(committed);
+});

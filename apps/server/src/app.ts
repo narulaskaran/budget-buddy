@@ -1,12 +1,12 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import type { HttpBindings } from "@hono/node-server";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Db } from "@budget-buddy/db/database";
-import { listAccounts, listCategoryGroups } from "@budget-buddy/db/reads";
 import {
   allowedHost,
   isMcpPath,
@@ -17,8 +17,12 @@ import {
   requestScheme,
   securityHeaders,
 } from "./access.ts";
-import { ApiError, errorBody, fieldErrors } from "./errors.ts";
+import { ApiError, errorBody, fieldErrors, httpError } from "./errors.ts";
 import { requestPath, writeLog } from "./log.ts";
+import { registerAccounts } from "./routes/accounts.ts";
+import { registerCategories } from "./routes/categories.ts";
+import { registerHealth } from "./routes/health.ts";
+import { registerStatus } from "./routes/status.ts";
 
 export type AppDeps = {
   db: Db;
@@ -36,152 +40,7 @@ export type AppDeps = {
   secrets?: readonly string[];
 };
 
-const ErrorSchema = z
-  .object({
-    error: z.object({
-      code: z.string(),
-      message: z.string(),
-      fields: z.record(z.string(), z.string()).optional(),
-    }),
-  })
-  .openapi("Error");
-
-const Money = z.number().int().nullable();
-
-const AccountSchema = z
-  .object({
-    id: z.string(),
-    connectionId: z.string().nullable(),
-    kind: z.string(),
-    name: z.string().nullable(),
-    userName: z.string().nullable(),
-    closedDate: z.string().nullable(),
-    mask: z.string().nullable(),
-    currency: z.string(),
-    balanceCents: Money,
-    availableBalanceCents: Money,
-    creditLimitCents: Money,
-    asOf: z.string().nullable(),
-  })
-  .openapi("Account");
-
-const CategorySchema = z
-  .object({
-    id: z.string(),
-    groupId: z.string(),
-    name: z.string(),
-    emoji: z.string().nullable(),
-    colour: z.string().nullable(),
-    position: z.number().int(),
-    excluded: z.boolean(),
-    rolloverStartMonth: z.string().nullable(),
-  })
-  .openapi("Category");
-
-const CategoryGroupSchema = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    emoji: z.string().nullable(),
-    colour: z.string().nullable(),
-    position: z.number().int(),
-    excluded: z.boolean(),
-    categories: z.array(CategorySchema),
-  })
-  .openapi("CategoryGroup");
-
-const PageQuery = z.object({
-  cursor: z
-    .string()
-    .regex(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    )
-    .optional()
-    .openapi({ description: "Last id from the previous page" }),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-});
-
-const healthRoute = createRoute({
-  method: "get",
-  path: "/healthz",
-  responses: {
-    200: {
-      description: "Service is up",
-      content: {
-        "application/json": { schema: z.object({ ok: z.literal(true) }) },
-      },
-    },
-  },
-});
-
-const statusRoute = createRoute({
-  method: "get",
-  path: "/api/v1/status",
-  responses: {
-    200: {
-      description: "App status without secrets",
-      content: {
-        "application/json": {
-          schema: z
-            .object({
-              version: z.string(),
-              dataMode: z.string(),
-              plaidKeysSet: z.boolean(),
-              secretKeySet: z.boolean(),
-              today: z.string(),
-            })
-            .openapi("Status"),
-        },
-      },
-    },
-  },
-});
-
-const accountsRoute = createRoute({
-  method: "get",
-  path: "/api/v1/accounts",
-  request: { query: PageQuery },
-  responses: {
-    200: {
-      description: "Accounts",
-      content: {
-        "application/json": {
-          schema: z.object({
-            items: z.array(AccountSchema),
-            nextCursor: z.string().nullable(),
-          }),
-        },
-      },
-    },
-    400: {
-      description: "Invalid query",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
-const groupsRoute = createRoute({
-  method: "get",
-  path: "/api/v1/category-groups",
-  request: { query: PageQuery },
-  responses: {
-    200: {
-      description: "Category groups with categories",
-      content: {
-        "application/json": {
-          schema: z.object({
-            items: z.array(CategoryGroupSchema),
-            nextCursor: z.string().nullable(),
-          }),
-        },
-      },
-    },
-    400: {
-      description: "Invalid query",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
+export type App = OpenAPIHono<{ Bindings: HttpBindings }>;
 
 export const openApiConfig = {
   openapi: "3.0.0",
@@ -192,7 +51,7 @@ export function createApp(deps: AppDeps) {
   const log = deps.log ?? ((line: string) => console.log(line));
   const webRoot =
     deps.webRoot ?? resolve(import.meta.dirname, "../../web/dist");
-  const app = new OpenAPIHono<{ Bindings: HttpBindings }>({
+  const app: App = new OpenAPIHono<{ Bindings: HttpBindings }>({
     defaultHook: (result, c) => {
       if (!result.success)
         return c.json(
@@ -211,15 +70,18 @@ export function createApp(deps: AppDeps) {
     const path = requestPath(c.req.url);
     let status = 500;
     try {
-      for (const [key, value] of Object.entries(securityHeaders))
-        c.header(key, value);
       const denied = checkAccess(c, deps);
       if (denied) {
         status = denied.status;
-        return denied;
+        return finish(denied, path);
       }
       await next();
       status = c.res.status;
+      c.res = finish(c.res, path);
+    } catch (error) {
+      const handled = handleError(error, deps, log);
+      status = handled.status;
+      return finish(handled, path);
     } finally {
       writeLog(log, {
         method: c.req.method,
@@ -242,39 +104,10 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
-  app.openapi(healthRoute, (c) => c.json({ ok: true as const }, 200));
-  app.openapi(statusRoute, (c) =>
-    c.json(
-      {
-        version: deps.version,
-        dataMode: deps.dataMode,
-        plaidKeysSet: deps.plaidKeysSet,
-        secretKeySet: deps.secretKeySet,
-        today: deps.today(),
-      },
-      200,
-    ),
-  );
-  app.openapi(accountsRoute, (c) => {
-    const query = c.req.valid("query");
-    return c.json(
-      listAccounts(deps.db, {
-        cursor: query.cursor,
-        limit: query.limit ?? 50,
-      }),
-      200,
-    );
-  });
-  app.openapi(groupsRoute, (c) => {
-    const query = c.req.valid("query");
-    return c.json(
-      listCategoryGroups(deps.db, {
-        cursor: query.cursor,
-        limit: query.limit ?? 50,
-      }),
-      200,
-    );
-  });
+  registerHealth(app);
+  registerStatus(app, deps);
+  registerAccounts(app, deps);
+  registerCategories(app, deps);
 
   app.all("/mcp", (c) =>
     c.json(errorBody("not_found", "MCP is not available yet."), 404),
@@ -295,25 +128,52 @@ export function createApp(deps: AppDeps) {
     c.json(errorBody("not_found", "That path does not exist."), 404),
   );
   app.onError((error, c) => {
-    if (error instanceof ApiError)
-      return c.json(error.body, error.status as 400);
-    log(
-      JSON.stringify({
-        error: "internal",
-        detail: redactDetail(error, deps.secrets ?? []),
-      }),
-    );
-    return c.json(
-      errorBody("internal", "Something went wrong. Try again."),
-      500,
-    );
+    const handled = handleError(error, deps, log);
+    return finish(handled, requestPath(c.req.url));
   });
 
   return app;
 }
 
-export function openApiDocument(app: OpenAPIHono<{ Bindings: HttpBindings }>) {
+export function openApiDocument(app: App) {
   return app.getOpenAPIDocument(openApiConfig);
+}
+
+function handleError(
+  error: unknown,
+  deps: AppDeps,
+  log: (line: string) => void,
+) {
+  if (error instanceof ApiError)
+    return Response.json(error.body, { status: error.status });
+  if (error instanceof HTTPException)
+    return Response.json(httpError(error.status), { status: error.status });
+  log(
+    JSON.stringify({
+      error: "internal",
+      detail: redactDetail(error, deps.secrets ?? []),
+    }),
+  );
+  return Response.json(
+    errorBody("internal", "Something went wrong. Try again."),
+    { status: 500 },
+  );
+}
+
+function finish(response: Response, path: string) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(securityHeaders))
+    headers.set(key, value);
+  if (path.startsWith("/api")) headers.set("Cache-Control", "no-store");
+  else if (path.startsWith("/assets/") || path.startsWith("/fonts/"))
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  else if ((headers.get("content-type") ?? "").includes("text/html"))
+    headers.set("Cache-Control", "no-cache");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function checkAccess(
@@ -373,11 +233,11 @@ function peerFrom(c: { env: HttpBindings }) {
 export function clientRoute(path: string, accept: string | undefined) {
   if (path === "/healthz" || path.startsWith("/api") || isMcpPath(path))
     return false;
+  if (path === "/assets" || path.startsWith("/assets/")) return false;
+  if (path === "/fonts" || path.startsWith("/fonts/")) return false;
   const last = path.split("/").pop() ?? "";
   if (last.includes(".")) return false;
-  if (!accept || accept.includes("*/*") || /text\/html/i.test(accept))
-    return true;
-  return false;
+  return Boolean(accept && /text\/html/i.test(accept));
 }
 
 function redactDetail(error: unknown, secrets: readonly string[]) {

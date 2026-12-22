@@ -5,9 +5,6 @@ export type RequestLog = {
   ms: number;
 };
 
-const SECRETISH =
-  /(token|secret|password|authorization|api[_-]?key|plaid|bearer)/i;
-
 export function requestPath(url: string) {
   try {
     return new URL(url).pathname;
@@ -17,9 +14,6 @@ export function requestPath(url: string) {
 }
 
 export function writeLog(log: (line: string) => void, entry: RequestLog) {
+  if (entry.path === "/healthz" && entry.status < 400) return;
   log(JSON.stringify(entry));
-}
-
-export function redact(value: string) {
-  return SECRETISH.test(value) ? "[redacted]" : value;
 }

@@ -111,8 +111,15 @@ export function allowedIPv4(ip: string) {
 export function allowedIPv6(ip: string) {
   const lower = ip.toLowerCase();
   if (lower === "::1") return true;
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-  return false;
+  const first = firstHextet(lower);
+  return first !== null && first >= 0xfc00 && first <= 0xfdff;
+}
+
+function firstHextet(ip: string) {
+  if (ip.startsWith(":")) return 0;
+  const head = ip.split(":")[0] ?? "";
+  if (!/^[0-9a-f]{1,4}$/.test(head)) return null;
+  return Number.parseInt(head, 16);
 }
 
 export function peerAllowed(address: string | undefined) {

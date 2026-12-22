@@ -19,6 +19,8 @@
     "./audit": "./src/audit.ts",
     "./search": "./src/search.ts",
     "./splits": "./src/splits.ts",
-    "./reads": "./src/reads.ts"
+    "./accounts": "./src/accounts.ts",
+    "./categories": "./src/categories.ts",
+    "./cursor": "./src/cursor.ts"
   }
 }

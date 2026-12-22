@@ -51,6 +51,7 @@ test("refuses awkward or foreign Host values", () => {
     "[::1",
     "::1",
     "[fe80::1]",
+    "[fc0::1]",
     "localhost:0",
     "localhost:08420",
     "localhost:99999",

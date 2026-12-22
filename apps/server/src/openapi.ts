@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApp, openApiDocument } from "./app.ts";
@@ -23,15 +24,41 @@ export function buildOpenApi() {
   }
 }
 
-export function writeOpenApi(
+export function writeContract(
   file = resolve(import.meta.dirname, "../../../openapi/openapi.json"),
 ) {
   mkdirSync(resolve(file, ".."), { recursive: true });
-  writeFileSync(file, JSON.stringify(buildOpenApi(), null, 2) + "\n");
+  const doc = buildOpenApi();
+  writeFileSync(file, JSON.stringify(doc, null, 2) + "\n");
+  execFileSync(
+    process.execPath,
+    [
+      resolve(
+        import.meta.dirname,
+        "../../../packages/api-client/generate-schema.mjs",
+      ),
+    ],
+    { stdio: "inherit" },
+  );
+  execFileSync(
+    "corepack",
+    [
+      "pnpm",
+      "exec",
+      "prettier",
+      "--write",
+      file,
+      resolve(
+        import.meta.dirname,
+        "../../../packages/api-client/src/schema.ts",
+      ),
+    ],
+    { stdio: "inherit" },
+  );
 }
 
 if (process.argv[1] && fileURL(process.argv[1]) === import.meta.filename)
-  writeOpenApi();
+  writeContract();
 
 function fileURL(path: string) {
   return resolve(path);
