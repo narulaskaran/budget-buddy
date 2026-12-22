@@ -18,6 +18,7 @@ import { createApp, serve } from "../../apps/server/src/app.ts";
 import { buildDemo, demoPaths, openDemo } from "../../apps/server/src/demo.ts";
 import { open, type Db } from "../../packages/db/src/database.ts";
 import { start } from "../../packages/db/src/storage.ts";
+import { noPlaid } from "./linking.ts";
 
 export interface DemoOptions {
   /** What the server calls today. */
@@ -109,6 +110,7 @@ export async function demoServer({
     webRoot: join(root, "apps/web/dist"),
     log: () => {},
     sync,
+    linking: state === "empty" ? noPlaid(store) : undefined,
   });
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   await once(server, "listening");

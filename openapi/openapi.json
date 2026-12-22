@@ -1265,6 +1265,9 @@
       "Connections": {
         "type": "object",
         "properties": {
+          "demo": {
+            "type": "boolean"
+          },
           "banks": {
             "type": "array",
             "items": {
@@ -1301,6 +1304,7 @@
           }
         },
         "required": [
+          "demo",
           "banks",
           "used",
           "limit",

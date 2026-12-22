@@ -12,6 +12,8 @@ export type {
   BackupCopy,
   Backups,
   CategoryGroup,
+  Connections,
+  LinkResult,
   Page,
   Rule,
   RuleActions,

@@ -12,6 +12,7 @@ import type { BackupService } from "./backups.ts";
 import type { Linking } from "./linking.ts";
 import {
   allowedHost,
+  connectionsHeaders,
   isMcpPath,
   isWrite,
   normalizePath,
@@ -207,8 +208,12 @@ function handleError(
 
 function finish(response: Response, path: string) {
   const headers = new Headers(response.headers);
-  for (const [key, value] of Object.entries(securityHeaders))
-    headers.set(key, value);
+  const own =
+    path === "/connections" &&
+    (headers.get("content-type") ?? "").includes("text/html")
+      ? connectionsHeaders
+      : securityHeaders;
+  for (const [key, value] of Object.entries(own)) headers.set(key, value);
   if (path.startsWith("/api")) headers.set("Cache-Control", "no-store");
   else if (
     (path.startsWith("/assets/") || path.startsWith("/fonts/")) &&

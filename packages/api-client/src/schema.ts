@@ -295,6 +295,7 @@ export type Category = {
 };
 
 export type Connections = {
+  demo: boolean;
   banks: Bank[];
   used: number;
   limit: number;

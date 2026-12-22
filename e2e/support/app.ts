@@ -12,11 +12,18 @@ import { createApp, serve } from "../../apps/server/src/app.ts";
 import { backupService } from "../../apps/server/src/backups.ts";
 import { start } from "../../packages/db/src/storage.ts";
 import { makeTempDir } from "../../tools/temp-run.ts";
+import { noPlaid } from "./linking.ts";
 import { demoServer, type DemoOptions, type DemoServer } from "./demo.ts";
 
 /** Written out here, so loosening the server's policy fails a test. */
 export const CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+/** Connections alone also lets Plaid's window in. */
+export const CONNECTIONS_POLICY =
+  "default-src 'self'; script-src 'self' https://cdn.plaid.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://production.plaid.com https://sandbox.plaid.com; frame-src https://cdn.plaid.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+export const policyOf = (path: string) =>
+  path === "/connections" ? CONNECTIONS_POLICY : CONTENT_SECURITY_POLICY;
 
 type Fixtures = {
   /** A fresh demo server: `await page.goto((await demo()) + "/budgets")`. */
@@ -44,6 +51,7 @@ export const test = base.extend<Fixtures, { origin: string }>({
       const app = createApp({
         db: store.db,
         backups: backupService(store),
+        linking: noPlaid(store),
         today: () => "2026-03-10",
         allowedHosts: [],
         version: "0.0.0",
@@ -123,7 +131,7 @@ export async function open(page: Page, path: string) {
   page.on("pageerror", onError).on("requestfailed", onFailed);
   const response = await page.goto(path);
   expect(response?.headers()["content-security-policy"], `CSP on ${path}`).toBe(
-    CONTENT_SECURITY_POLICY,
+    policyOf(path),
   );
   await page
     .locator("h1")

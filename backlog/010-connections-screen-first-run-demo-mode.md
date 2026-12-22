@@ -1,11 +1,11 @@
 ---
 id: 10
 title: 'Connections screen, first run, demo mode'
-state: active
+state: merged
 depends: [7, 9, 50]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: a092d8fddb9af4d5e11e3fe75ac401389cf28e60
 ---
 
 ## Acceptance

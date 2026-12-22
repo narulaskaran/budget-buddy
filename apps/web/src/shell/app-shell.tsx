@@ -14,6 +14,7 @@ import { lazyPart } from "@/components/ui/lazy-part";
 import { notifyLoadFailure } from "@/components/ui/toast";
 import { setTheme } from "@/theme/theme";
 import { cn } from "@/lib/utils";
+import { DemoTag } from "./demo-tag.tsx";
 import { screens, type Screen } from "./nav.ts";
 import { useShortcuts } from "./shortcuts.ts";
 import { ThemeIcon, ThemeMenu, themeOptions } from "./theme-menu.tsx";
@@ -102,6 +103,9 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           ))}
         </ul>
         <ul className="mt-auto flex flex-col gap-0.5 pt-3">
+          <li className="mb-1 empty:hidden">
+            <DemoTag className="w-full max-lg:px-1 max-lg:text-micro" />
+          </li>
           <SideLink screen={screens[9]} />
           <li className="flex flex-col">
             <ThemeMenu
@@ -289,6 +293,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-2 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden">
           <Brand />
+          <DemoTag className="ml-auto" />
           <IconButton
             label="Search and commands"
             onClick={() => setPalette("open")}

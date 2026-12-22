@@ -242,3 +242,18 @@ export const securityHeaders = {
   "Cross-Origin-Resource-Policy": "same-origin",
   "Cross-Origin-Opener-Policy": "same-origin",
 } as const;
+
+/**
+ * The Connections page alone may load Plaid Link: its script, its frame and
+ * the frame's calls. A bank's own sign-in opens in a window from that frame.
+ */
+export const connectionsHeaders = {
+  ...securityHeaders,
+  "Content-Security-Policy": securityHeaders["Content-Security-Policy"]
+    .replace("script-src 'self'", "script-src 'self' https://cdn.plaid.com")
+    .replace(
+      "connect-src 'self'",
+      "connect-src 'self' https://production.plaid.com https://sandbox.plaid.com; frame-src https://cdn.plaid.com",
+    ),
+  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+} as const;
