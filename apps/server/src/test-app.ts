@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import { start } from "@budget-buddy/db/storage";
@@ -10,13 +10,36 @@ afterEach(() => {
   while (pendingClose.length) pendingClose.pop()!();
 });
 
+let template: { db: Buffer; key: Buffer } | undefined;
+
+function getTemplate() {
+  if (template) return template;
+  const dir = makeTempDir("buddy-api-tpl-");
+  try {
+    const file = join(dir, "example.db");
+    const store = start({ file, backups: join(dir, "backups") });
+    store.close();
+    template = {
+      db: readFileSync(file),
+      key: readFileSync(join(dir, "secret.key")),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return template;
+}
+
 export function withApp(
   overrides: Partial<AppDeps> & { seed?: (db: AppDeps["db"]) => void } = {},
 ) {
   const { seed, ...rest } = overrides;
   const dir = makeTempDir("buddy-api-");
+  const file = join(dir, "example.db");
+  const tpl = getTemplate();
+  writeFileSync(file, tpl.db);
+  writeFileSync(join(dir, "secret.key"), tpl.key, { mode: 0o600 });
   const store = start({
-    file: join(dir, "example.db"),
+    file,
     backups: join(dir, "backups"),
   });
   let closed = false;

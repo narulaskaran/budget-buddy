@@ -2,8 +2,8 @@
 // the bundled fonts really do give every digit the same width.
 import { test, expect, open, everyPage } from "./support/app.ts";
 
-for (const path of everyPage) {
-  test(`amounts use tabular figures on ${path}`, async ({ page }) => {
+test("amounts use tabular figures on every page", async ({ page }) => {
+  for (const path of everyPage) {
     await open(page, path);
     const loose = await page.evaluate(() => {
       const amounts = new Set<Element>(
@@ -23,9 +23,9 @@ for (const path of everyPage) {
         )
         .map((el) => el.outerHTML.slice(0, 120));
     });
-    expect(loose).toEqual([]);
-  });
-}
+    expect(loose, path).toEqual([]);
+  }
+});
 
 test("every digit is as wide as every other", async ({ page }) => {
   await open(page, "/gallery");

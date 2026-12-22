@@ -7,15 +7,29 @@ import type { Facts, Transaction, Split } from "@budget-buddy/domain";
 import type { Db } from "../src/database.ts";
 import { ledgerRows } from "../src/ledger.ts";
 
+const insertCache = new WeakMap<
+  Db,
+  Map<string, { run(...params: unknown[]): unknown }>
+>();
+
 export function insert(
   db: Db,
   table: string,
   row: Record<string, string | number | null>,
 ) {
   const names = Object.keys(row);
-  db.prepare(
-    `INSERT INTO ${table}(${names}) VALUES(${names.map(() => "?")})`,
-  ).run(...Object.values(row));
+  const sql = `INSERT INTO ${table}(${names}) VALUES(${names.map(() => "?")})`;
+  let bySql = insertCache.get(db);
+  if (!bySql) {
+    bySql = new Map();
+    insertCache.set(db, bySql);
+  }
+  let stmt = bySql.get(sql);
+  if (!stmt) {
+    stmt = db.prepare(sql) as { run(...params: unknown[]): unknown };
+    bySql.set(sql, stmt);
+  }
+  stmt.run(...Object.values(row));
 }
 
 export const transactionRow = (t: Transaction) => ({

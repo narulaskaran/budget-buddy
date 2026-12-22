@@ -1,5 +1,13 @@
 // Full-page pictures for people to judge, written to test-results/screenshots.
-import { test, expect, open, gallery, sample } from "./support/app.ts";
+import {
+  test,
+  expect,
+  open,
+  settled,
+  gallery,
+  sample,
+  waitForTransitions,
+} from "./support/app.ts";
 
 const pages = [
   { name: "shell", path: "/transactions" },
@@ -40,7 +48,8 @@ for (const look of looks) {
           width: look.width,
           height: Math.max(height, look.height),
         });
-        await page.waitForTimeout(400);
+        await waitForTransitions(page);
+        await settled(page);
         await page.screenshot({
           path: `test-results/screenshots/${name}-${look.name}.png`,
         });

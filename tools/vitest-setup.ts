@@ -40,8 +40,10 @@ export default function setup() {
       tag,
       new Set(),
       "BB_VITEST_TAG",
-      // Vitest tears down its own watchdog process after globalSetup teardown returns.
-      (p) => p.cmdline === "vitest-watchdog",
+      // Vitest tears down its own watchdog and worker pool after globalSetup teardown returns.
+      (p) =>
+        p.cmdline === "vitest-watchdog" ||
+        p.cmdline.includes("/vitest/dist/workers/"),
     );
   };
 }

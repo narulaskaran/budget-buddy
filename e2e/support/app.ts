@@ -133,6 +133,25 @@ export async function settled(page: Page) {
   ).toEqual([]);
 }
 
+/** Wait two frames and let any finite CSS transitions/animations finish. */
+export async function waitForTransitions(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(r)),
+    );
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === "running" &&
+            a.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map((a) => a.finished.catch(() => {})),
+    );
+  });
+}
+
 /** Violations recorded since the last navigation. */
 export const cspViolations = (page: Page) =>
   page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);

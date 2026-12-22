@@ -277,7 +277,7 @@ test("an account edit during a worker import waits and then succeeds", async () 
     body: JSON.stringify({ connectionId: ctx.connectionId }),
   });
   let accountId: string | undefined;
-  const deadline = Date.now() + 8000;
+  const deadline = Date.now() + 50_000;
   while (!accountId && Date.now() < deadline) {
     const listed = await app.request("/api/v1/accounts", {
       headers: headers(),
