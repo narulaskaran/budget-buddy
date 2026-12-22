@@ -1,11 +1,11 @@
 ---
 id: 2
 title: 'Factory CLI, tested on a throwaway repo: failing gate, stale base, wrong commit, same-provider verifier, interrupted merge'
-state: active
+state: merged
 depends: []
 builder: grok-4.7
-verifier:
-commit:
+verifier: gemini-4-neon
+commit: 4b0394bd0787843d8b1beffda248331cfaf71b53
 ---
 
 ## Acceptance

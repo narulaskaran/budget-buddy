@@ -1,0 +1,8 @@
+{
+  "gates": [
+    "corepack pnpm install --frozen-lockfile",
+    "corepack pnpm check:full",
+    "corepack pnpm check:release"
+  ],
+  "artifacts": ["test-results", "playwright-report"]
+}
