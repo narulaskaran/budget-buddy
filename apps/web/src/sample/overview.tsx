@@ -39,10 +39,12 @@ const suggestions: Record<string, CategoryId> = {
   books: "fun",
   fuel: "transport",
 };
-const queue: ReviewItem[] = ["zelle", "books", "coffee", "fuel"].map((id) => ({
-  txn: transactions.find((t) => t.id === id)!,
-  suggested: suggestions[id] && categories[suggestions[id]],
-}));
+const queue: ReviewItem[] = ["roommate", "books", "coffee", "fuel"].map(
+  (id) => ({
+    txn: transactions.find((t) => t.id === id)!,
+    suggested: suggestions[id] && categories[suggestions[id]],
+  }),
+);
 
 const pressured: CategoryId[] = ["fun", "transport", "groceries"];
 
@@ -71,7 +73,7 @@ export default function SampleOverview() {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
 
   const items = query.data?.filter((item) => !answers[item.txn.id]);
-  const asSpending = answers.zelle === "spending";
+  const asSpending = answers.roommate === "spending";
   const figures = monthFigures(asSpending);
   const day = figures.day;
 

@@ -27,6 +27,7 @@ export function CategoryMark({
   return (
     <span
       aria-hidden="true"
+      data-category=""
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full leading-none",
         size === "md" ? "size-10 text-[1.125rem]" : "size-7 text-small",
@@ -54,6 +55,7 @@ export function CategoryChip({
 }) {
   return (
     <span
+      data-category=""
       className={cn(
         "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-small font-medium",
         !category && "border border-dashed border-control text-ink-2",

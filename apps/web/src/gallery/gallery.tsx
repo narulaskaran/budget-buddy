@@ -71,7 +71,7 @@ const rows: { state: string; txn: Txn }[] = [
   { state: "Needs review", txn: by("coffee") },
   { state: "Refund", txn: by("refund") },
   { state: "Income", txn: by("pay") },
-  { state: "Transfer", txn: { ...by("zelle"), needsReview: false } },
+  { state: "Transfer", txn: { ...by("roommate"), needsReview: false } },
   {
     state: "Excluded",
     txn: { ...by("cinema"), id: "excluded", excluded: true },
@@ -492,7 +492,6 @@ export default function Gallery() {
                 summary="Monthly spending from October to March: groceries, dining out and getting around. Dining out fell from $528 in December to $298 in March."
                 series={trends.map((t) => ({
                   name: t.category.name,
-                  color: t.category.color,
                   cents: t.cents,
                 }))}
               />
@@ -510,22 +509,40 @@ export default function Gallery() {
               </Panel>
             </Case>
           </div>
+          <Case name="Nothing to chart">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Panel className="p-4">
+                <InOutChart months={[]} />
+              </Panel>
+              <Panel className="p-4">
+                <DonutChart slices={[]} label="Everyday spending" />
+              </Panel>
+              <Panel className="p-4">
+                <TrendChart months={[]} series={[]} summary="No trends yet." />
+              </Panel>
+              <Panel className="p-4">
+                <SankeyChart
+                  nodes={[]}
+                  links={[]}
+                  summary="No cash flow yet."
+                  height={240}
+                />
+              </Panel>
+            </div>
+          </Case>
           <Case name="Cash flow">
             <Panel className="p-4">
               <SankeyChart
                 summary="March so far: $5,000 of income. $1,500 to rent, $121.40 groceries, $88 getting around, $58 fun, $37.60 dining out, $12 subscriptions, and $3,183 not yet spent."
                 nodes={[
-                  { name: "Income", color: "other" },
-                  { name: "Rent", color: categories.rent.color },
-                  { name: "Groceries", color: categories.groceries.color },
-                  { name: "Getting around", color: categories.transport.color },
-                  { name: "Fun", color: categories.fun.color },
-                  { name: "Dining out", color: categories.dining.color },
-                  {
-                    name: "Subscriptions",
-                    color: categories.subscriptions.color,
-                  },
-                  { name: "Not spent", color: "other" },
+                  { name: "Income", neutral: true },
+                  { name: "Not spent", neutral: true },
+                  { name: "Rent" },
+                  { name: "Groceries" },
+                  { name: "Getting around" },
+                  { name: "Fun" },
+                  { name: "Dining out" },
+                  { name: "Subscriptions" },
                 ]}
                 links={[
                   { from: "Income", to: "Not spent", cents: 318300 },

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 export function Panel({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
+      data-panel=""
       className={cn(
         "rounded-panel border border-(--panel-edge) bg-surface shadow-panel",
         className,

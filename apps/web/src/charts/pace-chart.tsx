@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { shortDate } from "@/lib/date";
 import { compactMoney, formatMoney } from "@/lib/money";
 import { Chart } from "./chart.tsx";
-import type { ChartTheme } from "./theme.ts";
+import { slot, type ChartTheme } from "./theme.ts";
 
 export interface PaceProps {
   /** YYYY-MM. */
@@ -47,7 +47,7 @@ export function PaceChart(props: PaceProps) {
         grid: {
           left: 4,
           right: narrow ? 12 : 16,
-          top: 28,
+          top: 36,
           bottom: 4,
           containLabel: true,
         },
@@ -91,7 +91,7 @@ export function PaceChart(props: PaceProps) {
           splitNumber: 3,
           axisLabel: {
             ...t.axisText,
-            formatter: (v: number) => compactMoney(v * 100),
+            formatter: (v: number) => compactMoney(Math.round(v)),
           },
           splitLine: { lineStyle: { color: t.grid } },
         },
@@ -99,7 +99,7 @@ export function PaceChart(props: PaceProps) {
           {
             name: "Even pace",
             type: "line",
-            data: pace.map((c) => c / 100),
+            data: pace,
             symbol: "none",
             lineStyle: { color: t.ink3, width: 1.5, type: [5, 4] },
             emphasis: { disabled: true },
@@ -111,7 +111,8 @@ export function PaceChart(props: PaceProps) {
               fontSize: 12,
               align: "right",
               verticalAlign: "bottom",
-              offset: [-4, -4],
+              // Clear of the line it names.
+              offset: [0, -10],
             },
           },
           {
@@ -120,9 +121,9 @@ export function PaceChart(props: PaceProps) {
             data: days.map((d) => {
               const cents = spentCents[d - 1];
               if (cents === undefined) return null;
-              if (d !== today) return cents / 100;
+              if (d !== today) return cents;
               return {
-                value: cents / 100,
+                value: cents,
                 symbol: "circle",
                 symbolSize: 13,
                 itemStyle: {
@@ -148,13 +149,13 @@ export function PaceChart(props: PaceProps) {
             showSymbol: true,
             showAllSymbol: true,
             lineStyle: {
-              color: t.color(1),
+              color: t.color(slot(0)),
               width: 2.75,
               cap: "round",
               join: "round",
             },
-            itemStyle: { color: t.color(1) },
-            areaStyle: { color: t.color(1), opacity: 0.11 },
+            itemStyle: { color: t.color(slot(0)) },
+            areaStyle: { color: t.color(slot(0)), opacity: 0.11 },
             z: 3,
           },
         ],
@@ -165,9 +166,19 @@ export function PaceChart(props: PaceProps) {
 
   return (
     <Chart
+      kind="pace"
+      empty={
+        today === 0
+          ? "Your spending pace appears after the month’s first day."
+          : undefined
+      }
       height={height}
       option={option}
-      summary={`Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month.`}
+      summary={
+        today === 0
+          ? "Spending pace: nothing yet this month."
+          : `Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month.`
+      }
       data={{
         columns: ["Day", "Spent so far", "Even pace"],
         rows: spentCents.map((cents, i) => [

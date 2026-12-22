@@ -34,14 +34,14 @@
   --focus: #2457d6;
   --scrim: rgb(20 32 58 / 0.36);
 
-  --chart-1: #2a6fdb;
-  --chart-2: #c75a0f;
-  --chart-3: #0a8f7a;
+  --chart-1: #0083f6;
+  --chart-2: #c75a00;
+  --chart-3: #008f7a;
   --chart-4: #b08200;
-  --chart-5: #c23f7d;
-  --chart-6: #4f7d16;
-  --chart-7: #7652c9;
-  --chart-8: #c23a32;
+  --chart-5: #c33f7e;
+  --chart-6: #517d15;
+  --chart-7: #7850c6;
+  --chart-8: #c23933;
   --chart-other: #8a8478;
   --chart-grid: #e9e4da;
 
@@ -83,15 +83,15 @@
   --focus: #90b5ff;
   --scrim: rgb(3 6 16 / 0.66);
 
-  --chart-1: #4a8fe8;
-  --chart-2: #d9722b;
-  --chart-3: #12a594;
-  --chart-4: #bb9316;
+  --chart-1: #3476ed;
+  --chart-2: #d87228;
+  --chart-3: #00a594;
+  --chart-4: #b9941c;
   --chart-5: #e0619a;
-  --chart-6: #6b9e2e;
-  --chart-7: #9a7ee6;
-  --chart-8: #e0605a;
-  --chart-other: #6f7a96;
+  --chart-6: #6c9f30;
+  --chart-7: #a787e7;
+  --chart-8: #e16059;
+  --chart-other: #717a90;
   --chart-grid: #1f2945;
 
   /* Depth at night comes from lighter surfaces and a lit top edge. */
@@ -153,6 +153,7 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);
+  --color-skeleton: var(--skeleton);
   --color-raised: var(--raised);
   --color-hover: var(--hover);
   --color-ink: var(--ink);

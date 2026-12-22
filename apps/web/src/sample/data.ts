@@ -85,7 +85,7 @@ export const transactions: Txn[] = [
   txn("shop-2", "2026-03-09", "Maple Market", -3500, "groceries", {
     pending: true,
   }),
-  txn("zelle", "2026-03-09", "Zelle to Sam Rivera", -4500, null, {
+  txn("roommate", "2026-03-09", "Transfer to roommate", -4500, null, {
     ...checking,
     transfer: true,
     needsReview: true,
@@ -129,7 +129,7 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /**
  * The month's figures from the rows above. `asSpending` says the unanswered
- * Zelle was spending, which then counts like any other purchase.
+ * transfer to the roommate was spending, which then counts like any other purchase.
  */
 export function monthFigures(asSpending = false) {
   const spend = transactions.filter(

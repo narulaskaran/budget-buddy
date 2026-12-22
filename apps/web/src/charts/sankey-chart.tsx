@@ -1,12 +1,12 @@
 import { useCallback } from "react";
 import { formatMoney } from "@/lib/money";
-import type { ChartColor } from "@/types";
 import { Chart } from "./chart.tsx";
-import { escapeHtml, type ChartTheme } from "./theme.ts";
+import { escapeHtml, slot, type ChartTheme } from "./theme.ts";
 
 export interface FlowNode {
   name: string;
-  color: ChartColor;
+  /** Not a category (income, what is left): drawn grey. */
+  neutral?: boolean;
 }
 export interface FlowLink {
   from: string;
@@ -14,10 +14,13 @@ export interface FlowLink {
   cents: number;
 }
 
-/** Where the money came from and where it went. */
+/**
+ * Where the money came from and where it went. Categories take palette colours
+ * in the order given; grey nodes are drawn above them.
+ */
 export function SankeyChart({
-  nodes,
-  links,
+  nodes: all,
+  links: flows,
   summary,
   height = 340,
 }: {
@@ -26,13 +29,20 @@ export function SankeyChart({
   summary: string;
   height?: number;
 }) {
+  const links = flows.filter((l) => l.cents > 0);
+  const used = new Set(links.flatMap((l) => [l.from, l.to]));
+  // Grey is only known to stay apart from the first colour, so it goes first.
+  const nodes = [
+    ...all.filter((n) => n.neutral && used.has(n.name)),
+    ...all.filter((n) => !n.neutral && used.has(n.name)),
+  ];
   const totalOf = useCallback(
     (name: string) => {
       const sum = (key: "from" | "to") =>
         links.reduce((n, l) => (l[key] === name ? n + l.cents : n), 0);
       return Math.max(sum("from"), sum("to"));
     },
-    [links],
+    [flows],
   );
   const option = useCallback(
     (t: ChartTheme, width: number) => {
@@ -57,7 +67,7 @@ export function SankeyChart({
             data: { source: string; target: string; value: number };
           }) =>
             p.dataType === "edge"
-              ? `${escapeHtml(p.data.source)} → ${escapeHtml(p.data.target)}<br><b>${formatMoney(Math.round(p.data.value * 100))}</b>`
+              ? `${escapeHtml(p.data.source)} → ${escapeHtml(p.data.target)}<br><b>${formatMoney(p.data.value)}</b>`
               : `${escapeHtml(p.name)}<br><b>${formatMoney(totalOf(p.name))}</b>`,
         },
         series: [
@@ -71,10 +81,14 @@ export function SankeyChart({
             nodeGap: narrow ? 18 : 20,
             draggable: false,
             emphasis: { focus: "adjacency" },
+            // Keep the order given: it decides which colours are neighbours.
+            layoutIterations: 0,
             data: nodes.map((n) => ({
               name: n.name,
               itemStyle: {
-                color: n.color === "other" ? t.ink3 : t.color(n.color),
+                color: n.neutral
+                  ? t.color("other")
+                  : t.color(slot(nodes.filter((m) => !m.neutral).indexOf(n))),
                 borderWidth: 0,
                 borderRadius: 3,
               },
@@ -82,7 +96,7 @@ export function SankeyChart({
             links: links.map((l) => ({
               source: l.from,
               target: l.to,
-              value: l.cents / 100,
+              value: l.cents,
             })),
             lineStyle: { color: "target", opacity: 0.42, curveness: 0.5 },
             label: {
@@ -106,10 +120,16 @@ export function SankeyChart({
         ],
       };
     },
-    [nodes, links, totalOf],
+    [all, flows, totalOf],
   );
   return (
     <Chart
+      kind="sankey"
+      empty={
+        links.length === 0
+          ? "Cash flow appears once money has moved."
+          : undefined
+      }
       height={height}
       summary={summary}
       option={option}

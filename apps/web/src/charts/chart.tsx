@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/theme/theme";
-import { readChartTheme, type ChartTheme } from "./theme.ts";
+import { chartTheme, type ChartTheme } from "./theme.ts";
 
 type Library = typeof import("./echarts.ts");
 let library: Promise<Library> | undefined;
@@ -13,6 +13,9 @@ const load = () =>
     library = undefined;
     throw error;
   }));
+
+/** What is drawn; tests find their way round the SVG by it. */
+export type ChartKind = "pace" | "trend" | "in-out" | "donut" | "sankey";
 
 export interface ChartData {
   columns: string[];
@@ -33,6 +36,8 @@ export interface ChartProps {
  * use, theme from tokens, and a table twin.
  */
 export function Chart({
+  kind,
+  empty,
   summary,
   data,
   height = 240,
@@ -41,6 +46,9 @@ export function Chart({
   children,
   listed,
 }: ChartProps & {
+  kind: ChartKind;
+  /** There is nothing to draw: say what will be here instead. */
+  empty?: string;
   /** The same figures are already listed beside the chart, so no table twin. */
   listed?: boolean;
   option: (theme: ChartTheme, width: number) => EChartsCoreOption;
@@ -54,10 +62,12 @@ export function Chart({
   const theme = useTheme();
   const build = useRef(option);
   build.current = option;
-  const redraw = useRef<() => void>(undefined);
+  const redraw = useRef<(animate?: boolean) => void>(undefined);
+  const drawnTheme = useRef(theme);
   const tableId = useId();
 
   useEffect(() => {
+    if (empty) return;
     let disposed = false;
     let dispose: (() => void) | undefined;
     setState("loading");
@@ -66,10 +76,18 @@ export function Chart({
         const element = host.current;
         if (disposed || !element) return;
         const chart = init(element, null, { renderer: "svg" });
-        redraw.current = () => {
-          const next = build.current(readChartTheme(), element.clientWidth);
+        redraw.current = (animate = true) => {
+          const colours = chartTheme();
+          // Halos and gaps are painted in whatever the chart sits on.
+          const behind = element.closest("[data-panel]")
+            ? colours.surface
+            : colours.bg;
+          const next = build.current(
+            { ...colours, surface: behind },
+            element.clientWidth,
+          );
           element.dataset.animation = String(next.animation ?? true);
-          chart.setOption(next, true);
+          chart.setOption(animate ? next : { ...next, animation: false }, true);
         };
         redraw.current();
         let width = element.clientWidth;
@@ -80,8 +98,9 @@ export function Chart({
           redraw.current?.();
         });
         observer.observe(element);
-        // Labels are measured with the font, so draw again once it is in.
-        void document.fonts.ready.then(() => !disposed && redraw.current?.());
+        // Labels are measured with the font: draw again only if it wasn't in.
+        if (!document.fonts.check('600 12px "Instrument Sans"'))
+          void document.fonts.ready.then(() => !disposed && redraw.current?.());
         dispose = () => {
           observer.disconnect();
           chart.dispose();
@@ -95,10 +114,41 @@ export function Chart({
       disposed = true;
       dispose?.();
     };
-  }, [attempt]);
+  }, [attempt, empty]);
 
-  // Redraw on new data or a theme change.
-  useEffect(() => redraw.current?.(), [option, theme]);
+  // Redraw on new data or a theme change. A theme change must be instant.
+  useEffect(() => {
+    redraw.current?.(drawnTheme.current === theme);
+    drawnTheme.current = theme;
+  }, [option, theme]);
+
+  if (empty)
+    return (
+      <div
+        data-chart="empty"
+        data-kind={kind}
+        className={cn(
+          "flex flex-col items-center justify-center gap-1 rounded-control border border-dashed border-line-strong px-4 text-center",
+          className,
+        )}
+        style={{ height }}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 96 40"
+          className="mb-2 h-10 w-24 fill-skeleton"
+        >
+          <rect x="6" y="20" width="14" height="18" rx="3" />
+          <rect x="30" y="10" width="14" height="28" rx="3" />
+          <rect x="54" y="26" width="14" height="12" rx="3" />
+          <rect x="78" y="4" width="14" height="34" rx="3" />
+        </svg>
+        <p className="font-serif text-heading font-[560]">
+          Nothing to chart yet
+        </p>
+        <p className="max-w-[36ch] text-small text-ink-3">{empty}</p>
+      </div>
+    );
 
   return (
     <figure className={cn("chart-frame m-0 min-w-0", className)}>
@@ -108,6 +158,7 @@ export function Chart({
           role="img"
           aria-label={summary}
           data-chart={state}
+          data-kind={kind}
           className="absolute inset-0"
         />
         {state === "loading" && (
@@ -164,8 +215,9 @@ export function Chart({
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((row) => (
-                  <tr key={row[0]} className="border-t border-line">
+                {data.rows.map((row, line) => (
+                  // Labels can repeat; the position cannot.
+                  <tr key={line} className="border-t border-line">
                     {row.map((cell, index) =>
                       index ? (
                         <td key={index} className="px-3 py-1.5 text-right">

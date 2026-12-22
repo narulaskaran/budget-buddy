@@ -76,7 +76,7 @@ const facts = (asSpending: boolean): Facts => ({
 });
 
 describe.each([false, true])(
-  "sample month, Zelle as spending: %s",
+  "sample month, roommate transfer as spending: %s",
   (answer) => {
     const summary = monthSummary(facts(answer), { asOf: TODAY });
     const figures = monthFigures(answer);

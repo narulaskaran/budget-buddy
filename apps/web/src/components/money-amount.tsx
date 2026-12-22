@@ -78,14 +78,9 @@ export function MoneyAmount({
         kind === "flow" && cents > 0 && !neutral && "text-good",
       )}
     >
-      {kind === "flow" ? (
-        <>
-          <span aria-hidden="true">{figure}</span>
-          <span className="sr-only">{spokenMoney(cents, kind)}</span>
-        </>
-      ) : (
-        figure
-      )}
+      {/* Symbols read badly aloud, so the sign is spoken in words. */}
+      <span aria-hidden="true">{figure}</span>
+      <span className="sr-only">{spokenMoney(cents, kind)}</span>
     </span>
   );
 }

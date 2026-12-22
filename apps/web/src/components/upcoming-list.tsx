@@ -44,8 +44,7 @@ export function UpcomingList({
                 {bill.name}
               </span>
               <span className="block truncate text-small text-ink-3">
-                <span aria-hidden="true">{bill.category.emoji} </span>
-                Due {dueIn(bill.date, today)}
+                Due {dueIn(bill.date, today)} · {bill.category.name}
               </span>
             </span>
             <MoneyAmount cents={bill.cents} size="row" />

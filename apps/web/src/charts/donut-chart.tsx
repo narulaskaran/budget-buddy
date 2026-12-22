@@ -1,16 +1,20 @@
 import { useCallback } from "react";
 import { MoneyAmount } from "@/components/money-amount";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, UNKNOWN } from "@/lib/money";
 import type { Category } from "@/types";
 import { Chart } from "./chart.tsx";
-import { escapeHtml, type ChartTheme } from "./theme.ts";
+import { escapeHtml, fold, SLOTS, slot, type ChartTheme } from "./theme.ts";
 
 export interface Slice {
-  category: Category;
+  category: Pick<Category, "id" | "name">;
   cents: number;
 }
 
-/** Part of a whole, with the list beside it doing the labelling. */
+/**
+ * Part of a whole, with the list beside it doing the labelling. Colours follow
+ * the order of the slices. Refunds can leave a category at or below zero: it is
+ * listed, but has no part of the ring.
+ */
 export function DonutChart({
   slices,
   label,
@@ -18,8 +22,23 @@ export function DonutChart({
   slices: Slice[];
   label: string;
 }) {
+  const positive = slices.filter((s) => s.cents > 0);
+  const parts = fold(positive, (rest) => ({
+    category: { id: "other", name: "Other" },
+    cents: rest.reduce((sum, s) => sum + s.cents, 0),
+  }));
+  const colour = (index: number) =>
+    positive.length > SLOTS && index === SLOTS - 1 ? "other" : slot(index);
+  const listed = [
+    ...parts.map((s, i) => ({ ...s, colour: colour(i) })),
+    ...slices
+      .filter((s) => s.cents <= 0)
+      .map((s) => ({ ...s, colour: undefined })),
+  ];
   const total = slices.reduce((sum, s) => sum + s.cents, 0);
-  const share = (cents: number) => `${Math.round((cents / total) * 100)}%`;
+  const whole = positive.reduce((sum, s) => sum + s.cents, 0);
+  const share = (cents: number) =>
+    cents > 0 && whole > 0 ? `${Math.round((cents / whole) * 100)}%` : UNKNOWN;
   const option = useCallback(
     (t: ChartTheme) => ({
       ...t.base,
@@ -27,7 +46,7 @@ export function DonutChart({
         ...t.tooltip,
         trigger: "item",
         formatter: ({ dataIndex }: { dataIndex: number }) => {
-          const s = slices[dataIndex]!;
+          const s = parts[dataIndex]!;
           return `<b>${escapeHtml(s.category.name)}</b><br>${formatMoney(s.cents)}`;
         },
       },
@@ -35,13 +54,13 @@ export function DonutChart({
         {
           type: "pie",
           radius: ["68%", "94%"],
-          padAngle: 1.5,
+          padAngle: parts.length > 1 ? 1.5 : 0,
           itemStyle: { borderRadius: 5 },
           label: { show: false },
-          data: slices.map((s) => ({
+          data: parts.map((s, i) => ({
             name: s.category.name,
-            value: s.cents / 100,
-            itemStyle: { color: t.color(s.category.color) },
+            value: s.cents,
+            itemStyle: { color: t.color(colour(i)) },
           })),
         },
       ],
@@ -52,14 +71,20 @@ export function DonutChart({
     <div className="@container">
       <div className="flex flex-col items-center gap-4 @xl:flex-row">
         <Chart
+          kind="donut"
+          empty={
+            whole > 0
+              ? undefined
+              : "Where the money went appears with the first purchase."
+          }
           listed
           height={208}
-          className="w-52 shrink-0"
+          className={whole > 0 ? "w-52 shrink-0" : "w-full"}
           option={option}
           summary={`${label}: ${formatMoney(total)} across ${slices.length} categories.`}
           data={{
             columns: ["Category", "Amount", "Share"],
-            rows: slices.map((s) => [
+            rows: listed.map((s) => [
               s.category.name,
               formatMoney(s.cents),
               share(s.cents),
@@ -71,26 +96,34 @@ export function DonutChart({
             <span className="text-micro text-ink-3">{label}</span>
           </div>
         </Chart>
-        <ul className="w-full min-w-0 flex-1">
-          {slices.map((s) => (
-            <li
-              key={s.category.id}
-              className="flex items-center gap-2.5 border-b border-line py-2 last:border-0"
-            >
-              <span
-                aria-hidden="true"
-                className="size-2.5 shrink-0 rounded-[3px]"
-                style={{ background: `var(--chart-${s.category.color})` }}
-              />
-              <span aria-hidden="true">{s.category.emoji}</span>
-              <span className="min-w-0 flex-1 truncate">{s.category.name}</span>
-              <MoneyAmount cents={s.cents} size="row" />
-              <span className="tabular w-10 text-right text-small text-ink-3">
-                {share(s.cents)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {listed.length > 0 && (
+          <ul className="w-full min-w-0 flex-1">
+            {listed.map((s) => (
+              <li
+                key={s.category.id}
+                className="flex items-center gap-2.5 border-b border-line py-2 last:border-0"
+              >
+                <span
+                  aria-hidden="true"
+                  data-swatch={s.colour}
+                  className="size-2.5 shrink-0 rounded-[3px]"
+                  style={
+                    s.colour
+                      ? { background: `var(--chart-${s.colour})` }
+                      : undefined
+                  }
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {s.category.name}
+                </span>
+                <MoneyAmount cents={s.cents} size="row" />
+                <span className="tabular w-10 text-right text-small text-ink-3">
+                  {share(s.cents)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

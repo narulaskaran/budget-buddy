@@ -12,7 +12,7 @@ export function MonthFlow({
 }) {
   const most = Math.max(inCents, outCents, 1);
   const rows = [
-    { label: "In", cents: inCents, fill: "bg-chart-3" },
+    { label: "In", cents: inCents, fill: "bg-chart-1" },
     { label: "Out", cents: outCents, fill: "bg-chart-2" },
   ];
   return (
