@@ -2,7 +2,7 @@
 id: 38
 title: 'Clean-up after the money model'
 state: ready
-depends: [8, 11, 14, 16, 20]
+depends: [8, 11, 14, 16, 20, 21, 50]
 builder:
 verifier:
 commit:
@@ -16,3 +16,7 @@ Small notes from reviews, done together in one sitting. Anything that turns out 
 - `ledgerRows`, `monthTotals` and `categoryTotals` refuse a malformed month or date
 - Typing skips the pairing query when no changed row can pair
 - The mutation check says so when its baseline ran out of memory, and the factory's gate record includes the providers list
+- Holdings of an account in another currency show that currency, not `$`
+- Demo: a clock set back, a failed switch to demo that leaves the lock, and leftover `building-*` folders are handled. `docker-compose.yml` passes `DATA_MODE` on
+- A bill paid every second month isn't read as monthly
+- The test that a timed-out mutation check stops its children waits for the child instead of 1.2 seconds
