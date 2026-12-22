@@ -26,6 +26,7 @@ import {
 } from "./access.ts";
 import { ApiError, errorBody, fieldErrors, httpError } from "./errors.ts";
 import { redactSecrets, requestPath, writeLog } from "./log.ts";
+import { admit, handleMcp } from "./mcp/index.ts";
 import { registerRoutes } from "./routes.ts";
 
 export type AppDeps = {
@@ -137,12 +138,15 @@ export function createApp(deps: AppDeps) {
 
   registerRoutes(app, deps);
 
-  app.all("/mcp", (c) =>
-    c.json(errorBody("not_found", "MCP is not available yet."), 404),
-  );
-  app.all("/mcp/*", (c) =>
-    c.json(errorBody("not_found", "MCP is not available yet."), 404),
-  );
+  app.all("/mcp", async (c) => {
+    // Asked again, since a token may have been removed while a sync finished.
+    const agent = admit(deps.db, c.req.header("authorization"));
+    return agent instanceof Response
+      ? agent
+      : handleMcp(deps, agent, c.req.raw, (error) =>
+          logError(error, deps, log),
+        );
+  });
 
   app.on(["GET", "HEAD"], "/*", serveStatic({ root: webRoot }));
   app.on(["GET", "HEAD"], "/*", async (c, next) => {
@@ -191,6 +195,14 @@ function handleError(
     return Response.json(error.body, { status: error.status });
   if (error instanceof HTTPException)
     return Response.json(httpError(error.status), { status: error.status });
+  logError(error, deps, log);
+  return Response.json(
+    errorBody("internal", "Something went wrong. Try again."),
+    { status: 500 },
+  );
+}
+
+function logError(error: unknown, deps: AppDeps, log: (line: string) => void) {
   log(
     JSON.stringify({
       error: "internal",
@@ -199,10 +211,6 @@ function handleError(
         deps.secrets ?? [],
       ),
     }),
-  );
-  return Response.json(
-    errorBody("internal", "Something went wrong. Try again."),
-    { status: 500 },
   );
 }
 
@@ -214,7 +222,8 @@ function finish(response: Response, path: string) {
       ? connectionsHeaders
       : securityHeaders;
   for (const [key, value] of Object.entries(own)) headers.set(key, value);
-  if (path.startsWith("/api")) headers.set("Cache-Control", "no-store");
+  if (path.startsWith("/api") || isMcpPath(path))
+    headers.set("Cache-Control", "no-store");
   else if (
     (path.startsWith("/assets/") || path.startsWith("/fonts/")) &&
     response.status === 200
@@ -265,7 +274,8 @@ function checkAccess(
         errorBody("forbidden", "This request is not allowed."),
         403,
       );
-    return;
+    const agent = admit(deps.db, c.req.header("authorization"));
+    return agent instanceof Response ? agent : undefined;
   }
   if (!isWrite(c.req.method)) return;
   const origin = parseOrigin(originHeader);

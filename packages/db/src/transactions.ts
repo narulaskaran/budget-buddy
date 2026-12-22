@@ -16,6 +16,7 @@ import {
   type Filter,
 } from "./filters.ts";
 import { splitState } from "./split-store.ts";
+import { suggestionsFor, type Suggestion } from "./suggestions.ts";
 import { tagsFor, type TagRow } from "./tags.ts";
 
 export class TransactionError extends Error {
@@ -249,6 +250,8 @@ export type TransactionDetail = {
   authorizedDate: string | null;
   /** Money that came back against this purchase. */
   refunds: { id: string }[];
+  /** What an agent would file it under, if nobody has answered yet. */
+  suggestion: Suggestion | null;
   history: {
     batchId: string;
     /** When the change was made, ISO 8601. */
@@ -406,6 +409,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
     recurring: recurring ?? null,
     authorizedDate: authorizedDate ?? null,
     refunds,
+    suggestion: suggestionsFor(db, [id]).get(id) ?? null,
     history,
   };
 }

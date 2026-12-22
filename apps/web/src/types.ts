@@ -21,6 +21,13 @@ export interface SplitPart {
   amountCents: number;
 }
 
+/** A category an agent suggests. It counts for nothing until accepted. */
+export interface Suggestion {
+  category: Category;
+  agent: string;
+  reason: string | null;
+}
+
 export interface Txn {
   id: string;
   date: string;
@@ -43,6 +50,7 @@ export interface Txn {
   note?: string;
   /** Category ids this merchant usually gets, the likeliest first. */
   likely?: string[];
+  suggestion?: Suggestion;
   /** Set for amounts that are not in dollars. */
   currency?: string;
 }

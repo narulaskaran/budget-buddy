@@ -342,7 +342,7 @@ test("the review pile is cleared by keyboard alone", async ({
   // The help sheet names every key.
   await page.keyboard.press("h");
   const help = page.getByRole("dialog", { name: "Keyboard help" });
-  await expect(help.locator("dt")).toHaveCount(12);
+  await expect(help.locator("dt")).toHaveCount(13);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
 

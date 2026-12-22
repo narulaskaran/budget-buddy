@@ -33,6 +33,14 @@ export default function Sample(d: Demo) {
           ? -987654321
           : -[4520, 320, 745, 1800, 2200, 8200][i]!,
       category: Object.values(categories)[i % 4]!,
+      ...(i === 1 && {
+        needsReview: true,
+        suggestion: {
+          category: categories.transport,
+          agent: "Claude",
+          reason: "It is a train ticket.",
+        },
+      }),
       excluded: i === 3,
       spreadMonths: i === 5 ? 3 : undefined,
       splits:

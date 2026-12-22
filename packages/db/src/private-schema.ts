@@ -36,6 +36,8 @@ export const tokens = sqliteTable(
       .default(sql`CURRENT_TIMESTAMP`),
     lastUsed: text("last_used"),
     label: text(),
+    /** A revoked token stays, so that what it did keeps its name. */
+    revokedAt: text("revoked_at"),
   },
   () => [
     check(

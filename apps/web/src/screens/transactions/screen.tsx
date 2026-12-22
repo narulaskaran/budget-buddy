@@ -14,10 +14,11 @@ import { useChanges } from "@/lib/changes";
 import { useAccounts, useCategories, useStatus, useTags } from "@/lib/queries";
 import { useSettled } from "@/lib/use-settled";
 import type { Txn } from "@/types";
-import { useLedger, useLikely, useTotals, waiting, type Item } from "./data.ts";
+import { useLedger, useReview, useTotals, waiting, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
 import { Neighbors } from "./neighbors.ts";
 import { FilterEditor, filterFields, type Editing } from "./filters.tsx";
+import { suggestionOf } from "./suggestion.tsx";
 import { Transactions, type Query } from "./view.tsx";
 
 export default function TransactionsScreen() {
@@ -50,7 +51,7 @@ export default function TransactionsScreen() {
   const list = useLedger(query);
   const totals = useTotals(query);
   const queue = useTotals({ needsReview: "1" });
-  const likely = useLikely(review);
+  const waits = useReview(review);
   const changes = useChanges();
 
   const items = useMemo(
@@ -66,6 +67,7 @@ export default function TransactionsScreen() {
     const account = new Map(accounts.data?.map((a) => [a.id, a.name]));
     const txn = (row: Item): Txn => {
       const category = categories.data?.byId.get(row.categoryId ?? "") ?? null;
+      const wait = waits.data?.get(row.id);
       return {
         id: row.id,
         date: row.date,
@@ -91,12 +93,13 @@ export default function TransactionsScreen() {
           : undefined,
         tags: row.tags.map((t) => t.name),
         note: row.notes ?? undefined,
-        likely: likely.data?.get(row.id),
+        likely: wait?.likelyCategories.map((c) => c.id),
+        suggestion: suggestionOf(wait?.suggestion, categories.data?.byId),
         currency: row.currency === "USD" ? undefined : row.currency,
       };
     };
     return visible.map(txn);
-  }, [visible, accounts.data, categories.data, likely.data]);
+  }, [visible, accounts.data, categories.data, waits.data]);
 
   const staleCount =
     totals.isPlaceholderData || asked !== search || totals.data === undefined;

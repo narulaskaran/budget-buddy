@@ -27,11 +27,13 @@ import { PageHeader } from "@/shell/page-header";
 import { isBusy } from "@/shell/shortcuts";
 import { usePhone } from "@/lib/use-media";
 import type { Txn, Category } from "@/types";
+import { SuggestionWords } from "./suggestion";
 import { Content, type Status, row, meta, stack } from "../shared";
 const keys = {
   j: "Next",
   k: "Previous",
   enter: "Mark reviewed",
+  a: "Accept suggestion",
   o: "Own account",
   s: "Spending",
   c: "Category",
@@ -134,6 +136,11 @@ export function Transactions(p: TransactionsProps) {
     if (key === "d") return p.onOpen(current);
     if (current.question && key === "enter") return;
     if (!current.question && ["o", "s"].includes(key)) return;
+    if (key === "a") {
+      const { suggestion } = current;
+      if (suggestion) apply("Category", suggestion.category.id);
+      return;
+    }
     const edit = keys[key as keyof typeof keys] as Edit;
     if (["c", "t", "n"].includes(key)) open(edit);
     else apply(edit);
@@ -326,20 +333,38 @@ export function Transactions(p: TransactionsProps) {
                   ? "Your own account, or spending?"
                   : `${current.category?.name ?? "Uncategorised"} · ${current.account}`}
               </p>
+              {current.suggestion && (
+                <p
+                  data-slot="suggestion"
+                  className="line-clamp-2 text-small text-ink-2"
+                >
+                  <SuggestionWords {...current.suggestion} />
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex w-full gap-1 md:w-auto md:gap-2">
                   {(current.question
                     ? (["o", "s", "c"] as const)
-                    : (["enter", "c", "x"] as const)
-                  ).map((k) => (
+                    : current.suggestion
+                      ? (["a", "enter", "c"] as const)
+                      : (["enter", "c", "x"] as const)
+                  ).map((k, i) => (
                     <Button
                       key={k}
                       size="sm"
                       className="max-md:flex-1 max-md:px-2"
-                      variant={k === "enter" ? "primary" : "secondary"}
+                      variant={
+                        i === 0 && !current.question ? "primary" : "secondary"
+                      }
                       onClick={() => run(k)}
                     >
-                      {keys[k]}
+                      {!current.suggestion
+                        ? keys[k]
+                        : k === "a"
+                          ? "Accept"
+                          : k === "enter"
+                            ? "Keep as is"
+                            : keys[k]}
                       {!phone && (
                         <Kbd className="pointer-coarse:hidden">
                           {k === "enter" ? "↵" : k.toUpperCase()}
@@ -375,7 +400,10 @@ export function Transactions(p: TransactionsProps) {
                     }
                   >
                     {(["d", "t", "n", "x"] as const)
-                      .filter((k) => k !== "x" || current.question)
+                      .filter(
+                        (k) =>
+                          k !== "x" || current.question || current.suggestion,
+                      )
                       .map((k) => (
                         <MenuItem key={k} onSelect={() => run(k)}>
                           {keys[k]}

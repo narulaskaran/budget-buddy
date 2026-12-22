@@ -55,8 +55,8 @@ export function useTotals(query: Address) {
   });
 }
 
-/** What this household usually files each waiting merchant under. */
-export function useLikely(enabled: boolean) {
+/** What each waiting row may be: this household's habits, and any suggestion. */
+export function useReview(enabled: boolean) {
   return useQuery({
     queryKey: keys.review,
     enabled,
@@ -69,9 +69,7 @@ export function useLikely(enabled: boolean) {
           }),
         ),
       );
-      return new Map(
-        items.map((row) => [row.id, row.likelyCategories.map((c) => c.id)]),
-      );
+      return new Map(items.map((row) => [row.id, row]));
     },
   });
 }

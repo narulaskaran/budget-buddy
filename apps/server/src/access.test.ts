@@ -143,7 +143,6 @@ test("undecodable paths are refused on a real socket before routing", async () =
     expect(mcp).toMatch(/ 400 /);
     expect(mcp.toLowerCase()).toContain("cache-control: no-store");
     expect(mcp).toContain('"code":"bad_request"');
-    expect(mcp).not.toContain("MCP is not available yet.");
     const api = await raw(
       address.port,
       "GET /%61pi/v1/items/%FF HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
@@ -164,7 +163,6 @@ test("undecodable paths are refused on a real socket before routing", async () =
       "GET /%256dcp HTTP/1.1\r\nHost: localhost\r\nOrigin: https://example.com\r\nConnection: close\r\n\r\n",
     );
     expect(doubled).toMatch(/ 404 /);
-    expect(doubled).not.toContain("MCP is not available yet.");
     expect(ctx.logs.join("\n")).toContain("[malformed]");
     expect(ctx.logs.join("\n")).not.toContain("%FF");
   } finally {

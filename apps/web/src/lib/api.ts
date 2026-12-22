@@ -51,4 +51,5 @@ export const keys = {
   rules: ["rules"],
   views: ["views"],
   dashboards: ["dashboards"],
+  agents: ["agents"],
 } as const;

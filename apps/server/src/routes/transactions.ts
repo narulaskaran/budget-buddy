@@ -21,7 +21,7 @@ import {
 } from "@budget-buddy/db/transactions";
 import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
-import { ErrorSchema, PageQuery } from "./common.ts";
+import { ErrorSchema, PageQuery, SuggestionSchema } from "./common.ts";
 
 export const FilterQuery = PageQuery.extend({
   filters: z.string().optional(),
@@ -217,6 +217,7 @@ const TransactionDetail = z
       .nullable(),
     authorizedDate: z.string().nullable(),
     refunds: z.array(z.object({ id: z.string() })),
+    suggestion: SuggestionSchema.nullable(),
     history: z.array(
       z.object({
         batchId: z.string(),

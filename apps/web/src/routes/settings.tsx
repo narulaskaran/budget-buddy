@@ -1,3 +1,4 @@
+import { AgentsSection } from "@/components/agents";
 import { BackupsSection } from "@/components/backups";
 import { ExportsSection } from "@/components/exports";
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
@@ -15,6 +16,9 @@ export function SettingsScreen() {
       <div className="flex max-w-2xl flex-col gap-8">
         <Section title="Backups" aside="A copy every day, on your own server.">
           <BackupsSection />
+        </Section>
+        <Section title="Agents" aside="Let an assistant answer for you.">
+          <AgentsSection />
         </Section>
         <Section title="Exports" aside="Your data, in files you can open.">
           <ExportsSection />

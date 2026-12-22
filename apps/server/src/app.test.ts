@@ -195,7 +195,7 @@ test("a route added later is covered by the access seam, including static files"
       ).status,
     ).toBe(404);
     expect((await ctx.app.request("/mcp", { headers: headers() })).status).toBe(
-      404,
+      401,
     );
   } finally {
     ctx.close();

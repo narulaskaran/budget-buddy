@@ -1,5 +1,4 @@
 import {
-  createHash,
   createHmac,
   createCipheriv,
   createDecipheriv,
@@ -12,7 +11,7 @@ import {
   linkSync,
   unlinkSync,
 } from "node:fs";
-import { durable, type Db, write } from "./database.ts";
+import { durable, type Db } from "./database.ts";
 import { flush } from "./files.ts";
 import { dirname } from "node:path";
 
@@ -141,25 +140,5 @@ export function credentials(db: Db, key: Buffer) {
         ? unseal(key, "access:" + connection, value)
         : null;
     },
-    issue(scope: "read" | "suggest" | "write", label: string) {
-      const token = randomBytes(32).toString("base64url");
-      write(db, () =>
-        db
-          .prepare("INSERT INTO mcp_tokens(hash,scope,label) VALUES(?,?,?)")
-          .run(hash(token), scope, label),
-      );
-      return token;
-    },
-    authenticate(token: string) {
-      return write(db, () =>
-        db
-          .prepare(
-            "UPDATE mcp_tokens SET last_used=datetime('now') WHERE hash=? RETURNING id,scope",
-          )
-          .get(hash(token)),
-      );
-    },
   };
 }
-const hash = (value: string) =>
-  createHash("sha256").update(value).digest("hex");

@@ -3,6 +3,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { BackupWarning } from "@/components/backup-warning";
+import { AgentsView } from "@/components/agents";
 import { BackupsView } from "@/components/backups";
 import { InOutChart } from "@/charts/bar-chart";
 import { DonutChart } from "@/charts/donut-chart";
@@ -59,6 +60,7 @@ import {
   trends,
 } from "@/sample/data";
 import { TransactionsArt } from "@/shell/art";
+import { sampleAgents } from "@/sample/agents";
 import { sampleBackups, sampleBackupsNow } from "@/sample/backups";
 import { PageHeader } from "@/shell/page-header";
 import { setTheme, useThemeChoice } from "@/theme/theme";
@@ -172,6 +174,7 @@ const sections = [
   "Filtering",
   "Controls",
   "Overlays",
+  "Agents",
   "Backups",
   "States",
 ];
@@ -794,6 +797,30 @@ export default function Gallery() {
               />
             )}
           </Case>
+        </Group>
+
+        <Group name="Agents">
+          {(
+            [
+              ["Two connected", sampleAgents, false],
+              ["None", [], false],
+              ["Loading", undefined, false],
+              ["Failed", undefined, true],
+            ] as const
+          ).map(([name, agents, failed]) => (
+            <Case key={name} name={name} className="max-w-2xl">
+              <AgentsView
+                agents={agents && [...agents]}
+                failedToLoad={failed}
+                adding={false}
+                origin="http://budget.test"
+                onOpen={() => {}}
+                onAdd={() => {}}
+                onRemove={(agent) => notify(`${agent.name} removed`)}
+                onRetry={() => notify("Trying again")}
+              />
+            </Case>
+          ))}
         </Group>
 
         <Group name="Backups">

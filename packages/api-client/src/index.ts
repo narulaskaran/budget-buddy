@@ -5,6 +5,7 @@ import type { paths, Error as ApiErrorBody } from "./schema.ts";
 export type { paths } from "./schema.ts";
 export type {
   Account,
+  Agent,
   AnalyticsCashFlow,
   AnalyticsCashFlowRequest,
   AnalyticsQuery,
