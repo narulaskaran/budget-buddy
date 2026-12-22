@@ -93,6 +93,10 @@ export function Transactions(p: TransactionsProps) {
   const queue = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [index, move] = useState(0);
+  // The question being asked, by name: rows come and go around it. Undo lets go
+  // of it, so that what comes back is asked again.
+  const held = useRef<string>(undefined);
+  const letGo = useRef(false);
   const [selection, select] = useState<string[] | "all" | null>(null);
   const [sheet, show] = useState<Edit | "Keyboard help" | null>(null);
   // The sheet keeps its words while it slides away.
@@ -100,8 +104,22 @@ export function Transactions(p: TransactionsProps) {
   if (sheet) last.current = sheet;
   const shown = last.current;
   const [value, type] = useState("");
-  const at = Math.max(0, Math.min(index, txns.length - 1));
+  const kept =
+    held.current && !letGo.current
+      ? txns.findIndex((t) => t.id === held.current)
+      : -1;
+  const at = kept < 0 ? Math.max(0, Math.min(index, txns.length - 1)) : kept;
   const current = txns[at];
+  useEffect(() => {
+    if (!current) return;
+    held.current = current.id;
+    if (at !== index) move(at);
+  });
+  function goTo(place: number) {
+    letGo.current = false;
+    held.current = txns[place]?.id;
+    move(place);
+  }
   const total = p.count ?? 0;
   const count = selection === "all" ? total : (selection?.length ?? 0);
   // The queue takes the keys when it opens, which may be before its rows come.
@@ -111,11 +129,12 @@ export function Transactions(p: TransactionsProps) {
       queue.current?.focus({ preventScroll: true });
   }, [ready]);
   function change(q: Partial<Query>) {
-    move(0);
+    goTo(0);
     select(null);
     onQuery({ ...query, ...q });
   }
   function apply(edit: Edit, v?: string) {
+    letGo.current = false;
     if (selection) p.onEdit(selection, edit, v);
     else if (current) p.onEdit([current.id], edit, v);
     show(null);
@@ -129,10 +148,13 @@ export function Transactions(p: TransactionsProps) {
   }
   function run(key: string) {
     if (key === "h") return show("Keyboard help");
-    if (key === "z") return p.onUndo();
+    if (key === "z") {
+      letGo.current = true;
+      return p.onUndo();
+    }
     if (!current || selection) return;
     if (key === "j" || key === "k") {
-      move(Math.max(0, Math.min(txns.length - 1, at + (key === "j" ? 1 : -1))));
+      goTo(Math.max(0, Math.min(txns.length - 1, at + (key === "j" ? 1 : -1))));
       return;
     }
     if (key === "d") return p.onOpen(current);
@@ -470,9 +492,6 @@ export function Transactions(p: TransactionsProps) {
                       <MarkReviewed
                         txn={t}
                         onClick={() => {
-                          // The one being asked about keeps its place.
-                          if (query.review && txns.indexOf(t) < at)
-                            move(at - 1);
                           p.onEdit([t.id], "Mark reviewed");
                         }}
                       />

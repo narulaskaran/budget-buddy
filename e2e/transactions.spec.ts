@@ -400,16 +400,6 @@ test("a row is marked reviewed where it stands, and the next one is ready", asyn
   await page.getByRole("button", { name: "Undo", exact: true }).first().click();
   await expect(bar).toContainText(`${queue.length - 1} left`);
 
-  // One above the question being asked leaves that question where it was.
-  await bar.focus();
-  await page.keyboard.press("j");
-  const asked = page.locator("main [data-selected]");
-  await expect(asked).not.toHaveAttribute("data-txn", queue[0]!.id);
-  const id = await asked.getAttribute("data-txn");
-  await button(queue[0]!.id).click();
-  await expect(bar).toContainText(`${queue.length - 2} left`);
-  await expect(asked).toHaveAttribute("data-txn", id!);
-
   // In the full list only waiting rows have it, and amounts stay in a column.
   await page.goto(url + "/transactions?search=");
   await expect(page.locator("main [data-txn]").first()).toBeVisible();
@@ -419,6 +409,40 @@ test("a row is marked reviewed where it stands, and the next one is ready", asyn
       all.map((el) => Math.round(el.getBoundingClientRect().right)),
     );
   expect(new Set(rights).size).toBe(1);
+});
+
+test("the question being asked stays put when rows around it go", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const [first, second, third, fourth] = await listed(
+    request,
+    url,
+    "needsReview=1",
+  );
+  const button = (id: string) =>
+    page
+      .locator(`main [data-txn="${id}"]`)
+      .getByRole("button", { name: /^Mark reviewed/ });
+  await page.goto(url + "/transactions?review=1");
+  await expect(page.locator("[data-review-bar]")).toBeFocused();
+  await expect(button(fourth!.id)).toBeVisible();
+  await page.keyboard.press("j");
+  const asked = page.locator("main [data-selected]");
+  await expect(asked).toHaveAttribute("data-txn", second!.id);
+
+  // The one above is answered somewhere else, and the list hears of it late.
+  const elsewhere = await request.patch(
+    `${url}/api/v1/transactions/${first!.id}`,
+    { headers: { origin: url }, data: { reviewed: true } },
+  );
+  expect(elsewhere.ok()).toBe(true);
+  await button(third!.id).click();
+  await expect(button(first!.id)).toHaveCount(0);
+  await expect(button(fourth!.id)).toBeVisible();
+  await expect(asked).toHaveAttribute("data-txn", second!.id);
 });
 
 test.describe("on a phone", () => {
