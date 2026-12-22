@@ -1022,8 +1022,10 @@ export function matchBills(
 export function creditFits(t: RecurringTx): boolean {
   if (t.amountCents <= 0 || t.deleted || t.voided) return false;
   if (t.refundOf) return false;
-  if (t.userType === "regular" || t.ruleType === "regular") return false;
   return (
+    // "Spending" said of money in: a share of a bill, paid back.
+    t.userType === "regular" ||
+    t.ruleType === "regular" ||
     t.plaidPrimary === "INCOME" ||
     t.plaidPrimary === "TRANSFER_IN" ||
     t.userType === "income" ||

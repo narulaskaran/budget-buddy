@@ -56,7 +56,9 @@ const money = (cents: number) => formatMoney(cents, "flow");
 const figure = (page: Page, name: string) =>
   page.locator(`[data-figure=${name}] [data-money] > [aria-hidden]`);
 const rows = (page: Page) => page.locator("[data-occurrence]");
-const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
+/** The bill itself: a share of it paid back is a row of its own, a day later. */
+const row = (page: Page, name: string) =>
+  rows(page).filter({ hasText: name }).first();
 // Toasts are dialogs too.
 const dialog = (page: Page) => page.locator(".drawer-popup");
 const toast = (page: Page, text: string) =>

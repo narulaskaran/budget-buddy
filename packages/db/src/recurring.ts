@@ -21,6 +21,7 @@ import {
   merchantKey,
   monthOf,
   RECURRING_INTERVALS,
+  TRANSFER_WINDOW_DAYS,
   nextDueDate,
   occurrenceStatus,
   probablyEnded,
@@ -193,7 +194,35 @@ export function loadTransactions(
   ).map(toTx);
 }
 
+/** Money in that could be a share of a bill, paid back. */
 function loadCredits(db: Db, from: string, to: string): RecurringTx[] {
+  // Money sent from another own account the same week is not from a roommate,
+  // however close its amount. Typing pairs the two only after bills are matched.
+  const sent = new Map<number, { accountId: string; date: string }[]>();
+  for (const row of db
+    .prepare(
+      `SELECT account_id AS accountId, date, -amount_cents AS cents
+       FROM transactions WHERE amount_cents < 0 AND date BETWEEN ? AND ?
+       AND plaid_primary='TRANSFER_OUT' AND deleted_at IS NULL AND voided=0
+       AND coalesce(user_type,rule_type,'transfer')='transfer'`,
+    )
+    .all(
+      addDays(from, -TRANSFER_WINDOW_DAYS),
+      addDays(to, TRANSFER_WINDOW_DAYS),
+    ) as { accountId: string; date: string; cents: number }[]) {
+    const same = sent.get(row.cents);
+    if (same) same.push(row);
+    else sent.set(row.cents, [row]);
+  }
+  const ownMoney = (t: RecurringTx) =>
+    (t.userType ?? t.ruleType) !== "regular" &&
+    sent
+      .get(t.amountCents)
+      ?.some(
+        (other) =>
+          other.accountId !== t.accountId &&
+          Math.abs(daysBetween(other.date, t.date)) <= TRANSFER_WINDOW_DAYS,
+      );
   return (
     db
       .prepare(
@@ -202,7 +231,7 @@ function loadCredits(db: Db, from: string, to: string): RecurringTx[] {
       .all(from, to) as TxRow[]
   )
     .map(toTx)
-    .filter(creditFits);
+    .filter((t) => creditFits(t) && !ownMoney(t));
 }
 
 function bills(db: Db): StoredBill[] {
