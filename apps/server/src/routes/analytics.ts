@@ -140,7 +140,7 @@ const CashFlow = z
   })
   .openapi("AnalyticsCashFlow");
 
-const Overview = z
+export const Overview = z
   .object({
     kind: z.literal("overview"),
     today: date,
@@ -170,6 +170,7 @@ const Overview = z
         dueDate: date,
         amountCents: cents,
         status: z.enum(["expected", "overdue"]),
+        categoryId: z.string().nullable(),
       }),
     ),
     net: z.object({
@@ -180,27 +181,25 @@ const Overview = z
   })
   .openapi("AnalyticsOverview");
 
-const Unusual = z
+export const UnusualItem = z
   .object({
-    kind: z.literal("unusual"),
-    items: z.array(
-      z.object({
-        rule: z.enum([
-          "large-charge",
-          "new-recurring",
-          "price-rise",
-          "category-high",
-        ]),
-        why: z.string(),
-        date,
-        amountCents: cents,
-        usualCents: cents.nullable(),
-        transactionId: z.string().nullable(),
-        recurringId: z.string().nullable(),
-        categoryId: z.string().nullable(),
-      }),
-    ),
+    rule: z.enum([
+      "large-charge",
+      "new-recurring",
+      "price-rise",
+      "category-high",
+    ]),
+    why: z.string(),
+    date,
+    amountCents: cents,
+    usualCents: cents.nullable(),
+    transactionId: z.string().nullable(),
+    recurringId: z.string().nullable(),
+    categoryId: z.string().nullable(),
   })
+  .openapi("UnusualItem");
+const Unusual = z
+  .object({ kind: z.literal("unusual"), items: z.array(UnusualItem) })
   .openapi("AnalyticsUnusual");
 
 const route = createRoute({

@@ -1,0 +1,92 @@
+import { Link, type LinkProps } from "@tanstack/react-router";
+import { monthName, shortMonthName } from "@/lib/date";
+import { formatMoney } from "@/lib/money";
+import { sumLink } from "./free-to-spend.tsx";
+import { MoneyAmount } from "./money-amount.tsx";
+
+/** "Dec, Jan and Feb". */
+export const monthList = (months: readonly string[]) =>
+  new Intl.ListFormat("en-US").format(months.map(shortMonthName));
+
+/**
+ * The answer until there are budgets: what's been spent this month, bills
+ * aside, against what's usual by this day.
+ */
+export function SpentSoFar({
+  month,
+  spentCents,
+  usualByNowCents,
+  averageCents,
+  averageMonths,
+  spent,
+}: {
+  month: string;
+  spentCents: number;
+  /** Null, like the average, until one whole month is behind you. */
+  usualByNowCents: number | null;
+  averageCents: number | null;
+  averageMonths: string[];
+  /** Where the spending is listed. */
+  spent?: LinkProps;
+}) {
+  const gap = usualByNowCents === null ? 0 : usualByNowCents - spentCents;
+  const sum = [
+    { cents: usualByNowCents, label: "usual by now" },
+    { cents: averageCents, label: "usual month" },
+  ];
+  return (
+    <div>
+      <p className="text-body font-medium text-ink-2">
+        {spent ? (
+          <Link {...spent} className="hover:underline">
+            Spent in {monthName(month)}, bills aside
+          </Link>
+        ) : (
+          `Spent in ${monthName(month)}, bills aside`
+        )}
+      </p>
+      <p className="mt-3 -ml-0.5">
+        <MoneyAmount cents={spentCents} size="hero" />
+      </p>
+      <p className="-mt-1.5 text-body text-ink-2">
+        {usualByNowCents === null ? (
+          "After one whole month, you’ll see it against your average."
+        ) : gap === 0 ? (
+          "Exactly what’s usual by now."
+        ) : (
+          <>
+            <strong className="tabular font-semibold text-ink">
+              {formatMoney(Math.abs(gap), "balance", "auto")}{" "}
+              {gap > 0 ? "less" : "more"}
+            </strong>{" "}
+            than usual by now.
+          </>
+        )}
+      </p>
+      {averageCents !== null && (
+        <>
+          <dl
+            aria-label="What it’s compared with"
+            className="mt-4 flex w-fit max-w-full items-stretch gap-6 border-t border-line pt-3"
+          >
+            {sum.map((part) => (
+              <div key={part.label} className="flex flex-col-reverse">
+                <dt className="text-micro text-ink-3">{part.label}</dt>
+                <dd className="tabular text-body font-semibold whitespace-nowrap">
+                  <MoneyAmount cents={part.cents} display="auto" />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-micro text-ink-3">
+            The average of {monthList(averageMonths)}.{" "}
+            <Link to="/budgets" className={`relative ${sumLink}`}>
+              Set a budget
+            </Link>{" "}
+            to see what’s free to spend.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

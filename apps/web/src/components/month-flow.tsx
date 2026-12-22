@@ -25,7 +25,7 @@ export function MonthFlow({
               <span
                 data-mark="fill"
                 className={`grow-x block h-full min-w-0.5 rounded-full ${row.fill}`}
-                style={{ width: `${(row.cents / most) * 100}%` }}
+                style={{ width: `${Math.max(0, (row.cents / most) * 100)}%` }}
               />
             </dd>
             <dd className="text-right">

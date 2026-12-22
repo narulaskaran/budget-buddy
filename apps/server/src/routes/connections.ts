@@ -4,7 +4,7 @@ import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
 import { ErrorSchema } from "./common.ts";
 
-const Bank = z
+export const Bank = z
   .object({
     id: z.string(),
     name: z.string(),

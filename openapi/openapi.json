@@ -507,6 +507,10 @@
                 "status": {
                   "type": "string",
                   "enum": ["expected", "overdue"]
+                },
+                "categoryId": {
+                  "type": "string",
+                  "nullable": true
                 }
               },
               "required": [
@@ -515,7 +519,8 @@
                 "name",
                 "dueDate",
                 "amountCents",
-                "status"
+                "status",
+                "categoryId"
               ]
             }
           },
@@ -694,58 +699,61 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "rule": {
-                  "type": "string",
-                  "enum": [
-                    "large-charge",
-                    "new-recurring",
-                    "price-rise",
-                    "category-high"
-                  ]
-                },
-                "why": {
-                  "type": "string"
-                },
-                "date": {
-                  "type": "string",
-                  "example": "2026-03-01"
-                },
-                "amountCents": {
-                  "type": "integer"
-                },
-                "usualCents": {
-                  "type": "integer",
-                  "nullable": true
-                },
-                "transactionId": {
-                  "type": "string",
-                  "nullable": true
-                },
-                "recurringId": {
-                  "type": "string",
-                  "nullable": true
-                },
-                "categoryId": {
-                  "type": "string",
-                  "nullable": true
-                }
-              },
-              "required": [
-                "rule",
-                "why",
-                "date",
-                "amountCents",
-                "usualCents",
-                "transactionId",
-                "recurringId",
-                "categoryId"
-              ]
+              "$ref": "#/components/schemas/UnusualItem"
             }
           }
         },
         "required": ["kind", "items"]
+      },
+      "UnusualItem": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "large-charge",
+              "new-recurring",
+              "price-rise",
+              "category-high"
+            ]
+          },
+          "why": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-03-01"
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "usualCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "recurringId": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "rule",
+          "why",
+          "date",
+          "amountCents",
+          "usualCents",
+          "transactionId",
+          "recurringId",
+          "categoryId"
+        ]
       },
       "AnalyticsRequest": {
         "oneOf": [
@@ -1599,6 +1607,222 @@
           "estimated",
           "estimatedAccountIds",
           "notice"
+        ]
+      },
+      "OverviewPage": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "example": "2026-03-01"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/MonthSummary"
+          },
+          "pace": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "integer"
+                },
+                "spentCents": {
+                  "type": "integer",
+                  "nullable": true
+                },
+                "ceilingCents": {
+                  "type": "integer",
+                  "nullable": true
+                }
+              },
+              "required": ["day", "spentCents", "ceilingCents"]
+            }
+          },
+          "reviewCount": {
+            "type": "integer"
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "effectiveCents": {
+                  "type": "integer"
+                },
+                "netSpendCents": {
+                  "type": "integer"
+                },
+                "remainingCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "categoryId",
+                "name",
+                "effectiveCents",
+                "netSpendCents",
+                "remainingCents"
+              ]
+            }
+          },
+          "bills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "recurringId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "example": "2026-03-01"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["expected", "overdue"]
+                },
+                "categoryId": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "recurringId",
+                "name",
+                "dueDate",
+                "amountCents",
+                "status",
+                "categoryId"
+              ]
+            }
+          },
+          "net": {
+            "type": "object",
+            "properties": {
+              "incomeCents": {
+                "type": "integer"
+              },
+              "spendingCents": {
+                "type": "integer"
+              },
+              "netCents": {
+                "type": "integer"
+              }
+            },
+            "required": ["incomeCents", "spendingCents", "netCents"]
+          },
+          "hasAccounts": {
+            "type": "boolean",
+            "description": "False on a new install: nothing is linked or entered yet."
+          },
+          "review": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ReviewItem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "suggestedCategoryId": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "What one tap files it under. Null when it needs more than a category."
+                    }
+                  },
+                  "required": ["suggestedCategoryId"]
+                }
+              ]
+            }
+          },
+          "unusual": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnusualItem"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "emoji": {
+                  "type": "string"
+                },
+                "colour": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": ["id", "name", "emoji", "colour"]
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bank"
+            },
+            "description": "Only the banks that need something from you."
+          },
+          "backups": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["failed", "missing", "old"]
+              },
+              "latestAt": {
+                "type": "string",
+                "nullable": true
+              },
+              "message": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["kind", "latestAt", "message"],
+            "description": "Null while backups are well."
+          }
+        },
+        "required": [
+          "today",
+          "summary",
+          "pace",
+          "reviewCount",
+          "budgets",
+          "bills",
+          "net",
+          "hasAccounts",
+          "review",
+          "unusual",
+          "categories",
+          "connections",
+          "backups"
         ]
       },
       "ReviewItem": {
@@ -5899,6 +6123,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Everything the Overview page shows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewPage"
                 }
               }
             }

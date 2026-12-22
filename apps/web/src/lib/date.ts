@@ -56,6 +56,6 @@ export function dueIn(date: string, today: string): string {
   const days = daysBetween(today, date);
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
-  if (days < 0) return `${-days} days late`;
+  if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} late`;
   return `in ${days} days`;
 }

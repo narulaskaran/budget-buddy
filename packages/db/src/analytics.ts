@@ -27,8 +27,13 @@ import {
   monthlyCategoryTotals,
   unansweredTotals,
 } from "./ledger.ts";
-import { billHistory, monthRecurring } from "./recurring.ts";
-import { reviewCount } from "./review.ts";
+import { billHistory, chargeCategory, monthRecurring } from "./recurring.ts";
+import {
+  PLAIN_REASON,
+  questionsFirst,
+  reviewCount,
+  type ReviewItem,
+} from "./review.ts";
 import { firstDate, summarizeWithPace } from "./summary.ts";
 
 export const MEASURES = [
@@ -144,8 +149,31 @@ export type Overview = {
     dueDate: string;
     amountCents: number;
     status: "expected" | "overdue";
+    /** The bill's own, or its latest charge's. */
+    categoryId: string | null;
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
+};
+
+/** A row to review, with what one tap would file it under. */
+export type OverviewReview = ReviewItem & {
+  /** Null for a question, and for a row that needs more than a category. */
+  suggestedCategoryId: string | null;
+};
+
+/** Everything the first page draws, so that it asks once. */
+export type OverviewPage = Omit<Overview, "kind"> & {
+  /** False on a new install: nothing is linked or entered yet. */
+  hasAccounts: boolean;
+  review: OverviewReview[];
+  unusual: UnusualItem[];
+  /** The categories the parts above name. */
+  categories: {
+    id: string;
+    name: string;
+    emoji: string;
+    colour: string | null;
+  }[];
 };
 
 export type UnusualItem = {
@@ -905,7 +933,9 @@ export function overview(db: Db, today: string): Overview {
     pace,
     reviewCount: reviewCount(db),
     budgets: summary.mode === "budget" ? budgets : [],
+    // Pay is on its way in, and is no bill. A share expected back is part of one.
     bills: [...recurring.overdue, ...recurring.upcoming]
+      .filter((o) => !o.income)
       .sort(
         (a, b) =>
           a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name),
@@ -917,6 +947,7 @@ export function overview(db: Db, today: string): Overview {
         dueDate: o.dueDate,
         amountCents: o.amountCents,
         status: o.status as "expected" | "overdue",
+        categoryId: o.categoryId ?? chargeCategory(db, o.recurringId),
       })),
     net: {
       incomeCents: net.incomeCents,
@@ -924,6 +955,51 @@ export function overview(db: Db, today: string): Overview {
       netCents: total([net.incomeCents, -net.spendingCents]),
     },
   };
+}
+
+const REVIEW_ROWS = 8;
+const UNUSUAL_ROWS = 3;
+
+/** One read of everything the Overview page shows. */
+export function overviewPage(db: Db, today: string): OverviewPage {
+  return db.transaction(() => {
+    const { kind: _kind, ...month } = overview(db, today);
+    const review = questionsFirst(db, REVIEW_ROWS).map((item) => ({
+      ...item,
+      suggestedCategoryId:
+        item.question || item.why.some((why) => why !== PLAIN_REASON)
+          ? null
+          : (item.categoryId ?? item.likelyCategories[0]?.id ?? null),
+    }));
+    const odd = unusual(db, today).items.slice(0, UNUSUAL_ROWS);
+    const ids = new Set([
+      ...month.budgets.map((b) => b.categoryId),
+      ...month.bills.map((b) => b.categoryId),
+      ...odd.map((i) => i.categoryId),
+      ...review.flatMap((r) => [r.categoryId, r.suggestedCategoryId]),
+    ]);
+    const categories = db
+      .prepare(
+        `SELECT c.id, c.name, coalesce(c.emoji, g.emoji, '🏷️') AS emoji,
+ coalesce(c.colour, g.colour) AS colour
+ FROM categories c JOIN category_groups g ON g.id=c.group_id
+ WHERE c.id IN (SELECT value FROM json_each(?)) ORDER BY c.name, c.id`,
+      )
+      .all(
+        JSON.stringify([...ids].filter(Boolean)),
+      ) as OverviewPage["categories"];
+    return {
+      ...month,
+      hasAccounts: Boolean(
+        db
+          .prepare("SELECT 1 FROM accounts WHERE deleted_at IS NULL LIMIT 1")
+          .get(),
+      ),
+      review,
+      unusual: odd,
+      categories,
+    };
+  })();
 }
 
 // ---- Unusual spending
@@ -936,6 +1012,14 @@ const AT_LEAST_CENTS = 5000;
 
 const dollars = (cents: number) =>
   `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
+
+const monthDay = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "long",
+  day: "numeric",
+});
+const dayName = (date: string) =>
+  monthDay.format(new Date(`${date}T00:00:00Z`));
 
 type Charge = { id: string; merchant: string; date: string; cents: number };
 
@@ -1021,7 +1105,7 @@ function billChanges(db: Db, today: string): UnusualItem[] {
       if (cents > 0)
         items.push({
           rule: "new-recurring",
-          why: `${bill.name} is a new recurring charge, first seen on ${bill.first.date} at ${dollars(cents)}.`,
+          why: `${bill.name} is a new recurring charge, first seen on ${dayName(bill.first.date)} at ${dollars(cents)}.`,
           date: bill.first.date,
           amountCents: cents,
           usualCents: null,

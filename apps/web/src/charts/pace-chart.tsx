@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { shortDate } from "@/lib/date";
 import { compactMoney, formatMoney } from "@/lib/money";
 import { Chart } from "./chart.tsx";
@@ -10,8 +10,12 @@ export interface PaceProps {
   daysInMonth: number;
   /** Cumulative non-recurring spend, one entry per day so far. */
   spentCents: number[];
-  /** The whole month's allowance for that spend. */
-  allowanceCents: number;
+  /** The whole month's allowance for that spend; null when there is no pace. */
+  allowanceCents: number | null;
+  /** The pace each day, when the server has worked it out. */
+  paceCents?: number[];
+  /** What the dashed line is: "Even pace", or a usual month. */
+  paceName?: string;
   height?: number;
 }
 
@@ -19,25 +23,43 @@ export interface PaceProps {
 export const paceOn = (allowance: number, day: number, days: number) =>
   Math.floor((Math.max(0, allowance) * day) / days);
 
-export function paceSummary({
-  spentCents,
-  allowanceCents,
-  daysInMonth,
-}: PaceProps): string {
+const paceLine = ({ allowanceCents, daysInMonth, paceCents }: PaceProps) =>
+  allowanceCents === null
+    ? null
+    : (paceCents ??
+      Array.from({ length: daysInMonth }, (_, i) =>
+        paceOn(allowanceCents, i + 1, daysInMonth),
+      ));
+
+export function paceSummary(props: PaceProps): string {
+  const { spentCents } = props;
   const day = spentCents.length;
   const spent = spentCents[day - 1] ?? 0;
-  const gap = spent - paceOn(allowanceCents, day, daysInMonth);
+  const gap = spent - (paceLine(props)?.[day - 1] ?? 0);
   if (gap === 0) return "Right on pace";
   return `${formatMoney(Math.abs(gap))} ${gap > 0 ? "ahead of" : "under"} pace`;
 }
 
 /** What you've spent against an even path through the month. */
 export function PaceChart(props: PaceProps) {
-  const { month, daysInMonth, spentCents, allowanceCents, height } = props;
+  const {
+    month,
+    daysInMonth,
+    spentCents,
+    allowanceCents,
+    paceCents,
+    height,
+    paceName = "Even pace",
+  } = props;
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
   const today = spentCents.length;
   const date = (day: number) => `${month}-${String(day).padStart(2, "0")}`;
-  const pace = days.map((d) => paceOn(allowanceCents, d, daysInMonth));
+
+  const pace = useMemo(
+    () =>
+      paceLine({ month, daysInMonth, spentCents, allowanceCents, paceCents }),
+    [month, daysInMonth, spentCents, allowanceCents, paceCents],
+  );
 
   const option = useCallback(
     (t: ChartTheme, width: number) => {
@@ -63,7 +85,7 @@ export function PaceChart(props: PaceProps) {
               spent === undefined
                 ? "Still to come"
                 : `Spent ${formatMoney(spent)}`,
-              `Even pace ${formatMoney(pace[i]!)}`,
+              ...(pace ? [`${paceName} ${formatMoney(pace[i]!)}`] : []),
             ].join("<br>");
           },
         },
@@ -96,8 +118,8 @@ export function PaceChart(props: PaceProps) {
           splitLine: { lineStyle: { color: t.grid } },
         },
         series: [
-          {
-            name: "Even pace",
+          pace && {
+            name: paceName,
             type: "line",
             data: pace,
             symbol: "none",
@@ -105,7 +127,7 @@ export function PaceChart(props: PaceProps) {
             emphasis: { disabled: true },
             endLabel: {
               show: true,
-              formatter: `Even pace ${formatMoney(allowanceCents, "balance", "auto")}`,
+              formatter: `${paceName} ${formatMoney(allowanceCents ?? 0, "balance", "auto")}`,
               color: t.ink2,
               fontFamily: t.font,
               fontSize: 12,
@@ -158,10 +180,10 @@ export function PaceChart(props: PaceProps) {
             areaStyle: { color: t.color(slot(0)), opacity: 0.11 },
             z: 3,
           },
-        ],
+        ].filter(Boolean),
       };
     },
-    [month, daysInMonth, spentCents, allowanceCents],
+    [month, daysInMonth, spentCents, allowanceCents, pace, paceName],
   );
 
   return (
@@ -177,14 +199,14 @@ export function PaceChart(props: PaceProps) {
       summary={
         today === 0
           ? "Spending pace: nothing yet this month."
-          : `Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month.`
+          : `Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}${allowanceCents === null ? "" : `, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month`}.`
       }
       data={{
-        columns: ["Day", "Spent so far", "Even pace"],
+        columns: ["Day", "Spent so far", ...(pace ? [paceName] : [])],
         rows: spentCents.map((cents, i) => [
           shortDate(date(i + 1)),
           formatMoney(cents),
-          formatMoney(pace[i]!),
+          ...(pace ? [formatMoney(pace[i]!)] : []),
         ]),
       }}
     />

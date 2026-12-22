@@ -586,7 +586,7 @@ test("unusual spending: each rule says why, and ordinary spending is quiet", () 
       ],
       [
         "new-recurring",
-        "Box is a new recurring charge, first seen on 2026-02-08 at $7.00.",
+        "Box is a new recurring charge, first seen on February 8 at $7.00.",
       ],
     ]);
   });

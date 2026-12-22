@@ -1,3 +1,4 @@
+import { Link, type LinkProps } from "@tanstack/react-router";
 import { MINUS, formatMoney } from "@/lib/money";
 import { monthName } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,13 @@ export interface FreeToSpendProps {
   billsCents: number;
   spentCents: number;
   daysLeft: number;
+  /** Where each part of the sum came from. */
+  links?: { budgeted: LinkProps; bills: LinkProps; spent: LinkProps };
 }
+
+/** A quiet link: the whole part of the sum is its target. */
+export const sumLink =
+  "underline decoration-line-strong underline-offset-4 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:rounded-tag hover:text-ink hover:decoration-current";
 
 /**
  * The one answer: what's free to spend, what that is per day, and the sum that
@@ -25,6 +32,7 @@ export function FreeToSpend({
   billsCents,
   spentCents,
   daysLeft,
+  links,
 }: FreeToSpendProps) {
   const over = freeCents < 0;
   const done = daysLeft === 0;
@@ -35,9 +43,14 @@ export function FreeToSpend({
       ? { sign: "+", cents: -cents, label: back }
       : { sign: MINUS, cents, label };
   const sum = [
-    { sign: "", cents: budgetCents, label: "budgeted" },
-    takes(billsCents, "bills", "credits"),
-    takes(spentCents, "spent"),
+    {
+      sign: "",
+      cents: budgetCents,
+      label: "budgeted",
+      link: links?.budgeted,
+    },
+    { ...takes(billsCents, "bills", "credits"), link: links?.bills },
+    { ...takes(spentCents, "spent"), link: links?.spent },
   ];
   return (
     <div>
@@ -80,7 +93,15 @@ export function FreeToSpend({
               part.sign && "pl-4 sm:pl-5",
             )}
           >
-            <dt className="text-micro text-ink-3">{part.label}</dt>
+            <dt className="text-micro text-ink-3">
+              {part.link ? (
+                <Link {...part.link} className={sumLink}>
+                  {part.label}
+                </Link>
+              ) : (
+                part.label
+              )}
+            </dt>
             <dd className="tabular text-body font-semibold whitespace-nowrap">
               {part.sign && (
                 <span className="absolute top-0 left-0 font-normal text-ink-3">

@@ -9,6 +9,8 @@ import { api, unwrap } from "./api.ts";
 export interface Change {
   /** Said in the toast: "Marked reviewed". */
   title: string;
+  /** What it was about: "Corner Cafe, $4.50". */
+  detail?: string;
   /** Shows the change in cached data and returns how to take it back. */
   apply: () => () => void;
   /** Makes it on the server. `batch` is null when nothing needed changing. */
@@ -129,7 +131,11 @@ export function createChanges(
       revert: change.apply(),
     };
     history.push(entry);
-    entry.toast = deps.notify(change.title, () => void undo(entry));
+    entry.toast = deps.notify(
+      change.title,
+      () => void undo(entry),
+      change.detail,
+    );
     return enqueue(async () => {
       try {
         const { batch } = await change.send();

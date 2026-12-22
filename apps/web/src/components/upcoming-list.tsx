@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { cn } from "@/lib/utils";
 import { dueIn, shortMonthName } from "@/lib/date";
 import type { Category } from "@/types";
 import { MoneyAmount } from "./money-amount.tsx";
@@ -8,24 +10,34 @@ export interface UpcomingBill {
   id: string;
   name: string;
   date: string;
+  /** What it costs. A share expected back is below zero. */
   cents: number;
-  category: Category;
+  category: Category | null;
+  /** Opens this recurring bill. */
+  recurringId?: string;
 }
 
 /** Bills still to come, each under its own tear-off date. */
 export function UpcomingList({
   bills,
   today,
+  done = false,
 }: {
   bills: UpcomingBill[];
   today: string;
+  /** Bills are known, and this month's are all paid. */
+  done?: boolean;
 }) {
   if (bills.length === 0)
     return (
       <Panel className="p-5">
-        <p className="text-heading">No bills on the way</p>
+        <p className="text-heading">
+          {done ? "Nothing left to pay" : "No bills on the way"}
+        </p>
         <p className="text-small text-ink-3">
-          Recurring charges show here before they’re due.
+          {done
+            ? "Every bill this month is taken care of."
+            : "Recurring charges show here before they’re due."}
         </p>
       </Panel>
     );
@@ -35,7 +47,7 @@ export function UpcomingList({
         {bills.map((bill) => (
           <li
             key={bill.id}
-            className="flex min-h-15 items-center gap-3 border-b border-line px-4 py-2 last:border-0 md:px-5"
+            className="relative flex min-h-15 items-center gap-3 border-b border-line px-4 py-2 last:border-0 md:px-5"
           >
             <span
               aria-hidden="true"
@@ -54,12 +66,33 @@ export function UpcomingList({
                   className="min-w-0 flex-1 truncate font-medium"
                   title={bill.name}
                 >
-                  {bill.name}
+                  {bill.recurringId ? (
+                    <Link
+                      to="/recurring/$id"
+                      params={{ id: bill.recurringId }}
+                      className="before:absolute before:inset-0 before:rounded-control hover:underline"
+                    >
+                      {bill.name}
+                    </Link>
+                  ) : (
+                    bill.name
+                  )}
                 </span>
-                <MoneyAmount cents={bill.cents} size="row" />
+                <MoneyAmount
+                  cents={Math.abs(bill.cents)}
+                  kind={bill.cents < 0 ? "flow" : undefined}
+                  size="row"
+                />
               </span>
               <span className="block truncate text-small text-ink-3">
-                Due {dueIn(bill.date, today)} · {bill.category.name}
+                <span
+                  className={cn(bill.date < today && "font-medium text-warn")}
+                >
+                  {bill.date < today
+                    ? dueIn(bill.date, today)
+                    : `${bill.cents < 0 ? "Expected back" : "Due"} ${dueIn(bill.date, today)}`}
+                </span>
+                {bill.category && ` · ${bill.category.name}`}
               </span>
             </span>
           </li>
