@@ -1,11 +1,11 @@
 ---
 id: 23
 title: 'Overview'
-state: active
+state: merged
 depends: [7, 12, 22]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 74627b809247127668d3fe7c0a8f1af462f18c03
 ---
 
 ## Acceptance

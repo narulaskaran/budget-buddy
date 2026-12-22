@@ -78,7 +78,11 @@ const bill = createRoute({
 });
 
 const routeTree = root.addChildren([
-  page("/", "Overview", screen("OverviewScreen")),
+  page(
+    "/",
+    "Overview",
+    lazyRouteComponent(() => import("@/screens/overview/screen")),
+  ),
   transactions.addChildren([transaction]),
   createRoute({
     getParentRoute: () => root,

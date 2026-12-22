@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { relativeDay } from "@/lib/date";
@@ -5,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Category, Txn } from "@/types";
 import { CategoryMark } from "./category.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
-import { Button } from "./ui/button.tsx";
+import { Button, buttonClass } from "./ui/button.tsx";
 import { KeyHints } from "./ui/kbd.tsx";
 import { Panel } from "./ui/panel.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
@@ -14,9 +15,11 @@ export type Answer = "confirm" | "own-account" | "spending";
 
 function Hints({
   question,
+  accept = true,
   className,
 }: {
   question: boolean;
+  accept?: boolean;
   className?: string;
 }) {
   return (
@@ -24,7 +27,7 @@ function Hints({
       className={cn("mt-2 px-1", className)}
       hints={[
         { keys: ["J", "K"], action: "move" },
-        { keys: ["↵"], action: "accept" },
+        ...(accept ? [{ keys: ["↵"], action: "accept" }] : []),
         ...(question
           ? [
               { keys: ["O"], action: "own account" },
@@ -40,6 +43,8 @@ export interface ReviewItem {
   txn: Txn;
   /** The likely category. Without one the row asks about a transfer. */
   suggested?: Category;
+  /** Why it needs more than one tap; the row then opens the transaction. */
+  why?: string;
 }
 
 /**
@@ -51,10 +56,13 @@ export function ReviewList({
   items,
   today,
   onAnswer,
+  onOpen,
 }: {
   items: ReviewItem[];
   today: string;
   onAnswer: (item: ReviewItem, answer: Answer) => void;
+  /** Opens the transaction. Without it, the rows lead nowhere. */
+  onOpen?: (item: ReviewItem) => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [leaving, setLeaving] = useState<string>();
@@ -113,7 +121,8 @@ export function ReviewList({
       <Panel className="overflow-hidden py-1">
         <ul ref={list} aria-label="Transactions to review">
           {items.map((item, index) => {
-            const { txn, suggested } = item;
+            const { txn, suggested, why } = item;
+            const question = !suggested && !why;
             const name = txn.merchant;
             return (
               <li
@@ -131,7 +140,7 @@ export function ReviewList({
                     tabIndex={0}
                     role="group"
                     aria-label={`${name}, review ${index + 1} of ${items.length}`}
-                    aria-keyshortcuts={suggested ? "Enter" : "o s"}
+                    aria-keyshortcuts={question ? "o s" : "Enter"}
                     onKeyDown={(event) => {
                       const row = event.currentTarget;
                       if (
@@ -142,12 +151,13 @@ export function ReviewList({
                       )
                         return;
                       const key = event.key.toLowerCase();
-                      const choice = suggested
-                        ? key === "enter" && "confirm"
+                      const choice = !question
+                        ? key === "enter" && !why && "confirm"
                         : (key === "o" && "own-account") ||
                           (key === "s" && "spending");
                       if (key === "j" || key === "arrowdown") move(row, 1);
                       else if (key === "k" || key === "arrowup") move(row, -1);
+                      else if (why && key === "enter") onOpen?.(item);
                       else if (choice) {
                         // A held key must not clear the whole queue.
                         if (!event.repeat) answer(item, choice);
@@ -160,7 +170,7 @@ export function ReviewList({
                       index === items.length - 1 && "border-b-0",
                     )}
                   >
-                    <CategoryMark category={suggested ?? null} />
+                    <CategoryMark category={suggested ?? txn.category} />
                     {/* The amount shares the name's line, so the line under it
                         has the whole width. */}
                     <div className="min-w-0 flex-1">
@@ -169,7 +179,18 @@ export function ReviewList({
                           className="line-clamp-2 min-w-0 flex-1 font-medium break-words sm:line-clamp-1"
                           title={name}
                         >
-                          {name}
+                          {onOpen ? (
+                            <Link
+                              to="/transactions/$id"
+                              params={{ id: txn.id }}
+                              tabIndex={-1}
+                              className="hover:underline"
+                            >
+                              {name}
+                            </Link>
+                          ) : (
+                            name
+                          )}
                         </p>
                         <MoneyAmount
                           cents={txn.amountCents}
@@ -178,21 +199,36 @@ export function ReviewList({
                           neutral={txn.transfer}
                         />
                       </div>
-                      <p className="truncate text-small text-ink-3">
+                      <p
+                        className={cn(
+                          "text-small text-ink-3",
+                          why ? "line-clamp-2" : "truncate",
+                        )}
+                      >
                         {relativeDay(txn.date, today)} ·{" "}
-                        {suggested
-                          ? `${suggested.name}?`
-                          : "Transfer or spending?"}
+                        {why ??
+                          (suggested
+                            ? `${suggested.name}?`
+                            : "Transfer or spending?")}
                       </p>
                     </div>
                     <div
                       className={cn(
                         "flex gap-2",
                         // A question with two answers gets its own line.
-                        !suggested && "w-full justify-end pl-13",
+                        question && "w-full justify-end pl-13",
                       )}
                     >
-                      {suggested ? (
+                      {why ? (
+                        <Link
+                          to="/transactions/$id"
+                          params={{ id: txn.id }}
+                          aria-label={`Look at ${name}`}
+                          className={buttonClass({ size: "sm" })}
+                        >
+                          Look
+                        </Link>
+                      ) : suggested ? (
                         <Button
                           size="sm"
                           aria-label={`File ${name} under ${suggested.name}`}
@@ -226,7 +262,10 @@ export function ReviewList({
           })}
         </ul>
       </Panel>
-      <Hints question={items.some((item) => !item.suggested)} />
+      <Hints
+        question={items.some((item) => !item.suggested && !item.why)}
+        accept={items.some((item) => item.suggested && !item.why)}
+      />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
 import { ErrorSchema, PageQuery } from "./common.ts";
 
-const ReviewItem = z
+export const ReviewItem = z
   .object({
     id: z.string(),
     date: z.string(),

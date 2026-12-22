@@ -121,6 +121,7 @@ export type AnalyticsOverview = {
     dueDate: string;
     amountCents: number;
     status: "expected" | "overdue";
+    categoryId: string | null;
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
 };
@@ -157,18 +158,17 @@ export type MonthSummary = {
   daysLeft: number;
 };
 
-export type AnalyticsUnusual = {
-  kind: "unusual";
-  items: {
-    rule: "large-charge" | "new-recurring" | "price-rise" | "category-high";
-    why: string;
-    date: string;
-    amountCents: number;
-    usualCents: number | null;
-    transactionId: string | null;
-    recurringId: string | null;
-    categoryId: string | null;
-  }[];
+export type AnalyticsUnusual = { kind: "unusual"; items: UnusualItem[] };
+
+export type UnusualItem = {
+  rule: "large-charge" | "new-recurring" | "price-rise" | "category-high";
+  why: string;
+  date: string;
+  amountCents: number;
+  usualCents: number | null;
+  transactionId: string | null;
+  recurringId: string | null;
+  categoryId: string | null;
 };
 
 export type AnalyticsRequest =
@@ -376,6 +376,49 @@ export type NetWorth = {
   estimated: boolean;
   estimatedAccountIds: string[];
   notice: string | null;
+};
+
+export type OverviewPage = {
+  today: string;
+  summary: MonthSummary;
+  pace: {
+    day: number;
+    spentCents: number | null;
+    ceilingCents: number | null;
+  }[];
+  reviewCount: number;
+  budgets: {
+    categoryId: string;
+    name: string;
+    effectiveCents: number;
+    netSpendCents: number;
+    remainingCents: number;
+  }[];
+  bills: {
+    id: string;
+    recurringId: string;
+    name: string;
+    dueDate: string;
+    amountCents: number;
+    status: "expected" | "overdue";
+    categoryId: string | null;
+  }[];
+  net: { incomeCents: number; spendingCents: number; netCents: number };
+  hasAccounts: boolean;
+  review: (ReviewItem & { suggestedCategoryId: string | null })[];
+  unusual: UnusualItem[];
+  categories: {
+    id: string;
+    name: string;
+    emoji: string;
+    colour: string | null;
+  }[];
+  connections: Bank[];
+  backups: {
+    kind: "failed" | "missing" | "old";
+    latestAt: string | null;
+    message: string | null;
+  } | null;
 };
 
 export type ReviewItem = {
@@ -2795,6 +2838,38 @@ export interface paths {
           headers: { [name: string]: unknown };
           content: {
             "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/overview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": OverviewPage;
           };
         };
       };

@@ -291,7 +291,8 @@ function lastChargeDate(db: Db, bill: StoredBill): string | null {
   );
 }
 
-function chargeCategoryOf(db: Db, billId: string): string | null {
+/** The category of a bill's latest filed charge. */
+export function chargeCategory(db: Db, billId: string): string | null {
   return (
     (db
       .prepare(
@@ -1175,7 +1176,7 @@ function toRow(db: Db, bill: StoredBill, today: string): RecurringRow {
     varying: bill.amount_varies === 1,
     anchorDay: bill.anchor_day,
     anchorDay2: bill.anchor_day2,
-    chargeCategoryId: chargeCategoryOf(db, bill.id),
+    chargeCategoryId: chargeCategory(db, bill.id),
   };
 }
 
@@ -1327,6 +1328,8 @@ export function monthRecurring(db: Db, month: string, today: string) {
     .all(`${previous}-01`, `${month}-31`) as (StoredOcc & { name: string })[];
   type Item = OccurrenceRow & {
     name: string;
+    /** Pay and the like. A roommate's share of a bill is not. */
+    income: boolean;
     paidCents: number | null;
     paidDate: string | null;
   };
@@ -1337,14 +1340,15 @@ export function monthRecurring(db: Db, month: string, today: string) {
   for (const row of rows) {
     const view = viewOccurrence(db, row, today);
     const tx = liveTx(db, view.matchedTransactionId);
+    const bill = billById(db, row.recurring_id)!;
     const item = {
       ...view,
       name: row.name,
+      income: (bill.amount_cents ?? 0) > 0,
       paidCents: tx?.amountCents ?? null,
       paidDate: tx?.date ?? null,
     };
     const { status } = item;
-    const bill = billById(db, row.recurring_id)!;
     if (status !== "matched" && endedOf(db, bill, today)) continue;
     const dueMonth = monthOf(row.due_date);
     let open = false;
@@ -1360,8 +1364,7 @@ export function monthRecurring(db: Db, month: string, today: string) {
       open = true;
     }
     // Bills only, less any share expected back. Income is not a bill.
-    if (open && (bill.amount_cents ?? 0) < 0)
-      stillToComeCents += row.amount_cents;
+    if (open && !item.income) stillToComeCents += row.amount_cents;
   }
   return {
     month,

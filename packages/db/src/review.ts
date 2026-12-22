@@ -28,6 +28,11 @@ const WAITING = `t.deleted_at IS NULL AND t.voided=0 AND t.needs_review=1 AND t.
   SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
   AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))`;
 
+const SELECT_WAITING = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant, t.description,
+ t.account_id AS accountId, t.category_id AS categoryId, t.type,
+ t.type_reason AS typeReason, t.pending, t.needs_review AS needsReview
+ FROM transactions t WHERE ${WAITING}`;
+
 export function reviewCount(db: Db): number {
   return Number(
     db
@@ -47,16 +52,22 @@ export function listReview(db: Db, page: { cursor?: string; limit: number }) {
     : { sql: "", params: [] as (string | number)[] };
   const rows = db
     .prepare(
-      `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant, t.description,
- t.account_id AS accountId, t.category_id AS categoryId, t.type,
- t.type_reason AS typeReason, t.pending, t.needs_review AS needsReview
- FROM transactions t WHERE ${WAITING}` +
-        after.sql +
-        " ORDER BY t.date DESC, t.id ASC LIMIT ?",
+      SELECT_WAITING + after.sql + " ORDER BY t.date DESC, t.id ASC LIMIT ?",
     )
     .all(...after.params, page.limit + 1) as Record<string, unknown>[];
   const items = rows.map((row) => reviewItem(db, row));
   return takePage(items, page.limit, (row) => row.date);
+}
+
+/** The first few waiting. Questions change the month's figure, so they lead. */
+export function questionsFirst(db: Db, limit: number): ReviewItem[] {
+  const rows = db
+    .prepare(
+      `${SELECT_WAITING}
+ ORDER BY coalesce(t.type_reason,'')='unpaired-transfer' DESC, t.date DESC, t.id LIMIT ?`,
+    )
+    .all(limit) as Record<string, unknown>[];
+  return rows.map((row) => reviewItem(db, row));
 }
 
 export function answerReview(
@@ -226,6 +237,9 @@ function reviewItem(db: Db, row: Record<string, unknown>): ReviewItem {
   };
 }
 
+/** All that is asked is whether its category is right. */
+export const PLAIN_REASON = "This transaction needs a look.";
+
 function reasons(db: Db, row: Record<string, unknown>): string[] {
   const why: string[] = [];
   if (row.typeReason === "unpaired-transfer")
@@ -242,7 +256,7 @@ function reasons(db: Db, row: Record<string, unknown>): string[] {
     )
     .get(String(row.id));
   if (flagged) why.push("A split no longer matches the bank amount.");
-  if (!why.length) why.push("This transaction needs a look.");
+  if (!why.length) why.push(PLAIN_REASON);
   return why;
 }
 
