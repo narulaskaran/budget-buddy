@@ -1,7 +1,7 @@
 ---
 id: 10
 title: 'Connections screen, first run, demo mode'
-state: ready
+state: active
 depends: [7, 9, 50]
 builder:
 verifier:

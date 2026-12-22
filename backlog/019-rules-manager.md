@@ -1,7 +1,7 @@
 ---
 id: 19
 title: 'Rules manager'
-state: ready
+state: active
 depends: [7, 18]
 builder:
 verifier:
