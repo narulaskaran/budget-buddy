@@ -59,6 +59,9 @@ test("constraints, global sync sequence and foreign keys", () => {
     "pending=2",
     "user_type='expense'",
     "spread_months=5",
+    "pair_candidate=2",
+    "type_reason='guess'",
+    "inherits_category=2",
   ])
     expect(() => db.exec("UPDATE transactions SET " + set), set).toThrow();
   expect(() => db.exec("DELETE FROM accounts")).toThrow();

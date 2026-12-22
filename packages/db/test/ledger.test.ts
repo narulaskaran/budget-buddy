@@ -308,7 +308,7 @@ test("recurring marks a live, unskipped match only", () => {
     },
     (db) => {
       db.exec(
-        "UPDATE recurring_occurrences SET deleted_at='2026-03-02' WHERE matched_transaction_id=(SELECT min(matched_transaction_id) FROM recurring_occurrences)",
+        "UPDATE recurring_occurrences SET deleted_at='2026-03-02' WHERE id=(SELECT id FROM recurring_occurrences WHERE status<>'skipped' AND deleted_at IS NULL ORDER BY id LIMIT 1)",
       );
       retype(db);
       matchesDomain(db);

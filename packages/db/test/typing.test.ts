@@ -313,3 +313,71 @@ test("a refund stored further back keeps what it took", () => {
   retype(db);
   assert.equal(f.get(late).refund_of, purchase);
 });
+
+test("pairing stops at 5 days, and a change re-pairs only that amount's run", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const nearOut = f.out(5000, { date: "2026-03-01" });
+  const nearIn = f.into(5000, { date: "2026-03-06" });
+  const farOut = f.out(5000, { date: "2026-03-20" });
+  const farIn = f.into(5000, { date: "2026-03-26" });
+  const otherOut = f.out(2500, { date: "2026-03-01" });
+  const otherIn = f.into(2500, { date: "2026-03-02" });
+  retype(db);
+  assert.deepEqual(
+    f
+      .pairs()
+      .map((p) => [p.out_id, p.in_id])
+      .sort(),
+    [
+      [nearOut, nearIn],
+      [otherOut, otherIn],
+    ].sort(),
+  );
+  assert.equal(f.get(farOut).type_reason, "unpaired-transfer");
+  assert.equal(f.get(farIn).type_reason, "unpaired-transfer");
+  const farSeq = f.get(farOut).sync_seq;
+  const otherSeq = f.get(otherOut).sync_seq;
+  db.prepare("UPDATE transactions SET date='2026-03-07' WHERE id=?").run(
+    nearIn,
+  );
+  retype(db);
+  assert.equal(f.get(nearOut).type_reason, "unpaired-transfer");
+  assert.equal(f.get(nearIn).type_reason, "unpaired-transfer");
+  assert.equal(f.get(farOut).sync_seq, farSeq);
+  assert.equal(f.get(otherOut).sync_seq, otherSeq);
+  assert.deepEqual(f.pairs(), [
+    { out_id: otherOut, in_id: otherIn, derived: 1 },
+  ]);
+});
+
+test("a refund more than 90 days later does not match, and 90 days does", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const purchase = f.add(-1000, { date: "2026-01-01" });
+  const inside = f.add(400, { date: "2026-04-01" });
+  const outside = f.add(400, { date: "2026-04-02" });
+  retype(db);
+  assert.equal(f.get(inside).refund_of, purchase);
+  assert.equal(f.get(outside).refund_of, null);
+});
+
+test("changing a purchase rewrites later refunds and leaves earlier ones", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const first = f.add(-1000, { date: "2026-01-01" });
+  const early = f.add(1000, { date: "2026-01-02" });
+  const second = f.add(-1000, { date: "2026-02-01" });
+  const late = f.add(400, { date: "2026-02-02" });
+  retype(db);
+  assert.equal(f.get(early).refund_of, first);
+  assert.equal(f.get(late).refund_of, second);
+  const earlySeq = f.get(early).sync_seq;
+  db.prepare("UPDATE transactions SET amount_cents=-300 WHERE id=?").run(
+    second,
+  );
+  retype(db);
+  assert.equal(f.get(early).refund_of, first);
+  assert.equal(f.get(early).sync_seq, earlySeq);
+  assert.equal(f.get(late).refund_of, null);
+});

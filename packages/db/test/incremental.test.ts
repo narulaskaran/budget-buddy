@@ -12,6 +12,7 @@ import { withDb } from "./helpers.ts";
 import { insert, matchesDomain, snapshot } from "./ledger-helpers.ts";
 
 const SEEDS = Number(process.env.LEDGER_SEEDS ?? 30);
+const SEED_FROM = Number(process.env.LEDGER_SEED_FROM ?? 1);
 
 /**
  * How dates are drawn. "dense" piles everything into a few days, so pairs and
@@ -427,21 +428,27 @@ function sameAsScratch(db: Db, why: string) {
 test(
   "typing changes gives the same result as typing everything",
   async () => {
-    const seeds: Random[] = [];
-    forAllSeeds((r) => seeds.push(r), SEEDS);
-    for (const [index, r] of seeds.entries()) {
+    const seeds: { seed: number; r: Random }[] = [];
+    forAllSeeds(
+      (r) => {
+        seeds.push({ seed: SEED_FROM + seeds.length, r });
+      },
+      SEEDS,
+      SEED_FROM,
+    );
+    for (const { seed, r } of seeds) {
       try {
         withDb((db) => randomRun(db, r));
       } catch (error) {
-        throw new Error(`seed ${index + 1}: ${(error as Error).message}`, {
+        throw new Error(`seed ${seed}: ${(error as Error).message}`, {
           cause: error,
         });
       }
       // SQLite's memory is only released between turns of the event loop.
       await new Promise(setImmediate);
-      if (process.env.LEDGER_MEMORY && (index + 1) % 100 === 0)
+      if (process.env.LEDGER_MEMORY && seed % 100 === 0)
         process.stdout.write(
-          `seed ${index + 1}: rss ${process.memoryUsage().rss >> 20} MB\n`,
+          `seed ${seed}: rss ${process.memoryUsage().rss >> 20} MB\n`,
         );
     }
   },

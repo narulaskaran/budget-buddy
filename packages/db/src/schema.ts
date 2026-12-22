@@ -87,7 +87,7 @@ function constraints(t: Record<string, SQLiteColumn>) {
           ? sql`${col} in (${sql.raw(values.map((v) => "'" + v + "'").join(","))})`
           : n.endsWith("_cents")
             ? sql`typeof(${col})='integer' and abs(${col})<=1000000000000`
-            : n.endsWith("date")
+            : n === "date" || n.endsWith("_date")
               ? sql`length(${col})=10 and date(${col},'+0 days') is ${col} and ${col}>='0001-01-01'`
               : n.endsWith("month")
                 ? sql`length(${col})=7 and date(${col}||'-01') is (${col}||'-01') and ${col}>='0001-01'`

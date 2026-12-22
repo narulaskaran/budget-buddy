@@ -3099,7 +3099,7 @@
         },
         "valid_pair_candidate": {
           "name": "valid_pair_candidate",
-          "value": "\"pair_candidate\" is null or (length(\"pair_candidate\")=10 and date(\"pair_candidate\",'+0 days') is \"pair_candidate\" and \"pair_candidate\">='0001-01-01')"
+          "value": "\"pair_candidate\" is null or (\"pair_candidate\" in (0,1))"
         }
       }
     },
