@@ -33,18 +33,19 @@ A finished agent wakes the orchestrator, so nothing polls. At most three builder
 | Command | What it does |
 |---|---|
 | `status` | Ready, active, blocked and parked items, from `backlog/` |
-| `candidate <branch>` | Rebases on `main` in a clean worktree, regenerates derived files, commits, runs every current gate itself, and prints the candidate commit with paths to logs and screenshots |
+| `candidate <branch>` | Rebases on `main` in a clean worktree, runs every current gate itself, and prints the candidate commit with paths to logs and screenshots |
 | `merge <commit> --item N --verifier <model>` | Takes a lock, checks the gate record for that exact commit, that it descends from current `main`, and that the verifier's provider differs from the builder's. Then fast-forwards `main`. |
 
 Merge rules, enforced by the CLI:
 - `main` moves only to a commit that passed every current gate, including the release gate, and that a different provider approved. Nothing is rebased or regenerated after review.
 - If `main` moved during review, build a new candidate and have it reviewed again. The orchestrator avoids this by reviewing one candidate at a time.
 - A builder's own report never counts.
-- Changes to the factory, gates or test configuration go in their own item, never alongside a feature.
+- Changes to `tools/factory` go in their own item, never alongside a feature. A feature item may add checks to a gate when its acceptance list says so. `candidate` refuses changed gate files unless told to allow them, and the merge commit names them, so the verifier confirms nothing got weaker.
+- Derived files such as the OpenAPI contract are committed by the builder. A gate fails if they are out of date.
 
 **Stuck work.** Three failed submissions, or the same failure twice, stops the item with a written diagnosis. The orchestrator replans or splits it once. If that fails, it is parked, its dependents wait, everything else continues, and the owner gets one message.
 
-**Learning.** After every review the orchestrator sorts the findings by cause. A cause seen in two items gets a permanent fix, in this order of preference: a machine check in the gates, a rule in `AGENTS.md`, a line in the brief. Rules that stop earning their place are removed. The same applies to the process itself: vague briefs, reviewers who disagree on severity, and slow gates are findings too. Gate changes still go in their own item.
+**Learning.** After every review the orchestrator sorts the findings by cause. A cause seen in two items gets a permanent fix, in this order of preference: a machine check in the gates, a rule in `AGENTS.md`, a line in the brief. Rules that stop earning their place are removed. The same applies to the process itself: vague briefs, reviewers who disagree on severity, and slow gates are findings too. A change that alters how a gate works, not just what it covers, goes in its own item.
 
 The factory is tuned while the app is built. Each milestone ends with a short review of review rounds per item, what reviewers caught, what slipped through to a later item, and gate times. It produces at most one factory item, with the change that would have saved the most work. Factory items run beside app items and never hold them up unless a gate is wrong.
 
