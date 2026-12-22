@@ -18,6 +18,15 @@ export function setup() {
   cleanup.push(() => store.close());
   return store;
 }
+/** A database closed and removed as soon as `fn` returns, for loops of them. */
+export function withDb(fn: (db: Db) => void) {
+  const mark = cleanup.length;
+  try {
+    fn(setup().db);
+  } finally {
+    while (cleanup.length > mark) cleanup.pop()!();
+  }
+}
 export function seed(db: Db) {
   const account = db
     .prepare("INSERT INTO accounts(kind) VALUES ('checking') RETURNING id")

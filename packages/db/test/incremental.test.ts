@@ -8,7 +8,7 @@ import { edit, undo } from "../src/audit.ts";
 import type { Db } from "../src/database.ts";
 import { replaceSplits } from "../src/splits.ts";
 import { retype } from "../src/typing.ts";
-import { setup } from "./helpers.ts";
+import { withDb } from "./helpers.ts";
 import { insert, matchesDomain, snapshot } from "./ledger-helpers.ts";
 
 const SEEDS = Number(process.env.LEDGER_SEEDS ?? 30);
@@ -83,11 +83,7 @@ function world(db: Db, r: Random) {
       .pluck()
       .all() as string[];
   const some = (list: string[]) => (list.length ? r.pick(list) : undefined);
-  const update = (
-    table: string,
-    id: string,
-    values: Record<string, unknown>,
-  ) =>
+  const update = (table: string, id: string, values: Record<string, unknown>) =>
     db
       .prepare(
         `UPDATE ${table} SET ${Object.keys(values).map((k) => k + "=?")} WHERE id=?`,
@@ -359,8 +355,7 @@ function world(db: Db, r: Random) {
             .pluck()
             .all() as string[],
         );
-        if (pair)
-          update("transfer_pairs", pair, { deleted_at: "2026-01-01" });
+        if (pair) update("transfer_pairs", pair, { deleted_at: "2026-01-01" });
         break;
       }
       case "undo":
@@ -419,32 +414,46 @@ function sameAsScratch(db: Db, why: string) {
 
 test(
   "typing changes gives the same result as typing everything",
-  () => {
-    let manualFree = 0;
-    forAllSeeds((r) => {
-      const { db } = setup();
-      const w = world(db, r);
-      const history: string[] = [];
-      for (let i = r.int(5, 40); i > 0; i -= 1) w.add();
-      retype(db);
-      for (let round = 0; round < 25; round += 1) {
-        // Often one change, sometimes several queued together.
-        for (let n = r.chance(0.7) ? 1 : r.int(2, 8); n > 0; n -= 1)
-          history.push(w.step());
-        const before = snapshot(db);
-        const result = retype(db);
-        assert.equal(result.full, false);
-        const why = `${w.shape} after ${history.slice(-10).join(" ")}`;
-        onlyChangedRowsWritten(before, snapshot(db), why);
-        sameAsScratch(db, why);
-        assert.deepEqual(retype(db), { full: false, written: 0 });
+  async () => {
+    const seeds: Random[] = [];
+    forAllSeeds((r) => seeds.push(r), SEEDS);
+    for (const [index, r] of seeds.entries()) {
+      try {
+        withDb((db) => randomRun(db, r));
+      } catch (error) {
+        throw new Error(`seed ${index + 1}: ${(error as Error).message}`, {
+          cause: error,
+        });
       }
-      manualFree += 1;
-    }, SEEDS);
-    assert.equal(manualFree, SEEDS);
+      // SQLite's memory is only released between turns of the event loop.
+      await new Promise(setImmediate);
+      if (process.env.LEDGER_MEMORY && (index + 1) % 100 === 0)
+        process.stdout.write(
+          `seed ${index + 1}: rss ${process.memoryUsage().rss >> 20} MB\n`,
+        );
+    }
   },
   30_000 + SEEDS * 1_000,
 );
+
+function randomRun(db: Db, r: Random) {
+  const w = world(db, r);
+  const history: string[] = [];
+  for (let i = r.int(5, 40); i > 0; i -= 1) w.add();
+  retype(db);
+  for (let round = 0; round < 25; round += 1) {
+    // Often one change, sometimes several queued together.
+    for (let n = r.chance(0.7) ? 1 : r.int(2, 8); n > 0; n -= 1)
+      history.push(w.step());
+    const before = snapshot(db);
+    const result = retype(db);
+    assert.equal(result.full, false);
+    const why = `${w.shape} after ${history.slice(-10).join(" ")}`;
+    onlyChangedRowsWritten(before, snapshot(db), why);
+    sameAsScratch(db, why);
+    assert.deepEqual(retype(db), { full: false, written: 0 });
+  }
+}
 
 function onlyChangedRowsWritten(
   before: ReturnType<typeof snapshot>,
