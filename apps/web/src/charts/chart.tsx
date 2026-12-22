@@ -30,6 +30,7 @@ export interface ChartData {
 }
 
 export interface ChartProps {
+  onPoint?: (name: string, edgeIndex?: number) => void;
   /** Says what the chart shows, in words, with the numbers that matter. */
   summary: string;
   /** The same data as a table. */
@@ -44,6 +45,7 @@ export interface ChartProps {
  */
 export function Chart({
   kind,
+  onPoint,
   empty,
   summary,
   data,
@@ -68,6 +70,8 @@ export function Chart({
   const [attempt, setAttempt] = useState(0);
   const theme = useTheme();
   const build = useRef(option);
+  const pick = useRef(onPoint);
+  pick.current = onPoint;
   build.current = option;
   const redraw = useRef<(animate?: boolean) => void>(undefined);
   const drawnTheme = useRef(theme);
@@ -83,6 +87,12 @@ export function Chart({
         const element = host.current;
         if (disposed || !element) return;
         const chart = init(element, null, { renderer: "svg" });
+        chart.on("click", (event) =>
+          pick.current?.(
+            event.name,
+            event.dataType === "edge" ? event.dataIndex : undefined,
+          ),
+        );
         redraw.current = (animate = true) => {
           const colours = chartTheme();
           // Halos and gaps are painted in whatever the chart sits on.
