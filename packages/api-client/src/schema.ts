@@ -540,6 +540,7 @@ export type RecurringOccurrence = {
 
 export type RecurringCharge = {
   transactionId: string;
+  accountId: string;
   date: string;
   amountCents: number;
 };

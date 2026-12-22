@@ -2273,6 +2273,9 @@
           "transactionId": {
             "type": "string"
           },
+          "accountId": {
+            "type": "string"
+          },
           "date": {
             "type": "string"
           },
@@ -2280,7 +2283,7 @@
             "type": "integer"
           }
         },
-        "required": ["transactionId", "date", "amountCents"]
+        "required": ["transactionId", "accountId", "date", "amountCents"]
       },
       "Rule": {
         "type": "object",
