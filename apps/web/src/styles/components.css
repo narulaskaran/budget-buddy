@@ -212,3 +212,66 @@
   border: 1.5px solid var(--accent-ink);
   font-weight: 700;
 }
+
+/*
+ * Windows high contrast replaces backgrounds with the page colour, which would
+ * erase every mark drawn as a filled box. Those get system colours or an edge.
+ */
+@media (forced-colors: active) {
+  [data-mark] {
+    forced-color-adjust: none;
+  }
+  [data-mark="track"] {
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+  [data-mark="fill"] {
+    background: CanvasText;
+  }
+  [data-mark="hatch"] {
+    background-image: repeating-linear-gradient(
+      45deg,
+      CanvasText 0 1.5px,
+      transparent 1.5px 5px
+    );
+  }
+  [data-mark="notch"] {
+    background: Canvas;
+  }
+  [data-mark="today"] {
+    background: Highlight;
+    box-shadow: 0 0 0 1.5px Canvas;
+  }
+  [data-row][data-selected]::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  /* The chosen item, wherever a wash was the only sign of it. */
+  nav [data-status="active"],
+  [data-pressed],
+  [aria-pressed="true"],
+  [data-highlighted],
+  .calendar .rdp-selected .rdp-day_button {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  [role="switch"] > * {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  [role="switch"][data-checked] > * {
+    background: Highlight;
+  }
+  .skeleton {
+    outline: 1px solid GrayText;
+  }
+  /* A chart keeps its own colours, so it keeps its own paper too. */
+  .chart-frame {
+    forced-color-adjust: none;
+    background: var(--surface);
+    color: var(--ink);
+  }
+  [data-swatch] {
+    forced-color-adjust: none;
+  }
+}

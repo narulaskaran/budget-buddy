@@ -81,10 +81,12 @@ export function BudgetBar({
         aria-valuemax={scale}
         aria-valuenow={Math.max(spentCents, 0)}
         aria-valuetext={`${formatMoney(spentCents)} of ${formatMoney(total)}. ${words}`}
+        data-mark="track"
         className="relative mt-2 h-2 rounded-full bg-sunken"
       >
         {rolloverCents > 0 && (
           <span
+            data-mark="hatch"
             className="hatch absolute inset-y-0 rounded-r-full opacity-60"
             style={{
               left: percent(budgetCents ?? 0, scale),
@@ -93,11 +95,13 @@ export function BudgetBar({
           />
         )}
         <span
+          data-mark="fill"
           className={cn("grow-x absolute inset-y-0 left-0 rounded-full", fill)}
           style={{ width: percent(spentCents, scale) }}
         />
         {status === "over" && total > 0 && (
           <span
+            data-mark="notch"
             className="absolute -inset-y-px w-0.5 bg-surface"
             style={{ left: percent(total, scale) }}
           />
@@ -105,6 +109,7 @@ export function BudgetBar({
         {today > 0 && today < 1 && total > 0 && (
           <span
             data-today
+            data-mark="today"
             className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink shadow-[0_0_0_1.5px_var(--surface)]"
             style={{ left: percent(total * today, scale) }}
           />

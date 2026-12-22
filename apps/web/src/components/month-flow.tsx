@@ -23,6 +23,7 @@ export function MonthFlow({
             <dt className="text-small text-ink-3">{row.label}</dt>
             <dd aria-hidden="true" className="h-2.5">
               <span
+                data-mark="fill"
                 className={`grow-x block h-full min-w-0.5 rounded-full ${row.fill}`}
                 style={{ width: `${(row.cents / most) * 100}%` }}
               />
