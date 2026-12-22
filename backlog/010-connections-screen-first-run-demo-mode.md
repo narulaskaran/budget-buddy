@@ -11,3 +11,4 @@ commit:
 ## Acceptance
 
 _The orchestrator writes these from SPEC.md before dispatch._
+- Demo mode stores the mock's seed and start date, so a restart on a later day carries on from the same data
