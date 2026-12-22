@@ -6,5 +6,7 @@ export default defineConfig({
     allowOnly: false,
     testTimeout: 300_000,
     hookTimeout: 300_000,
+    // Each test has its own login, and most of the time is waiting for Plaid.
+    sequence: { concurrent: true },
   },
 });

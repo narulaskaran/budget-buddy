@@ -33,19 +33,22 @@ const HIDDEN = new Set([
   "request_id",
 ]);
 const endpoints: Record<string, any> = {};
-let recording = true;
 
 const complete = (page: any) =>
   page?.has_more === false &&
   page.transactions_update_status === "HISTORICAL_UPDATE_COMPLETE";
 
+const guarded: typeof fetch = async (input, init) => {
+  if (new URL(String(input)).origin !== "https://sandbox.plaid.com")
+    throw new Error("Refusing to call anything but Sandbox");
+  return fetch(input, init);
+};
+
+/** Used for one login only: every login has its own account IDs. */
 const recorder: typeof fetch = async (input, init) => {
   const url = new URL(String(input));
-  if (url.origin !== "https://sandbox.plaid.com")
-    throw new Error("Refusing to call anything but Sandbox");
-  const response = await fetch(url, init);
-  if (!recording || !response.ok || !RECORDED.has(url.pathname))
-    return response;
+  const response = await guarded(input, init);
+  if (!response.ok || !RECORDED.has(url.pathname)) return response;
   const data = (await response.clone().json()) as any;
   if (url.pathname !== "/transactions/sync") endpoints[url.pathname] = data;
   else {
@@ -62,7 +65,7 @@ const options = {
   environment: "sandbox" as const,
   clientId: PLAID_CLIENT_ID,
   secret: PLAID_SECRET,
-  fetch: recorder,
+  fetch: guarded,
 };
 const post = (path: string, body: Record<string, unknown>) =>
   call(options, console.log, path, body, signal);
@@ -98,10 +101,11 @@ function patient(connector: Connector): Connector {
   };
 }
 
-const connector = () => plaidBank({ ...options, today: () => today });
+const connector = (extra = {}) =>
+  plaidBank({ ...options, ...extra, today: () => today });
 
-async function linked() {
-  const bank = patient(connector());
+async function linked(extra = {}) {
+  const bank = patient(connector(extra));
   const { accessToken } = await bank.exchange(await publicToken(), signal);
   return { bank, token: accessToken };
 }
@@ -113,8 +117,16 @@ connectorContract(async () => ({
 }));
 
 it("has two years of history, holdings and investment transactions", async () => {
-  const { bank, token } = await linked();
-  await bank.syncPage(token, null, signal);
+  const { bank, token } = await linked({ fetch: recorder });
+  await bank.startLink("bank", signal);
+  await bank.accounts(token, signal);
+  await bank.status(token, signal);
+  const added = [];
+  for (let cursor: string | null = null, more = true; more;) {
+    const page = await bank.syncPage(token, cursor, signal);
+    added.push(...page.added);
+    ({ nextCursor: cursor, hasMore: more } = page);
+  }
   const holdings = await until(
     () => bank.holdings(token, signal),
     (p) => p.holdings.length > 0,
@@ -123,8 +135,8 @@ it("has two years of history, holdings and investment transactions", async () =>
     () => bank.investmentHistory(token, today, signal),
     (h) => h.transactions.length > 0,
   );
-  const page = await bank.syncPage(token, null, signal);
-  console.log("oldest transaction:", page.added.map((r) => r.date).sort()[0]);
+  await bank.remove(token, signal);
+  console.log("oldest transaction:", added.map((r) => r.date).sort()[0]);
   console.log("holdings:", holdings.holdings.length);
   console.log("investment transactions:", history.transactions.length);
   expect(holdings.holdings.length).toBeGreaterThan(0);
@@ -135,7 +147,6 @@ it("has two years of history, holdings and investment transactions", async () =>
 // 730 days on every link token. The app sends them.
 it("accepts a repair link token with 730 days", async () => {
   const { token } = await linked();
-  recording = false;
   const base = {
     client_name: "Budget Buddy",
     language: "en",
@@ -153,19 +164,16 @@ it("accepts a repair link token with 730 days", async () => {
   const sent = await outcome({ transactions: { days_requested: 730 } });
   console.log("repair without days_requested:", without);
   console.log("repair with days_requested:", sent);
-  recording = true;
   expect(sent).toBe("accepted");
 });
 
 it("reports a login that needs repair", async () => {
   const { bank, token } = await linked();
-  recording = false;
   await post("/sandbox/item/reset_login", { access_token: token.reveal() });
   const status = await bank.status(token, signal);
   await expect(bank.accounts(token, signal)).rejects.toMatchObject({
     kind: "loginNeeded",
   });
-  recording = true;
   expect(status.error?.kind).toBe("loginNeeded");
 });
 

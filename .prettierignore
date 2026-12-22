@@ -2,3 +2,4 @@ pnpm-lock.yaml
 SPEC.md
 FACTORY.md
 backlog/
+packages/connectors/test/plaid/sandbox.json
