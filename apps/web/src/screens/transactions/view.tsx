@@ -6,7 +6,13 @@ import {
   type FilterField,
 } from "@/components/filter-bar";
 import { MoneyAmount } from "@/components/money-amount";
-import { Button } from "@/components/ui/button";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  RefundIcon,
+} from "@/components/icons";
+import { Menu, MenuItem } from "@/components/ui/menu";
+import { Button, IconButton } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField, Checkbox } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/states";
@@ -127,7 +133,12 @@ export function Transactions(p: TransactionsProps) {
         title="Transactions"
         actions={
           <div className="flex gap-2">
-            <Button size="sm" variant="quiet" onClick={() => run("h")}>
+            <Button
+              className="max-md:hidden any-pointer-coarse:hidden"
+              size="sm"
+              variant="quiet"
+              onClick={() => run("h")}
+            >
               Keys
             </Button>
             <Button
@@ -145,7 +156,7 @@ export function Transactions(p: TransactionsProps) {
         empty="Your transactions will appear here"
         action={<Button onClick={p.onConnect}>Connect a bank</Button>}
       >
-        <div className={stack}>
+        <div className={stack + " max-md:has-[[data-review-bar]]:pb-40"}>
           <div
             className={
               row +
@@ -204,40 +215,73 @@ export function Transactions(p: TransactionsProps) {
             <div
               ref={queue}
               tabIndex={-1}
-              className="rounded-panel bg-accent-wash p-4"
+              data-review-bar=""
+              className="fixed inset-x-0 bottom-[calc(3.5625rem+env(safe-area-inset-bottom))] z-20 grid gap-2 border-t border-line bg-raised p-3 shadow-raised md:sticky md:top-0 md:bottom-auto md:rounded-panel md:border md:p-4"
             >
-              <div className={row}>
-                <strong aria-live="polite" className="truncate">
-                  {current.merchant} ·{" "}
-                  <MoneyAmount
-                    kind="flow"
-                    neutral={current.transfer}
-                    cents={current.amountCents}
-                  />
-                </strong>
-                <span className={meta}>{p.remaining} left</span>
+              <div className="flex items-baseline gap-2" aria-live="polite">
+                <strong className="min-w-0 truncate">{current.merchant}</strong>
+                <MoneyAmount
+                  size="row"
+                  kind="flow"
+                  neutral={current.transfer}
+                  cents={current.amountCents}
+                />
+                <span className={meta + " ml-auto shrink-0"}>
+                  {p.remaining} left
+                </span>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {[
-                  ...(current.transfer ? ["o", "s"] : ["enter"]),
-                  "c",
-                  "x",
-                  "t",
-                  "n",
-                  "d",
-                  "k",
-                  "j",
-                  "z",
-                ].map((k) => (
-                  <Button
-                    key={k}
-                    size="sm"
-                    variant={k === "enter" ? "primary" : "secondary"}
-                    onClick={() => run(k)}
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="flex w-full gap-1 md:w-auto md:gap-2">
+                  {(current.transfer
+                    ? (["o", "s", "c"] as const)
+                    : (["enter", "c", "x"] as const)
+                  ).map((k) => (
+                    <Button
+                      key={k}
+                      size="sm"
+                      className="max-md:flex-1 max-md:px-2"
+                      variant={k === "enter" ? "primary" : "secondary"}
+                      onClick={() => run(k)}
+                    >
+                      {keys[k]}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex w-full items-center gap-1 md:w-auto">
+                  <IconButton
+                    label="Previous"
+                    disabled={current === txns[0]}
+                    onClick={() => run("k")}
                   >
-                    {keys[k as keyof typeof keys]}
-                  </Button>
-                ))}
+                    <ChevronLeftIcon />
+                  </IconButton>
+                  <IconButton
+                    label="Next"
+                    disabled={current === txns.at(-1)}
+                    onClick={() => run("j")}
+                  >
+                    <ChevronRightIcon />
+                  </IconButton>
+                  <IconButton label="Undo" onClick={() => run("z")}>
+                    <RefundIcon />
+                  </IconButton>
+                  <Menu
+                    align="end"
+                    trigger={
+                      <Button size="sm" variant="quiet" className="ml-auto">
+                        More
+                      </Button>
+                    }
+                  >
+                    {(["d", "t", "n", "x"] as const)
+                      .filter((k) => k !== "x" || current.transfer)
+                      .map((k) => (
+                        <MenuItem key={k} onSelect={() => run(k)}>
+                          {keys[k]}
+                        </MenuItem>
+                      ))}
+                  </Menu>
+                </div>
               </div>
             </div>
           )}

@@ -13,6 +13,7 @@ const sizes = {
   small: "text-small font-medium",
   figure: "text-figure",
   large: "text-figure-lg",
+  headline: "font-serif text-[clamp(3rem,7vw,5rem)] leading-none font-[420]",
   hero: "text-hero",
 };
 
@@ -31,7 +32,10 @@ export function MoneyAmount({
   cents,
   kind = "balance",
   size = "inherit",
-  display = size === "large" || size === "hero" || size === "figure"
+  display = size === "headline" ||
+  size === "large" ||
+  size === "hero" ||
+  size === "figure"
     ? "auto"
     : "always",
   neutral,
@@ -50,7 +54,7 @@ export function MoneyAmount({
       </span>
     );
   const { sign, dollars, fraction } = moneyParts(cents, kind, display);
-  const headline = size === "large" || size === "hero";
+  const headline = size === "headline" || size === "large" || size === "hero";
   const figure = (
     <>
       {sign}

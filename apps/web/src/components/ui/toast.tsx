@@ -60,7 +60,7 @@ export function Toaster() {
   return (
     <Toast.Provider toastManager={toasts} limit={3}>
       <Toast.Portal>
-        <Toast.Viewport className="pointer-events-none fixed right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 z-70 flex flex-col-reverse gap-2 md:right-6 md:bottom-6 md:left-auto md:w-96">
+        <Toast.Viewport className="pointer-events-none fixed max-md:[body:has([data-review-bar])_&]:top-3 max-md:[body:has([data-review-bar])_&]:bottom-auto right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 z-70 flex flex-col-reverse gap-2 md:right-6 md:bottom-6 md:left-auto md:w-96">
           <Stack />
         </Toast.Viewport>
       </Toast.Portal>

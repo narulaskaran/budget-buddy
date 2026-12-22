@@ -86,12 +86,10 @@ export function Accounts(p: AccountsProps) {
                 {p.account ? "Balance · " + p.account.asOf : "Net worth"}
               </p>
               <MoneyAmount
-                size="large"
-                className={
-                  Math.abs(p.balance ?? 0) < 10000000
-                    ? "text-[clamp(3rem,7vw,5rem)]"
-                    : undefined
+                size={
+                  Math.abs(p.balance ?? 0) < 10000000 ? "headline" : "large"
                 }
+                className="mt-3"
                 cents={p.balance}
               />
               <p className={meta}>
@@ -116,6 +114,7 @@ export function Accounts(p: AccountsProps) {
                 }
               >
                 <TrendChart
+                  fitValues
                   months={p.months}
                   series={[
                     {

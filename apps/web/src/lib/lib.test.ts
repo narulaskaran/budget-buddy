@@ -143,7 +143,9 @@ describe("budget status", () => {
 
   test("over, near, running ahead, fine and unbudgeted", () => {
     expect(status(5001, 5000)).toBe("over");
-    expect(status(5000, 5000)).toBe("near");
+    expect(status(5000, 5000)).toBe("used");
+    expect(status(4999, 5000)).toBe("near");
+    expect(status(5500, 5000, 500)).toBe("used");
     expect(status(8500, 10000)).toBe("near");
     expect(status(12140, 30000)).toBe("fast");
     expect(status(3000, 30000)).toBe("ok");

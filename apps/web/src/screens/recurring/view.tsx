@@ -109,8 +109,11 @@ export function Recurring(p: RecurringProps) {
       >
         <div className="mb-8 flex flex-wrap items-end gap-x-12 gap-y-3">
           <div>
-            <p className={meta}>Still to come in {p.month}</p>
+            <p className="text-body font-medium text-ink-2">
+              Still to come in {p.month}
+            </p>
             <MoneyAmount
+              className="mt-3 -ml-0.5"
               cents={p.remaining}
               size={p.remaining > 999999 ? "large" : "hero"}
             />

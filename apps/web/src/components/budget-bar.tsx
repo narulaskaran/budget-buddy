@@ -8,6 +8,7 @@ import { MoneyAmount } from "./money-amount.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
 const look = {
+  used: { fill: "bg-ink-3", text: "text-ink-2", Icon: CheckIcon },
   over: { fill: "bg-over", text: "text-over", Icon: AlertIcon },
   near: { fill: "bg-warn", text: "text-warn", Icon: AlertIcon },
   fast: { fill: "bg-ink-3", text: "text-ink-2", Icon: ClockIcon },
@@ -62,6 +63,7 @@ export function BudgetBar({
   const scale = Math.max(total, spentCents, 1);
   const remaining = formatMoney(Math.abs(left ?? 0), "balance", "auto");
   const words = {
+    used: "All used",
     over: `Over by ${remaining}`,
     near: `${remaining} left, nearly used`,
     fast: `${remaining} left, running ahead`,

@@ -62,12 +62,8 @@ export function CashFlow(p: CashProps) {
                 {p.net < 0 ? "Shortfall" : "Left after spending"}
               </p>
               <MoneyAmount
-                size="large"
-                className={
-                  Math.abs(p.net) < 10000000
-                    ? "text-[clamp(3rem,7vw,5rem)]"
-                    : undefined
-                }
+                size={Math.abs(p.net) < 10000000 ? "headline" : "large"}
+                className="mt-3"
                 cents={p.net}
               />
               <p className={meta}>
