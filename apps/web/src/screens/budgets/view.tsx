@@ -102,10 +102,7 @@ export function Budgets(p: BudgetProps) {
               <FreeToSpend {...p.summary} />
             ) : (
               <>
-                <Figure
-                  label="Spent this month"
-                  cents={p.actual}
-                />
+                <Figure label="Spent this month" cents={p.actual} />
                 <Figure label="Monthly average" cents={p.average} />
               </>
             )}

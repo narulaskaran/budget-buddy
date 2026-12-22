@@ -1,9 +1,11 @@
+import Accounts from "@/screens/accounts/sample";
 import Budgets from "@/screens/budgets/sample";
 import Detail from "@/screens/transaction-drawer/sample";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import Transactions from "@/screens/transactions/sample";
 const samples = {
+  accounts: Accounts,
   budgets: Budgets,
   "transaction-drawer": Detail,
   transactions: Transactions,
