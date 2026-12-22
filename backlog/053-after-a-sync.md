@@ -16,3 +16,4 @@ commit:
 - The demo no longer fills in categories itself and shows confirmed bills
 - A changed description from the bank is saved
 - A replayed sync changes nothing. 100 new rows among 100,000 take under 500 ms
+- A detected bill gets the category of its charges, so a bill in an excluded category is not counted as still to come
