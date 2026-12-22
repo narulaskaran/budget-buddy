@@ -15,7 +15,8 @@ import {
   RefundIcon,
 } from "@/components/icons";
 import { Menu, MenuItem } from "@/components/ui/menu";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, buttonClass, IconButton } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField, Checkbox } from "@/components/ui/field";
 import { Kbd } from "@/components/ui/kbd";
@@ -61,6 +62,8 @@ export type TransactionsProps = Status & {
   tags?: string[];
   /** How many match, and their net. Unknown while being asked. */
   count: number | undefined;
+  /** Where the matching rows can be had as CSV. */
+  exportHref?: string;
   /** True while `count` is still the previous filter's placeholder. */
   staleCount?: boolean;
   remaining: number | undefined;
@@ -193,6 +196,19 @@ export function Transactions(p: TransactionsProps) {
             >
               Keys
             </Button>
+            {p.exportHref && p.status === "ready" && (
+              <a
+                href={p.exportHref}
+                download=""
+                title="These transactions as CSV"
+                className={cn(
+                  buttonClass({ size: "sm", variant: "quiet" }),
+                  "max-md:hidden",
+                )}
+              >
+                Export
+              </a>
+            )}
             {p.status !== "empty" && (
               <Button
                 size="sm"

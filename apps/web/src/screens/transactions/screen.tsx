@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readFilters, writeFilters, addFilter } from "@/lib/address";
 import type { Address } from "@/lib/address";
+import { csvAddress, rememberFilters } from "@/lib/exports";
 import { useChanges } from "@/lib/changes";
 import { useAccounts, useCategories, useStatus, useTags } from "@/lib/queries";
 import { useSettled } from "@/lib/use-settled";
@@ -39,6 +40,9 @@ export default function TransactionsScreen() {
     ...(asked && { search: asked }),
     ...(review && { needsReview: "1" }),
   };
+  const exportHref = csvAddress(query);
+  // Settings offers the same rows. Kept once the address has settled.
+  useEffect(() => rememberFilters(query), [exportHref]);
   const status = useStatus();
   const categories = useCategories();
   const accounts = useAccounts();
@@ -178,6 +182,7 @@ export default function TransactionsScreen() {
         })}
         categories={categories.data?.categories ?? []}
         tags={tags.data?.map((t) => t.name)}
+        exportHref={exportHref}
         count={totals.data?.count}
         staleCount={staleCount}
         net={totals.data?.netCents}

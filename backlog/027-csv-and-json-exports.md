@@ -1,11 +1,11 @@
 ---
 id: 27
 title: 'CSV and JSON exports'
-state: active
+state: merged
 depends: [22]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 22b09128f0726d9b372cbc83449e3a1c77b8a406
 ---
 
 ## Acceptance
