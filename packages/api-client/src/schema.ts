@@ -499,7 +499,7 @@ export type RuleSample = {
   description: string;
   before: RuleValues;
   after: RuleValues;
-  held:
+  held: (
     | "category"
     | "merchant"
     | "notes"
@@ -507,7 +507,8 @@ export type RuleSample = {
     | "reviewed"
     | "type"
     | "tags"
-    | "split"[];
+    | "split"
+  )[];
   matched: boolean;
 };
 

@@ -10,7 +10,7 @@ import { stack, meta } from "../shared";
 import { chartColor, swatches } from "@/lib/colour";
 import { api, unwrap } from "@/lib/api";
 import { monthKeys, type Group } from "./data";
-import { Reorder } from "./reorder";
+import { Reorder } from "@/components/reorder";
 import type { Line } from "./view";
 
 export type Change =

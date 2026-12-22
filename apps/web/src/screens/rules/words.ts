@@ -372,27 +372,24 @@ export function writeDraft(draft: Draft): {
 export function draftFrom(t: {
   merchant: string;
   merchantSource: string;
-  description: string;
+  bankMerchant: string;
   categoryId: string | null;
   type: string | null;
   typeReason: string | null;
 }): Draft {
-  // A name someone gave it is not what the bank will send next time.
-  const named = t.merchantSource === "provider" || !t.description.trim();
   const actions: ActionRow[] = [];
   if (t.typeReason === "user" && t.type)
     actions.push({ ...newAction("type"), text: t.type });
   if (t.categoryId || !actions.length)
     actions.unshift({ ...newAction("category"), text: t.categoryId ?? "" });
-  if (!named) actions.push({ ...newAction("merchant"), text: t.merchant });
+  // A name given by hand goes on to the rest of them.
+  if (t.merchant !== t.bankMerchant)
+    actions.push({ ...newAction("merchant"), text: t.merchant });
   return {
     any: false,
+    // Rules read the bank's name, which is what it will send next time.
     conditions: [
-      {
-        ...newCondition(named ? "merchant" : "description"),
-        how: "eq",
-        text: named ? t.merchant : t.description,
-      },
+      { ...newCondition("merchant"), how: "eq", text: t.bankMerchant },
     ],
     actions,
     stop: false,

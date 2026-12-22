@@ -178,7 +178,7 @@ describe("a rule from a transaction", () => {
   const bank = {
     merchant: "Cafe",
     merchantSource: "provider",
-    description: "CAFE 12 MAIN ST",
+    bankMerchant: "Cafe",
     categoryId: "food",
     type: "regular",
     typeReason: "user",
@@ -190,12 +190,14 @@ describe("a rule from a transaction", () => {
       complete: true,
     });
   });
-  test("looks for the bank's text when someone renamed it", () => {
+  test("looks for the bank's name when someone renamed it, and renames the rest", () => {
     expect(
-      writeDraft(draftFrom({ ...bank, merchantSource: "user" })),
+      writeDraft(
+        draftFrom({ ...bank, bankMerchant: "CAFE 12", merchantSource: "user" }),
+      ),
     ).toMatchObject({
       conditions: {
-        all: [{ field: "description", op: "eq", value: "CAFE 12 MAIN ST" }],
+        all: [{ field: "merchant", op: "eq", value: "CAFE 12" }],
       },
       actions: { categoryId: "food", type: "regular", merchant: "Cafe" },
     });

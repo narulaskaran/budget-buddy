@@ -5,12 +5,7 @@ import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import {
-  CashFlowArt,
-  DashboardsArt,
-  OverviewArt,
-  SlotsArt,
-} from "@/shell/art";
+import { CashFlowArt, DashboardsArt, OverviewArt, SlotsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 
 const connect = (

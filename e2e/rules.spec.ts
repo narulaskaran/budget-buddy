@@ -253,7 +253,9 @@ test("a rule made from a transaction starts with sensible values", async ({
     request,
     `${url}/api/v1/transactions/totals?search=taco`,
   );
-  await page.goto(`${url}/rules?from=${row!.id}`);
+  await page.goto(`${url}/transactions/${row!.id}`);
+  await page.getByRole("link", { name: "Always do this" }).click();
+  await expect(page).toHaveURL(`${url}/rules?from=${row!.id}`);
   const box = drawer(page);
   await expect(box.getByLabel("Text to look for")).toHaveValue(row!.merchant);
   await expect(box.getByRole("combobox", { name: "Category" })).toHaveText(
