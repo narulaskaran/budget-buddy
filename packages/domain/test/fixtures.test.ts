@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import * as fixtures from '../src/fixtures/index.ts';
 import {
   ledgerLines,
@@ -15,7 +15,11 @@ import {
 const pick = (actual: object, expected: object): object =>
   Object.fromEntries(Object.keys(expected).map((key) => [key, (actual as Record<string, unknown>)[key]]));
 
-for (const scenario of [...fixtures.specScenarios, ...fixtures.ruleScenarios]) {
+for (const scenario of [
+  ...fixtures.specScenarios,
+  ...fixtures.ruleScenarios,
+  ...fixtures.typeScenarios,
+]) {
   for (const step of scenario.steps) {
     test(`${scenario.name}: ${step.label}`, () => {
       const { facts, expected, asOf } = step;
@@ -77,6 +81,8 @@ test('fixtures are plain data that survives JSON', () => {
 });
 
 test('scenario names are unique', () => {
-  const names = [...fixtures.specScenarios, ...fixtures.ruleScenarios].map((s) => s.name);
+  const names = [...fixtures.specScenarios, ...fixtures.ruleScenarios, ...fixtures.typeScenarios].map(
+    (s) => s.name,
+  );
   assert.equal(new Set(names).size, names.length);
 });

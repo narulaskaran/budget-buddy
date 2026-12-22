@@ -10,14 +10,14 @@ export const date = (r: Random): string => `2026-0${r.int(1, 3)}-${String(r.int(
 export function transaction(r: Random, id: string): Transaction {
   const t: Transaction = {
     id,
-    accountId: r.pick(['checking', 'card', 'savings', 'abroad']),
+    accountId: r.pick(['checking', 'card', 'savings', 'abroad', 'loan']),
     date: date(r),
     amountCents: r.pick(AMOUNTS),
     merchant: r.pick(['Maple Market', 'Fern Outfitters', 'Deposit']),
     pending: r.chance(0.2),
     categoryId: r.pick(['groceries', 'dining', 'hidden', null]),
   };
-  const plaid = r.pick([undefined, undefined, undefined, 'TRANSFER_IN', 'TRANSFER_OUT', 'INCOME', 'LOAN_PAYMENTS']);
+  const plaid = r.pick([undefined, undefined, undefined, 'TRANSFER_IN', 'TRANSFER_OUT', 'INCOME', 'LOAN_PAYMENTS', 'OTHER', 'GENERAL_MERCHANDISE']);
   if (plaid) t.plaidPrimary = plaid;
   if (plaid === 'LOAN_PAYMENTS') t.plaidDetailed = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
   if (r.chance(0.05)) t.userType = r.pick(['regular', 'transfer', 'income']);
@@ -57,6 +57,7 @@ export function facts(r: Random): Facts {
       { id: 'card', kind: 'credit', currency: 'USD', balanceCents: -300 },
       { id: 'savings', kind: 'savings', currency: 'USD', balanceCents: 400 },
       { id: 'abroad', kind: 'cash', currency: 'CAD', balanceCents: 500 },
+      { id: 'loan', kind: 'loan', currency: 'USD', balanceCents: -900 },
     ],
     groups: [{ id: 'living' }, { id: 'off', excluded: true }],
     categories: [

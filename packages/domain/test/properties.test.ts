@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import {
   activeTransactions,
   budgetFor,
@@ -179,4 +179,22 @@ test('rounding agrees with exact decimal arithmetic', () => {
     const expected = tenThousandths < 0 && magnitude !== 0 ? -magnitude : magnitude;
     assert.equal(decimalToCents(tenThousandths / 10000), expected, String(tenThousandths / 10000));
   }, 20000);
+});
+
+test('purchases, paychecks and loan inflows never pair, and refunds never exceed a purchase', () => {
+  forAllSeeds((r) => {
+    const f = facts(r);
+    const byId = new Map(f.transactions.map((t) => [t.id, t]));
+    for (const id of pairTransfers(f).flatMap((p) => [p.outId, p.inId])) {
+      const t = byId.get(id) as Transaction;
+      assert.ok(t.userType === 'transfer' || !['INCOME', 'GENERAL_MERCHANDISE'].includes(t.plaidPrimary ?? ''), id);
+      assert.ok(t.userType === 'transfer' || t.accountId !== 'loan' || t.amountCents < 0, id);
+    }
+    const refunded = new Map<string, number>();
+    for (const [id, typing] of typeTransactions(f)) {
+      if (typing.refundOf === undefined) continue;
+      refunded.set(typing.refundOf, (refunded.get(typing.refundOf) ?? 0) + (byId.get(id) as Transaction).amountCents);
+    }
+    for (const [id, cents] of refunded) assert.ok(cents <= -(byId.get(id) as Transaction).amountCents, id);
+  }, 1000);
 });

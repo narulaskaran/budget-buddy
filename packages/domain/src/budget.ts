@@ -128,7 +128,7 @@ export function monthSummary(facts: Facts, options: { asOf: string; month?: stri
     const due = monthOf(o.dueDate);
     // A bill from last month that is still unpaid is carried into this one; a
     // late credit is not, since it is money that has not come.
-    const carried = o.amountCents < 0 && month === currentMonth && due === previousMonth;
+    const carried = o.amountCents < 0 && month <= currentMonth && due === previousMonth;
     if (due !== month && !carried) continue;
     if (o.skipped || (o.categoryId !== null && excluded.has(o.categoryId))) continue;
     if (o.matchedTransactionId !== undefined && present.has(o.matchedTransactionId)) continue;

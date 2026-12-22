@@ -1,6 +1,6 @@
 // Edge cases that are clearer as direct checks than as fixtures.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import {
   addMonths,
   daysBetween,
@@ -83,7 +83,7 @@ test('typing order: user, rule, recurring, card payment, pair, refund, income, t
     tx('rule', '2026-03-02', -2, { ruleType: 'income', ...card }),
     tx('bill', '2026-03-02', -3, card),
     tx('card', '2026-03-02', 4, card),
-    tx('refund', '2026-03-02', 5, { plaidPrimary: 'INCOME' }),
+    tx('refund', '2026-03-02', 5),
     tx('pay', '2026-03-02', 6, { plaidPrimary: 'INCOME', merchant: 'Northwind Payroll' }),
     tx('loan', '2026-03-02', -7, { plaidPrimary: 'LOAN_PAYMENTS', plaidDetailed: 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' }),
   ];
@@ -138,7 +138,8 @@ test('Rr: last month\'s unpaid bill is carried, its late credit is not', () => {
   const march = monthSummary(f, { asOf: '2026-03-10' });
   assert.equal(march.recurringExpectedCents, 700);
   assert.equal(march.freeToSpendCents, 300);
-  assert.equal(monthSummary(f, { asOf: '2026-03-10', month: '2026-02' }).recurringExpectedCents, 400);
+  // A past month carries the month before it too: 700 - 300 + 1.
+  assert.equal(monthSummary(f, { asOf: '2026-03-10', month: '2026-02' }).recurringExpectedCents, 401);
   assert.equal(monthSummary(f, { asOf: '2026-03-10', month: '2026-04' }).recurringExpectedCents, 0);
 });
 
@@ -177,4 +178,36 @@ test('the pace ceiling rounds down, even past a half', () => {
   assert.equal(paced(90000, 10, 31), 29032);
   assert.equal(paced(100, 2, 3), 66);
   assert.equal(paced(-100, 2, 3), 0);
+});
+
+test('pairing: the other side must be a transfer, a card payment or blank', () => {
+  const out = tx('out', '2026-03-05', -500, { plaidPrimary: 'TRANSFER_OUT' });
+  const into = (extra: Partial<Transaction>) => tx('in', '2026-03-05', 500, { accountId: 'b', ...extra });
+  const pairs = (other: Transaction) => pairTransfers(facts([out, other])).length;
+  assert.equal(pairs(into({})), 1);
+  assert.equal(pairs(into({ plaidPrimary: 'OTHER' })), 1);
+  assert.equal(pairs(into({ plaidPrimary: 'INCOME' })), 0);
+  assert.equal(pairs(into({ plaidPrimary: 'GENERAL_MERCHANDISE' })), 0);
+  assert.equal(pairs(into({ categoryId: 'food', categorySource: 'user' })), 0);
+  assert.equal(pairs(into({ plaidPrimary: 'INCOME', userType: 'transfer' })), 1);
+});
+
+test('a card payment is a transfer even when matched as a bill, and still pairs', () => {
+  const out = tx('out', '2026-03-05', -500, { plaidDetailed: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT', plaidPrimary: 'LOAN_PAYMENTS' });
+  const into = tx('in', '2026-03-06', 500, { accountId: 'b' });
+  const occurrences = [{ id: 'o', recurringId: 'r', dueDate: '2026-03-05', amountCents: -500, categoryId: null, matchedTransactionId: 'out' }];
+  const typings = typeTransactions(facts([out, into], { occurrences }));
+  assert.equal(typings.get('out')?.reason, 'card-payment');
+  assert.equal(typings.get('in')?.reason, 'transfer-pair');
+});
+
+test('refunds are taken oldest first, ties by id', () => {
+  const rows = [tx('buy', '2026-03-01', -1000), tx('b', '2026-03-02', 600), tx('a', '2026-03-02', 600), tx('c', '2026-03-03', 400)];
+  const typings = typeTransactions(facts(rows));
+  assert.deepEqual(['a', 'b', 'c'].map((id) => typings.get(id)?.reason), ['refund', 'default', 'refund']);
+});
+
+test('a refund too big for one purchase goes to an older one that can hold it', () => {
+  const rows = [tx('old', '2026-02-01', -900), tx('new', '2026-03-01', -300), tx('back', '2026-03-02', 900)];
+  assert.equal(typeTransactions(facts(rows)).get('back')?.refundOf, 'old');
 });

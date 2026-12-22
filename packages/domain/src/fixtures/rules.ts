@@ -119,7 +119,7 @@ export const ruleScenarios: Scenario[] = [
   },
   {
     name: 'refund-within-90-days',
-    note: 'January 1 + 90 days = April 1 (30 + 28 + 31 + 1). April 1 is a refund; April 2 is not, so it is an ordinary regular inflow with no category. April net = -(30 + 5) = -35.',
+    note: 'January 1 + 90 days = April 1 (30 + 28 + 31 + 1). April 1 is a refund; April 2 is not, so it is a regular inflow with no category, sent to To Review. April net = -(30 + 5) = -35.',
     steps: [
       {
         label: 'April',
@@ -127,7 +127,7 @@ export const ruleScenarios: Scenario[] = [
         facts: { ...empty, transactions: [refundPurchase, inflow('on-day-90', '2026-04-01', 3000), inflow('on-day-91', '2026-04-02', 500, { plaidPrimary: 'GENERAL_MERCHANDISE' })] },
         expected: {
           month: { netSpendCents: -3500 },
-          types: { 'on-day-90': { type: 'regular', refundOf: 'jacket' }, 'on-day-91': { type: 'regular' } },
+          types: { 'on-day-90': { type: 'regular', refundOf: 'jacket' }, 'on-day-91': { type: 'regular', needsReview: true } },
           lines: [
             { transactionId: 'jacket', budgetDate: '2026-01-01', cashDate: '2026-01-01', amountCents: -8000, categoryId: 'groceries' },
             { transactionId: 'on-day-90', budgetDate: '2026-04-01', cashDate: '2026-04-01', amountCents: 3000, categoryId: 'groceries' },

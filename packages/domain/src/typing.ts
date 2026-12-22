@@ -1,15 +1,15 @@
 // Transaction typing (SPEC section 5): first match wins, in the spec's order.
 import { daysBetween } from './dates.ts';
-import { byId, compare, indexById, merchantKey } from './order.ts';
+import { compare, indexById, merchantKey } from './order.ts';
 import { reconcileSplits } from './splits.ts';
-import type { Facts, Split, Transaction, TransactionType } from './types.ts';
+import type { Account, Facts, Split, Transaction, TransactionType } from './types.ts';
 
 export const TRANSFER_WINDOW_DAYS = 5;
 export const REFUND_WINDOW_DAYS = 90;
 
 export interface Typing {
   type: TransactionType;
-  reason: 'user' | 'rule' | 'recurring' | 'card-payment' | 'transfer-pair' | 'refund' | 'income' | 'unpaired-transfer' | 'default';
+  reason: 'user' | 'rule' | 'recurring' | 'card-payment' | 'loan-inflow' | 'transfer-pair' | 'refund' | 'income' | 'unpaired-transfer' | 'default';
   needsReview: boolean;
   pairedWith?: string;
   /** Set on refunds: the purchase matched, and what the refund takes from it. */
@@ -38,13 +38,27 @@ const isCardPayment = (t: Transaction): boolean =>
 const isPlaidTransfer = (t: Transaction): boolean =>
   t.plaidPrimary === 'TRANSFER_IN' || t.plaidPrimary === 'TRANSFER_OUT';
 
-/** Step 1: the user, then a rule, then a recurring match. */
-function chosenType(t: Transaction, recurring: ReadonlySet<string>): Typing | undefined {
+/** Step 1: the user, then a rule. */
+function chosenType(t: Transaction): Typing | undefined {
   if (t.userType) return { type: t.userType, reason: 'user', needsReview: false };
   if (t.ruleType) return { type: t.ruleType, reason: 'rule', needsReview: false };
-  if (recurring.has(t.id)) return { type: 'regular', reason: 'recurring', needsReview: false };
   return undefined;
 }
+
+/**
+ * Money arriving on a loan account. The side that paid it is what counts, so
+ * this side is a transfer and is never paired: pairing would hide both.
+ */
+const isLoanInflow = (t: Transaction, accounts: ReadonlyMap<string, Account>): boolean =>
+  t.amountCents > 0 && accounts.get(t.accountId)?.kind === 'loan';
+
+/**
+ * No Plaid category, or Plaid's OTHER, and no category anyone has chosen. Only
+ * such a row may be the uncategorised side of a transfer.
+ */
+const isBlank = (t: Transaction): boolean =>
+  (t.plaidPrimary === undefined || t.plaidPrimary === 'OTHER') &&
+  !['user', 'rule', 'agent'].includes(t.categorySource ?? '');
 
 export function recurringTransactionIds(occurrences: Facts['occurrences']): Set<string> {
   return new Set(occurrences.flatMap((o) => (!o.skipped && o.matchedTransactionId ? [o.matchedTransactionId] : [])));
@@ -53,19 +67,26 @@ export function recurringTransactionIds(occurrences: Facts['occurrences']): Set<
 /**
  * Pairs own-account transfers: opposite signs, equal amounts, different accounts
  * in one currency, at most 5 days apart, and at least one side that Plaid calls
- * a transfer or card payment. A row joins at most one pair. When several pairs
- * are possible they are taken greedily in this order: both sides categorised
- * before one, then fewest days apart, then earliest outflow (date, id), then
- * earliest inflow (date, id). Rows the user or a rule typed as something other
- * than a transfer, and recurring matches, are never paired.
+ * a transfer or card payment. The other side is one too, or is blank: a purchase
+ * or a paycheck never pairs by coincidence. A row joins at most one pair. When
+ * several pairs are possible they are taken greedily in this order: both sides
+ * categorised before one, then fewest days apart, then earliest outflow (date,
+ * id), then earliest inflow (date, id). Rows the user or a rule typed as other
+ * than a transfer, recurring matches that are not card payments, and inflows to
+ * loan accounts are never paired.
  */
 export function pairTransfers(facts: Pick<Facts, 'accounts' | 'transactions' | 'occurrences'>): TransferPair[] {
   const accounts = indexById(facts.accounts, 'account');
   const recurring = recurringTransactionIds(facts.occurrences);
-  const pool = activeTransactions(facts.transactions).filter(
-    (t) => (chosenType(t, recurring)?.type ?? 'transfer') === 'transfer',
-  );
   const categorised = (t: Transaction): number => (isPlaidTransfer(t) || isCardPayment(t) ? 1 : 0);
+  const mayPair = (t: Transaction): boolean => {
+    const chosen = chosenType(t);
+    if (chosen) return chosen.type === 'transfer';
+    if (isLoanInflow(t, accounts)) return false;
+    if (isCardPayment(t)) return true;
+    return !recurring.has(t.id) && (isPlaidTransfer(t) || isBlank(t));
+  };
+  const pool = activeTransactions(facts.transactions).filter(mayPair);
   const inflows = new Map<number, Transaction[]>();
   for (const t of pool) {
     if (t.amountCents > 0) inflows.set(t.amountCents, [...(inflows.get(t.amountCents) ?? []), t]);
@@ -117,17 +138,21 @@ export function typeTransactions(
   const partner = new Map<string, string>();
   for (const { outId, inId } of pairTransfers(facts)) partner.set(outId, inId).set(inId, outId);
 
+  const accounts = indexById(facts.accounts, 'account');
   /** Every step except the refund one, which needs the purchases typed first. */
   const typeOf = (t: Transaction): Typing => {
     const pairedWith = partner.get(t.id);
     const paired = pairedWith === undefined ? {} : { pairedWith };
-    const chosen = chosenType(t, recurring);
+    const chosen = chosenType(t);
     if (chosen) return { ...chosen, ...(chosen.type === 'transfer' ? paired : {}) };
     if (isCardPayment(t)) return { type: 'transfer', reason: 'card-payment', needsReview: false, ...paired };
+    if (isLoanInflow(t, accounts)) return { type: 'transfer', reason: 'loan-inflow', needsReview: false };
+    if (recurring.has(t.id)) return { type: 'regular', reason: 'recurring', needsReview: false };
     if (pairedWith !== undefined) return { type: 'transfer', reason: 'transfer-pair', needsReview: false, pairedWith };
     if (t.plaidPrimary === 'INCOME') return { type: 'income', reason: 'income', needsReview: false };
     if (isPlaidTransfer(t)) return { type: 'transfer', reason: 'unpaired-transfer', needsReview: true };
-    return { type: 'regular', reason: 'default', needsReview: false };
+    // An unexplained inflow lowers spending, so it is asked about.
+    return { type: 'regular', reason: 'default', needsReview: t.amountCents > 0 };
   };
   const typings = new Map(active.map((t) => [t.id, typeOf(t)]));
 
@@ -153,14 +178,17 @@ export function typeTransactions(
     }
   }
 
-  for (const t of byId(active)) {
+  // Refunds are taken oldest first, and together never exceed their purchase.
+  const refunded = new Map<string, number>();
+  for (const t of [...active].sort((a, b) => compare(a.date, b.date) || compare(a.id, b.id))) {
     const current = typings.get(t.id);
-    // Refunds come after the choices, card payments and pairs, before income.
-    if (t.amountCents <= 0 || !current || !['income', 'unpaired-transfer', 'default'].includes(current.reason)) continue;
+    // Only rows no earlier step explains, and that Plaid calls neither income nor a transfer.
+    if (t.amountCents <= 0 || current?.reason !== 'default') continue;
     const [purchase] = (purchases.get(merchantAccount(t)) ?? [])
       .filter((p) => {
         const age = daysBetween(p.date, t.date);
-        return age >= 0 && age <= REFUND_WINDOW_DAYS;
+        const left = -p.amountCents - (refunded.get(p.id) ?? 0);
+        return age >= 0 && age <= REFUND_WINDOW_DAYS && t.amountCents <= left;
       })
       // Prefer a counted purchase, then the same amount, then the latest one.
       .sort(
@@ -171,14 +199,14 @@ export function typeTransactions(
           compare(a.id, b.id),
       );
     if (!purchase) continue;
+    refunded.set(purchase.id, (refunded.get(purchase.id) ?? 0) + t.amountCents);
     const ownCategory = ['user', 'rule', 'agent'].includes(t.categorySource ?? '');
     const split = splitsOf.has(purchase.id);
     typings.set(t.id, {
       type: 'regular',
       reason: 'refund',
-      // Money back that exceeds the purchase may not be a refund at all, and a
-      // split purchase does not say which category it belongs to.
-      needsReview: t.amountCents > -purchase.amountCents || (split && !ownCategory),
+      // A split purchase does not say which category the money belongs to.
+      needsReview: split && !ownCategory,
       refundOf: purchase.id,
       ...(ownCategory
         ? {}
