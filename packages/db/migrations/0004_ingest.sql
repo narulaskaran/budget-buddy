@@ -49,3 +49,11 @@ WHEN (SELECT writing FROM sync_clock)=0 BEGIN
  UPDATE holding_snapshots SET sync_seq=(SELECT seq FROM sync_clock) WHERE rowid=new.rowid;
  UPDATE sync_clock SET writing=0;
 END;
+-- Reviewing a row settles the question a pending match left open.
+DROP TRIGGER typing_transaction_update;
+CREATE TRIGGER typing_transaction_update AFTER UPDATE OF id,account_id,date,amount_cents,merchant,pending,category_id,category_source,plaid_primary,plaid_detailed,user_type,rule_type,excluded,voided,reviewed,deleted_at,pending_transaction_id ON transactions
+WHEN old.id IS NOT new.id OR old.account_id IS NOT new.account_id OR old.date IS NOT new.date OR old.amount_cents IS NOT new.amount_cents OR old.merchant IS NOT new.merchant OR old.pending IS NOT new.pending OR old.category_id IS NOT new.category_id OR old.category_source IS NOT new.category_source OR old.plaid_primary IS NOT new.plaid_primary OR old.plaid_detailed IS NOT new.plaid_detailed OR old.user_type IS NOT new.user_type OR old.rule_type IS NOT new.rule_type OR old.excluded IS NOT new.excluded OR old.voided IS NOT new.voided OR old.reviewed IS NOT new.reviewed OR old.deleted_at IS NOT new.deleted_at OR old.pending_transaction_id IS NOT new.pending_transaction_id BEGIN
+ INSERT INTO typing_queue VALUES(old.id,old.account_id,old.merchant,old.date,old.amount_cents);
+ INSERT INTO typing_queue VALUES(new.id,new.account_id,new.merchant,new.date,new.amount_cents);
+ INSERT INTO typing_queue SELECT id,account_id,merchant,date,amount_cents FROM transactions WHERE id IN (old.pending_transaction_id,new.pending_transaction_id);
+END;

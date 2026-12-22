@@ -3,6 +3,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { search } from "../src/search.ts";
+import { patchTransaction } from "../src/transactions.ts";
 import { retype } from "../src/typing.ts";
 import {
   applySync,
@@ -291,6 +292,93 @@ test("a posted row links to its pending row before the pending row is removed", 
       .pluck()
       .get(posted.id),
   ).toBe("keep");
+
+  // Sent again after its posted row arrived, by either list: still one meal.
+  for (const [i, list] of (["added", "modified"] as const).entries()) {
+    applySync(
+      db,
+      batch(
+        id,
+        [
+          page({
+            [list]: [tx("p1", { pending: true })],
+            nextCursor: `again${i}`,
+          }),
+        ],
+        { startCursor: i ? "again0" : "c3" },
+      ),
+    );
+    expect(
+      db
+        .prepare("SELECT count(DISTINCT transaction_id) FROM v_ledger_lines")
+        .pluck()
+        .get(),
+    ).toBe(1);
+  }
+});
+
+test("removing a replaced pending row leaves a similar posted row alone", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+  db.prepare("UPDATE transactions SET notes='keep', excluded=1").run();
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          added: [tx("q1", { pendingProviderId: "p1" })],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+          added: [tx("q2")],
+          nextCursor: "c3",
+        }),
+      ],
+      { startCursor: "c2" },
+    ),
+  );
+  expect(
+    db
+      .prepare(
+        `SELECT p.provider_id id, t.notes, t.excluded FROM transactions t
+         JOIN transaction_provider_links l ON l.transaction_id=t.id
+         JOIN provider_transactions p ON p.id=l.provider_transaction_id
+         WHERE t.deleted_at IS NULL ORDER BY 1`,
+      )
+      .all(),
+  ).toEqual([
+    { id: "q1", notes: "keep", excluded: 1 },
+    { id: "q2", notes: null, excluded: 0 },
+  ]);
+});
+
+test("a pending row and its posted row in one batch count once", () => {
+  for (const flip of [false, true]) {
+    const { db } = setup();
+    const rows = [
+      tx("p1", { pending: true }),
+      tx("q1", { pendingProviderId: "p1" }),
+    ];
+    applySync(
+      db,
+      batch(connection(db), [page({ added: flip ? rows.reverse() : rows })]),
+    );
+    expect(
+      db.prepare("SELECT count(*) FROM v_ledger_lines").pluck().get(),
+    ).toBe(1);
+  }
 });
 
 test("a hand-linked pair moves from the pending row to the posted row", () => {
@@ -442,11 +530,15 @@ test("an ambiguous pending ask survives a later retype until the user reviews", 
   expect(asked()).toBe(2);
   retype(db, { full: true });
   expect(asked()).toBe(2);
-  db.prepare(
-    "UPDATE transactions SET reviewed=1, pending_ask=0 WHERE pending=0 AND deleted_at IS NULL",
-  ).run();
-  retype(db, { full: true });
-  expect(asked()).toBe(0);
+  const flagged = () =>
+    db
+      .prepare(
+        "SELECT id FROM transactions WHERE deleted_at IS NULL AND (needs_review=1 OR pending_ask=1)",
+      )
+      .pluck()
+      .all() as string[];
+  for (const row of flagged()) patchTransaction(db, row, { reviewed: true });
+  expect(flagged()).toEqual([]);
 });
 
 test("a changed split amount adds one flagged difference", () => {

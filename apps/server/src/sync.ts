@@ -71,8 +71,10 @@ export function createSync(options: {
   let releaseWrite: (() => void) | undefined;
   const workers = new Set<Worker>();
 
-  function beginWrite() {
-    if (writing) return;
+  // One write at a time: SQLite allows no second writer, so others queue here.
+  async function beginWrite() {
+    while (writing) await writing;
+    if (stopped) throw new Error("The server is stopping");
     writing = new Promise<void>((resolve) => {
       releaseWrite = resolve;
     });
@@ -122,6 +124,8 @@ export function createSync(options: {
           error: error.message,
         };
       }
+      // Interrupted by us, not by the bank. The next start syncs again.
+      if (stopped) return { connectionId, ok: false, error: PLAIN_FAILURE };
       const detail =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
       log(
@@ -254,7 +258,7 @@ async function writeBatch(
   options: { db: Db; file: string; worker?: boolean },
   batch: SyncBatch,
   hooks: {
-    beginWrite: () => void;
+    beginWrite: () => Promise<void>;
     endWrite: () => void;
     workers: Set<Worker>;
   },
@@ -262,8 +266,13 @@ async function writeBatch(
   if (options.worker === false) return applySync(options.db, batch);
   const dir = mkdtempSync(join(tmpdir(), "buddy-sync-batch-"));
   const batchFile = join(dir, "batch.json");
-  await writeBatchFile(batchFile, batch);
-  hooks.beginWrite();
+  try {
+    await writeBatchFile(batchFile, batch);
+    await hooks.beginWrite();
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
   try {
     return await new Promise<{ cursor: string; historyComplete: boolean }>(
       (resolve, reject) => {

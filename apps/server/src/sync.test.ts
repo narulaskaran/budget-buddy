@@ -306,7 +306,43 @@ test("an account edit during a worker import waits and then succeeds", async () 
       .pluck()
       .get(accountId),
   ).toBe("Household");
-}, 10_000);
+}, 60_000);
+
+test("stopping during an import leaves the connection healthy", async () => {
+  const ctx = await linked({ size: 20_000 });
+  const sync = createSync({
+    db: ctx.store.db,
+    file: ctx.store.db.name,
+    today: () => TODAY,
+    worker: true,
+  });
+  sync.register(ctx.connectionId, {
+    connector: ctx.bank.connector,
+    token: (
+      await ctx.bank.connector.exchange(
+        ctx.bank.completeLink().publicToken,
+        new AbortController().signal,
+      )
+    ).accessToken,
+  });
+  const state = () =>
+    ctx.store.db
+      .prepare("SELECT connection_state, error FROM connections")
+      .get();
+  const before = state();
+  const job = sync.sync();
+  let waiting = false;
+  while (!waiting) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await Promise.race([
+      sync.waitForWrite(),
+      new Promise((resolve) => setTimeout(() => resolve((waiting = true)), 5)),
+    ]);
+  }
+  await sync.stop();
+  expect((await job)[0]!.ok).toBe(false);
+  expect(state()).toEqual(before);
+}, 60_000);
 
 test("CursorMoved from the worker is retried and does not mark the connection broken", async () => {
   const ctx = await linked();

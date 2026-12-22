@@ -575,6 +575,23 @@ function applyTransactions(
     }
   }
 
+  // A bank may send a pending row again after its posted row arrived.
+  const settled = cached(
+    db,
+    `SELECT 1 FROM provider_transactions p WHERE p.connection_id=@connection
+       AND p.pending_provider_id=@provider AND p.deleted_at IS NULL
+     UNION ALL
+     SELECT 1 FROM provider_transactions p
+       JOIN transaction_provider_links l ON l.provider_transaction_id=p.id
+       JOIN transactions t ON t.pending_transaction_id=l.transaction_id AND t.deleted_at IS NULL
+      WHERE p.connection_id=@connection AND p.provider_id=@provider LIMIT 1`,
+  );
+  const alreadyPosted = (row: SyncTransaction) =>
+    row.pending &&
+    Boolean(
+      settled.get({ connection: connectionId, provider: row.providerId }),
+    );
+
   const addedPosted: { tx: Transaction; pendingProviderId: string | null }[] =
     [];
   for (const row of reduced.added) {
@@ -586,6 +603,7 @@ function applyTransactions(
       updateBankFields(db, existing, row, accountId);
       continue;
     }
+    if (alreadyPosted(row)) continue;
     const inserted = insertTransaction(db, connectionId, accountId, row);
     stored.set(row.providerId, inserted);
     if (!row.pending)
@@ -601,6 +619,7 @@ function applyTransactions(
       throw new Error("Transaction names an account this fetch did not return");
     const existing = stored.get(row.providerId);
     if (!existing) {
+      if (alreadyPosted(row)) continue;
       const inserted = insertTransaction(db, connectionId, accountId, row);
       stored.set(row.providerId, inserted);
       continue;
@@ -750,23 +769,28 @@ function carryPending(
   pendingByProvider: Map<string, StoredTx>,
 ): string[] {
   for (const row of pendingByProvider.values()) pendingById.set(row.txId, row);
-  const posted = addedPosted.map((row) => {
-    const t = { ...row.tx };
-    if (row.pendingProviderId) {
-      const pending = pendingByProvider.get(row.pendingProviderId);
-      if (pending) {
-        t.pendingTransactionId = pending.txId;
-        const into = [...stored.values()].find((value) => value.txId === t.id);
-        if (into) copyEdits(db, pending, into);
-      }
-    }
-    return t;
-  });
-  const open = new Map(removedPending.map((row) => [row.id, row]));
-  const gone = cached(db, "SELECT deleted_at FROM transactions WHERE id=?");
   const replaced = cached(
     db,
     "SELECT 1 FROM transactions WHERE pending_transaction_id=? AND deleted_at IS NULL",
+  );
+  const byTx = new Map([...stored.values()].map((row) => [row.txId, row]));
+  // Rows the bank linked itself are done; only the others are matched below.
+  const posted = addedPosted.flatMap((row) => {
+    const named = row.pendingProviderId;
+    const pending = named
+      ? (pendingByProvider.get(named) ?? stored.get(named))
+      : undefined;
+    const into = byTx.get(row.tx.id);
+    if (!pending?.pending || !into || replaced.get(pending.txId))
+      return [row.tx];
+    copyEdits(db, pending, into);
+    return [];
+  });
+  const gone = cached(db, "SELECT deleted_at FROM transactions WHERE id=?");
+  const open = new Map(
+    removedPending
+      .filter((row) => !replaced.get(row.id))
+      .map((row) => [row.id, row]),
   );
   for (const pending of pendingByProvider.values()) {
     if (open.has(pending.txId)) continue;
@@ -778,9 +802,7 @@ function carryPending(
   const matches = matchPending([...open.values()], posted);
   for (const carry of matches.carry) {
     const from = pendingById.get(carry.pendingId);
-    const into = [...stored.values()].find(
-      (row) => row.txId === carry.postedId,
-    );
+    const into = byTx.get(carry.postedId);
     if (!from || !into) continue;
     const already = cached(
       db,
