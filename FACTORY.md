@@ -11,6 +11,7 @@ One orchestrator hands work items to builder agents, has a different model verif
 |---|---|
 | Orchestrator: plans, briefs, dispatches, merges, handles stuck items | The owner's main thread |
 | Builders and verifiers | Claude Sonnet 5.6, GPT-6.3 Astra, Grok 4.7, Gemini 4 Neon |
+| Small, well-defined jobs: simple fixes, docs, chores, short re-checks | Composer 2.5 |
 
 1. The orchestrator picks a ready item and briefs one builder, in its own worktree.
 2. The builder implements it, runs the gates, commits, and reports the exact commit.
