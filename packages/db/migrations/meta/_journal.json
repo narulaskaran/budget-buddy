@@ -50,6 +50,13 @@
       "when": 1797919327756,
       "tag": "0006_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797924609135,
+      "tag": "0007_recurring_pay_typing",
+      "breakpoints": true
     }
   ]
 }

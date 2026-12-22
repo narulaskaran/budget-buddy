@@ -638,9 +638,9 @@ test("refunds are never suggested as recurring income", () => {
   assert.deepEqual(bills(db, "2026-03-10"), []);
 });
 
-test("upgrading past migration 0006 retypes already-matched pay back to income", () => {
+test("upgrading past migration 0007 retypes already-matched pay back to income", () => {
   const p = paths();
-  const old = start(p, migrations().slice(0, 6));
+  const old = start(p, migrations().slice(0, 7));
   const account = old.db
     .prepare(
       "INSERT INTO accounts(kind,name) VALUES('checking','Household') RETURNING id",
@@ -658,7 +658,7 @@ test("upgrading past migration 0006 retypes already-matched pay back to income",
         .get(account, date) as string,
   );
   detectAll(old.db, "2026-03-20");
-  // Simulate pre-0006 typing having stored matched pay as regular/recurring.
+  // Simulate pre-0007 typing having stored matched pay as regular/recurring.
   old.db
     .prepare(
       "UPDATE transactions SET type='regular', type_reason='recurring' WHERE merchant='Work Payroll'",
