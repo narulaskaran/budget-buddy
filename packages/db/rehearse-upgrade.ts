@@ -11,9 +11,16 @@ import { join } from "node:path";
 import { open, type Db } from "./src/database.ts";
 import { credentials, loadKey } from "./src/secrets.ts";
 import { migrate, migrations, start, type Paths } from "./src/storage.ts";
-import { retype } from "./src/typing.ts";
 
 const token = "sample-access-" + randomBytes(8).toString("hex");
+
+const stored = {
+  spending: { type: "regular", type_reason: "default", pair_candidate: 1 },
+  paired: { type: "transfer", type_reason: "transfer-pair", pair_candidate: 0 },
+  chosen: { type: "income", type_reason: "user", pair_candidate: 0 },
+  gone: {},
+};
+type Was = keyof typeof stored;
 
 /** Only what the first schema already had, so it goes into every version. */
 function sample(db: Db, key: Buffer) {
@@ -50,35 +57,57 @@ function sample(db: Db, key: Buffer) {
     month: "2026-03",
     amount_cents: 50000,
   });
+  // What the app had worked out and stored for the row. Written out, because
+  // today's typing code can't run against an old schema.
+  const has = new Set(
+    (db.pragma("table_info(transactions)") as { name: string }[]).map(
+      (column) => column.name,
+    ),
+  );
+  const typed = (id: string, was: Was) => {
+    for (const [name, value] of Object.entries(stored[was]))
+      if (has.has(name))
+        db.prepare(`UPDATE transactions SET ${name}=? WHERE id=?`).run(
+          value,
+          id,
+        );
+    return id;
+  };
   const txn = (
     account_id: string,
     date: string,
     amount_cents: number,
+    was: Was,
     extra: Record<string, string | number> = {},
   ) =>
-    add("transactions", {
-      account_id,
-      date,
-      amount_cents,
-      merchant: "Corner shop",
-      description: "CORNER SHOP",
-      ...extra,
-    });
-  const shop = txn(checking, "2026-03-02", -10000, { notes: "weekly shop" });
+    typed(
+      add("transactions", {
+        account_id,
+        date,
+        amount_cents,
+        merchant: "Corner shop",
+        description: "CORNER SHOP",
+        ...extra,
+      }),
+      was,
+    );
+  const shop = txn(checking, "2026-03-02", -10000, "spending", {
+    notes: "weekly shop",
+  });
   for (const amount_cents of [-6000, -4000])
     add("transaction_splits", {
       transaction_id: shop,
       amount_cents,
       category_id: groceries,
     });
-  const out = txn(checking, "2026-03-03", -80000),
-    into = txn(card, "2026-03-05", 80000);
+  const out = txn(checking, "2026-03-03", -80000, "paired"),
+    into = txn(card, "2026-03-05", 80000, "paired");
   add("transfer_pairs", { out_id: out, in_id: into });
-  txn(checking, "2026-02-27", 500000, { user_type: "income" });
-  txn(card, "2026-03-07", -4200, { pending: 1 });
-  txn(card, "2026-03-08", -1999, { excluded: 1 });
-  txn(card, "2026-03-09", -10000, { spread_months: 3 });
-  txn(checking, "2026-03-09", -777, { deleted_at: "2026-03-10" });
+  txn(checking, "2026-02-27", 500000, "chosen", { user_type: "income" });
+  txn(card, "2026-03-07", -4200, "spending", { pending: 1 });
+  txn(card, "2026-03-08", -1999, "spending", { excluded: 1 });
+  txn(card, "2026-03-09", -10000, "spending", { spread_months: 3 });
+  txn(checking, "2026-03-09", -777, "gone", { deleted_at: "2026-03-10" });
   const tag = add("tags", { name: "trip" });
   add("transaction_tags", { transaction_id: shop, tag_id: tag });
   for (const account_id of [checking, card, brokerage])
@@ -102,10 +131,8 @@ function sample(db: Db, key: Buffer) {
 
 // The app's own bookkeeping, and the search index, which is checked by count.
 const skipped = /^(sqlite_|transaction_search|typing_queue$|sync_clock$)/;
-// The one column every write moves, and those typing fills in where the old
-// schema left them blank. A value that was there may not change.
+// The one column every write moves. Every other value must come through.
 const moves = new Set(["sync_seq"]);
-const fillable = new Set(["type", "type_reason"]);
 
 const has = (db: Db, name: string) =>
   Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(name));
@@ -131,11 +158,10 @@ type Row = Record<string, unknown>;
 function read(db: Db, shape: ReturnType<typeof columns>) {
   return shape.map(({ table, names }) => {
     const list = names.map((name) => `"${name}"`);
-    const order = list.filter((_, i) => !fillable.has(names[i]));
     return {
       table,
       rows: db
-        .prepare(`SELECT ${list} FROM ${table} ORDER BY ${order}`)
+        .prepare(`SELECT ${list} FROM ${table} ORDER BY ${list}`)
         .all() as Row[],
     };
   });
@@ -158,18 +184,8 @@ function compare(
   after: ReturnType<typeof read>,
   from: string,
 ) {
-  for (const [i, { table, rows }] of before.entries()) {
-    const now = after[i].rows;
-    assert.equal(now.length, rows.length, `${table} rows after ${from}`);
-    for (const [n, row] of rows.entries())
-      for (const [name, value] of Object.entries(row))
-        if (value !== null || !fillable.has(name))
-          assert.deepStrictEqual(
-            now[n][name],
-            value,
-            `${table}.${name} after ${from}`,
-          );
-  }
+  for (const [i, { table, rows }] of before.entries())
+    assert.deepStrictEqual(after[i].rows, rows, `${table} after ${from}`);
 }
 
 export function rehearse(steps = migrations()) {
@@ -193,8 +209,6 @@ export function rehearse(steps = migrations()) {
         total: unknown;
       try {
         sample(db, key);
-        // As the old app did after its writes, where it had typing.
-        if (has(db, "typing_queue")) retype(db);
         shape = columns(db);
         before = read(db, shape);
         sums = ledger(db);

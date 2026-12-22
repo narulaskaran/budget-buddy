@@ -15,7 +15,7 @@ test("every earlier migration upgrades with the same totals", () => {
 const view = migrations()
   .flatMap((step) => step.sql.split("--> statement-breakpoint"))
   .map((sql) => sql.slice(sql.indexOf("CREATE VIEW v_ledger_lines")))
-  .find((sql) => sql.startsWith("CREATE VIEW"))!;
+  .findLast((sql) => sql.startsWith("CREATE VIEW"))!;
 const countsNothing = view.replace(
   /^.* AS counts_as_spending,$/gm,
   "0 AS counts_as_spending,",
