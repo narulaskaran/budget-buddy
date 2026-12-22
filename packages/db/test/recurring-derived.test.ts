@@ -306,7 +306,7 @@ test("syncing month by month ends where one run over everything does", () => {
   assert.deepEqual(shape(stepped.db, "2026-12-22"), want);
 });
 
-test("a small uncategorised weekly habit only waits for a click", () => {
+test("a small uncategorized weekly habit only waits for a click", () => {
   const { db, add } = store();
   for (const date of ["2026-03-02", "2026-03-09", "2026-03-16", "2026-03-23"])
     add({ date, amount: -525, merchant: "Corner Coffee" });

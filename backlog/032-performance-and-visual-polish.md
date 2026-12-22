@@ -1,11 +1,11 @@
 ---
 id: 32
 title: 'Performance and visual polish'
-state: active
+state: merged
 depends: [23, 24, 25, 26, 27, 28, 29, 30, 31]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 93f42818d7a39bd22f1d77c9be2e29d599b5484b
 ---
 
 ## Acceptance

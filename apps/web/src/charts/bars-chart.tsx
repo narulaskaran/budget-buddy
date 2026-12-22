@@ -75,13 +75,13 @@ export function BarsChart({
         const longest = Math.max(...series.map((s) => s.values[i]!));
         return series.findIndex((s) => s.values[i] === longest) === index;
       };
-      const room = width < 420 ? 104 : 168;
+      const room = width < 420 ? Math.min(104, width * 0.34) : 168;
       return {
         ...t.base,
         grid: {
           left: 4,
           // The amounts sit past the ends of the bars.
-          right: lying ? 84 : 4,
+          right: lying ? (width < 240 ? 72 : 84) : 4,
           top: lying ? 0 : 12,
           bottom: lying ? 0 : 4,
           containLabel: true,

@@ -99,7 +99,7 @@ export default function BudgetsScreen() {
       totalCents={summary?.netSpendCents ?? 0}
       groups={lines}
       catalog={groups ?? []}
-      uncategorisedCents={budgets?.uncategorisedSpendCents ?? 0}
+      uncategorizedCents={budgets?.uncategorizedSpendCents ?? 0}
       planned={budgets?.planned ?? true}
       suggestions={offered}
       average={summary?.averageCents ?? null}

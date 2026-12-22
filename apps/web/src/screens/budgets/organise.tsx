@@ -245,7 +245,7 @@ export function Organise({
           )}
           {action === "Recolour" && (
             <Select
-              label="Colour"
+              label="Color"
               value={colour}
               onChange={set}
               options={swatches.map((s) => {

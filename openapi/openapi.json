@@ -1104,7 +1104,7 @@
           "planned": {
             "type": "boolean"
           },
-          "uncategorisedSpendCents": {
+          "uncategorizedSpendCents": {
             "type": "integer"
           },
           "groups": {
@@ -1148,7 +1148,7 @@
           "month",
           "budgetingOff",
           "planned",
-          "uncategorisedSpendCents",
+          "uncategorizedSpendCents",
           "groups",
           "items"
         ]
@@ -6737,7 +6737,7 @@
               "type": "string"
             },
             "required": false,
-            "name": "uncategorised",
+            "name": "uncategorized",
             "in": "query"
           },
           {
@@ -6817,7 +6817,7 @@
               "type": "string"
             },
             "required": false,
-            "name": "not.uncategorised",
+            "name": "not.uncategorized",
             "in": "query"
           },
           {
@@ -9120,7 +9120,7 @@
               "type": "string"
             },
             "required": false,
-            "name": "uncategorised",
+            "name": "uncategorized",
             "in": "query"
           },
           {
@@ -9200,7 +9200,7 @@
               "type": "string"
             },
             "required": false,
-            "name": "not.uncategorised",
+            "name": "not.uncategorized",
             "in": "query"
           },
           {
@@ -9409,7 +9409,7 @@
               "type": "string"
             },
             "required": false,
-            "name": "uncategorised",
+            "name": "uncategorized",
             "in": "query"
           },
           {
@@ -9489,7 +9489,7 @@
               "type": "string"
             },
             "required": false,
-            "name": "not.uncategorised",
+            "name": "not.uncategorized",
             "in": "query"
           },
           {

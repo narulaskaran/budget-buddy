@@ -86,7 +86,7 @@ function phrase(entity: string, field: string, off: boolean, n: number) {
   if (entity === "transactions")
     switch (field) {
       case "category_id":
-        return off ? `Uncategorised ${rows}` : `Categorised ${rows}`;
+        return off ? `Uncategorized ${rows}` : `Categorised ${rows}`;
       case "merchant":
         return `Renamed ${rows}`;
       case "notes":

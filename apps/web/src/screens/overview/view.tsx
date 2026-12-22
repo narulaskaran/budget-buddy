@@ -459,7 +459,9 @@ export function OverviewView({
                 title="Budgets under pressure"
                 aside={
                   data && (!data.free || !data.budgets.length) ? undefined : (
-                    <span className={cn(linked && "max-sm:hidden")}>
+                    <span
+                      className={cn(linked && "max-sm:hidden lg:max-xl:hidden")}
+                    >
                       The mark is today
                     </span>
                   )

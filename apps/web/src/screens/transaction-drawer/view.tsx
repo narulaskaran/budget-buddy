@@ -457,7 +457,7 @@ function Details(
           <div className="flex min-h-11 items-center justify-between gap-3 rounded-control border border-line bg-sunken px-3 md:min-h-10">
             <span className="min-w-0 truncate text-ink-2">
               {d.txn.splits
-                .map((part) => part.category?.name ?? "Uncategorised")
+                .map((part) => part.category?.name ?? "Uncategorized")
                 .join(", ")}
             </span>
             <Button
@@ -482,7 +482,7 @@ function Details(
               options={[
                 ...(d.categoryId
                   ? []
-                  : [{ value: "", label: "Uncategorised" }]),
+                  : [{ value: "", label: "Uncategorized" }]),
                 ...p.categories.map((c) => ({ value: c.id, label: c.name })),
               ]}
               onChange={(value) => value && act({ do: "category", value })}
@@ -668,7 +668,7 @@ function Split(p: DetailProps & { d: Detail }) {
   const amounts = partCents(parts, total);
   const left = total - amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
   const options = [
-    { value: "", label: "Uncategorised" },
+    { value: "", label: "Uncategorized" },
     ...p.categories.map((c) => ({ value: c.id, label: c.name })),
   ];
   const ready = left === 0 && amounts.every((n) => n !== null && n > 0);

@@ -139,7 +139,7 @@ export function dailySpend(db: Db, month: string): Map<string, number> {
   return new Map(rows.map((r) => [r.day, exact(r.spent)]));
 }
 
-/** Net spend by category for one budget month. Uncategorised is null. */
+/** Net spend by category for one budget month. Uncategorized is null. */
 export function categoryTotals(
   db: Db,
   month: string,

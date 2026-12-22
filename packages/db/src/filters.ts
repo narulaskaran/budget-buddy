@@ -41,8 +41,8 @@ export type Filter = {
   notExcluded?: boolean;
   needsReview?: boolean;
   notNeedsReview?: boolean;
-  uncategorised?: boolean;
-  notUncategorised?: boolean;
+  uncategorized?: boolean;
+  notUncategorized?: boolean;
 };
 
 const UUID =
@@ -72,13 +72,13 @@ const TEXT_KEYS = [
   "not.search",
   "not.tags",
   "not.types",
-  "not.uncategorised",
+  "not.uncategorized",
   "pending",
   "search",
   "tags",
   "to",
   "types",
-  "uncategorised",
+  "uncategorized",
 ] as const;
 
 export function emptyFilter(): Filter {
@@ -176,13 +176,13 @@ export function filterText(filter: Filter): string {
   add("not.search", filter.notSearch);
   add("not.tags", list(filter.notTags));
   add("not.types", filter.notTypes?.join(","));
-  add("not.uncategorised", boolText(filter.notUncategorised));
+  add("not.uncategorized", boolText(filter.notUncategorized));
   add("pending", boolText(filter.pending));
   add("search", filter.search);
   add("tags", list(filter.tags));
   add("to", filter.to);
   add("types", filter.types?.join(","));
-  add("uncategorised", boolText(filter.uncategorised));
+  add("uncategorized", boolText(filter.uncategorized));
   parts.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return parts
     .map(([key, value]) => key + "=" + encodeURIComponent(value))
@@ -201,8 +201,8 @@ export function filterNeedsLines(filter: Filter): boolean {
     filter.notGroups?.length ||
     filter.excluded !== undefined ||
     filter.notExcluded !== undefined ||
-    filter.uncategorised !== undefined ||
-    filter.notUncategorised !== undefined,
+    filter.uncategorized !== undefined ||
+    filter.notUncategorized !== undefined,
   );
 }
 
@@ -321,7 +321,7 @@ export function transactionFilterSql(filter: Filter): FilterSql {
 
 /**
  * WHERE fragment for `v_ledger_lines` aliased as `l`. Callers add their own
- * SELECT. Missing values survive NOT: `NOT category X` keeps uncategorised rows.
+ * SELECT. Missing values survive NOT: `NOT category X` keeps uncategorized rows.
  */
 export function filterSql(filter: Filter, alias = "l"): FilterSql {
   const clauses: string[] = [];
@@ -385,13 +385,13 @@ export function filterSql(filter: Filter, alias = "l"): FilterSql {
           (value !== negate ? " IN" : " NOT IN") +
           " (SELECT id FROM transactions WHERE needs_review=1 AND reviewed=0)",
       );
-  if (filter.uncategorised === true)
+  if (filter.uncategorized === true)
     clauses.push(col("category_id") + " IS NULL");
-  if (filter.uncategorised === false)
+  if (filter.uncategorized === false)
     clauses.push(col("category_id") + " IS NOT NULL");
-  if (filter.notUncategorised === true)
+  if (filter.notUncategorized === true)
     clauses.push(col("category_id") + " IS NOT NULL");
-  if (filter.notUncategorised === false)
+  if (filter.notUncategorized === false)
     clauses.push(col("category_id") + " IS NULL");
 
   return {
@@ -448,7 +448,7 @@ export function filterSql(filter: Filter, alias = "l"): FilterSql {
       return;
     }
     // NOT keeps rows whose category is missing, unless the list itself
-    // named uncategorised.
+    // named uncategorized.
     if (wantsNone) {
       if (ids.length) {
         clauses.push(
@@ -673,12 +673,12 @@ function validateFilter(raw: Record<string, unknown>): Filter {
     get("not.needsReview", "notNeedsReview"),
     "not.needsReview",
   );
-  assignBool(filter, "uncategorised", get("uncategorised"), "uncategorised");
+  assignBool(filter, "uncategorized", get("uncategorized"), "uncategorized");
   assignBool(
     filter,
-    "notUncategorised",
-    get("not.uncategorised", "notUncategorised"),
-    "not.uncategorised",
+    "notUncategorized",
+    get("not.uncategorized", "notUncategorized"),
+    "not.uncategorized",
   );
 
   for (const key of Object.keys(raw)) {
@@ -728,9 +728,9 @@ function validateFilter(raw: Record<string, unknown>): Filter {
         "needsReview",
         "not.needsReview",
         "notNeedsReview",
-        "uncategorised",
-        "not.uncategorised",
-        "notUncategorised",
+        "uncategorized",
+        "not.uncategorized",
+        "notUncategorized",
         "filters",
         "cursor",
         "limit",
@@ -819,8 +819,8 @@ function assignBool(
     | "notExcluded"
     | "needsReview"
     | "notNeedsReview"
-    | "uncategorised"
-    | "notUncategorised",
+    | "uncategorized"
+    | "notUncategorized",
   value: unknown,
   label: string,
 ) {

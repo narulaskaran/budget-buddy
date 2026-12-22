@@ -62,7 +62,7 @@ export default function Sample(d: Demo) {
       groups={groups}
       catalog={[]}
       totalCents={f.outCents + extra}
-      uncategorisedCents={0}
+      uncategorizedCents={0}
       planned={d.example !== "empty"}
       suggestions={groups[0]!.items.map((i) => ({
         category: i.category,

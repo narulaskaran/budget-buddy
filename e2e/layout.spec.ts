@@ -40,6 +40,9 @@ const misfits = (page: Page) =>
       }
       if (box.left < left - 1 || box.right > right + 1)
         problems.push(`amount cut off: ${el.textContent}`);
+      const column = el.closest("p, dd, td, div")?.getBoundingClientRect();
+      if (column && column.width > 1 && box.right > column.right + 1)
+        problems.push(`amount wider than its column: ${el.textContent}`);
     }
 
     // Navigation labels are never shortened.

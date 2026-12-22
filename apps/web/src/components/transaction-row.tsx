@@ -64,12 +64,12 @@ function tags(txn: Txn): ReactNode[] {
 function subtitle(txn: Txn): string {
   if (txn.splits)
     return txn.splits
-      .map((part) => part.category?.name ?? "Uncategorised")
+      .map((part) => part.category?.name ?? "Uncategorized")
       .join(", ");
   if (txn.category) return txn.category.name;
   if (txn.transfer) return "Between accounts";
   if (txn.income) return "Income";
-  return "Uncategorised";
+  return "Uncategorized";
 }
 
 /**

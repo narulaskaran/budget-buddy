@@ -23,6 +23,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/states";
+import { TransactionsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import { isBusy } from "@/shell/shortcuts";
 import { usePhone } from "@/lib/use-media";
@@ -227,7 +228,7 @@ export function Transactions(p: TransactionsProps) {
                   ? "All transactions"
                   : p.remaining === undefined
                     ? "To review"
-                    : "To review · " + p.remaining}
+                    : "To review · " + p.remaining.toLocaleString("en-US")}
               </Button>
             )}
           </div>
@@ -236,7 +237,13 @@ export function Transactions(p: TransactionsProps) {
       <Content
         {...p}
         empty="Your transactions will appear here"
-        action={<Button onClick={p.onConnect}>Connect a bank</Button>}
+        art={<TransactionsArt />}
+        hint="Up to two years of them, once a bank is connected: filed for you, and easy to put right."
+        action={
+          <Button variant="primary" onClick={p.onConnect}>
+            Connect a bank
+          </Button>
+        }
         loading={<LedgerSkeleton />}
       >
         <div className={stack + " max-md:has-[[data-review-bar]]:pb-40"}>
@@ -331,7 +338,7 @@ export function Transactions(p: TransactionsProps) {
               <p className="-mt-1 truncate text-small text-ink-3">
                 {current.question
                   ? "Your own account, or spending?"
-                  : `${current.category?.name ?? "Uncategorised"} · ${current.account}`}
+                  : `${current.category?.name ?? "Uncategorized"} · ${current.account}`}
               </p>
               {current.suggestion && (
                 <p
@@ -593,7 +600,9 @@ export function Transactions(p: TransactionsProps) {
                     (p.count === undefined || p.staleCount)
                   }
                 >
-                  {selection ? `Apply to ${count}` : "Apply"}
+                  {selection
+                    ? `Apply to ${count.toLocaleString("en-US")}`
+                    : "Apply"}
                 </Button>
                 {shown === "Tag" && !!p.tags?.length && (
                   <div className="flex flex-wrap gap-2">

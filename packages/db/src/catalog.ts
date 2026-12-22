@@ -70,7 +70,7 @@ function colour(value: string | null | undefined) {
   if (value === null || value === "") return null;
   if (!COLOUR.test(value))
     throw new CatalogError(400, "Check the highlighted fields.", {
-      colour: "Enter a colour as #RRGGBB.",
+      colour: "Enter a color as #RRGGBB.",
     });
   return value;
 }

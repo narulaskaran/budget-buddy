@@ -350,7 +350,7 @@ export function readBudgets(db: Db, month: string) {
     budgetingOff: Boolean(facts.budgetingOff),
     /** Whether any budget was ever set, in any month. */
     planned,
-    uncategorisedSpendCents: categoryTotals(db, month).get(null) ?? 0,
+    uncategorizedSpendCents: categoryTotals(db, month).get(null) ?? 0,
     groups: [...groups].map(([groupId, g]) => ({
       groupId,
       spentCents: total(g.spent),

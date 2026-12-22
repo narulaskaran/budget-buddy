@@ -278,7 +278,7 @@ test("user and rule categories are never replaced; bank category changes move on
     category_source: "rule",
   });
 
-  // Unknown bank category clears bank-owned row back to uncategorised.
+  // Unknown bank category clears bank-owned row back to uncategorized.
   applySync(
     db,
     batch(
@@ -341,7 +341,7 @@ test("deleting, merging or remapping a category affects new synced rows", () => 
   const dining = categoryForPlaid(db, "FOOD_AND_DRINK_RESTAURANT")!;
   const gas = categoryForPlaid(db, "TRANSPORTATION_GAS")!;
 
-  // 1. Delete unused category -> new rows stay uncategorised.
+  // 1. Delete unused category -> new rows stay uncategorized.
   deleteCategory(db, groceries, undefined);
   // 2. Merge coffee into dining -> new coffee rows go to dining.
   mergeCategories(db, coffee, dining, undefined, TODAY);

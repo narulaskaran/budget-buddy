@@ -71,7 +71,7 @@ export function filterFields({
       field: "categories",
       label: "Category",
       options: [
-        { id: "none", label: "Uncategorised" },
+        { id: "none", label: "Uncategorized" },
         ...categories.map((category) => ({
           id: category.id,
           label: category.name,
@@ -126,7 +126,7 @@ export function filterFields({
         { id: "pending", label: "Pending" },
         { id: "excluded", label: "Excluded" },
         { id: "needsReview", label: "Needs review" },
-        { id: "uncategorised", label: "Uncategorised" },
+        { id: "uncategorized", label: "Uncategorized" },
         { id: "budgetDate", label: "By budget date" },
       ],
     },

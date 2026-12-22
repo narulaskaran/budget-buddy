@@ -220,3 +220,24 @@ test("G then a letter navigates even from a row that takes that letter", async (
   await expect(page).toHaveTitle("Settings · Budget Buddy");
   await expect(page.getByText("Counted as spending")).toHaveCount(0);
 });
+
+test("at 200% zoom the bottom bar never covers what is focused", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 450 });
+  await open(page, "/budgets");
+  await expect(page.getByRole("switch", { name: "Use budgets" })).toBeVisible();
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press("Tab");
+    const covered = await page.evaluate(() => {
+      const el = document.activeElement!;
+      const bar = document.querySelector("nav.fixed")!;
+      return el !== document.body &&
+        !bar.contains(el) &&
+        el.getBoundingClientRect().bottom > bar.getBoundingClientRect().top + 1
+        ? el.outerHTML.slice(0, 140)
+        : "";
+    });
+    expect(covered).toBe("");
+  }
+});

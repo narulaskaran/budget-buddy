@@ -402,7 +402,7 @@ export const typeScenarios: Scenario[] = [
     note: "A 25 inflow with no category lowers spending by 25 and goes to To Review. Once the user says what it is, it does not.",
     steps: [
       {
-        label: "uncategorised",
+        label: "uncategorized",
         asOf: "2026-03-31",
         facts: {
           ...empty,

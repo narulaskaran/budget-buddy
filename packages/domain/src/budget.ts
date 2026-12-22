@@ -110,7 +110,7 @@ export interface MonthSummary {
   budgetCents: number | null;
   freeToSpendCents: number | null;
   paceCeilingCents: number | null;
-  /** Net spend in categories with no budget this month, and uncategorised. */
+  /** Net spend in categories with no budget this month, and uncategorized. */
   unbudgetedSpendCents: number;
   /** Every unpaired transfer still unanswered, in any month. Both positive. */
   unansweredOutCents: number;

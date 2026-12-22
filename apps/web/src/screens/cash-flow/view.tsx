@@ -333,7 +333,7 @@ function Notes({ data }: { data: CashFlowData }) {
         <li>
           {data.foreignCount === 1
             ? "One transaction in another currency isn’t counted."
-            : `${data.foreignCount} transactions in other currencies aren’t counted.`}
+            : `${data.foreignCount.toLocaleString("en-US")} transactions in other currencies aren’t counted.`}
         </li>
       )}
     </ul>

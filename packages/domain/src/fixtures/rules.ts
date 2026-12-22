@@ -404,7 +404,7 @@ export const ruleScenarios: Scenario[] = [
   },
   {
     name: "split-parent-amount-changed",
-    note: "Splits -60 and -40 on a parent that is now -110: an uncategorised -10 is added. Total 110.",
+    note: "Splits -60 and -40 on a parent that is now -110: an uncategorized -10 is added. Total 110.",
     steps: [
       {
         label: "after sync",

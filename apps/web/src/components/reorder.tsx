@@ -96,7 +96,7 @@ export function Reorder({
                 data-handle={id}
                 // Or dragging down would swipe the drawer away.
                 data-base-ui-swipe-ignore=""
-                aria-label={`Move ${entry.name}. Arrow keys move it up or down.`}
+                aria-label={`Move ${entry.name.replace(/\.$/, "")}. Arrow keys move it up or down.`}
                 className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-ink-3 hover:bg-sunken md:size-9"
                 onKeyDown={(event) => {
                   const step =

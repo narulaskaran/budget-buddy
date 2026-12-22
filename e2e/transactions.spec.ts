@@ -454,7 +454,9 @@ test("bulk over 100 rows updates page two and undoes as one step", async ({
     .click();
   await page
     .getByRole("dialog", { name: "Exclude" })
-    .getByRole("button", { name: `Apply to ${totals.count}` })
+    .getByRole("button", {
+      name: `Apply to ${totals.count.toLocaleString("en-US")}`,
+    })
     .click();
   await expect
     .poll(async () => (await one(request, url, target.id)).excluded)

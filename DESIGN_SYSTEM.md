@@ -96,7 +96,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 - **Unknown** is `—` with "unknown" for screen readers, and a word nearby saying what is unknown. Never `$0`.
 - **Refunds** are `+` amounts with a "Refund" tag. **Income** is `+` with its category. **Transfers** are neutral `ink-2`, tagged "Transfer", never green.
 - **Pending** rows are tagged "Pending". **Excluded** rows are `ink-3` and tagged "Excluded". Don't use opacity (it breaks contrast) or strike-through (it reads as cancelled).
-- Amounts never wrap, truncate or shrink away. Names give way first.
+- Amounts never wrap, truncate or shrink away. Names give way first. The one hero figure is sized to its column: put `@container` on the block around it.
 - Colour is never the only signal.
 
 ## 7. Charts

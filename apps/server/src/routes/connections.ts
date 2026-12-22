@@ -198,7 +198,7 @@ export function registerConnections(
   );
   app.openapi(cancelRoute, (c) => {
     linking().cancel(c.req.valid("param").sessionId);
-    return c.json(done("Link cancelled."), 200);
+    return c.json(done("Link canceled."), 200);
   });
   app.openapi(repairRoute, async (c) =>
     c.json(
