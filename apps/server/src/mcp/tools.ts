@@ -291,8 +291,8 @@ const budgets = tool({
         month: asked,
         ...(read.budgetingOff && { note: "The user has budgets turned off." }),
         ...(!read.planned && { note: "No budget has ever been set." }),
-        ...(read.uncategorisedSpendCents && {
-          uncategorised_spending: dollars(read.uncategorisedSpendCents),
+        ...(read.uncategorizedSpendCents && {
+          uncategorized_spending: dollars(read.uncategorizedSpendCents),
         }),
       },
       "categories",

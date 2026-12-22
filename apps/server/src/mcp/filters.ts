@@ -26,7 +26,7 @@ const one = {
     .describe("Words in the merchant, bank description or note."),
   accounts: names("Account names or ids."),
   categories: names(
-    'Category names or ids. "Uncategorised" for those without one.',
+    'Category names or ids. "Uncategorized" for those without one.',
   ),
   groups: names("Category group names or ids."),
   tags: names("Tag names or ids. Any of them matches."),

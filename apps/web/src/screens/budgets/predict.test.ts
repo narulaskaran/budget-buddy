@@ -46,7 +46,7 @@ const samplePage = (): Page => ({
     month: "2026-03",
     budgetingOff: false,
     planned: true,
-    uncategorisedSpendCents: 0,
+    uncategorizedSpendCents: 0,
     groups: [
       {
         groupId: "food",

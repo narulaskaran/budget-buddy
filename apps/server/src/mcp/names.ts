@@ -19,7 +19,7 @@ const LISTED_BY: Record<Kind, string> = {
   tag: "list_tags",
 };
 /** How a transaction without a category is asked for. */
-const NO_CATEGORY = new Set(["uncategorised", "uncategorized", "none"]);
+const NO_CATEGORY = new Set(["uncategorized", "uncategorized", "none"]);
 
 const plain = (text: string) =>
   text.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");

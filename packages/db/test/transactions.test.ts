@@ -84,7 +84,7 @@ test("totals come from ledger lines, skip other currencies, and count a split on
   ).toBe(6000);
 });
 
-test("NOT category keeps uncategorised rows", () => {
+test("NOT category keeps uncategorized rows", () => {
   const { db, groceries } = ledger();
   const rows = listTransactions(
     db,

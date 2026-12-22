@@ -648,8 +648,8 @@ test("every filter and its NOT survive the canonical query text over HTTP", asyn
       { "not.excluded": "1" },
       { needsReview: "1" },
       { "not.needsReview": "1" },
-      { uncategorised: "1" },
-      { "not.uncategorised": "1" },
+      { uncategorized: "1" },
+      { "not.uncategorized": "1" },
     ];
     for (const raw of cases) {
       const filter = parseFilter(raw);

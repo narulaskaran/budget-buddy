@@ -34,7 +34,7 @@ export function splitError(
 
 /**
  * Splits that sum to the parent's current amount. If it has changed since they
- * were made, the difference goes into an uncategorised, flagged split (or is
+ * were made, the difference goes into an uncategorized, flagged split (or is
  * folded into the one added last time). An unsplit transaction stays unsplit.
  * A new split's id starts `unsaved:`; the caller gives it a real one.
  */

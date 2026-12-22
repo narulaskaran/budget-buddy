@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Organise, type Change } from "./organise";
@@ -17,6 +18,7 @@ import { EmptyState } from "@/components/ui/states";
 import { MoneyField, Switch } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BudgetsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import { monthAndYear, monthName } from "@/lib/date";
 import { addMonths } from "@/lib/months";
@@ -76,7 +78,7 @@ export type BudgetProps = Status & {
   /** Everything spent this month, bills included. */
   totalCents: number;
   groups: GroupLines[];
-  uncategorisedCents: number;
+  uncategorizedCents: number;
   /** Any budget ever set. Before that the screen offers some. */
   planned: boolean;
   suggestions: Suggestion[];
@@ -110,6 +112,9 @@ export function Budgets(p: BudgetProps) {
   const groups = p.groups.filter((g) =>
     g.items.some((i) => shown(i, p.enabled)),
   );
+  // Before there is any spending the invitation has the page to itself.
+  const alone =
+    first && !groups.length && !unbudgeted.length && p.uncategorizedCents === 0;
   return (
     <>
       <PageHeader
@@ -139,11 +144,17 @@ export function Budgets(p: BudgetProps) {
         }
       />
       <Content {...p} loading={<Loading />} empty="Give your spending a plan">
-        <div className="grid items-start gap-8 lg:grid-cols-[2fr_3fr]">
+        <div
+          className={cn(
+            "grid items-start gap-8",
+            !alone && "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+          )}
+        >
           <div className={`${stack} lg:sticky lg:top-8`}>
             {first ? (
-              <Panel className="px-4 py-6 md:px-6">
+              <Panel className={alone ? "md:py-6" : "px-4 py-6 md:px-6"}>
                 <EmptyState
+                  art={alone && <BudgetsArt />}
                   title="Give your spending a plan"
                   actions={
                     offer ? (
@@ -196,12 +207,12 @@ export function Budgets(p: BudgetProps) {
             <Button
               onClick={() => manage(groups[0]?.id ?? p.catalog[0]?.id ?? "")}
             >
-              Organise groups & categories
+              Organize groups & categories
             </Button>
           </div>
           <div className="grid min-w-0 gap-8">
             {p.enabled &&
-              (unbudgeted.length > 0 || p.uncategorisedCents !== 0) && (
+              (unbudgeted.length > 0 || p.uncategorizedCents !== 0) && (
                 <Section title="Without a budget">
                   <Panel className={list}>
                     {unbudgeted.map((item) => (
@@ -227,14 +238,14 @@ export function Budgets(p: BudgetProps) {
                         </Button>
                       </div>
                     ))}
-                    {p.uncategorisedCents !== 0 && (
+                    {p.uncategorizedCents !== 0 && (
                       <div className="flex min-h-15 items-center gap-2.5 py-2">
                         <CategoryMark category={null} size="sm" />
                         <span className="min-w-0 flex-1 font-medium">
-                          Uncategorised
+                          Uncategorized
                         </span>
                         <MoneyAmount
-                          cents={p.uncategorisedCents}
+                          cents={p.uncategorizedCents}
                           className="font-semibold"
                         />
                         <Link
@@ -309,7 +320,7 @@ export function Budgets(p: BudgetProps) {
         </div>
       </Content>
       <Drawer
-        title="Organise budgets"
+        title="Organize budgets"
         open={organise !== undefined}
         onOpenChange={(v) => {
           if (!v) manage(undefined);
@@ -369,7 +380,7 @@ function Loading() {
     <div
       role="status"
       aria-label="Loading"
-      className="grid items-start gap-8 lg:grid-cols-[2fr_3fr]"
+      className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
     >
       <div className={stack}>
         <FreeToSpendSkeleton />

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Panel } from "@/components/ui/panel";
 import { ErrorState, EmptyState } from "@/components/ui/states";
 import { MoneyAmount } from "@/components/money-amount";
 export type Status = {
@@ -42,9 +43,16 @@ export function Content({
     );
   if (status === "empty")
     return (
-      <EmptyState art={art} title={empty} actions={action}>
-        {hint}
-      </EmptyState>
+      <Panel>
+        <EmptyState
+          art={art}
+          title={empty}
+          actions={action}
+          className="py-10 md:py-16"
+        >
+          {hint}
+        </EmptyState>
+      </Panel>
     );
   return children;
 }

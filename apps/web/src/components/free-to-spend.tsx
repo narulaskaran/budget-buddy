@@ -58,7 +58,7 @@ export function FreeToSpend({
         {over ? "Over for" : done ? "Left over in" : "Free to spend in"}{" "}
         {monthName(month)}
       </p>
-      <p className="mt-3 -ml-0.5">
+      <p className="@container mt-3 -ml-0.5">
         <MoneyAmount
           cents={Math.abs(freeCents)}
           size="hero"
@@ -102,7 +102,13 @@ export function FreeToSpend({
                 part.label
               )}
             </dt>
-            <dd className="tabular text-body font-semibold whitespace-nowrap">
+            {/* A click on the number falls through to the link around it. */}
+            <dd
+              className={cn(
+                "tabular text-body font-semibold whitespace-nowrap",
+                part.link && "pointer-events-none",
+              )}
+            >
               {part.sign && (
                 <span className="absolute top-0 left-0 font-normal text-ink-3">
                   {part.sign}
@@ -123,8 +129,11 @@ export function FreeToSpendSkeleton() {
       <div className="flex h-[1.40625rem] items-center">
         <Skeleton className="h-3.5 w-44" />
       </div>
-      <div className="mt-3 flex h-[calc(var(--text-hero)*0.98)] items-center">
-        <Skeleton className="h-3/4 w-56 rounded-control" />
+      <div className="@container mt-3">
+        {/* As tall as a figure in the thousands. */}
+        <div className="flex h-[calc(min(var(--text-hero),26.3cqi)*0.98)] items-center">
+          <Skeleton className="h-3/4 w-56 rounded-control" />
+        </div>
       </div>
       <div className="-mt-1.5 flex h-[1.40625rem] items-center">
         <Skeleton className="h-3.5 w-64" />

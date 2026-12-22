@@ -51,7 +51,7 @@ They live in `.env`. Run `docker compose up -d` after a change. All are optional
 
 Plaid's free trial covers ten bank logins, **for life**: removing one doesn't give it back. Budget Buddy counts them, asks for the full two years of history each time, and repairs a broken login without using another. The trial is for Plaid teams in the US and Canada.
 
-1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com), open **Developers**, then **Keys**, and copy the client ID and the **production** secret. To practise with fake banks first, use the sandbox secret and `PLAID_ENV=sandbox`.
+1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com), open **Developers**, then **Keys**, and copy the client ID and the **production** secret. To practice with fake banks first, use the sandbox secret and `PLAID_ENV=sandbox`.
 2. Put them in `.env` and run `docker compose up -d`:
 
    ```sh
@@ -154,4 +154,4 @@ DATA_MODE=demo corepack pnpm start
 
 [SPEC.md](SPEC.md) says what it does and why, [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) how it looks, and [AGENTS.md](AGENTS.md) how to work on it.
 
-[MIT licence](LICENSE). The fonts have [their own](apps/web/public/fonts).
+[MIT license](LICENSE). The fonts have [their own](apps/web/public/fonts).

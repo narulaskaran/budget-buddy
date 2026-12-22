@@ -39,7 +39,7 @@ export const STABLE_AMOUNT_CENTS = 500;
 export const STABLE_AMOUNT_RATIO = 0.08;
 export const CLEAR_OCCURRENCES = 3;
 export const SUGGEST_OCCURRENCES = 2;
-/** Uncategorised weekly or biweekly outflows below this look like a habit. */
+/** Uncategorized weekly or biweekly outflows below this look like a habit. */
 export const SMALL_OUTFLOW_CENTS = 50_00;
 /** A varying series with a wider spread than this is not one bill. */
 export const VARYING_SPREAD_LIMIT = 6;
@@ -598,7 +598,7 @@ function confidenceOf(
   // Two different amounts coming in are refunds more often than pay.
   if (rows.length < CLEAR_OCCURRENCES)
     return !identical && rows[0]!.amountCents > 0 ? null : "suggestion";
-  const smallUncategorised =
+  const smallUncategorized =
     (interval === "weekly" || interval === "biweekly") &&
     rows.every(
       (r) =>
@@ -607,7 +607,7 @@ function confidenceOf(
         r.amountCents < 0 &&
         -r.amountCents < SMALL_OUTFLOW_CENTS,
     );
-  if (habit || smallUncategorised) return "suggestion";
+  if (habit || smallUncategorized) return "suggestion";
   if (varying && !rows.some(utilityCategory)) return "suggestion";
   const stable =
     identical ||

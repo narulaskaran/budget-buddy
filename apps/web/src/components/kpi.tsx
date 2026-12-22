@@ -39,11 +39,11 @@ export function Kpi({
   return (
     <div
       className={cn(
-        "flex min-w-0 items-start justify-between gap-4",
+        "flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2",
         className,
       )}
     >
-      <div className="min-w-0">
+      <div className="min-w-min flex-1">
         <p className="text-small text-ink-3">{label}</p>
         <MoneyAmount cents={cents} size="figure" />
         {deltaCents !== undefined && (

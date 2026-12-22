@@ -73,7 +73,7 @@ function check(db: Db, r: Random) {
     { notTags: [r.pick(tags)] },
     { types: ["regular"] },
     { minAmountCents: 0 },
-    { uncategorised: false },
+    { uncategorized: false },
   ]);
   const date = r.pick(["cash", "budget"]);
   const month = r.pick(["2026-01", "2026-02", "2026-03", "2026-05"]);
@@ -240,7 +240,7 @@ function check(db: Db, r: Random) {
 }
 
 const noCategoryFilter = (filters: Ask) =>
-  !["categories", "notCategories", "uncategorised"].some((k) => k in filters);
+  !["categories", "notCategories", "uncategorized"].some((k) => k in filters);
 const max = (a: string, b: string) => (a > b ? a : b);
 const min = (a: string, b: string) => (a < b ? a : b);
 

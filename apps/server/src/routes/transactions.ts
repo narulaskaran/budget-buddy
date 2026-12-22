@@ -39,7 +39,7 @@ export const FilterQuery = PageQuery.extend({
   pending: z.string().optional(),
   excluded: z.string().optional(),
   needsReview: z.string().optional(),
-  uncategorised: z.string().optional(),
+  uncategorized: z.string().optional(),
   "not.search": z.string().optional(),
   "not.accounts": z.string().optional(),
   "not.categories": z.string().optional(),
@@ -49,7 +49,7 @@ export const FilterQuery = PageQuery.extend({
   "not.pending": z.string().optional(),
   "not.excluded": z.string().optional(),
   "not.needsReview": z.string().optional(),
-  "not.uncategorised": z.string().optional(),
+  "not.uncategorized": z.string().optional(),
   "not.dates": z.string().optional(),
   "not.amount": z.string().optional(),
 }).strict();

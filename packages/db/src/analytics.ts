@@ -626,8 +626,8 @@ function labels(db: Db, dimension: Dimension) {
     tag: "SELECT id, name FROM tags",
   };
   const none: Partial<Record<Dimension, string>> = {
-    category: "Uncategorised",
-    group: "Uncategorised",
+    category: "Uncategorized",
+    group: "Uncategorized",
     tag: "Untagged",
     type: "No type",
   };

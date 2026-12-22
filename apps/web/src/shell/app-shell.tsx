@@ -269,7 +269,7 @@ export function AppShell() {
       id: option.value,
       label: `Theme: ${option.label}`,
       group: "Appearance",
-      keywords: "dark light mode colour",
+      keywords: "dark light mode color colour",
       run: () => setTheme(option.value),
     })),
     {

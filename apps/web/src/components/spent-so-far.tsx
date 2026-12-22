@@ -45,7 +45,7 @@ export function SpentSoFar({
           `Spent in ${monthName(month)}, bills aside`
         )}
       </p>
-      <p className="mt-3 -ml-0.5">
+      <p className="@container mt-3 -ml-0.5">
         <MoneyAmount cents={spentCents} size="hero" />
       </p>
       <p className="-mt-1.5 text-body text-ink-2">

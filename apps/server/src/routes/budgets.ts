@@ -47,7 +47,7 @@ const BudgetsSchema = z
     month: z.string(),
     budgetingOff: z.boolean(),
     planned: z.boolean(),
-    uncategorisedSpendCents: z.number().int(),
+    uncategorizedSpendCents: z.number().int(),
     groups: z.array(
       z.object({
         groupId: z.string(),

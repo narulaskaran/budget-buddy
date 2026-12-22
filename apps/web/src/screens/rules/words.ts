@@ -405,7 +405,7 @@ export function changesOf(
 ): { from: string; to: string }[] {
   const pairs: { from: string; to: string }[] = [];
   const category = (id: string | null) =>
-    id === null ? "Uncategorised" : (names.category(id) ?? "Deleted category");
+    id === null ? "Uncategorized" : (names.category(id) ?? "Deleted category");
   const type = (value: string | null) =>
     value === "regular"
       ? "Spending"

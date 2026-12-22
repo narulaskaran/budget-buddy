@@ -209,7 +209,7 @@ test("parts that no longer sum to the parent are reconciled as the domain does",
       row("exact", -500),
     ],
     splits: [
-      // No adjustment yet: a flagged, uncategorised one is added.
+      // No adjustment yet: a flagged, uncategorized one is added.
       part("new-a", "new", -300),
       // An earlier adjustment takes the change, keeping its excluded mark.
       part("again-a", "again", -300),

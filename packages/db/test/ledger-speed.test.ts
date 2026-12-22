@@ -5,6 +5,7 @@ import { budgetSuggestions, readMonthSummary } from "../src/budgets.ts";
 import type { Db } from "../src/database.ts";
 import { listRecurrings, monthRecurring } from "../src/recurring.ts";
 import { listReview } from "../src/review.ts";
+import { retype } from "../src/typing.ts";
 import {
   listTransactions,
   patchTransaction,
@@ -76,5 +77,22 @@ test("every screen's reads stay fast on 100,000 rows", () => {
     // The shared machine may run about five times slower.
     if (ms > target * 5) slow.push(`${name} took ${ms.toFixed(1)} ms`);
   }
+  // Half of everything at one shop, a fifth of that handed back.
+  db.prepare(
+    `UPDATE transactions SET merchant='Mega Store',
+ amount_cents=CASE WHEN rowid%5=0 THEN abs(amount_cents)/3+1 ELSE -abs(amount_cents)-1 END
+ WHERE rowid%10<5 AND id NOT IN (SELECT transaction_id FROM transaction_splits)`,
+  ).run();
+  retype(db);
+  const refunds = db
+    .prepare("SELECT count(refund_of) FROM transactions")
+    .pluck()
+    .get() as number;
+  assert.ok(refunds > 5000);
+  const started = performance.now();
+  readMonthSummary(db, "2026-01", "2026-01-31");
+  const ms = performance.now() - started;
+  console.log(`the month summary with ${refunds} refunds: ${ms.toFixed(1)} ms`);
+  if (ms > 500 * 2) slow.push(`a refunded month took ${ms.toFixed(1)} ms`);
   assert.deepEqual(slow, []);
 }, 120_000);

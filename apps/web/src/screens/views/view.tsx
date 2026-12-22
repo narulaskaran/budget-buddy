@@ -174,7 +174,7 @@ function Notes({
     notes.push(
       result.foreignCount === 1
         ? "One transaction in another currency isn’t counted."
-        : `${result.foreignCount} transactions in other currencies aren’t counted.`,
+        : `${result.foreignCount.toLocaleString("en-US")} transactions in other currencies aren’t counted.`,
     );
   if (!notes.length) return null;
   return (

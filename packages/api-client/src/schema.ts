@@ -260,7 +260,7 @@ export type Budgets = {
   month: string;
   budgetingOff: boolean;
   planned: boolean;
-  uncategorisedSpendCents: number;
+  uncategorizedSpendCents: number;
   groups: {
     groupId: string;
     spentCents: number;
@@ -3056,7 +3056,7 @@ export interface paths {
           pending?: string;
           excluded?: string;
           needsReview?: string;
-          uncategorised?: string;
+          uncategorized?: string;
           "not.search"?: string;
           "not.accounts"?: string;
           "not.categories"?: string;
@@ -3066,7 +3066,7 @@ export interface paths {
           "not.pending"?: string;
           "not.excluded"?: string;
           "not.needsReview"?: string;
-          "not.uncategorised"?: string;
+          "not.uncategorized"?: string;
           "not.dates"?: string;
           "not.amount"?: string;
         };
@@ -4497,7 +4497,7 @@ export interface paths {
           pending?: string;
           excluded?: string;
           needsReview?: string;
-          uncategorised?: string;
+          uncategorized?: string;
           "not.search"?: string;
           "not.accounts"?: string;
           "not.categories"?: string;
@@ -4507,7 +4507,7 @@ export interface paths {
           "not.pending"?: string;
           "not.excluded"?: string;
           "not.needsReview"?: string;
-          "not.uncategorised"?: string;
+          "not.uncategorized"?: string;
           "not.dates"?: string;
           "not.amount"?: string;
         };
@@ -4570,7 +4570,7 @@ export interface paths {
           pending?: string;
           excluded?: string;
           needsReview?: string;
-          uncategorised?: string;
+          uncategorized?: string;
           "not.search"?: string;
           "not.accounts"?: string;
           "not.categories"?: string;
@@ -4580,7 +4580,7 @@ export interface paths {
           "not.pending"?: string;
           "not.excluded"?: string;
           "not.needsReview"?: string;
-          "not.uncategorised"?: string;
+          "not.uncategorized"?: string;
           "not.dates"?: string;
           "not.amount"?: string;
         };

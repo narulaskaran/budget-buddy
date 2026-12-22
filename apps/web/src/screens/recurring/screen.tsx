@@ -62,11 +62,11 @@ export default function RecurringScreen() {
 
   const rows = data.summary
     ? [...data.summary.paid, ...data.summary.overdue, ...data.summary.upcoming]
+        .map((d) => row(d, bills.get(d.recurringId), categoryOf, today))
         .sort(
           (a, b) =>
-            a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name),
+            a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
         )
-        .map((d) => row(d, bills.get(d.recurringId), categoryOf, today))
     : [];
   const onTimeline = new Set(rows.map((r) => r.billId));
   const confirmed = (data.list ?? []).filter(

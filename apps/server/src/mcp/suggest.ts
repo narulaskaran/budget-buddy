@@ -27,7 +27,7 @@ export const suggestTool: Tool<typeof input> = {
   title: "Suggest categories",
   scope: "suggest",
   description:
-    'Suggest a category for up to 50 transactions. Each waits in the user\'s To Review list under your name with your reason, and no total changes until they accept it. Skips what the user has already categorised or reviewed. Good candidates: search_transactions with needs_review true, or with categories ["Uncategorised"].',
+    'Suggest a category for up to 50 transactions. Each waits in the user\'s To Review list under your name with your reason, and no total changes until they accept it. Skips what the user has already categorised or reviewed. Good candidates: search_transactions with needs_review true, or with categories ["Uncategorized"].',
   input,
   run({ suggestions }, { db, names, agent }) {
     const { suggested, skipped } = suggestCategories(

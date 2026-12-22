@@ -21,7 +21,7 @@ test("filter text is stable and round-trips", () => {
     ],
     "not.categories": ["00000000-0000-7000-8000-000000000003"],
     pending: "1",
-    uncategorised: false,
+    uncategorized: false,
   });
   const text = filterText(filter);
   expect(text).toBe(filterText(parseFilterText(text)));
@@ -29,7 +29,7 @@ test("filter text is stable and round-trips", () => {
   expect(parseFilterText(text)).toEqual(filter);
 });
 
-test("parseFilter accepts its own output with uncategorised null", () => {
+test("parseFilter accepts its own output with uncategorized null", () => {
   const filter = parseFilter({ categories: [null] });
   expect(filter.categories).toEqual([null]);
   expect(parseFilter(filter)).toEqual(filter);
@@ -45,7 +45,7 @@ test("impossible dates, fractional cents and unknown keys are refused", () => {
   );
 });
 
-test("NOT category keeps uncategorised rows and SQL is parameterised", () => {
+test("NOT category keeps uncategorized rows and SQL is parameterised", () => {
   const { db } = setup();
   const account = db
     .prepare("INSERT INTO accounts(kind) VALUES('checking') RETURNING id")

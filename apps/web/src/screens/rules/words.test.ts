@@ -225,7 +225,7 @@ test("before and after say only what differs, and why something stays", () => {
     },
   } as Sample;
   expect(changesOf(sample, names)).toEqual([
-    { from: "Uncategorised", to: "Food" },
+    { from: "Uncategorized", to: "Food" },
     { from: "CAFE", to: "Cafe" },
     { from: "No tag", to: "#Trip" },
     { from: "In the totals", to: "Left out" },

@@ -66,7 +66,7 @@ export function CategoryChip({
       <span aria-hidden="true" className="w-5 text-center leading-none">
         {category ? category.emoji : "?"}
       </span>
-      <span className="truncate">{category?.name ?? "Uncategorised"}</span>
+      <span className="truncate">{category?.name ?? "Uncategorized"}</span>
     </span>
   );
 }

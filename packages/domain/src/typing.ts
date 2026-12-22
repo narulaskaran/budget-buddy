@@ -80,7 +80,7 @@ const isLoanInflow = (
 
 /**
  * No Plaid category, or Plaid's OTHER, and no category anyone has chosen. Only
- * such a row may be the uncategorised side of a transfer.
+ * such a row may be the uncategorized side of a transfer.
  */
 const isBlank = (t: Transaction): boolean =>
   isOther(t.plaidPrimary) &&

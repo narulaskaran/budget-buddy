@@ -464,7 +464,7 @@ function Edit({
       <Select
         label="Category"
         options={[
-          { value: "", label: "Uncategorised" },
+          { value: "", label: "Uncategorized" },
           ...categories.map((c) => ({
             value: c.id,
             label: `${c.emoji} ${c.name}`,

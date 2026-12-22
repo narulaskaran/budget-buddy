@@ -581,7 +581,7 @@ test.describe("on a phone", () => {
     await send("touchEnd");
     await page.waitForTimeout(600);
     await expect(
-      page.getByRole("dialog", { name: "Organise budgets" }),
+      page.getByRole("dialog", { name: "Organize budgets" }),
     ).toBeVisible();
     await expect
       .poll(async () =>

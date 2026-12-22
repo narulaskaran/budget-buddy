@@ -151,6 +151,16 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* Whatever is focused scrolls clear of the bottom bar and a sticky date. */
+html {
+  scroll-padding-top: 2.5rem;
+}
+@media (width < 48rem) {
+  html {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

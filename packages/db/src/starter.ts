@@ -690,7 +690,7 @@ export function resolveProviderCategory(
 
 /**
  * Maps a Plaid detailed category onto a live category. Unknown keys, and a
- * missing detailed key, stay uncategorised.
+ * missing detailed key, stay uncategorized.
  */
 export function categoryForPlaid(
   db: Db,

@@ -17,6 +17,25 @@ const sizes = {
   hero: "text-hero",
 };
 
+const HERO_EMS = 3.8;
+
+/**
+ * The largest that fits its column: a figure's widths in ems, against the
+ * nearest `@container`, or the window without one.
+ */
+function heroSize(sign: string, dollars: string, fraction?: string) {
+  const commas = dollars.split(",").length - 1;
+  const wide =
+    0.45 +
+    (sign ? 0.6 : 0) +
+    (dollars.length - commas) * 0.56 +
+    commas * 0.28 +
+    (fraction ? 0.8 : 0);
+  // Up to the thousands they are all one size.
+  const ems = Math.max(HERO_EMS, wide);
+  return `min(var(--text-hero), ${(100 / ems).toFixed(1)}cqi)`;
+}
+
 export interface MoneyAmountProps {
   /** Integer cents; negative is money out. null is unknown, never zero. */
   cents: number | null;
@@ -77,6 +96,11 @@ export function MoneyAmount({
   return (
     <span
       data-money
+      style={
+        size === "hero"
+          ? { fontSize: heroSize(sign, dollars, fraction) }
+          : undefined
+      }
       className={cn(
         classes,
         kind === "flow" && cents > 0 && !neutral && "text-good",
