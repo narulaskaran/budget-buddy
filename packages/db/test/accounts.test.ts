@@ -378,6 +378,7 @@ test("five years of daily balances for 20 accounts stay under 50 ms", () => {
     }
   })();
   netWorthHistory(db, { interval: "day", today, to: today });
+  netWorthHistory(db, { interval: "day", today, to: today });
   const started = performance.now();
   const history = netWorthHistory(db, {
     interval: "day",

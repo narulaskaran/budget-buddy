@@ -184,33 +184,43 @@ function liveAccounts(db: Db) {
     .all() as LiveAccount[];
 }
 
+const snapshotQuery = new WeakMap<Db, ReturnType<Db["prepare"]>>();
+
 function loadSnapshots(db: Db, to: string, accounts: LiveAccount[]) {
-  const rows = db
-    .prepare(
+  let statement = snapshotQuery.get(db);
+  if (!statement) {
+    statement = db.prepare(
       `SELECT account_id, date, balance_cents, estimated
-       FROM balance_snapshots WHERE deleted_at IS NULL AND date <= ?`,
-    )
-    .raw()
-    .all(to) as [string, string, number | null, number][];
+       FROM balance_snapshots WHERE deleted_at IS NULL AND date <= ?
+       ORDER BY account_id, date`,
+    );
+    snapshotQuery.set(db, statement);
+  }
   const byAccount = new Map<string, Snapshot[]>();
+  const rows = statement.raw().all(to) as [
+    string,
+    string,
+    number | null,
+    number,
+  ][];
   for (const [accountId, date, balanceCents, estimated] of rows) {
     const list = byAccount.get(accountId) ?? [];
     list.push({ accountId, date, balanceCents, estimated });
     byAccount.set(accountId, list);
   }
-  for (const list of byAccount.values())
-    list.sort((a, b) => (a.date < b.date ? -1 : 1));
   for (const account of accounts) {
     if (!account.asOf || account.asOf > to) continue;
     const list = byAccount.get(account.id) ?? [];
     if (!list.some((row) => row.date === account.asOf)) {
-      list.push({
+      const inserted = {
         accountId: account.id,
         date: account.asOf,
         balanceCents: account.balanceCents,
         estimated: account.estimated,
-      });
-      list.sort((a, b) => (a.date < b.date ? -1 : 1));
+      };
+      const at = list.findIndex((row) => row.date > account.asOf!);
+      if (at === -1) list.push(inserted);
+      else list.splice(at, 0, inserted);
       byAccount.set(account.id, list);
     }
   }
@@ -240,13 +250,16 @@ function walkDays(
     joined: false,
   }));
   const points: NetWorthPoint[] = [];
-  for (let date = start; date <= to; date = addDays(date, 1)) {
+  const empty: string[] = [];
+  let dirty = true;
+  for (const date of datesBetween(start, to)) {
     const joinedAccountIds: string[] = [];
     for (const row of state) {
       while (row.index < row.list.length && row.list[row.index]!.date <= date) {
         const snap = row.list[row.index]!;
         row.balanceCents = snap.balanceCents;
         row.estimated = Boolean(snap.estimated);
+        dirty = true;
         if (!row.joined && snap.balanceCents !== null) {
           row.joined = true;
           if (snap.date === date) joinedAccountIds.push(row.account.id);
@@ -255,6 +268,20 @@ function walkDays(
       }
     }
     if (date < from) continue;
+    const previous = points[points.length - 1];
+    if (!dirty && previous && !joinedAccountIds.length) {
+      points.push({
+        date,
+        totalCents: previous.totalCents,
+        byKind: previous.byKind,
+        unknownAccountIds: previous.unknownAccountIds,
+        foreignAccountIds: previous.foreignAccountIds,
+        estimated: previous.estimated,
+        estimatedAccountIds: previous.estimatedAccountIds,
+        joinedAccountIds: empty,
+      });
+      continue;
+    }
     let totalCents = 0;
     const byKind: Record<string, number> = {};
     const unknownAccountIds: string[] = [];
@@ -282,8 +309,9 @@ function walkDays(
       foreignAccountIds,
       estimated: estimatedAccountIds.length > 0,
       estimatedAccountIds,
-      joinedAccountIds,
+      joinedAccountIds: joinedAccountIds.length ? joinedAccountIds : empty,
     });
+    dirty = false;
   }
   return points;
 }
@@ -331,6 +359,12 @@ const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function leap(year: number) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
+function datesBetween(start: string, to: string) {
+  const dates: string[] = [];
+  for (let date = start; date <= to; date = addDays(date, 1)) dates.push(date);
+  return dates;
 }
 
 function addDays(date: string, count: number) {
