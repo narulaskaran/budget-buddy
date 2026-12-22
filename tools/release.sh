@@ -178,12 +178,13 @@ JS
 docker compose -p "$project_lan" -f docker-compose.yml down --volumes
 
 # Warning when BIND_ADDRESS is 0.0.0.0, without publishing on every interface.
-warn_id=$(compose run -d --no-deps -e BIND_ADDRESS=0.0.0.0 -e DATA_DIR=/tmp/warn-data -e BACKUP_DIR=/tmp/warn-backups app)
+warn_id=$(compose run -d --no-deps -e BIND_ADDRESS=0.0.0.0 -e DATA_DIR=/tmp/warn-data -e BACKUP_DIR=/tmp/warn-backups app | tail -n 1)
 sleep 2
 docker logs "$warn_id" >"$tmp/warn.log" 2>&1
 grep 'without authentication' "$tmp/warn.log"
 docker stop -t 5 "$warn_id" >/dev/null
 docker rm "$warn_id" >/dev/null
+compose stop -t 5 app
 echo "0.0.0.0 warning ok"
 echo "Public peer refusal is best effort and is covered by unit tests; Docker hides the real source address."
 
