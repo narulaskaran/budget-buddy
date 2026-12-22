@@ -12,6 +12,8 @@ import {
   HISTORY_DAYS,
   linkOptions,
   toAccount,
+  toHolding,
+  toSecurity,
   toInvestmentTransaction,
   toTransaction,
   withDeadline,
@@ -210,6 +212,42 @@ describe("conversion", () => {
       priceCents: null,
       feesCents: null,
       providerSecurityId: null,
+    });
+  });
+
+  it("keeps each field of holdings and securities", () => {
+    expect(
+      toSecurity({
+        security_id: "s",
+        name: null,
+        ticker_symbol: "T",
+        iso_currency_code: null,
+        is_cash_equivalent: null,
+      }),
+    ).toMatchObject({
+      providerSecurityId: "s",
+      name: null,
+      ticker: "T",
+      currency: null,
+      cashEquivalent: false,
+    });
+    expect(
+      toHolding({
+        account_id: "a",
+        security_id: "s",
+        quantity: null,
+        institution_price: 1.005,
+        institution_price_as_of: null,
+        institution_value: null,
+        cost_basis: 2.5,
+        iso_currency_code: "USD",
+      }),
+    ).toMatchObject({
+      quantity: null,
+      priceCents: 101,
+      valueCents: null,
+      costBasisCents: 250,
+      asOf: null,
     });
   });
 

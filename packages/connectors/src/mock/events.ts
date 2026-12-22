@@ -25,7 +25,7 @@ export const yearly: (Purchase & { month: number; day: number })[] = [
     month: 5,
     day: 9,
     account: "travel",
-    merchant: "Skyline Airlines",
+    merchant: "Airline Tickets",
     category: "TRAVEL/FLIGHTS",
     cents: -468_00,
   },

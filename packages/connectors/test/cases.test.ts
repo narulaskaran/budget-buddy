@@ -337,7 +337,10 @@ describe("pending rows", () => {
       later.pages.flatMap((p) => p.removed.map((r) => r.providerId)),
     ).toEqual([id("coffee-pending"), id("bakery-again")]);
     expect(later.pages[0]!.modified).toMatchObject([
-      { providerId: id("meal-posted"), merchant: "Bistro Nine Downtown" },
+      {
+        providerId: id("meal-posted"),
+        merchant: "Neighborhood Bistro Downtown",
+      },
     ]);
     expect(added(later.pages).map((r) => r.providerId)).toEqual([
       id("coffee-posted"),
@@ -370,6 +373,23 @@ describe("pending rows", () => {
     ]);
     expect(matches.carry).toEqual([]);
   });
+});
+
+it("keeps investment history to the 730 days before the date asked", async () => {
+  const { connector, token } = await open();
+  const all = await connector.investmentHistory(token, TODAY, signal);
+  const later = await connector.investmentHistory(token, "2027-12-22", signal);
+  expect(later.transactions.length).toBeGreaterThan(0);
+  expect(later.transactions.length).toBeLessThan(all.transactions.length);
+  for (const row of later.transactions)
+    expect(row.date >= "2025-12-22").toBe(true);
+  const earlier = await connector.investmentHistory(
+    token,
+    "2025-12-22",
+    signal,
+  );
+  for (const row of earlier.transactions)
+    expect(row.date <= "2025-12-22").toBe(true);
 });
 
 describe("bad input", () => {

@@ -12,7 +12,7 @@ export type PendingCase = "linked" | "unlinked" | "ambiguous";
 
 const restaurant = {
   account: "everyday",
-  merchant: "Bistro Nine",
+  merchant: "Neighborhood Bistro",
   category: "FOOD_AND_DRINK/RESTAURANT",
 } as const;
 
@@ -95,7 +95,7 @@ export function timeline(
       },
       {
         removed: [cup, twice],
-        modified: [{ ...posted, merchant: "Bistro Nine Downtown" }],
+        modified: [{ ...posted, merchant: "Neighborhood Bistro Downtown" }],
         added: [
           {
             ...row("coffee-posted", { ...coffee, cents: -6_40 }),
