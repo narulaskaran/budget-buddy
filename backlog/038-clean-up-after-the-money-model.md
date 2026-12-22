@@ -16,4 +16,3 @@ Small notes from reviews, done together in one sitting. Anything that turns out 
 - `ledgerRows`, `monthTotals` and `categoryTotals` refuse a malformed month or date
 - Typing skips the pairing query when no changed row can pair
 - The mutation check says so when its baseline ran out of memory, and the factory's gate record includes the providers list
-- `check:fast` takes under 15 seconds again

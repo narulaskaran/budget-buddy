@@ -26,6 +26,7 @@ Use Node 24. Prefix each pnpm command with `corepack` if pnpm is absent from PAT
 
 This machine runs other services, and several agents work at once. A test that used 20 GB has already taken it down to its last memory.
 
+- `/tmp` can be held in memory. Put big test data on disk (`TMPDIR=~/.cache/budget-buddy-tmp`), and delete what you create. Before you report, check that no process of yours is still running.
 - Put a hard memory limit on every long, random, large or mutation run, so it fails alone. On Linux with systemd: `systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 <command>`.
 - Run at most four workers. Run one heavy job at a time.
 - Close what each round of a loop opens (databases, servers, browsers) before the next round, not at the end of the test.

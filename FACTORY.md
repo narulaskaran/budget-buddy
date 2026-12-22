@@ -170,6 +170,7 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 36. Close the test gaps the mutation check found in the money logic [5, 37]
 
 38. Clean-up after the money model [8, 11, 14, 16, 20]
+39. Performance audit of the foundation, the tests and the tools [5, 6, 7, 37]
 
 **Needs the owner, blocks only live use:** a Plaid Trial account and keys, linking real banks, saving the encryption key.
 
