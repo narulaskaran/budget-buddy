@@ -10,11 +10,13 @@
     "lint": "oxlint --deny-warnings . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node tools/factory-tests.mjs",
+    "test": "vitest run",
+    "test:factory": "node tools/factory-tests.mjs",
+    "mutate": "node tools/mutate.ts",
     "build": "corepack pnpm --dir apps/web exec vite build",
     "start": "node apps/server/src/index.ts",
     "check:fast": "corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test",
-    "check:full": "corepack pnpm check:fast && corepack pnpm build && playwright test",
+    "check:full": "corepack pnpm check:fast && corepack pnpm test:factory && corepack pnpm build && playwright test",
     "check:release": "sh tools/release.sh"
   },
   "devDependencies": {

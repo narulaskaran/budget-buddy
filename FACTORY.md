@@ -59,9 +59,11 @@ These rules stop mistakes, not a hostile agent: every agent runs as the same use
 
 | Gate | When | Contents |
 |---|---|---|
-| `check:fast`, about 15 s | While working | Lint, types, unit and property tests, OpenAPI drift |
-| `check:full`, a few minutes | Verify and merge | The above, build, migrations from zero, Playwright, accessibility, visual checks, screenshots |
-| `check:release` | On each merge candidate | Grows with the build. Item 1: `docker compose up` from a clean clone, health. Item 4: migrations, backup, restore with key. Item 6: access rules, tested from another container and another host address. After M0: upgrade from the previous milestone. Milestones: 100k-row timing. |
+| `check:fast`, about 3 s | While working | Lint, types, unit and property tests, OpenAPI drift |
+| `check:full`, about 10–30 s | Verify and merge | The above, factory and tooling tests, build, migrations from zero, Playwright, accessibility, visual checks, screenshots |
+| `check:release`, about 20 s | On each merge candidate | Grows with the build. Item 1: `docker compose up` from a clean clone, health. Item 4: migrations, backup, restore with key. Item 6: access rules, tested from another container and another host address. After M0: upgrade from the previous milestone. Milestones: 100k-row timing. |
+
+Verifiers can also run `pnpm mutate` (advisory, non-blocking) to test changed non-test lines in rule-heavy code with mutations.
 
 Tests use random ports, separate data directories and unique compose project names, so worktrees don't collide. Skipped tests, silenced lint rules and updated golden images need a reason in the item, and the verifier must accept it.
 
