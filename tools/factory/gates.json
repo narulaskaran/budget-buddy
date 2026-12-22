@@ -3,21 +3,25 @@
     "corepack pnpm install --frozen-lockfile",
     {
       "run": "corepack pnpm check:full",
-      "paths": [
-        "apps/web/**",
-        "e2e/**",
-        "packages/domain/src/**",
-        "packages/api-client/src/index.ts",
-        "tools/factory/**",
-        "tools/factory-tests.mjs",
-        "package.json",
-        "pnpm-lock.yaml",
-        "playwright.config.*"
-      ],
+      "paths": ["tools/**", "package.json", "pnpm-lock.yaml"],
       "otherwise": {
-        "run": "corepack pnpm check:fast && corepack pnpm build && corepack pnpm exec playwright test smoke csp network",
-        "paths": ["apps/server/**", "packages/db/**", "packages/connectors/**"],
-        "otherwise": "corepack pnpm check:fast && corepack pnpm build"
+        "run": "corepack pnpm check:fast && corepack pnpm build && corepack pnpm exec playwright test",
+        "paths": [
+          "apps/web/**",
+          "e2e/**",
+          "packages/domain/src/**",
+          "packages/api-client/src/index.ts",
+          "playwright.config.*"
+        ],
+        "otherwise": {
+          "run": "corepack pnpm check:fast && corepack pnpm build && corepack pnpm exec playwright test smoke csp network",
+          "paths": [
+            "apps/server/**",
+            "packages/db/**",
+            "packages/connectors/**"
+          ],
+          "otherwise": "corepack pnpm check:fast && corepack pnpm build"
+        }
       }
     },
     {

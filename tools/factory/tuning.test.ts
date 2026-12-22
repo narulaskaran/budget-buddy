@@ -176,19 +176,22 @@ describe("gates by changed files", { concurrency: true }, () => {
               ? "full"
               : command.includes("playwright test smoke")
                 ? "server"
-                : command.includes("check:fast")
-                  ? "fast"
-                  : "install",
+                : command.includes("playwright test")
+                  ? "browser"
+                  : command.includes("check:fast")
+                    ? "fast"
+                    : "install",
         )
         .join(" ");
     assert.equal(run("README.md"), "install fast");
-    assert.equal(run("apps/web/src/a.tsx"), "install full");
-    assert.equal(run("packages/domain/src/a.ts"), "install full");
+    assert.equal(run("apps/web/src/a.tsx"), "install browser");
+    assert.equal(run("packages/domain/src/a.ts"), "install browser");
     assert.equal(run("apps/server/src/routes.ts"), "install server");
     assert.equal(run("apps/server/src/app.ts"), "install server release");
     assert.equal(run("packages/db/a.sql"), "install server release");
     assert.equal(run("packages/connectors/src/a.ts"), "install server");
     assert.equal(run("tools/factory/cli.ts"), "install full");
+    assert.equal(run("package.json", "apps/web/src/a.tsx"), "install full");
     assert.equal(run("new-thing/a"), "install full release");
   });
 });

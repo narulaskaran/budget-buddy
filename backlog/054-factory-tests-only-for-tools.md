@@ -1,11 +1,11 @@
 ---
 id: 54
 title: 'Run the factory tests only when tools change'
-state: active
+state: merged
 depends: [52]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: composer-2.5
+commit: 5e06723b97fdb3d60661c712373e8414f3ca066d
 ---
 
 ## Acceptance
