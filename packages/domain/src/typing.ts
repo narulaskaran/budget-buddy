@@ -92,7 +92,9 @@ export function recurringTransactionIds(
 ): Set<string> {
   return new Set(
     occurrences.flatMap((o) =>
-      !o.skipped && o.matchedTransactionId ? [o.matchedTransactionId] : [],
+      !o.skipped && !o.income && o.matchedTransactionId
+        ? [o.matchedTransactionId]
+        : [],
     ),
   );
 }

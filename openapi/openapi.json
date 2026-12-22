@@ -1034,6 +1034,10 @@
           "yearlyIncomeCents": {
             "type": "integer",
             "nullable": true
+          },
+          "chargeCategoryId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -1052,7 +1056,8 @@
           "stopped",
           "ended",
           "varying",
-          "yearlyIncomeCents"
+          "yearlyIncomeCents",
+          "chargeCategoryId"
         ]
       },
       "RecurringOccurrence": {
@@ -1096,6 +1101,21 @@
           "matchedTransactionId",
           "credit"
         ]
+      },
+      "RecurringCharge": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer"
+          }
+        },
+        "required": ["transactionId", "date", "amountCents"]
       },
       "Rule": {
         "type": "object",
@@ -4906,42 +4926,109 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "transactionId": {
-                    "type": "string",
-                    "format": "uuid"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "transactionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "interval": {
+                        "type": "string",
+                        "enum": [
+                          "weekly",
+                          "biweekly",
+                          "semimonthly",
+                          "monthly",
+                          "quarterly",
+                          "yearly"
+                        ]
+                      }
+                    },
+                    "required": ["transactionId"],
+                    "additionalProperties": false
                   },
-                  "interval": {
-                    "type": "string",
-                    "enum": [
-                      "weekly",
-                      "biweekly",
-                      "semimonthly",
-                      "monthly",
-                      "quarterly",
-                      "yearly"
-                    ]
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "amountCents": {
+                        "type": "integer"
+                      },
+                      "interval": {
+                        "type": "string",
+                        "enum": [
+                          "weekly",
+                          "biweekly",
+                          "semimonthly",
+                          "monthly",
+                          "quarterly",
+                          "yearly"
+                        ]
+                      },
+                      "nextDate": {
+                        "type": "string"
+                      },
+                      "categoryId": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uuid"
+                      },
+                      "expectedCreditCents": {
+                        "type": "integer",
+                        "nullable": true
+                      }
+                    },
+                    "required": ["name", "amountCents", "interval", "nextDate"],
+                    "additionalProperties": false
                   }
-                },
-                "required": ["transactionId"]
+                ]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Created from a transaction",
+            "description": "Created from a transaction, or by hand",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Recurring"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": ["batch"]
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
             "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown transaction or category",
             "content": {
               "application/json": {
                 "schema": {
@@ -4999,9 +5086,17 @@
                             "properties": {
                               "name": {
                                 "type": "string"
+                              },
+                              "paidCents": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "paidDate": {
+                                "type": "string",
+                                "nullable": true
                               }
                             },
-                            "required": ["name"]
+                            "required": ["name", "paidCents", "paidDate"]
                           }
                         ]
                       }
@@ -5018,9 +5113,17 @@
                             "properties": {
                               "name": {
                                 "type": "string"
+                              },
+                              "paidCents": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "paidDate": {
+                                "type": "string",
+                                "nullable": true
                               }
                             },
-                            "required": ["name"]
+                            "required": ["name", "paidCents", "paidDate"]
                           }
                         ]
                       }
@@ -5037,12 +5140,23 @@
                             "properties": {
                               "name": {
                                 "type": "string"
+                              },
+                              "paidCents": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "paidDate": {
+                                "type": "string",
+                                "nullable": true
                               }
                             },
-                            "required": ["name"]
+                            "required": ["name", "paidCents", "paidDate"]
                           }
                         ]
                       }
+                    },
+                    "stillToComeCents": {
+                      "type": "integer"
                     },
                     "yearly": {
                       "type": "object",
@@ -5098,7 +5212,14 @@
                       ]
                     }
                   },
-                  "required": ["month", "upcoming", "paid", "overdue", "yearly"]
+                  "required": [
+                    "month",
+                    "upcoming",
+                    "paid",
+                    "overdue",
+                    "stillToComeCents",
+                    "yearly"
+                  ]
                 }
               }
             }
@@ -5109,6 +5230,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurrings/suggestions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Suggested bills, why, and the charges behind them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/Recurring"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string"
+                              },
+                              "charges": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/components/schemas/RecurringCharge"
+                                }
+                              }
+                            },
+                            "required": ["reason", "charges"]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["items"]
                 }
               }
             }
@@ -5147,9 +5312,15 @@
                           "items": {
                             "$ref": "#/components/schemas/RecurringOccurrence"
                           }
+                        },
+                        "charges": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RecurringCharge"
+                          }
                         }
                       },
-                      "required": ["occurrences"]
+                      "required": ["occurrences", "charges"]
                     }
                   ]
                 }
@@ -5188,7 +5359,8 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "categoryId": {
                     "type": "string",
@@ -5216,7 +5388,8 @@
                     "type": "integer",
                     "nullable": true
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -5227,7 +5400,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Recurring"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": ["batch"]
+                    }
+                  ]
                 }
               }
             }
@@ -5274,7 +5461,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Recurring"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Recurring"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": ["batch"]
+                    }
+                  ]
                 }
               }
             }
@@ -5326,9 +5527,13 @@
                     "ok": {
                       "type": "boolean",
                       "enum": [true]
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
-                  "required": ["ok"]
+                  "required": ["ok", "batch"]
                 }
               }
             }
@@ -5370,9 +5575,13 @@
                     "ok": {
                       "type": "boolean",
                       "enum": [true]
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
-                  "required": ["ok"]
+                  "required": ["ok", "batch"]
                 }
               }
             }
@@ -5414,9 +5623,13 @@
                     "ok": {
                       "type": "boolean",
                       "enum": [true]
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
-                  "required": ["ok"]
+                  "required": ["ok", "batch"]
                 }
               }
             }

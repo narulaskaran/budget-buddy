@@ -252,6 +252,7 @@ export type Recurring = {
   ended: boolean;
   varying: boolean;
   yearlyIncomeCents: number | null;
+  chargeCategoryId: string | null;
 };
 
 export type RecurringOccurrence = {
@@ -265,6 +266,12 @@ export type RecurringOccurrence = {
   credit: boolean;
 };
 
+export type RecurringCharge = {
+  transactionId: string;
+  date: string;
+  amountCents: number;
+};
+
 export type Rule = {
   id: string;
   name: string;
@@ -276,7 +283,8 @@ export type Rule = {
   offReason: string | null;
 };
 
-export type RuleConditions = unknown;
+export type RuleConditions =
+  { all: RuleCondition[] } | { any: RuleCondition[] };
 
 export type RuleCondition = {
   field:
@@ -288,7 +296,7 @@ export type RuleCondition = {
     | "type"
     | "note";
   op: "eq" | "contains" | "startsWith" | "matches" | "between";
-  value: unknown;
+  value: string | number | { minCents?: number; maxCents?: number };
   not?: boolean;
 };
 
@@ -1337,7 +1345,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": unknown;
+            "application/json": Category | { id: string; deleted: boolean };
           };
         };
         400: {
@@ -2507,26 +2515,47 @@ export interface paths {
       };
       requestBody?: {
         content: {
-          "application/json": {
-            transactionId: string;
-            interval?:
-              | "weekly"
-              | "biweekly"
-              | "semimonthly"
-              | "monthly"
-              | "quarterly"
-              | "yearly";
-          };
+          "application/json":
+            | {
+                transactionId: string;
+                interval?:
+                  | "weekly"
+                  | "biweekly"
+                  | "semimonthly"
+                  | "monthly"
+                  | "quarterly"
+                  | "yearly";
+              }
+            | {
+                name: string;
+                amountCents: number;
+                interval:
+                  | "weekly"
+                  | "biweekly"
+                  | "semimonthly"
+                  | "monthly"
+                  | "quarterly"
+                  | "yearly";
+                nextDate: string;
+                categoryId?: string | null;
+                expectedCreditCents?: number | null;
+              };
         };
       };
       responses: {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": Recurring;
+            "application/json": Recurring & { batch: string | null };
           };
         };
         400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
           headers: { [name: string]: unknown };
           content: {
             "application/json": Error;
@@ -2567,9 +2596,22 @@ export interface paths {
           content: {
             "application/json": {
               month: string;
-              upcoming: unknown[];
-              paid: unknown[];
-              overdue: unknown[];
+              upcoming: (RecurringOccurrence & {
+                name: string;
+                paidCents: number | null;
+                paidDate: string | null;
+              })[];
+              paid: (RecurringOccurrence & {
+                name: string;
+                paidCents: number | null;
+                paidDate: string | null;
+              })[];
+              overdue: (RecurringOccurrence & {
+                name: string;
+                paidCents: number | null;
+                paidDate: string | null;
+              })[];
+              stillToComeCents: number;
               yearly: {
                 items: { id: string; name: string; yearlyCostCents: number }[];
                 totalCents: number;
@@ -2587,6 +2629,43 @@ export interface paths {
           headers: { [name: string]: unknown };
           content: {
             "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/recurrings/suggestions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              items: (Recurring & {
+                reason: string;
+                charges: RecurringCharge[];
+              })[];
+            };
           };
         };
       };
@@ -2618,7 +2697,10 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": unknown;
+            "application/json": Recurring & {
+              occurrences: RecurringOccurrence[];
+              charges: RecurringCharge[];
+            };
           };
         };
         404: {
@@ -2663,7 +2745,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": Recurring;
+            "application/json": Recurring & { batch: string | null };
           };
         };
         400: {
@@ -2703,7 +2785,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": Recurring;
+            "application/json": Recurring & { batch: string | null };
           };
         };
         404: {
@@ -2747,7 +2829,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": { ok: true };
+            "application/json": { ok: true; batch: string | null };
           };
         };
         404: {
@@ -2785,7 +2867,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": { ok: true };
+            "application/json": { ok: true; batch: string | null };
           };
         };
         404: {
@@ -2823,7 +2905,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": { ok: true };
+            "application/json": { ok: true; batch: string | null };
           };
         };
         404: {
@@ -3260,7 +3342,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": unknown;
+            "application/json": Tag & { batch: string };
           };
         };
         400: {
@@ -3302,7 +3384,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": unknown;
+            "application/json": Tag & { batch: string };
           };
         };
         400: {
@@ -3525,7 +3607,7 @@ export interface paths {
             type?: "regular" | "income" | "transfer" | null | null;
             excluded?: boolean | null;
             reviewed?: boolean | null;
-            spreadMonths?: unknown;
+            spreadMonths?: 1 | 3 | 6 | 12;
             ids?: string[];
             filters?: unknown | null;
             count: number;
@@ -3611,7 +3693,7 @@ export interface paths {
             type?: "regular" | "income" | "transfer" | null | null;
             excluded?: boolean | null;
             reviewed?: boolean | null;
-            spreadMonths?: unknown;
+            spreadMonths?: 1 | 3 | 6 | 12;
           };
         };
       };

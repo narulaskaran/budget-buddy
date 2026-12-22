@@ -2,11 +2,13 @@ import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { HttpBindings } from "@hono/node-server";
 import { CursorError } from "@budget-buddy/db/cursor";
 import {
+  addByHand,
   addFromTransaction,
   confirmRecurring,
   dismissRecurring,
   getRecurring,
   listRecurrings,
+  listSuggestions,
   monthRecurring,
   skipOccurrence,
   stopRecurring,
@@ -52,8 +54,21 @@ const RecurringSchema = z
     ended: z.boolean(),
     varying: z.boolean(),
     yearlyIncomeCents: z.number().int().nullable(),
+    chargeCategoryId: z.string().nullable(),
   })
   .openapi("Recurring");
+
+const Batch = z.string().nullable();
+const ChangedSchema = RecurringSchema.extend({ batch: Batch });
+const OkSchema = z.object({ ok: z.literal(true), batch: Batch });
+
+const ChargeSchema = z
+  .object({
+    transactionId: z.string(),
+    date: z.string(),
+    amountCents: z.number().int(),
+  })
+  .openapi("RecurringCharge");
 
 const OccurrenceSchema = z
   .object({
@@ -67,6 +82,12 @@ const OccurrenceSchema = z
     credit: z.boolean(),
   })
   .openapi("RecurringOccurrence");
+
+const DueSchema = OccurrenceSchema.extend({
+  name: z.string(),
+  paidCents: z.number().int().nullable(),
+  paidDate: z.string().nullable(),
+});
 
 const IdParam = z.object({
   id: z.string().uuid(),
@@ -113,9 +134,10 @@ const summaryRoute = createRoute({
         "application/json": {
           schema: z.object({
             month: z.string(),
-            upcoming: z.array(OccurrenceSchema.extend({ name: z.string() })),
-            paid: z.array(OccurrenceSchema.extend({ name: z.string() })),
-            overdue: z.array(OccurrenceSchema.extend({ name: z.string() })),
+            upcoming: z.array(DueSchema),
+            paid: z.array(DueSchema),
+            overdue: z.array(DueSchema),
+            stillToComeCents: z.number().int(),
             yearly: z.object({
               items: z.array(
                 z.object({
@@ -145,6 +167,28 @@ const summaryRoute = createRoute({
   },
 });
 
+const suggestionsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/recurrings/suggestions",
+  responses: {
+    200: {
+      description: "Suggested bills, why, and the charges behind them",
+      content: {
+        "application/json": {
+          schema: z.object({
+            items: z.array(
+              RecurringSchema.extend({
+                reason: z.string(),
+                charges: z.array(ChargeSchema),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+  },
+});
+
 const getRoute = createRoute({
   method: "get",
   path: "/api/v1/recurrings/{id}",
@@ -156,6 +200,7 @@ const getRoute = createRoute({
         "application/json": {
           schema: RecurringSchema.extend({
             occurrences: z.array(OccurrenceSchema),
+            charges: z.array(ChargeSchema),
           }),
         },
       },
@@ -174,21 +219,39 @@ const createRouteDef = createRoute({
     body: {
       content: {
         "application/json": {
-          schema: z.object({
-            transactionId: z.string().uuid(),
-            interval: Interval.optional(),
-          }),
+          schema: z.union([
+            z
+              .object({
+                transactionId: z.string().uuid(),
+                interval: Interval.optional(),
+              })
+              .strict(),
+            z
+              .object({
+                name: z.string().trim().min(1).max(200),
+                amountCents: z.number().int(),
+                interval: Interval,
+                nextDate: z.string(),
+                categoryId: z.string().uuid().nullable().optional(),
+                expectedCreditCents: z.number().int().nullable().optional(),
+              })
+              .strict(),
+          ]),
         },
       },
     },
   },
   responses: {
     200: {
-      description: "Created from a transaction",
-      content: { "application/json": { schema: RecurringSchema } },
+      description: "Created from a transaction, or by hand",
+      content: { "application/json": { schema: ChangedSchema } },
     },
     400: {
       description: "Invalid body",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description: "Unknown transaction or category",
       content: { "application/json": { schema: ErrorSchema } },
     },
     409: {
@@ -206,14 +269,16 @@ const patchRoute = createRoute({
     body: {
       content: {
         "application/json": {
-          schema: z.object({
-            name: z.string().min(1).optional(),
-            categoryId: z.string().uuid().nullable().optional(),
-            amountCents: z.number().int().optional(),
-            interval: Interval.optional(),
-            nextDate: z.string().optional(),
-            expectedCreditCents: z.number().int().nullable().optional(),
-          }),
+          schema: z
+            .object({
+              name: z.string().trim().min(1).max(200).optional(),
+              categoryId: z.string().uuid().nullable().optional(),
+              amountCents: z.number().int().optional(),
+              interval: Interval.optional(),
+              nextDate: z.string().optional(),
+              expectedCreditCents: z.number().int().nullable().optional(),
+            })
+            .strict(),
         },
       },
     },
@@ -221,7 +286,7 @@ const patchRoute = createRoute({
   responses: {
     200: {
       description: "Updated recurring",
-      content: { "application/json": { schema: RecurringSchema } },
+      content: { "application/json": { schema: ChangedSchema } },
     },
     400: {
       description: "Invalid body",
@@ -241,7 +306,7 @@ const confirmRoute = createRoute({
   responses: {
     200: {
       description: "Confirmed suggestion",
-      content: { "application/json": { schema: RecurringSchema } },
+      content: { "application/json": { schema: ChangedSchema } },
     },
     404: {
       description: "Unknown recurring",
@@ -260,9 +325,7 @@ const dismissRoute = createRoute({
   responses: {
     200: {
       description: "Dismissed",
-      content: {
-        "application/json": { schema: z.object({ ok: z.literal(true) }) },
-      },
+      content: { "application/json": { schema: OkSchema } },
     },
     404: {
       description: "Unknown recurring",
@@ -277,9 +340,7 @@ const skipRoute = createRoute({
   responses: {
     200: {
       description: "Skipped occurrence",
-      content: {
-        "application/json": { schema: z.object({ ok: z.literal(true) }) },
-      },
+      content: { "application/json": { schema: OkSchema } },
     },
     404: {
       description: "Unknown occurrence",
@@ -288,6 +349,15 @@ const skipRoute = createRoute({
   },
 });
 
+const INVALID: Record<string, Record<string, string>> = {
+  "Bad date": { nextDate: "Enter a valid date." },
+  "Bad amount": { amountCents: "Enter an amount." },
+  "Bad share": {
+    expectedCreditCents: "Enter a share up to the bill’s amount.",
+  },
+  "Bad name": { name: "Enter a name." },
+};
+
 function missing(error: unknown): never {
   if (error instanceof RecurringError) {
     if (error.status === 400)
@@ -295,9 +365,7 @@ function missing(error: unknown): never {
         400,
         "validation_error",
         "Check the highlighted fields.",
-        {
-          nextDate: "Enter a valid date.",
-        },
+        INVALID[error.message],
       );
     if (error.status === 404)
       throw new ApiError(404, "not_found", "That category was not found.");
@@ -350,6 +418,10 @@ export function registerRecurring(
     return c.json(monthRecurring(deps.db, month, deps.today()), 200);
   });
 
+  app.openapi(suggestionsRoute, (c) =>
+    c.json({ items: listSuggestions(deps.db, deps.today()) }, 200),
+  );
+
   app.openapi(getRoute, (c) => {
     const row = getRecurring(deps.db, c.req.valid("param").id, deps.today());
     if (!row)
@@ -364,13 +436,16 @@ export function registerRecurring(
   app.openapi(createRouteDef, (c) => {
     const body = c.req.valid("json");
     try {
-      const row = addFromTransaction(
-        deps.db,
-        body.transactionId,
-        deps.today(),
-        body.interval ?? "monthly",
-      );
-      return c.json(row!, 200);
+      const row =
+        "transactionId" in body
+          ? addFromTransaction(
+              deps.db,
+              body.transactionId,
+              deps.today(),
+              body.interval ?? "monthly",
+            )
+          : addByHand(deps.db, body, deps.today());
+      return c.json(row, 200);
     } catch (error) {
       missing(error);
     }
@@ -384,7 +459,7 @@ export function registerRecurring(
         c.req.valid("json"),
         deps.today(),
       );
-      return c.json(row!, 200);
+      return c.json(row, 200);
     } catch (error) {
       missing(error);
     }
@@ -393,7 +468,7 @@ export function registerRecurring(
   app.openapi(confirmRoute, (c) => {
     try {
       return c.json(
-        confirmRecurring(deps.db, c.req.valid("param").id, deps.today())!,
+        confirmRecurring(deps.db, c.req.valid("param").id, deps.today()),
         200,
       );
     } catch (error) {
@@ -403,8 +478,12 @@ export function registerRecurring(
 
   app.openapi(dismissRoute, (c) => {
     try {
-      dismissRecurring(deps.db, c.req.valid("param").id, deps.today());
-      return c.json({ ok: true as const }, 200);
+      const batch = dismissRecurring(
+        deps.db,
+        c.req.valid("param").id,
+        deps.today(),
+      );
+      return c.json({ ok: true as const, batch }, 200);
     } catch (error) {
       missing(error);
     }
@@ -418,9 +497,7 @@ export function registerRecurring(
       responses: {
         200: {
           description: "Stopped",
-          content: {
-            "application/json": { schema: z.object({ ok: z.literal(true) }) },
-          },
+          content: { "application/json": { schema: OkSchema } },
         },
         404: {
           description: "Unknown recurring",
@@ -430,8 +507,12 @@ export function registerRecurring(
     }),
     (c) => {
       try {
-        stopRecurring(deps.db, c.req.valid("param").id, deps.today());
-        return c.json({ ok: true as const }, 200);
+        const batch = stopRecurring(
+          deps.db,
+          c.req.valid("param").id,
+          deps.today(),
+        );
+        return c.json({ ok: true as const, batch }, 200);
       } catch (error) {
         missing(error);
       }
@@ -440,8 +521,12 @@ export function registerRecurring(
 
   app.openapi(skipRoute, (c) => {
     try {
-      skipOccurrence(deps.db, c.req.valid("param").id, deps.today());
-      return c.json({ ok: true as const }, 200);
+      const batch = skipOccurrence(
+        deps.db,
+        c.req.valid("param").id,
+        deps.today(),
+      );
+      return c.json({ ok: true as const, batch }, 200);
     } catch (error) {
       missing(error);
     }

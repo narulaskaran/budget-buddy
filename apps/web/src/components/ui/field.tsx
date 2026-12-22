@@ -75,13 +75,13 @@ export function MoneyField({
   label: string;
   hint?: string;
   defaultCents?: number;
-  onCents?: (cents: number | null) => void;
+  onCents?: (cents: number | null, invalid: boolean) => void;
   onInvalid?: (invalid: boolean) => void;
 }) {
   const [text, setText] = useState(
     defaultCents === undefined ? "" : fieldText(defaultCents),
   );
-  const invalid = text !== "" && parseCents(text) === null;
+  const invalid = text.trim() !== "" && parseCents(text) === null;
   return (
     <TextField
       label={label}
@@ -95,8 +95,9 @@ export function MoneyField({
         const next = event.target.value;
         const cents = parseCents(next);
         setText(next);
-        onCents?.(cents);
-        onInvalid?.(next !== "" && cents === null);
+        const bad = next.trim() !== "" && cents === null;
+        onCents?.(cents, bad);
+        onInvalid?.(bad);
       }}
     />
   );

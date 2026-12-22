@@ -1,11 +1,11 @@
 ---
 id: 17
 title: 'Recurring screen'
-state: active
+state: merged
 depends: [7, 16, 50]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: 34c8a5e3846222466713304b545cb1895f82d4ad
 ---
 
 ## Acceptance

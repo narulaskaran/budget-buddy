@@ -67,7 +67,9 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
     : [];
   const occurrences: Occurrence[] = rows(
     db,
-    "SELECT * FROM recurring_occurrences WHERE deleted_at IS NULL",
+    `SELECT o.*, coalesce(r.amount_cents,0)>0 AS income
+     FROM recurring_occurrences o LEFT JOIN recurrings r ON r.id=o.recurring_id
+     WHERE o.deleted_at IS NULL`,
   ).map((o) => ({
     id: String(o.id),
     recurringId: String(o.recurring_id),
@@ -75,6 +77,7 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
     amountCents: Number(o.amount_cents),
     categoryId: (o.category_id as string | null) ?? null,
     skipped: o.status === "skipped",
+    income: Boolean(o.income),
     matchedTransactionId: o.matched_transaction_id
       ? String(o.matched_transaction_id)
       : undefined,

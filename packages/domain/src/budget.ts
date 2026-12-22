@@ -157,8 +157,8 @@ export function monthSummary(
     const carried =
       o.amountCents < 0 && month <= currentMonth && due === previousMonth;
     if (due !== month && !carried) continue;
-    if (o.skipped || (o.categoryId !== null && excluded.has(o.categoryId)))
-      continue;
+    if (o.income || o.skipped) continue;
+    if (o.categoryId !== null && excluded.has(o.categoryId)) continue;
     if (
       o.matchedTransactionId !== undefined &&
       present.has(o.matchedTransactionId)

@@ -461,7 +461,10 @@ function bankType(db: Db) {
   const recurring = new Set(
     db
       .prepare(
-        "SELECT matched_transaction_id FROM recurring_occurrences WHERE deleted_at IS NULL AND status<>'skipped' AND matched_transaction_id IS NOT NULL",
+        `SELECT o.matched_transaction_id FROM recurring_occurrences o
+ JOIN recurrings r ON r.id=o.recurring_id
+ WHERE o.deleted_at IS NULL AND o.status<>'skipped'
+ AND o.matched_transaction_id IS NOT NULL AND coalesce(r.amount_cents,0)<=0`,
       )
       .pluck()
       .all() as string[],

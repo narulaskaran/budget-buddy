@@ -52,11 +52,36 @@ const transaction = createRoute({
   staticData: { title: "Transaction" },
 });
 
+// The month's filter is in the address; a bill and the add form have addresses
+// of their own, drawn over the list so that it keeps its place.
+const recurring = createRoute({
+  getParentRoute: () => root,
+  path: "/recurring",
+  component: lazyRouteComponent(() => import("@/screens/recurring/screen")),
+  staticData: { title: "Recurring" },
+  validateSearch: (search: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(search).map(([key, value]) => [key, String(value)]),
+    ),
+});
+const addBill = createRoute({
+  getParentRoute: () => recurring,
+  path: "new",
+  component: lazyRouteComponent(() => import("@/screens/recurring/add")),
+  staticData: { title: "Add bill" },
+});
+const bill = createRoute({
+  getParentRoute: () => recurring,
+  path: "$id",
+  component: lazyRouteComponent(() => import("@/screens/recurring/detail")),
+  staticData: { title: "Bill" },
+});
+
 const routeTree = root.addChildren([
   page("/", "Overview", screen("OverviewScreen")),
   transactions.addChildren([transaction]),
   page("/budgets", "Budgets", screen("BudgetsScreen")),
-  page("/recurring", "Recurring", screen("RecurringScreen")),
+  recurring.addChildren([addBill, bill]),
   page(
     "/accounts",
     "Accounts",

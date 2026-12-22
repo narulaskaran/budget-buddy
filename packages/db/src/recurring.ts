@@ -61,6 +61,14 @@ export type RecurringRow = {
   varying: boolean;
   anchorDay: number | null;
   anchorDay2: number | null;
+  /** The category of its latest filed charge, for a bill that has none. */
+  chargeCategoryId: string | null;
+};
+
+export type Charge = {
+  transactionId: string;
+  date: string;
+  amountCents: number;
 };
 
 export type OccurrenceRow = {
@@ -250,6 +258,36 @@ function lastChargeDate(db: Db, bill: StoredBill): string | null {
       .pluck()
       .get(bill.id) as string | undefined) ?? null
   );
+}
+
+function chargeCategoryOf(db: Db, billId: string): string | null {
+  return (
+    (db
+      .prepare(
+        `SELECT t.category_id FROM recurring_occurrences o
+         JOIN transactions t ON t.id = o.matched_transaction_id
+         WHERE o.recurring_id=? AND o.deleted_at IS NULL AND t.deleted_at IS NULL
+           AND t.voided=0 AND t.category_id IS NOT NULL
+         ORDER BY t.date DESC LIMIT 1`,
+      )
+      .pluck()
+      .get(billId) as string | undefined) ?? null
+  );
+}
+
+/** What has been paid to (or received from) a bill, oldest first. */
+function chargesOf(db: Db, bill: StoredBill): Charge[] {
+  const inflow = (bill.amount_cents ?? 0) > 0;
+  return occurrencesOf(db, bill.id)
+    .flatMap((o) => {
+      // A roommate's share is not one of the bill's charges.
+      if (o.amount_cents > 0 !== inflow) return [];
+      const tx = liveTx(db, o.matched_transaction_id);
+      return tx
+        ? [{ transactionId: tx.id, date: tx.date, amountCents: tx.amountCents }]
+        : [];
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function endedOf(db: Db, bill: StoredBill, today: string): boolean {
@@ -896,7 +934,11 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
 }
 
 export function detectAll(db: Db, today: string) {
-  const run = () => detect(db, today);
+  const run = () => {
+    retype(db);
+    detect(db, today);
+    retype(db);
+  };
   if (db.inTransaction) return run();
   return write(db, run);
 }
@@ -967,10 +1009,12 @@ function nextDateOf(db: Db, bill: StoredBill): string | null {
       .prepare(
         `SELECT due_date FROM recurring_occurrences
          WHERE recurring_id=? AND deleted_at IS NULL AND status IN ('expected','overdue')
+           AND (amount_cents < 0) = ?
          ORDER BY due_date LIMIT 1`,
       )
       .pluck()
-      .get(bill.id) as string | undefined) ?? null
+      .get(bill.id, Number((bill.amount_cents ?? 0) < 0)) as
+      string | undefined) ?? null
   );
 }
 
@@ -1010,6 +1054,7 @@ function toRow(db: Db, bill: StoredBill, today: string): RecurringRow {
     varying: bill.amount_varies === 1,
     anchorDay: bill.anchor_day,
     anchorDay2: bill.anchor_day2,
+    chargeCategoryId: chargeCategoryOf(db, bill.id),
   };
 }
 
@@ -1036,7 +1081,91 @@ export function getRecurring(db: Db, id: string, today: string) {
   return {
     ...toRow(db, bill, today),
     occurrences: listOccurrences(db, id, today),
+    charges: chargesOf(db, bill),
   };
+}
+
+const APART: Record<RecurringInterval, string> = {
+  weekly: "about a week apart",
+  biweekly: "two weeks apart",
+  semimonthly: "twice a month",
+  monthly: "about a month apart",
+  quarterly: "about three months apart",
+  yearly: "about a year apart",
+};
+
+/** Why detection is asking instead of counting it. */
+function reasonFor(interval: RecurringInterval, charges: Charge[]): string {
+  const inflow = (charges[0]?.amountCents ?? 0) > 0;
+  const same = charges.every((c) => c.amountCents === charges[0]?.amountCents);
+  const seen = `${inflow ? "Received" : "Charged"} ${charges.length === 2 ? "twice" : `${charges.length} times`}, ${APART[interval]}`;
+  if (!same) return `${seen}, but the amount changes.`;
+  return charges.length < 3
+    ? `${seen}. Only two so far, so we’re asking.`
+    : `${seen}. It may just be a habit.`;
+}
+
+/** Every suggestion with why and the charges behind it, in one read. */
+export function listSuggestions(db: Db, today: string) {
+  const waiting = bills(db).filter(
+    (b) => !b.deleted_at && b.decision === "suggested" && b.merchant,
+  );
+  const merchants = waiting.map((b) => b.merchant!);
+  const transactions = waiting.length ? loadTransactions(db, merchants) : [];
+  const byId = new Map(transactions.map((t) => [t.id, t]));
+  const found = sameSeries(
+    waiting,
+    waiting.length ? detectRecurring(transactions, { merchants }) : [],
+    new Map(),
+    true,
+  );
+  const series = new Map([...found].map(([c, bill]) => [bill.id, c]));
+  const category = db
+    .prepare("SELECT category_id FROM transactions WHERE id=?")
+    .pluck();
+  return waiting
+    .map((bill) => {
+      const ids =
+        series.get(bill.id)?.transactionIds ??
+        transactions
+          .filter(
+            (t) =>
+              !t.deleted &&
+              !t.voided &&
+              merchantKey(t.merchant) === merchantKey(bill.merchant!) &&
+              fitsAmount(
+                t.amountCents,
+                bill.amount_cents ?? 0,
+                bill.amount_cents ?? 0,
+                bill.amount_varies === 1,
+              ),
+          )
+          .map((t) => t.id);
+      const charges = ids
+        .map((id) => byId.get(id)!)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((t) => ({
+          transactionId: t.id,
+          date: t.date,
+          amountCents: t.amountCents,
+        }));
+      const row = toRow(db, bill, today);
+      const latest = charges.at(-1);
+      return {
+        ...row,
+        chargeCategoryId: latest
+          ? (category.get(latest.transactionId) as string | null)
+          : null,
+        reason: row.interval ? reasonFor(row.interval, charges) : "",
+        charges,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(b.yearlyCostCents ?? b.yearlyIncomeCents ?? 0) -
+          Math.abs(a.yearlyCostCents ?? a.yearlyIncomeCents ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
 }
 
 /** A stored row as read: a match to a deleted transaction no longer counts. */
@@ -1074,25 +1203,52 @@ export function monthRecurring(db: Db, month: string, today: string) {
        WHERE o.deleted_at IS NULL AND r.deleted_at IS NULL AND r.decision='confirmed'`,
     )
     .all() as (StoredOcc & { name: string })[];
-  type Item = OccurrenceRow & { name: string };
+  type Item = OccurrenceRow & {
+    name: string;
+    paidCents: number | null;
+    paidDate: string | null;
+  };
+  let stillToComeCents = 0;
   const upcoming: Item[] = [];
   const paid: Item[] = [];
   const overdue: Item[] = [];
   for (const row of rows) {
-    const item = { ...viewOccurrence(db, row, today), name: row.name };
+    const view = viewOccurrence(db, row, today);
+    const tx = liveTx(db, view.matchedTransactionId);
+    const item = {
+      ...view,
+      name: row.name,
+      paidCents: tx?.amountCents ?? null,
+      paidDate: tx?.date ?? null,
+    };
     const { status } = item;
     const bill = billById(db, row.recurring_id)!;
     if (status !== "matched" && endedOf(db, bill, today)) continue;
     const dueMonth = monthOf(row.due_date);
+    let open = false;
     if (status === "matched" && dueMonth === month) paid.push(item);
-    else if (status === "expected" && dueMonth === month) upcoming.push(item);
-    else if (
+    else if (status === "expected" && dueMonth === month) {
+      upcoming.push(item);
+      open = true;
+    } else if (
       status === "overdue" &&
       (dueMonth === month || (dueMonth === previous && row.amount_cents < 0))
-    )
+    ) {
       overdue.push(item);
+      open = true;
+    }
+    // Bills only, less any share expected back. Income is not a bill.
+    if (open && (bill.amount_cents ?? 0) < 0)
+      stillToComeCents += row.amount_cents;
   }
-  return { month, upcoming, paid, overdue, yearly: yearlyTotals(db, today) };
+  return {
+    month,
+    upcoming,
+    paid,
+    overdue,
+    stillToComeCents,
+    yearly: yearlyTotals(db, today),
+  };
 }
 
 export function yearlyTotals(db: Db, today = "9999-12-31") {
@@ -1149,10 +1305,46 @@ function decide(
     refresh(db, merchants, today),
 ) {
   return write(db, () => {
-    if (changes.length) edit(db, { actor: "user" }, changes);
+    const batch = changes.length ? edit(db, { actor: "user" }, changes) : null;
     after(merchant ? [merchant] : []);
     retype(db);
+    return batch;
   });
+}
+
+function checkDate(date: string) {
+  try {
+    dayOfMonth(date);
+  } catch {
+    throw new RecurringError(400, "Bad date");
+  }
+}
+
+function checkCategory(db: Db, id: string) {
+  const known = db
+    .prepare("SELECT id FROM categories WHERE id=? AND deleted_at IS NULL")
+    .get(id);
+  if (!known) throw new RecurringError(404, "Unknown category");
+}
+
+const MAX_CENTS = 1_000_000_000_000;
+
+/** A share is money back, so only a bill can have one, and never more than the bill. */
+function checkAmounts(amountCents: number, share: number | null) {
+  if (
+    !Number.isSafeInteger(amountCents) ||
+    amountCents === 0 ||
+    Math.abs(amountCents) > MAX_CENTS
+  )
+    throw new RecurringError(400, "Bad amount");
+  if (
+    share !== null &&
+    (!Number.isSafeInteger(share) ||
+      share < 0 ||
+      share > MAX_CENTS ||
+      (share > 0 && (amountCents > 0 || share > Math.abs(amountCents))))
+  )
+    throw new RecurringError(400, "Bad share");
 }
 
 /** Anchors for a phase that next falls on `date`. */
@@ -1202,19 +1394,19 @@ export function updateRecurring(
   today: string,
 ) {
   const bill = requireBill(db, id);
-  if (patch.nextDate) {
-    try {
-      dayOfMonth(patch.nextDate);
-    } catch {
-      throw new RecurringError(400, "Bad date");
-    }
-  }
-  if (patch.categoryId) {
-    const known = db
-      .prepare("SELECT id FROM categories WHERE id=? AND deleted_at IS NULL")
-      .get(patch.categoryId);
-    if (!known) throw new RecurringError(404, "Unknown category");
-  }
+  if (patch.nextDate) checkDate(patch.nextDate);
+  if (patch.categoryId) checkCategory(db, patch.categoryId);
+  if (
+    patch.amountCents !== undefined ||
+    (patch.expectedCreditCents !== undefined &&
+      patch.expectedCreditCents !== null)
+  )
+    checkAmounts(
+      patch.amountCents ?? bill.amount_cents ?? 0,
+      patch.expectedCreditCents === undefined
+        ? bill.expected_credit_cents
+        : patch.expectedCreditCents,
+    );
   const interval = patch.interval ?? asInterval(bill.interval);
   // A new interval without a date still needs a phase that detection keeps.
   const next =
@@ -1242,7 +1434,7 @@ export function updateRecurring(
       anchor_day2: anchors.day2,
     });
   }
-  decide(
+  const batch = decide(
     db,
     bill.merchant,
     today,
@@ -1252,7 +1444,7 @@ export function updateRecurring(
         : [{ entity: "recurrings", rowId: id, field, value }],
     ),
   );
-  return getRecurring(db, id, today);
+  return { ...getRecurring(db, id, today)!, batch };
 }
 
 const billChange = (id: string, field: string, value: string) => ({
@@ -1265,18 +1457,22 @@ const billChange = (id: string, field: string, value: string) => ({
 export function confirmRecurring(db: Db, id: string, today: string) {
   const bill = requireBill(db, id);
   if (bill.decision === "dismissed") throw new RecurringError(409, "Dismissed");
-  decide(db, bill.merchant, today, [billChange(id, "decision", "confirmed")]);
-  return getRecurring(db, id, today);
+  const batch = decide(db, bill.merchant, today, [
+    billChange(id, "decision", "confirmed"),
+  ]);
+  return { ...getRecurring(db, id, today)!, batch };
 }
 
 export function dismissRecurring(db: Db, id: string, today: string) {
   const bill = requireBill(db, id);
-  decide(db, bill.merchant, today, [billChange(id, "decision", "dismissed")]);
+  return decide(db, bill.merchant, today, [
+    billChange(id, "decision", "dismissed"),
+  ]);
 }
 
 export function stopRecurring(db: Db, id: string, today: string) {
   const bill = requireBill(db, id);
-  decide(db, bill.merchant, today, [
+  return decide(db, bill.merchant, today, [
     billChange(id, "deleted_at", new Date().toISOString()),
   ]);
 }
@@ -1296,7 +1492,7 @@ export function skipOccurrence(db: Db, occurrenceId: string, today: string) {
     field,
     value,
   });
-  decide(db, merchant, today, [
+  return decide(db, merchant, today, [
     set("status", "skipped"),
     set("matched_transaction_id", null),
   ]);
@@ -1311,7 +1507,7 @@ export function addFromTransaction(
   const tx = db
     .prepare(
       `SELECT id, merchant, amount_cents AS amountCents, category_id AS categoryId, date
-       FROM transactions WHERE id=? AND deleted_at IS NULL`,
+       FROM transactions WHERE id=? AND deleted_at IS NULL AND voided=0`,
     )
     .get(transactionId) as
     | {
@@ -1323,9 +1519,11 @@ export function addFromTransaction(
       }
     | undefined;
   if (!tx) throw new Error("Unknown transaction");
+  if (!merchantKey(tx.merchant)) throw new RecurringError(400, "Bad name");
+  checkAmounts(tx.amountCents, null);
   const id = randomUUIDv7();
   const anchors = phase(interval, tx.date, null);
-  write(db, () => {
+  const batch = write(db, () => {
     const holder = db
       .prepare(
         "SELECT id FROM recurring_occurrences WHERE matched_transaction_id=? AND deleted_at IS NULL",
@@ -1335,7 +1533,7 @@ export function addFromTransaction(
     if (holder && userMarks(db).rows.has(holder))
       throw new RecurringError(409, "Already linked");
     releaseMatch(db, tx.id);
-    decide(
+    return decide(
       db,
       tx.merchant,
       today,
@@ -1374,5 +1572,58 @@ export function addFromTransaction(
       (merchants) => detect(db, today, merchants),
     );
   });
-  return getRecurring(db, id, today);
+  return { ...getRecurring(db, id, today)!, batch };
+}
+
+/**
+ * A bill nothing has charged yet. Its name is the merchant charges will be
+ * matched by.
+ */
+export function addByHand(
+  db: Db,
+  bill: {
+    name: string;
+    amountCents: number;
+    interval: RecurringInterval;
+    nextDate: string;
+    categoryId?: string | null;
+    expectedCreditCents?: number | null;
+  },
+  today: string,
+) {
+  const name = bill.name.trim();
+  if (!merchantKey(name)) throw new RecurringError(400, "Bad name");
+  checkDate(bill.nextDate);
+  if (bill.categoryId) checkCategory(db, bill.categoryId);
+  checkAmounts(bill.amountCents, bill.expectedCreditCents ?? null);
+  const id = randomUUIDv7();
+  const anchors = phase(bill.interval, bill.nextDate, null);
+  const batch = decide(
+    db,
+    name,
+    today,
+    [
+      {
+        entity: "recurrings",
+        rowId: id,
+        create: {
+          name,
+          merchant: name,
+          interval: bill.interval,
+          amount_cents: bill.amountCents,
+          expected_credit_cents: bill.expectedCreditCents ?? null,
+          category_id: bill.categoryId ?? null,
+          decision: "confirmed",
+          price_changed: 0,
+          anchor_day: anchors.day,
+          anchor_day2: anchors.day2,
+          anchor_date: bill.nextDate,
+          next_date: bill.nextDate,
+          amount_varies: 0,
+        },
+      },
+    ],
+    (merchants) => detect(db, today, merchants),
+  );
+  return { ...getRecurring(db, id, today)!, batch };
 }

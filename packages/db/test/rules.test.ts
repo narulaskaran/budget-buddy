@@ -980,7 +980,7 @@ test("a tag removal that cannot be undone stays wholly in place", () => {
 
 test("tags already taken off before the upgrade count as removed", () => {
   const files = paths();
-  const before = start(files, migrations().slice(0, -1));
+  const before = start(files, migrations().slice(0, 6));
   const one = (sql: string, ...args: unknown[]) =>
     before.db
       .prepare(sql + " RETURNING id")

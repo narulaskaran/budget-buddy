@@ -170,7 +170,7 @@ test("two shared bills and one credit match the credit once", () => {
   )!;
   const b = addFromTransaction(
     db,
-    addTx(db, account, "2026-03-01", -80_000, "Shared Power"),
+    addTx(db, account, "2026-03-01", -120_000, "Shared Power"),
     "2026-03-10",
   )!;
   updateRecurring(db, a.id, { expectedCreditCents: 100_000 }, "2026-03-10");
