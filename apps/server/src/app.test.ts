@@ -525,6 +525,29 @@ test("security and cache headers are set on errors, API and static files", async
   }
 });
 
+test("logs redact raw and URL-encoded secrets in paths and errors", async () => {
+  const secret = "planted-access-token-value";
+  const ctx = withApp({ secrets: [secret] });
+  try {
+    ctx.app.get("/boom-secret", () => {
+      throw Error("failed " + encodeURIComponent(secret));
+    });
+    expect(
+      (
+        await ctx.app.request("/api/v1/" + secret, {
+          headers: headers(),
+        })
+      ).status,
+    ).toBe(404);
+    await ctx.app.request("/boom-secret", { headers: headers() });
+    const text = ctx.logs.join("\n");
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain(encodeURIComponent(secret));
+  } finally {
+    ctx.close();
+  }
+});
+
 test("successful health checks are not logged", async () => {
   const ctx = withApp();
   try {

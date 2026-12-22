@@ -14,11 +14,12 @@ import {
   originMatches,
   parseOrigin,
   peerAllowed,
+  rawTargetAllowed,
   requestScheme,
   securityHeaders,
 } from "./access.ts";
 import { ApiError, errorBody, fieldErrors, httpError } from "./errors.ts";
-import { requestPath, writeLog } from "./log.ts";
+import { redactSecrets, requestPath, writeLog } from "./log.ts";
 import { registerAccounts } from "./routes/accounts.ts";
 import { registerCategories } from "./routes/categories.ts";
 import { registerHealth } from "./routes/health.ts";
@@ -83,12 +84,16 @@ export function createApp(deps: AppDeps) {
       status = handled.status;
       return finish(handled, path);
     } finally {
-      writeLog(log, {
-        method: c.req.method,
-        path,
-        status,
-        ms: Date.now() - started,
-      });
+      writeLog(
+        log,
+        {
+          method: c.req.method,
+          path,
+          status,
+          ms: Date.now() - started,
+        },
+        deps.secrets ?? [],
+      );
     }
   });
 
@@ -151,7 +156,10 @@ function handleError(
   log(
     JSON.stringify({
       error: "internal",
-      detail: redactDetail(error, deps.secrets ?? []),
+      detail: redactSecrets(
+        error instanceof Error ? (error.stack ?? error.message) : "unknown",
+        deps.secrets ?? [],
+      ),
     }),
   );
   return Response.json(
@@ -191,6 +199,8 @@ function checkAccess(
   deps: AppDeps,
 ) {
   const incoming = c.env?.incoming;
+  if (incoming && !rawTargetAllowed(incoming.url))
+    return c.json(errorBody("forbidden", "This request is not allowed."), 403);
   const hosts = incoming?.headersDistinct?.host;
   if (hosts && hosts.length !== 1)
     return c.json(errorBody("forbidden", "This request is not allowed."), 403);
@@ -217,7 +227,7 @@ function checkAccess(
     "encrypted" in incoming.socket &&
     incoming.socket.encrypted,
   );
-  const scheme = requestScheme(c.req.url, encrypted);
+  const scheme = requestScheme(encrypted);
   if (!origin || !originMatches(origin, host, scheme, deps.appOrigin))
     return c.json(errorBody("forbidden", "This request is not allowed."), 403);
 }
@@ -238,14 +248,6 @@ export function clientRoute(path: string, accept: string | undefined) {
   const last = path.split("/").pop() ?? "";
   if (last.includes(".")) return false;
   return Boolean(accept && /text\/html/i.test(accept));
-}
-
-function redactDetail(error: unknown, secrets: readonly string[]) {
-  let text =
-    error instanceof Error ? (error.stack ?? error.message) : "unknown";
-  for (const secret of secrets)
-    if (secret) text = text.split(secret).join("[redacted]");
-  return text;
 }
 
 export { serve } from "@hono/node-server";

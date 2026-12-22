@@ -195,13 +195,12 @@ export function originMatches(
   );
 }
 
-export function requestScheme(url: string, encrypted: boolean) {
-  if (encrypted) return "https";
-  try {
-    return new URL(url).protocol === "https:" ? "https" : "http";
-  } catch {
-    return "http";
-  }
+export function requestScheme(encrypted: boolean) {
+  return encrypted ? "https" : "http";
+}
+
+export function rawTargetAllowed(target: string | undefined) {
+  return Boolean(target && target.startsWith("/"));
 }
 
 export function isWrite(method: string) {

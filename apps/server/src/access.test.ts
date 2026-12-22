@@ -132,6 +132,22 @@ test("HTTP/1.0 without Host, duplicate Host and public Host are refused on a rea
         "GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
       ),
     ).toMatch(/ 200 /);
+    expect(
+      await raw(
+        address.port,
+        "GET http://example.com/api/v1/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+      ),
+    ).toMatch(/ 403 /);
+    expect(
+      await raw(
+        address.port,
+        "POST https://localhost:" +
+          address.port +
+          "/api/v1/status HTTP/1.1\r\nHost: localhost\r\nOrigin: https://localhost:" +
+          address.port +
+          "\r\nConnection: close\r\n\r\n",
+      ),
+    ).toMatch(/ 403 /);
   } finally {
     server.close();
     ctx.close();
