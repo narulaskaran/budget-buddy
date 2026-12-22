@@ -127,10 +127,7 @@
       "indexes": {
         "account_provider": {
           "name": "account_provider",
-          "columns": [
-            "connection_id",
-            "provider_id"
-          ],
+          "columns": ["connection_id", "provider_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -140,12 +137,8 @@
           "name": "accounts_connection_id_connections_id_fk",
           "tableFrom": "accounts",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -251,18 +244,12 @@
       "indexes": {
         "by_batch": {
           "name": "by_batch",
-          "columns": [
-            "batch_id"
-          ],
+          "columns": ["batch_id"],
           "isUnique": false
         },
         "by_field": {
           "name": "by_field",
-          "columns": [
-            "entity",
-            "row_id",
-            "field"
-          ],
+          "columns": ["entity", "row_id", "field"],
           "isUnique": false
         }
       },
@@ -271,12 +258,8 @@
           "name": "audit_log_batch_id_audit_batches_id_fk",
           "tableFrom": "audit_log",
           "tableTo": "audit_batches",
-          "columnsFrom": [
-            "batch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["batch_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -353,10 +336,7 @@
       "indexes": {
         "balance_day": {
           "name": "balance_day",
-          "columns": [
-            "account_id",
-            "date"
-          ],
+          "columns": ["account_id", "date"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -366,12 +346,8 @@
           "name": "balance_snapshots_account_id_accounts_id_fk",
           "tableFrom": "balance_snapshots",
           "tableTo": "accounts",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -448,10 +424,7 @@
       "indexes": {
         "baseline_month": {
           "name": "baseline_month",
-          "columns": [
-            "category_id",
-            "from_month"
-          ],
+          "columns": ["category_id", "from_month"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -461,12 +434,8 @@
           "name": "budget_baselines_category_id_categories_id_fk",
           "tableFrom": "budget_baselines",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -620,12 +589,8 @@
           "name": "categories_group_id_category_groups_id_fk",
           "tableFrom": "categories",
           "tableTo": "category_groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -691,9 +656,7 @@
       "indexes": {
         "category_key": {
           "name": "category_key",
-          "columns": [
-            "provider_key"
-          ],
+          "columns": ["provider_key"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -703,12 +666,8 @@
           "name": "category_provider_keys_category_id_categories_id_fk",
           "tableFrom": "category_provider_keys",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -895,9 +854,7 @@
       "indexes": {
         "sync_cursors_connection_id_unique": {
           "name": "sync_cursors_connection_id_unique",
-          "columns": [
-            "connection_id"
-          ],
+          "columns": ["connection_id"],
           "isUnique": true
         }
       },
@@ -906,12 +863,8 @@
           "name": "sync_cursors_connection_id_connections_id_fk",
           "tableFrom": "sync_cursors",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1018,9 +971,7 @@
       "indexes": {
         "group_key": {
           "name": "group_key",
-          "columns": [
-            "provider_key"
-          ],
+          "columns": ["provider_key"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -1030,12 +981,8 @@
           "name": "group_provider_keys_group_id_category_groups_id_fk",
           "tableFrom": "group_provider_keys",
           "tableTo": "category_groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1207,20 +1154,13 @@
       "indexes": {
         "cash_holding_day": {
           "name": "cash_holding_day",
-          "columns": [
-            "account_id",
-            "date"
-          ],
+          "columns": ["account_id", "date"],
           "isUnique": true,
           "where": "security_id is null and deleted_at is null"
         },
         "holding_day": {
           "name": "holding_day",
-          "columns": [
-            "account_id",
-            "date",
-            "security_id"
-          ],
+          "columns": ["account_id", "date", "security_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -1230,12 +1170,8 @@
           "name": "holding_snapshots_account_id_accounts_id_fk",
           "tableFrom": "holding_snapshots",
           "tableTo": "accounts",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1243,12 +1179,8 @@
           "name": "holding_snapshots_security_id_securities_id_fk",
           "tableFrom": "holding_snapshots",
           "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["security_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1389,19 +1321,13 @@
       "indexes": {
         "investment_provider": {
           "name": "investment_provider",
-          "columns": [
-            "connection_id",
-            "provider_id"
-          ],
+          "columns": ["connection_id", "provider_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         },
         "investment_date": {
           "name": "investment_date",
-          "columns": [
-            "account_id",
-            "date"
-          ],
+          "columns": ["account_id", "date"],
           "isUnique": false
         }
       },
@@ -1410,12 +1336,8 @@
           "name": "investment_transactions_account_id_accounts_id_fk",
           "tableFrom": "investment_transactions",
           "tableTo": "accounts",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1423,12 +1345,8 @@
           "name": "investment_transactions_security_id_securities_id_fk",
           "tableFrom": "investment_transactions",
           "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["security_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1436,12 +1354,8 @@
           "name": "investment_transactions_connection_id_connections_id_fk",
           "tableFrom": "investment_transactions",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1519,17 +1433,13 @@
       "indexes": {
         "provider_link": {
           "name": "provider_link",
-          "columns": [
-            "provider_transaction_id"
-          ],
+          "columns": ["provider_transaction_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         },
         "linked": {
           "name": "linked",
-          "columns": [
-            "transaction_id"
-          ],
+          "columns": ["transaction_id"],
           "isUnique": false
         }
       },
@@ -1538,12 +1448,8 @@
           "name": "transaction_provider_links_transaction_id_transactions_id_fk",
           "tableFrom": "transaction_provider_links",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1551,12 +1457,8 @@
           "name": "transaction_provider_links_provider_transaction_id_provider_transactions_id_fk",
           "tableFrom": "transaction_provider_links",
           "tableTo": "provider_transactions",
-          "columnsFrom": [
-            "provider_transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["provider_transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1643,17 +1545,13 @@
       "indexes": {
         "one_match": {
           "name": "one_match",
-          "columns": [
-            "matched_transaction_id"
-          ],
+          "columns": ["matched_transaction_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         },
         "due": {
           "name": "due",
-          "columns": [
-            "due_date"
-          ],
+          "columns": ["due_date"],
           "isUnique": false
         }
       },
@@ -1662,12 +1560,8 @@
           "name": "recurring_occurrences_recurring_id_recurrings_id_fk",
           "tableFrom": "recurring_occurrences",
           "tableTo": "recurrings",
-          "columnsFrom": [
-            "recurring_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recurring_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1675,12 +1569,8 @@
           "name": "recurring_occurrences_category_id_categories_id_fk",
           "tableFrom": "recurring_occurrences",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1688,12 +1578,8 @@
           "name": "recurring_occurrences_matched_transaction_id_transactions_id_fk",
           "tableFrom": "recurring_occurrences",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "matched_transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["matched_transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1770,10 +1656,7 @@
       "indexes": {
         "override_month": {
           "name": "override_month",
-          "columns": [
-            "category_id",
-            "month"
-          ],
+          "columns": ["category_id", "month"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -1783,12 +1666,8 @@
           "name": "budget_overrides_category_id_categories_id_fk",
           "tableFrom": "budget_overrides",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1857,12 +1736,8 @@
           "name": "transfer_pairs_out_id_transactions_id_fk",
           "tableFrom": "transfer_pairs",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "out_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["out_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1870,12 +1745,8 @@
           "name": "transfer_pairs_in_id_transactions_id_fk",
           "tableFrom": "transfer_pairs",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "in_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["in_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1947,19 +1818,13 @@
       "indexes": {
         "transaction_provider": {
           "name": "transaction_provider",
-          "columns": [
-            "connection_id",
-            "provider_id"
-          ],
+          "columns": ["connection_id", "provider_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         },
         "provider_pending": {
           "name": "provider_pending",
-          "columns": [
-            "connection_id",
-            "pending_provider_id"
-          ],
+          "columns": ["connection_id", "pending_provider_id"],
           "isUnique": false
         }
       },
@@ -1968,12 +1833,8 @@
           "name": "provider_transactions_connection_id_connections_id_fk",
           "tableFrom": "provider_transactions",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2077,12 +1938,8 @@
           "name": "recurrings_category_id_categories_id_fk",
           "tableFrom": "recurrings",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2255,10 +2112,7 @@
       "indexes": {
         "security_provider": {
           "name": "security_provider",
-          "columns": [
-            "connection_id",
-            "provider_id"
-          ],
+          "columns": ["connection_id", "provider_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -2268,12 +2122,8 @@
           "name": "securities_connection_id_connections_id_fk",
           "tableFrom": "securities",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2344,9 +2194,7 @@
       "indexes": {
         "one_link": {
           "name": "one_link",
-          "columns": [
-            "(1)"
-          ],
+          "columns": ["(1)"],
           "isUnique": true,
           "where": "link_state in ('open','exchanging')"
         }
@@ -2356,12 +2204,8 @@
           "name": "link_sessions_connection_id_connections_id_fk",
           "tableFrom": "link_sessions",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2444,9 +2288,7 @@
       "indexes": {
         "singleton": {
           "name": "singleton",
-          "columns": [
-            "(1)"
-          ],
+          "columns": ["(1)"],
           "isUnique": true
         }
       },
@@ -2501,9 +2343,7 @@
       "indexes": {
         "connection_slots_connection_id_unique": {
           "name": "connection_slots_connection_id_unique",
-          "columns": [
-            "connection_id"
-          ],
+          "columns": ["connection_id"],
           "isUnique": true
         }
       },
@@ -2512,12 +2352,8 @@
           "name": "connection_slots_connection_id_connections_id_fk",
           "tableFrom": "connection_slots",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2598,16 +2434,12 @@
       "indexes": {
         "parent": {
           "name": "parent",
-          "columns": [
-            "transaction_id"
-          ],
+          "columns": ["transaction_id"],
           "isUnique": false
         },
         "split_category": {
           "name": "split_category",
-          "columns": [
-            "category_id"
-          ],
+          "columns": ["category_id"],
           "isUnique": false
         }
       },
@@ -2616,12 +2448,8 @@
           "name": "transaction_splits_transaction_id_transactions_id_fk",
           "tableFrom": "transaction_splits",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2629,12 +2457,8 @@
           "name": "transaction_splits_category_id_categories_id_fk",
           "tableFrom": "transaction_splits",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2722,12 +2546,8 @@
           "name": "ai_suggestions_transaction_id_transactions_id_fk",
           "tableFrom": "ai_suggestions",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2735,12 +2555,8 @@
           "name": "ai_suggestions_category_id_categories_id_fk",
           "tableFrom": "ai_suggestions",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2847,10 +2663,7 @@
       "indexes": {
         "tagged": {
           "name": "tagged",
-          "columns": [
-            "transaction_id",
-            "tag_id"
-          ],
+          "columns": ["transaction_id", "tag_id"],
           "isUnique": true,
           "where": "deleted_at is null"
         }
@@ -2860,12 +2673,8 @@
           "name": "transaction_tags_transaction_id_transactions_id_fk",
           "tableFrom": "transaction_tags",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2873,12 +2682,8 @@
           "name": "transaction_tags_tag_id_tags_id_fk",
           "tableFrom": "transaction_tags",
           "tableTo": "tags",
-          "columnsFrom": [
-            "tag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tag_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3092,49 +2897,32 @@
       "indexes": {
         "by_date": {
           "name": "by_date",
-          "columns": [
-            "date"
-          ],
+          "columns": ["date"],
           "isUnique": false
         },
         "by_account": {
           "name": "by_account",
-          "columns": [
-            "account_id",
-            "date"
-          ],
+          "columns": ["account_id", "date"],
           "isUnique": false
         },
         "by_category": {
           "name": "by_category",
-          "columns": [
-            "category_id",
-            "date"
-          ],
+          "columns": ["category_id", "date"],
           "isUnique": false
         },
         "by_merchant": {
           "name": "by_merchant",
-          "columns": [
-            "merchant",
-            "date"
-          ],
+          "columns": ["merchant", "date"],
           "isUnique": false
         },
         "review_queue": {
           "name": "review_queue",
-          "columns": [
-            "needs_review",
-            "reviewed",
-            "date"
-          ],
+          "columns": ["needs_review", "reviewed", "date"],
           "isUnique": false
         },
         "pending_link": {
           "name": "pending_link",
-          "columns": [
-            "pending_transaction_id"
-          ],
+          "columns": ["pending_transaction_id"],
           "isUnique": false
         }
       },
@@ -3143,12 +2931,8 @@
           "name": "transactions_account_id_accounts_id_fk",
           "tableFrom": "transactions",
           "tableTo": "accounts",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3156,12 +2940,8 @@
           "name": "transactions_category_id_categories_id_fk",
           "tableFrom": "transactions",
           "tableTo": "categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3169,12 +2949,8 @@
           "name": "transactions_pending_transaction_id_transactions_id_fk",
           "tableFrom": "transactions",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "pending_transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pending_transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3182,12 +2958,8 @@
           "name": "transactions_refund_of_transactions_id_fk",
           "tableFrom": "transactions",
           "tableTo": "transactions",
-          "columnsFrom": [
-            "refund_of"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["refund_of"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3359,12 +3131,8 @@
           "name": "dashboard_widgets_dashboard_id_dashboards_id_fk",
           "tableFrom": "dashboard_widgets",
           "tableTo": "dashboards",
-          "columnsFrom": [
-            "dashboard_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["dashboard_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3402,12 +3170,8 @@
           "name": "access_tokens_connection_id_connections_id_fk",
           "tableFrom": "access_tokens",
           "tableTo": "connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3447,12 +3211,8 @@
           "name": "exchange_intents_session_id_link_sessions_id_fk",
           "tableFrom": "exchange_intents",
           "tableTo": "link_sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3529,9 +3289,7 @@
       "indexes": {
         "mcp_tokens_hash_unique": {
           "name": "mcp_tokens_hash_unique",
-          "columns": [
-            "hash"
-          ],
+          "columns": ["hash"],
           "isUnique": true
         }
       },

@@ -4,7 +4,6 @@ import { edit, type Actor } from "./audit.ts";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
 import { afterCursor, decodeCursor, takePage, type Cursor } from "./cursor.ts";
-import { retypeAfterAccountWrite } from "./retype-accounts.ts";
 
 export type Page = { cursor?: string; limit: number };
 
@@ -184,7 +183,6 @@ export function createManualAccount(
         },
       });
     const batch = edit(db, user, changes);
-    retypeAfterAccountWrite(db);
     return { account: getAccount(db, id), batch };
   });
 }
@@ -283,7 +281,6 @@ export function updateAccount(
     });
   return write(db, () => {
     const batch = edit(db, user, changes);
-    retypeAfterAccountWrite(db);
     return { account: getAccount(db, id), batch };
   });
 }
@@ -361,7 +358,6 @@ export function setManualBalance(
       },
     );
     const batch = edit(db, user, changes);
-    retypeAfterAccountWrite(db);
     return { account: getAccount(db, id), batch };
   });
 }

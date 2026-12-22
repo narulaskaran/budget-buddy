@@ -11,6 +11,7 @@ import {
 import { listBalances, netWorthHistory, netWorthNow } from "../src/balances.ts";
 import { listHoldings, listInvestmentTransactions } from "../src/holdings.ts";
 import { undo } from "../src/audit.ts";
+import { retype } from "../src/typing.ts";
 
 const today = "2026-03-10";
 
@@ -136,6 +137,41 @@ test("manual accounts can be debts, dated, edited and closed", () => {
   );
   expect(getAccount(db, created.account.id).closedDate).toBe(today);
   expect(netWorthNow(db).totalCents).toBe(-1400000);
+});
+
+test("changing a manual account kind retypes its transactions, and undo restores them", () => {
+  const { db } = setup();
+  const created = createManualAccount(
+    db,
+    { kind: "checking", name: "Household" },
+    today,
+  );
+  const tx = db
+    .prepare(
+      "INSERT INTO transactions(account_id,date,amount_cents,merchant,description) VALUES(?,'2026-03-05',25000,'Payroll','Payroll') RETURNING id",
+    )
+    .pluck()
+    .get(created.account.id) as string;
+  retype(db);
+  const before = db
+    .prepare("SELECT type, type_reason FROM transactions WHERE id=?")
+    .get(tx) as { type: string; type_reason: string };
+  expect(before.type_reason).not.toBe("loan-inflow");
+
+  const changed = updateAccount(
+    db,
+    created.account.id,
+    { kind: "loan" },
+    today,
+  );
+  expect(
+    db.prepare("SELECT type, type_reason FROM transactions WHERE id=?").get(tx),
+  ).toEqual({ type: "transfer", type_reason: "loan-inflow" });
+
+  undo(db, { actor: "user" }, changed.batch);
+  expect(
+    db.prepare("SELECT type, type_reason FROM transactions WHERE id=?").get(tx),
+  ).toEqual(before);
 });
 
 test("bank balances cannot be overwritten by a user edit", () => {
