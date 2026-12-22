@@ -347,6 +347,14 @@ export function BackupsSection() {
         notify("Couldn’t back up", undefined, error.message);
     },
   });
+  if (query.data === null)
+    return (
+      <Panel>
+        <EmptyState headingLevel={3} title="Demo data isn’t backed up">
+          It’s made up, and can be made again. Backups start with your own data.
+        </EmptyState>
+      </Panel>
+    );
   return (
     <BackupsView
       data={query.data}

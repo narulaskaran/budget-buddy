@@ -11,8 +11,10 @@ import type { Backups } from "@/types";
 
 export const backupsQuery = queryOptions({
   queryKey: ["backups"],
-  queryFn: async (): Promise<Backups> => {
-    const { data } = await createClient().GET("/api/v1/backups");
+  /** Null on demo data, which has no backups. */
+  queryFn: async (): Promise<Backups | null> => {
+    const { data, response } = await createClient().GET("/api/v1/backups");
+    if (response.status === 404) return null;
     if (!data) throw Error("Couldn’t load the backups");
     return data;
   },

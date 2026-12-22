@@ -38,7 +38,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
     const app = createApp({
       db: store.db,
       // Demo data is made up again each time, so it has no backups.
-      backups: opened.backups,
+      backups: demo ? undefined : backupService(store),
       today,
       allowedHosts: settings.allowedHosts,
       appOrigin: settings.appOrigin,
@@ -64,7 +64,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
         clearInterval(timer);
         await sync.stop();
         // A copy being made is finished first.
-        await opened.idle?.();
+        await store.idle();
         store.close();
       },
     };
@@ -88,7 +88,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
       secrets: secrets(),
       log: (line) => console.log(line),
     });
-    return { store, sync, backups: backupService(store), idle: store.idle };
+    return { store, sync };
   }
 
   // One switch at a time.

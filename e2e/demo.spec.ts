@@ -15,6 +15,8 @@ test("the demo household answers with its known totals", async ({
   expect(month.netSpendCents).toBe(259144);
   await page.goto(url + "/budgets");
   await expect(page.getByRole("heading", { name: "Budgets" })).toBeVisible();
+  await page.goto(url + "/settings");
+  await expect(page.getByText("Demo data isn’t backed up")).toBeVisible();
 
   const empty = await demo({ state: "empty" });
   const none = await (await request.get(empty + "/api/v1/transactions")).json();
