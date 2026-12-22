@@ -11,8 +11,9 @@ One orchestrator hands work items to builder agents, has a different model verif
 |---|---|
 | Orchestrator: plans, briefs, dispatches, merges, handles stuck items | The owner's main thread |
 | Builder | Grok 4.7 |
+| UX specialist: designs and builds the screens, and judges the look of shared components | GPT-6.3 Astra |
 | Verifier | Gemini 4 Neon |
-| Stand-ins, when one of those is unavailable or an item is stuck | Claude Sonnet 5.6, GPT-6.3 Astra |
+| Stand-ins, when one of those is unavailable or an item is stuck | Claude Sonnet 5.6 |
 | Small, well-defined jobs: simple fixes, docs, chores, short re-checks | Composer 2.5 |
 
 1. The orchestrator picks a ready item and briefs one builder, in its own worktree.
