@@ -89,12 +89,112 @@ export type NetWorth = {
   notice: string | null;
 };
 
+export type ReviewItem = {
+  id: string;
+  date: string;
+  amountCents: number;
+  merchant: string;
+  description: string;
+  accountId: string;
+  categoryId: string | null;
+  type: string | null;
+  typeReason: string | null;
+  pending: boolean;
+  why: string[];
+  likelyCategories: { id: string; name: string; count: number }[];
+  question: "own-account-or-spending" | null;
+};
+
 export type Status = {
   version: string;
   dataMode: string;
   plaidKeysSet: boolean;
   secretKeySet: boolean;
   today: string;
+};
+
+export type Tag = { id: string; name: string };
+
+export type TransactionListItem = {
+  id: string;
+  date: string;
+  amountCents: number;
+  merchant: string;
+  description: string;
+  accountId: string;
+  currency: string;
+  categoryId: string | null;
+  categorySource: string;
+  type: string | null;
+  pending: boolean;
+  excluded: boolean;
+  needsReview: boolean;
+  reviewed: boolean;
+  notes: string | null;
+  spreadMonths: number;
+  tags: { id: string; name: string }[];
+};
+
+export type TransactionTotals = {
+  count: number;
+  moneyInCents: number;
+  moneyOutCents: number;
+  netCents: number;
+  netSpendCents: number;
+  foreignCount: number;
+  filters: string;
+};
+
+export type TransactionDetail = {
+  id: string;
+  date: string;
+  amountCents: number;
+  merchant: string;
+  merchantSource: string;
+  description: string;
+  notes: string | null;
+  accountId: string;
+  currency: string;
+  categoryId: string | null;
+  categorySource: string;
+  userType: string | null;
+  ruleType: string | null;
+  type: string | null;
+  typeReason: string | null;
+  pending: boolean;
+  excluded: boolean;
+  needsReview: boolean;
+  reviewed: boolean;
+  spreadMonths: number;
+  refundOf: string | null;
+  plaidPrimary: string | null;
+  plaidDetailed: string | null;
+  splits: {
+    id: string;
+    categoryId: string | null;
+    amountCents: number;
+    excluded: boolean;
+    flagged: boolean;
+  }[];
+  tags: { id: string; name: string }[];
+  pair: { id: string; partnerId: string; derived: boolean } | null;
+  recurring: {
+    id: string;
+    recurringId: string;
+    name: string;
+    dueDate: string;
+    status: string;
+    amountCents: number;
+  } | null;
+  history: {
+    batchId: string;
+    actor: string;
+    entity: string;
+    rowId: string;
+    field: string;
+    before: string;
+    after: string;
+  }[];
 };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
@@ -639,6 +739,103 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: { cursor?: string; limit?: number };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              items: ReviewItem[];
+              nextCursor: string | null;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/review/{id}/answer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            choice: "own-account" | "spending" | "exclude";
+            remember?: boolean;
+            categoryId?: string | null;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              id: string;
+              batch: string;
+              ruleId: string | null;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/status": {
     parameters: {
       query?: never;
@@ -665,6 +862,544 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: { cursor?: string; limit?: number };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { items: Tag[]; nextCursor: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { name: string } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": unknown;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/tags/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { name: string } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": unknown;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/api/v1/transactions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          cursor?: string;
+          limit?: number;
+          filters?: string;
+          search?: string;
+          from?: string;
+          to?: string;
+          date?: string;
+          accounts?: string;
+          categories?: string;
+          groups?: string;
+          tags?: string;
+          minAmount?: string;
+          maxAmount?: string;
+          types?: string;
+          pending?: string;
+          excluded?: string;
+          needsReview?: string;
+          uncategorised?: string;
+          "not.search"?: string;
+          "not.accounts"?: string;
+          "not.categories"?: string;
+          "not.groups"?: string;
+          "not.tags"?: string;
+          "not.types"?: string;
+          "not.pending"?: string;
+          "not.excluded"?: string;
+          "not.needsReview"?: string;
+          "not.uncategorised"?: string;
+          "not.dates"?: string;
+          "not.amount"?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              items: TransactionListItem[];
+              nextCursor: string | null;
+              filters: string;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/transactions/totals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          cursor?: string;
+          limit?: number;
+          filters?: string;
+          search?: string;
+          from?: string;
+          to?: string;
+          date?: string;
+          accounts?: string;
+          categories?: string;
+          groups?: string;
+          tags?: string;
+          minAmount?: string;
+          maxAmount?: string;
+          types?: string;
+          pending?: string;
+          excluded?: string;
+          needsReview?: string;
+          uncategorised?: string;
+          "not.search"?: string;
+          "not.accounts"?: string;
+          "not.categories"?: string;
+          "not.groups"?: string;
+          "not.tags"?: string;
+          "not.types"?: string;
+          "not.pending"?: string;
+          "not.excluded"?: string;
+          "not.needsReview"?: string;
+          "not.uncategorised"?: string;
+          "not.dates"?: string;
+          "not.amount"?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": TransactionTotals;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/transactions/bulk-preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": { ids?: string[]; filters?: unknown | null };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { count: number; ids: string[] };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/transactions/bulk": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            categoryId?: string | null;
+            merchant?: string | null;
+            notes?: string | null;
+            tags?: string[];
+            type?: "regular" | "income" | "transfer" | null | null;
+            excluded?: boolean;
+            reviewed?: boolean;
+            spreadMonths?: unknown;
+            ids?: string[];
+            filters?: unknown | null;
+            count: number;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { count: number; batch: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        409: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/transactions/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": TransactionDetail;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            categoryId?: string | null;
+            merchant?: string | null;
+            notes?: string | null;
+            tags?: string[];
+            type?: "regular" | "income" | "transfer" | null | null;
+            excluded?: boolean;
+            reviewed?: boolean;
+            spreadMonths?: unknown;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string; batch: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/api/v1/transactions/{id}/splits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            parts: {
+              id?: string;
+              categoryId: string | null;
+              amountCents: number;
+              excluded?: boolean;
+            }[];
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string; batch: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string; batch: string };
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { batchId: string } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              batch: string;
+              skipped: {
+                entity: string;
+                rowId: string;
+                field: string;
+                reason: string;
+              }[];
+            };
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;

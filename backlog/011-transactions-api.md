@@ -1,11 +1,11 @@
 ---
 id: 11
 title: 'Transactions API'
-state: active
+state: merged
 depends: [5, 6, 35]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: claude-opus-5-6
+commit: 4e10dfa5542ee2a74c411bb905504e4e53498d65
 ---
 
 ## Acceptance

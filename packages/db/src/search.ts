@@ -1,5 +1,31 @@
 import type { Db } from "./database.ts";
 
+/** FTS MATCH text for `input`, or null when it has no searchable terms. */
+export function ftsMatch(input: string): {
+  query: string | null;
+  truncated: boolean;
+} {
+  const words = input
+    .slice(0, 1024)
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3}(?:\D|$))/g, "$1")
+    .match(/[\p{L}\p{N}]+/gu);
+  const terms = [...new Set(words)];
+  const truncated = input.length > 1024 || terms.length > 16;
+  if (!terms.length) return { query: null, truncated };
+  // A longer prefix already requires every shorter prefix of the same word.
+  const query = terms
+    .slice(0, 16)
+    .filter(
+      (word, _, all) =>
+        !all.some((other) => other !== word && other.startsWith(word)),
+    )
+    .map((word) => '"' + word + '"*')
+    .join(" AND ");
+  return { query, truncated };
+}
+
 export function search(db: Db, input: string) {
   const words = input
     .slice(0, 1024)
@@ -10,15 +36,7 @@ export function search(db: Db, input: string) {
   const terms = [...new Set(words)];
   const truncated = input.length > 1024 || terms.length > 16;
   if (!terms.length) return { ids: [] as string[], truncated };
-  // A longer prefix already requires every shorter prefix of the same word.
-  const query = terms
-    .slice(0, 16)
-    .filter(
-      (word, _, all) =>
-        !all.some((other) => other !== word && other.startsWith(word)),
-    )
-    .map((word) => '"' + word + '"*')
-    .join(" AND ");
+  const query = ftsMatch(input).query!;
   // For broad queries the newest 100 may already be the complete page.
   // Exact matches prove prefix matches. Probe only a small rowid range,
   // avoiding expansion of broad prefixes. Any miss falls through to FTS.

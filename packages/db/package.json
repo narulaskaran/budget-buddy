@@ -25,6 +25,10 @@
     "./categories": "./src/categories.ts",
     "./cursor": "./src/cursor.ts",
     "./typing": "./src/typing.ts",
-    "./ledger": "./src/ledger.ts"
+    "./ledger": "./src/ledger.ts",
+    "./filters": "./src/filters.ts",
+    "./transactions": "./src/transactions.ts",
+    "./tags": "./src/tags.ts",
+    "./review": "./src/review.ts"
   }
 }

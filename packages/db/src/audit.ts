@@ -60,6 +60,18 @@ type Creation = {
 };
 type Parts = { entity: "transactions"; rowId: string; parts: Split[] };
 type Mutation = Change | Creation | Parts;
+// A stored value and who set it are one fact. Undo keeps or reverts both.
+const paired: Record<string, Record<string, string>> = {
+  transactions: {
+    category_id: "category_source",
+    category_source: "category_id",
+    merchant: "merchant_source",
+    merchant_source: "merchant",
+  },
+};
+function pairOf(entity: string, field: string) {
+  return paired[entity]?.[field];
+}
 const creatable = new Set([
   "tags",
   "transaction_tags",
@@ -130,12 +142,30 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
       } else {
         const before = read(db, change);
         if (before === undefined) throw Error("Missing audit row");
+        const mate = pairOf(entity, change.field);
+        const mateBefore = mate
+          ? read(db, { entity, rowId, field: mate })
+          : undefined;
         if (before === change.value) return;
         db.prepare(`UPDATE "${entity}" SET "${change.field}"=? WHERE id=?`).run(
           change.value,
           rowId,
         );
         record(change.field, before, read(db, change));
+        if (mate) {
+          const mateAfter = read(db, { entity, rowId, field: mate });
+          if (mateAfter !== mateBefore) record(mate, mateBefore, mateAfter);
+          else
+            log.run(
+              batch,
+              who.actor,
+              entity,
+              rowId,
+              mate,
+              JSON.stringify(mateBefore),
+              JSON.stringify(mateAfter),
+            );
+        }
       }
     }
     for (const change of changes) {
@@ -198,7 +228,7 @@ export function undo(db: Db, who: Actor, batch: string) {
       throw Error("Cannot undo this batch");
     const rows = db
       .prepare(
-        `SELECT entity,row_id rowId,field,before,after,
+        `SELECT entity,row_id rowId,field,before,after,a.rowid AS logId,
  EXISTS(SELECT 1 FROM audit_log b WHERE b.entity=a.entity AND b.row_id=a.row_id AND b.field=a.field AND b.rowid>a.rowid AND b.batch_id<>a.batch_id) later
  FROM audit_log a WHERE batch_id=? ORDER BY a.rowid DESC`,
       )
@@ -206,7 +236,11 @@ export function undo(db: Db, who: Actor, batch: string) {
       before: string;
       after: string;
       later: number;
+      logId: number;
     })[];
+    const laterOn = db.prepare(
+      `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND field=? AND rowid>? AND batch_id<>?`,
+    );
     const created = new Set(
       rows.filter((r) => r.field === "$created").map((r) => r.entity + r.rowId),
     );
@@ -228,7 +262,11 @@ export function undo(db: Db, who: Actor, batch: string) {
       function skip(reason: string) {
         skipped.push({ entity, rowId, field, reason });
       }
-      if (row.later) {
+      const mate = pairOf(entity, field);
+      const mateLater = mate
+        ? laterOn.get(entity, rowId, mate, row.logId, batch)
+        : undefined;
+      if (row.later || mateLater) {
         skip("later edit");
         continue;
       }
@@ -292,6 +330,27 @@ export function undo(db: Db, who: Actor, batch: string) {
       }
       seen.set(key, change);
       changes.push(change);
+      if (mate && "value" in change) {
+        const mateKey = JSON.stringify([entity, rowId, mate]);
+        if (!seen.has(mateKey)) {
+          const mateRow = rows.find(
+            (item) =>
+              item.entity === entity &&
+              item.rowId === rowId &&
+              item.field === mate,
+          );
+          if (mateRow) {
+            const mateChange = {
+              entity,
+              rowId,
+              field: mate,
+              value: JSON.parse(mateRow.before),
+            };
+            seen.set(mateKey, mateChange);
+            changes.push(mateChange);
+          }
+        }
+      }
     }
     return { batch: apply(db, who, changes, skipped), skipped };
   });

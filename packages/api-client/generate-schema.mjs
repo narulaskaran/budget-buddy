@@ -62,7 +62,7 @@ function queryField(parameters) {
   const required = query.some((item) => item.required);
   const fields = query.map((item) => {
     const optional = item.required ? "" : "?";
-    return `${item.name}${optional}: ${ts(item.schema)}`;
+    return `${ident(item.name)}${optional}: ${ts(item.schema)}`;
   });
   return `query${required ? "" : "?"}: { ${fields.join("; ")} }`;
 }
@@ -70,7 +70,7 @@ function queryField(parameters) {
 function pathField(parameters) {
   const path = (parameters ?? []).filter((item) => item.in === "path");
   if (!path.length) return "path?: never";
-  const fields = path.map((item) => `${item.name}: ${ts(item.schema)}`);
+  const fields = path.map((item) => `${ident(item.name)}: ${ts(item.schema)}`);
   return `path: { ${fields.join("; ")} }`;
 }
 
@@ -81,6 +81,10 @@ function bodyField(body) {
   );
   const inner = `{ content: { ${parts.join("; ")} } }`;
   return body.required ? `requestBody: ${inner}` : `requestBody?: ${inner}`;
+}
+
+function ident(name) {
+  return /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
 }
 
 function ts(schema) {
@@ -99,7 +103,7 @@ function ts(schema) {
     const fields = Object.entries(schema.properties ?? {}).map(
       ([name, value]) => {
         const optional = required.has(name) ? "" : "?";
-        return `${name}${optional}: ${ts(value)}`;
+        return `${ident(name)}${optional}: ${ts(value)}`;
       },
     );
     if (
