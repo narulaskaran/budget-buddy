@@ -2,7 +2,7 @@
 
 Read `SPEC.md` (what to build), `FACTORY.md` (how work moves) and your item in `backlog/` first. If the code and the spec disagree, the spec wins; if the spec is wrong or silent, say so in your report instead of guessing on money rules.
 
-- Work only in your own worktree and branch. Never commit to `main`, merge, push, or add a remote.
+- Work only in your own worktree and branch. Never commit to `main`, merge or push.
 - Stay inside your item. Report other problems you notice; don't fix them.
 - Never read a live deployment's directory, real financial data or production Plaid keys. Use mock data.
 - This repo will be public. No personal names, hostnames, private addresses, tailnets or real data in files or commit messages.

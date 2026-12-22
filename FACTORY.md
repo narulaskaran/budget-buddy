@@ -1,6 +1,6 @@
 # Budget Buddy: software factory
 
-**Status:** plan locked. Local-only, no human approval step.
+**Status:** v1 is built. This is how it was made, first to last commit, on one machine and without a person approving steps. Partway through, one agent took over the building and two others reviewed the finished product.
 **Goal:** agents build, check, verify and merge v1 on this machine without waiting for a person.
 
 ## 1. How it works
@@ -25,7 +25,7 @@ A finished agent wakes the orchestrator, so nothing polls. At most five builders
 
 ## 2. Local git
 
-- The repo is `~/repos/budget-buddy`. No remote. Nothing in the tooling may need one.
+- The repo is `~/repos/budget-buddy`. No remote until v1 was done. Nothing in the tooling may need one.
 - `main` changes only through the factory CLI. A pre-commit hook blocks direct commits to it.
 - One worktree and branch per item. Two agents never share a worktree, and an abandoned one is never reused.
 - Work items are Markdown files in `backlog/`, tracked in git: goal, spec sections, acceptance checks, dependencies, area, size. They convert easily to GitHub issues later.
