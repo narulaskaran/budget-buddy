@@ -2,11 +2,13 @@
 // Arithmetic lives in the domain; this file loads facts and writes amounts.
 import { randomUUIDv7 } from "node:crypto";
 import { addMonths, monthOf, type MonthSummary } from "@budget-buddy/domain";
+import { total } from "../../domain/src/money.ts";
 import { edit, type Actor } from "./audit.ts";
 import { CatalogError } from "./catalog.ts";
 import { getCategory } from "./categories.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
+import { categoryTotals } from "./ledger.ts";
 import { firstDate, summarizeMonth } from "./summary.ts";
 
 const USER: Actor = { actor: "user" };
@@ -69,7 +71,7 @@ export function readBudgeting(db: Db) {
 }
 
 export function setBudgeting(db: Db, off: boolean, who: Actor = USER) {
-  edit(db, who, [
+  const batch = edit(db, who, [
     {
       entity: "settings",
       rowId: settingsId(db),
@@ -77,32 +79,37 @@ export function setBudgeting(db: Db, off: boolean, who: Actor = USER) {
       value: Number(off),
     },
   ]);
-  return readBudgeting(db);
+  return { ...readBudgeting(db), batch };
+}
+
+type RolloverMode = "on" | "off" | "reset";
+
+/** On and reset start at `month`; off forgets the start. */
+function rolloverChange(
+  categoryId: string,
+  mode: RolloverMode,
+  month: string,
+): Change {
+  return {
+    entity: "categories",
+    rowId: categoryId,
+    field: "rollover_start_month",
+    value: mode === "off" ? null : monthOrThrow(month),
+  };
 }
 
 export function setRollover(
   db: Db,
   categoryId: string,
-  input: { mode: "on" | "off" | "reset"; month?: string },
+  input: { mode: RolloverMode; month?: string },
   today: string,
   who: Actor = USER,
 ) {
   liveCategory(db, categoryId);
-  const current = monthOf(today);
-  let value: string | null;
-  if (input.mode === "off") value = null;
-  else if (input.mode === "reset")
-    value = monthOrThrow(input.month ?? current, "month");
-  else value = monthOrThrow(input.month ?? current, "month");
-  edit(db, who, [
-    {
-      entity: "categories",
-      rowId: categoryId,
-      field: "rollover_start_month",
-      value,
-    },
+  const batch = edit(db, who, [
+    rolloverChange(categoryId, input.mode, input.month ?? monthOf(today)),
   ]);
-  return getCategory(db, categoryId)!;
+  return { ...getCategory(db, categoryId)!, batch };
 }
 
 function liveBaseline(db: Db, categoryId: string, fromMonth: string) {
@@ -124,60 +131,119 @@ function liveOverride(db: Db, categoryId: string, month: string) {
     .get(categoryId, month) as { id: string; amount_cents: number } | undefined;
 }
 
+function baselineChange(
+  db: Db,
+  categoryId: string,
+  fromMonth: string,
+  amount: number,
+): Change | Creation {
+  const existing = liveBaseline(db, categoryId, fromMonth);
+  return existing
+    ? {
+        entity: "budget_baselines",
+        rowId: existing.id,
+        field: "amount_cents",
+        value: amount,
+      }
+    : {
+        entity: "budget_baselines",
+        rowId: randomUUIDv7(),
+        create: {
+          category_id: categoryId,
+          from_month: fromMonth,
+          amount_cents: amount,
+        },
+      };
+}
+
+function overrideChange(
+  db: Db,
+  categoryId: string,
+  month: string,
+  amount: number,
+): Change | Creation {
+  const existing = liveOverride(db, categoryId, month);
+  return existing
+    ? {
+        entity: "budget_overrides",
+        rowId: existing.id,
+        field: "amount_cents",
+        value: amount,
+      }
+    : {
+        entity: "budget_overrides",
+        rowId: randomUUIDv7(),
+        create: { category_id: categoryId, month, amount_cents: amount },
+      };
+}
+
+/**
+ * The amount, the rollover switch, or both, as one batch so one Undo takes
+ * back the whole save.
+ */
 export function setBudget(
   db: Db,
   categoryId: string,
   input: {
     month: string;
-    amountCents: number;
-    scope: "this-month" | "from-now-on";
+    amountCents?: number;
+    scope?: "this-month" | "from-now-on";
+    rollover?: { mode: RolloverMode; month: string };
   },
   who: Actor = USER,
 ) {
   liveCategory(db, categoryId);
   const month = monthOrThrow(input.month);
-  const amount = centsOrThrow(input.amountCents);
   const changes: (Change | Creation)[] = [];
-  if (input.scope === "this-month") {
-    const existing = liveOverride(db, categoryId, month);
-    if (existing)
-      changes.push({
-        entity: "budget_overrides",
-        rowId: existing.id,
-        field: "amount_cents",
-        value: amount,
-      });
+  if (input.amountCents !== undefined) {
+    const amount = centsOrThrow(input.amountCents);
+    if (input.scope === "this-month")
+      changes.push(overrideChange(db, categoryId, month, amount));
+    else if (input.scope === "from-now-on")
+      changes.push(baselineChange(db, categoryId, month, amount));
     else
-      changes.push({
-        entity: "budget_overrides",
-        rowId: randomUUIDv7(),
-        create: { category_id: categoryId, month, amount_cents: amount },
+      throw new CatalogError(400, "Check the highlighted fields.", {
+        scope: "Choose this month only or from now on.",
       });
-  } else if (input.scope === "from-now-on") {
-    const existing = liveBaseline(db, categoryId, month);
-    if (existing)
-      changes.push({
-        entity: "budget_baselines",
-        rowId: existing.id,
-        field: "amount_cents",
-        value: amount,
-      });
-    else
-      changes.push({
-        entity: "budget_baselines",
-        rowId: randomUUIDv7(),
-        create: {
-          category_id: categoryId,
-          from_month: month,
-          amount_cents: amount,
-        },
-      });
-  } else
+  }
+  if (input.rollover)
+    changes.push(
+      rolloverChange(categoryId, input.rollover.mode, input.rollover.month),
+    );
+  if (!changes.length)
     throw new CatalogError(400, "Check the highlighted fields.", {
-      scope: "Choose this month only or from now on.",
+      amountCents: "Enter an amount or change the rollover.",
     });
-  edit(db, who, changes);
-  return readBudgets(db, month);
+  const batch = edit(db, who, changes);
+  return { ...readBudgets(db, month), batch };
+}
+
+/** Several "from now on" amounts at once: the suggested budgets, on request. */
+export function applyBudgets(
+  db: Db,
+  input: {
+    month: string;
+    items: { categoryId: string; amountCents: number }[];
+  },
+  who: Actor = USER,
+) {
+  const month = monthOrThrow(input.month);
+  const seen = new Set<string>();
+  const changes = input.items.map(({ categoryId, amountCents }) => {
+    if (seen.has(categoryId))
+      throw new CatalogError(400, "Check the highlighted fields.", {
+        items: "Each category can appear once.",
+      });
+    seen.add(categoryId);
+    liveCategory(db, categoryId);
+    return baselineChange(db, categoryId, month, centsOrThrow(amountCents));
+  });
+  if (!changes.length)
+    throw new CatalogError(400, "Check the highlighted fields.", {
+      items: "Choose at least one category.",
+    });
+  const batch = edit(db, who, changes);
+  return { ...readBudgets(db, month), batch };
 }
 
 export function clearBudget(
@@ -198,19 +264,20 @@ export function clearBudget(
     throw new CatalogError(400, "Check the highlighted fields.", {
       scope: "Choose this month only or from now on.",
     });
-  if (existing)
-    edit(db, who, [
-      {
-        entity:
-          input.scope === "this-month"
-            ? "budget_overrides"
-            : "budget_baselines",
-        rowId: existing.id,
-        field: "deleted_at",
-        value: new Date().toISOString(),
-      },
-    ]);
-  return readBudgets(db, month);
+  const batch = existing
+    ? edit(db, who, [
+        {
+          entity:
+            input.scope === "this-month"
+              ? "budget_overrides"
+              : "budget_baselines",
+          rowId: existing.id,
+          field: "deleted_at",
+          value: new Date().toISOString(),
+        },
+      ])
+    : null;
+  return { ...readBudgets(db, month), batch };
 }
 
 export function readBudgets(db: Db, month: string) {
@@ -232,17 +299,85 @@ export function readBudgets(db: Db, month: string) {
   const overrideOf = new Map(
     overrides.map((o) => [o.categoryId, o.amountCents]),
   );
+  const next = addMonths(month, 1);
+  const allOverrides = db
+    .prepare(
+      `SELECT category_id AS categoryId, amount_cents AS amountCents
+       FROM budget_overrides WHERE deleted_at IS NULL AND month=?`,
+    )
+    .all(next) as { categoryId: string; amountCents: number }[];
+  const nextOverrideOf = new Map(
+    allOverrides.map((o) => [o.categoryId, o.amountCents]),
+  );
+  const planned = Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM budget_baselines WHERE deleted_at IS NULL
+         UNION ALL SELECT 1 FROM budget_overrides WHERE deleted_at IS NULL LIMIT 1`,
+      )
+      .get(),
+  );
+  const groupOf = new Map(
+    (
+      db
+        .prepare(
+          "SELECT id, group_id AS groupId FROM categories WHERE deleted_at IS NULL",
+        )
+        .all() as { id: string; groupId: string }[]
+    ).map((row) => [row.id, row.groupId]),
+  );
+  const groups = new Map<
+    string,
+    { spent: number[]; budgeted: number[]; limit: number[] }
+  >();
+  for (const c of summary.categories) {
+    const groupId = groupOf.get(c.categoryId)!;
+    const group = groups.get(groupId) ?? {
+      spent: [],
+      budgeted: [],
+      limit: [],
+    };
+    group.spent.push(c.netSpendCents);
+    // A carried amount is part of the budget with or without one of its own.
+    if (c.budgeted || c.rolloverInCents !== 0) {
+      group.budgeted.push(c.netSpendCents);
+      group.limit.push(c.effectiveCents);
+    }
+    groups.set(groupId, group);
+  }
   return {
     month,
     budgetingOff: Boolean(facts.budgetingOff),
+    /** Whether any budget was ever set, in any month. */
+    planned,
+    uncategorisedSpendCents: categoryTotals(db, month).get(null) ?? 0,
+    groups: [...groups].map(([groupId, g]) => ({
+      groupId,
+      spentCents: total(g.spent),
+      /** In the budgeted categories only, to set against the limit. */
+      budgetedSpentCents: total(g.budgeted),
+      limitCents: total(g.limit),
+    })),
     items: summary.categories.map((c) => {
       const past = baselines.filter(
         (b) => b.categoryId === c.categoryId && b.fromMonth <= month,
       );
       const baseline = past.at(-1) ?? null;
       const override = overrideOf.get(c.categoryId);
+      const nextAmount =
+        nextOverrideOf.get(c.categoryId) ??
+        baselines
+          .filter((b) => b.categoryId === c.categoryId && b.fromMonth <= next)
+          .at(-1)?.amountCents;
       return {
         ...c,
+        leftCents: total([c.effectiveCents, -c.netSpendCents]),
+        nextMonthCents: nextAmount ?? null,
+        /** When a later "from now on" amount takes over, if one does. */
+        nextChangeMonth:
+          baselines.find(
+            (b) => b.categoryId === c.categoryId && b.fromMonth > month,
+          )?.fromMonth ?? null,
         source:
           override !== undefined
             ? ("this-month" as const)

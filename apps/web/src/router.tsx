@@ -80,7 +80,20 @@ const bill = createRoute({
 const routeTree = root.addChildren([
   page("/", "Overview", screen("OverviewScreen")),
   transactions.addChildren([transaction]),
-  page("/budgets", "Budgets", screen("BudgetsScreen")),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/budgets",
+    component: screen("BudgetsScreen"),
+    // The month on screen is in the address; anything else means today's.
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): Record<string, string> =>
+      typeof search.month === "string" &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(search.month)
+        ? { month: search.month }
+        : {},
+    staticData: { title: "Budgets" },
+  }),
   recurring.addChildren([addBill, bill]),
   page(
     "/accounts",

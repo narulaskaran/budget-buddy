@@ -127,7 +127,7 @@ export function createGroup(
 ) {
   const id = randomUUIDv7();
   const name = text(input.name, "name", NAME, true)!;
-  apply(
+  const batch = apply(
     db,
     [
       {
@@ -146,7 +146,7 @@ export function createGroup(
     ],
     who,
   );
-  return getCategoryGroup(db, id)!;
+  return { ...getCategoryGroup(db, id)!, batch };
 }
 
 export function updateGroup(
@@ -206,8 +206,8 @@ export function updateGroup(
       field: "excluded",
       value: Number(input.excluded),
     });
-  apply(db, changes, who);
-  return getCategoryGroup(db, id)!;
+  const batch = apply(db, changes, who);
+  return { ...getCategoryGroup(db, id)!, batch };
 }
 
 export function createCategory(
@@ -224,7 +224,7 @@ export function createCategory(
 ) {
   liveGroup(db, input.groupId);
   const id = randomUUIDv7();
-  apply(
+  const batch = apply(
     db,
     [
       {
@@ -245,7 +245,7 @@ export function createCategory(
     ],
     who,
   );
-  return getCategory(db, id)!;
+  return { ...getCategory(db, id)!, batch };
 }
 
 export function updateCategory(
@@ -315,8 +315,8 @@ export function updateCategory(
       field: "excluded",
       value: Number(input.excluded),
     });
-  apply(db, changes, who);
-  return getCategory(db, id)!;
+  const batch = apply(db, changes, who);
+  return { ...getCategory(db, id)!, batch };
 }
 
 function ids(db: Db, sql: string, source: string): { id: string }[] {
@@ -707,8 +707,8 @@ export function mergeCategories(
     field: "deleted_at",
     value: now(),
   });
-  apply(db, changes, who);
-  return getCategory(db, targetId)!;
+  const batch = apply(db, changes, who);
+  return { ...getCategory(db, targetId)!, batch };
 }
 
 export function deleteCategory(
@@ -750,8 +750,8 @@ export function deleteCategory(
     field: "deleted_at",
     value: now(),
   });
-  apply(db, changes, who);
-  return { id, deleted: true };
+  const batch = apply(db, changes, who);
+  return { id, deleted: true, batch };
 }
 
 export function mergeGroups(
@@ -791,8 +791,8 @@ export function mergeGroups(
     field: "deleted_at",
     value: now(),
   });
-  apply(db, changes, who);
-  return getCategoryGroup(db, targetId)!;
+  const batch = apply(db, changes, who);
+  return { ...getCategoryGroup(db, targetId)!, batch };
 }
 
 export function deleteGroup(db: Db, id: string, who: Actor = USER) {
@@ -821,6 +821,142 @@ export function deleteGroup(db: Db, id: string, who: Actor = USER) {
     field: "deleted_at",
     value: now(),
   });
-  apply(db, changes, who);
-  return { id, deleted: true };
+  const batch = apply(db, changes, who);
+  return { id, deleted: true, batch };
+}
+
+/** Every live id once, or the order would leave ties and gaps. */
+function sameIds(given: string[], live: string[]) {
+  const set = new Set(given);
+  if (
+    set.size !== given.length ||
+    given.length !== live.length ||
+    live.some((id) => !set.has(id))
+  )
+    throw new CatalogError(400, "That list has changed. Try again.", {
+      ids: "List every entry exactly once.",
+    });
+}
+
+function reorder(
+  db: Db,
+  entity: "category_groups" | "categories",
+  live: string[],
+  given: string[],
+  who: Actor,
+) {
+  sameIds(given, live);
+  return apply(
+    db,
+    given.map((rowId, value) => ({
+      entity,
+      rowId,
+      field: "position",
+      value,
+    })),
+    who,
+  );
+}
+
+export function reorderGroups(db: Db, given: string[], who: Actor = USER) {
+  const live = db
+    .prepare("SELECT id FROM category_groups WHERE deleted_at IS NULL")
+    .pluck()
+    .all() as string[];
+  return { batch: reorder(db, "category_groups", live, given, who) };
+}
+
+export function reorderCategories(
+  db: Db,
+  groupId: string,
+  given: string[],
+  who: Actor = USER,
+) {
+  const live = liveGroup(db, groupId).categories.map((c) => c.id);
+  return { batch: reorder(db, "categories", live, given, who) };
+}
+
+/**
+ * What merging or deleting a category would move, to show before it happens.
+ * Money is for `month`, and counts the source even while it is excluded, since
+ * it counts again wherever it lands.
+ */
+export function categoryUsage(
+  db: Db,
+  id: string,
+  input: { intoId?: string; month?: string },
+  today: string,
+) {
+  const month = input.month ?? today.slice(0, 7);
+  const source = liveCategory(db, id);
+  const into = input.intoId ? liveCategory(db, input.intoId) : undefined;
+  const rules = db
+    .prepare("SELECT conditions, actions FROM rules WHERE deleted_at IS NULL")
+    .all() as { conditions: string; actions: string }[];
+  // The view's rows are the ones a person sees: no deleted, voided or
+  // replaced pending rows, and a split transaction as its parts.
+  const transactions = db
+    .prepare(
+      "SELECT count(DISTINCT transaction_id) FROM v_ledger_lines WHERE category_id=?",
+    )
+    .pluck()
+    .get(id) as number;
+  const spent = db
+    .prepare(
+      `SELECT coalesce(-sum(l.amount_cents),0) FROM v_ledger_lines l
+       JOIN transactions t ON t.id=l.transaction_id
+       LEFT JOIN transactions p ON p.id=t.refund_of
+       LEFT JOIN transaction_splits s ON s.id=l.split_id
+       WHERE l.category_id=? AND substr(l.budget_date,1,7)=?
+         AND l.type='regular' AND l.is_foreign=0 AND t.excluded=0
+         AND (t.inherited_excluded=0 OR (t.refund_of IS NOT NULL AND p.excluded=0 AND p.category_id=l.category_id))
+         AND coalesce(s.excluded,0)=0`,
+    )
+    .pluck()
+    .get(id, month) as number;
+  const baselines = db
+    .prepare(
+      `SELECT id, category_id, from_month, amount_cents FROM budget_baselines
+       WHERE deleted_at IS NULL AND category_id=?`,
+    )
+    .all(id) as BaselineRow[];
+  const overrides = db
+    .prepare(
+      `SELECT id, category_id, month, amount_cents FROM budget_overrides
+       WHERE deleted_at IS NULL AND category_id=?`,
+    )
+    .all(id) as OverrideRow[];
+  const budgeted =
+    overrides.some((row) => row.month === month) ||
+    baselines.some((row) => row.from_month <= month);
+  const rollover = into?.rolloverStartMonth ?? null;
+  return {
+    month,
+    inUse: categoryInUse(db, id),
+    transactions,
+    recurrings: db
+      .prepare(
+        "SELECT count(*) FROM recurrings WHERE category_id=? AND deleted_at IS NULL",
+      )
+      .pluck()
+      .get(id) as number,
+    rules: rules.filter(
+      (rule) =>
+        ruleMentionsCategory(rule.conditions, id) ||
+        ruleMentionsCategory(rule.actions, id),
+    ).length,
+    spentCents: spent,
+    budgetCents: budgeted
+      ? amountInForce(baselines, overrides, id, month)
+      : null,
+    /** What moves stops counting. */
+    intoExcluded: Boolean(
+      into && (into.excluded || getCategoryGroup(db, into.groupId)?.excluded),
+    ),
+    /** The target's carried amount starts again this month. */
+    restartsRollover:
+      rollover !== null &&
+      rollover !== source.rolloverStartMonth &&
+      rollover !== today.slice(0, 7),
+  };
 }

@@ -140,7 +140,10 @@ export function Select<T extends string>({
             className="z-60"
           >
             <BaseSelect.Popup
-              className={cn(popupClass, "min-w-(--anchor-width)")}
+              className={cn(
+                popupClass,
+                "max-h-[min(24rem,var(--available-height))] min-w-(--anchor-width) overflow-y-auto",
+              )}
             >
               {options.map((option) => (
                 <BaseSelect.Item

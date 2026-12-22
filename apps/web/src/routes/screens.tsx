@@ -6,7 +6,6 @@ import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import {
-  BudgetsArt,
   CashFlowArt,
   DashboardsArt,
   OverviewArt,
@@ -66,19 +65,7 @@ export const OverviewScreen = () => (
   </Empty>
 );
 
-export const BudgetsScreen = () => (
-  <Empty
-    page="Budgets"
-    aside="A plan, kept honest by the calendar."
-    art={<BudgetsArt />}
-    title="Give your money a job"
-    actions={connect}
-  >
-    Set a monthly amount for groceries, dining or anything else, and see at a
-    glance whether today is early or late to have spent it. Budgets count real
-    transactions, so start with a bank.
-  </Empty>
-);
+export { BudgetsScreen } from "@/screens/budgets/screen";
 
 export const CashFlowScreen = () => (
   <Empty

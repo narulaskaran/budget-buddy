@@ -36,6 +36,8 @@ export const MonthSummarySchema = z
     averagePaceCents: z.number().int().nullable(),
     averageMonths: z.array(z.string()),
     foreignAccountIds: z.array(z.string()),
+    billsCents: z.number().int(),
+    daysLeft: z.number().int(),
   })
   .openapi("MonthSummary");
 

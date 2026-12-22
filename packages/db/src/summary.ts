@@ -8,7 +8,7 @@ import {
   type LedgerLine,
   type MonthSummary,
 } from "@budget-buddy/domain";
-import { categoryBudget, paced } from "../../domain/src/budget.ts";
+import { categoryBudget, daysLeft, paced } from "../../domain/src/budget.ts";
 import { excludedCategoryIds } from "../../domain/src/ledger.ts";
 import { total } from "../../domain/src/money.ts";
 import { byId, compare } from "../../domain/src/order.ts";
@@ -240,12 +240,14 @@ function readSummary(
     month,
     day,
     daysInMonth: days,
+    daysLeft: daysLeft(month, asOf),
     mode,
     netSpendCents: totals.netSpendCents,
     nonRecurringSpendCents: totals.nonRecurringSpendCents,
     spentToDateCents: totals.spentToDateCents,
     recurringPaidCents: totals.recurringPaidCents,
     recurringExpectedCents: recurringExpected,
+    billsCents: total([totals.recurringPaidCents, recurringExpected]),
     budgetCents: budget,
     freeToSpendCents:
       budget === null

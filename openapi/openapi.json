@@ -651,6 +651,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "billsCents": {
+            "type": "integer"
+          },
+          "daysLeft": {
+            "type": "integer"
           }
         },
         "required": [
@@ -673,7 +679,9 @@
           "averageCents",
           "averagePaceCents",
           "averageMonths",
-          "foreignAccountIds"
+          "foreignAccountIds",
+          "billsCents",
+          "daysLeft"
         ]
       },
       "AnalyticsUnusual": {
@@ -938,14 +946,57 @@
           "budgetingOff": {
             "type": "boolean"
           },
+          "planned": {
+            "type": "boolean"
+          },
+          "uncategorisedSpendCents": {
+            "type": "integer"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "groupId": {
+                  "type": "string"
+                },
+                "spentCents": {
+                  "type": "integer"
+                },
+                "budgetedSpentCents": {
+                  "type": "integer"
+                },
+                "limitCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "groupId",
+                "spentCents",
+                "budgetedSpentCents",
+                "limitCents"
+              ]
+            }
+          },
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CategoryBudget"
             }
+          },
+          "batch": {
+            "type": "string",
+            "nullable": true
           }
         },
-        "required": ["month", "budgetingOff", "items"]
+        "required": [
+          "month",
+          "budgetingOff",
+          "planned",
+          "uncategorisedSpendCents",
+          "groups",
+          "items"
+        ]
       },
       "CategoryBudget": {
         "type": "object",
@@ -984,6 +1035,17 @@
           "rolloverStartMonth": {
             "type": "string",
             "nullable": true
+          },
+          "leftCents": {
+            "type": "integer"
+          },
+          "nextMonthCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "nextChangeMonth": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -996,7 +1058,10 @@
           "source",
           "baselineCents",
           "overrideCents",
-          "rolloverStartMonth"
+          "rolloverStartMonth",
+          "leftCents",
+          "nextMonthCents",
+          "nextChangeMonth"
         ]
       },
       "Backups": {
@@ -1091,6 +1156,10 @@
             "items": {
               "$ref": "#/components/schemas/Category"
             }
+          },
+          "batch": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -1130,6 +1199,10 @@
             "type": "boolean"
           },
           "rolloverStartMonth": {
+            "type": "string",
+            "nullable": true
+          },
+          "batch": {
             "type": "string",
             "nullable": true
           }
@@ -3221,9 +3294,22 @@
                   "scope": {
                     "type": "string",
                     "enum": ["this-month", "from-now-on"]
+                  },
+                  "rollover": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": ["on", "off", "reset"]
+                      },
+                      "month": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["mode", "month"]
                   }
                 },
-                "required": ["month", "amountCents", "scope"]
+                "required": ["month"]
               }
             }
           }
@@ -3327,6 +3413,73 @@
         }
       }
     },
+    "/api/v1/budgets/apply": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "categoryId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "amountCents": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": ["categoryId", "amountCents"]
+                    }
+                  }
+                },
+                "required": ["month", "items"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Budgets set from now on, as one change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/categories/{id}/rollover": {
       "patch": {
         "parameters": [
@@ -3391,6 +3544,10 @@
                       "type": "boolean"
                     },
                     "rolloverStartMonth": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "batch": {
                       "type": "string",
                       "nullable": true
                     }
@@ -3479,6 +3636,10 @@
                   "properties": {
                     "off": {
                       "type": "boolean"
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": ["off"]
@@ -3674,6 +3835,247 @@
         }
       }
     },
+    "/api/v1/category-groups/order": {
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/category-groups/{id}/order": {
+      "put": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/usage": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "intoId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "required": false,
+            "name": "month",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What merging or deleting would move",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "spentCents": {
+                      "type": "integer"
+                    },
+                    "budgetCents": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "intoExcluded": {
+                      "type": "boolean"
+                    },
+                    "inUse": {
+                      "type": "boolean"
+                    },
+                    "transactions": {
+                      "type": "integer"
+                    },
+                    "recurrings": {
+                      "type": "integer"
+                    },
+                    "rules": {
+                      "type": "integer"
+                    },
+                    "restartsRollover": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "spentCents",
+                    "budgetCents",
+                    "intoExcluded",
+                    "inUse",
+                    "transactions",
+                    "recurrings",
+                    "rules",
+                    "restartsRollover"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/category-groups/{id}": {
       "get": {
         "parameters": [
@@ -3808,6 +4210,10 @@
                     },
                     "deleted": {
                       "type": "boolean"
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": ["id", "deleted"]
@@ -4052,6 +4458,10 @@
                         },
                         "deleted": {
                           "type": "boolean"
+                        },
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
                         }
                       },
                       "required": ["id", "deleted"]

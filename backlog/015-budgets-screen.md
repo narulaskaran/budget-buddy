@@ -1,11 +1,11 @@
 ---
 id: 15
 title: 'Budgets screen'
-state: active
+state: merged
 depends: [7, 14, 50]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: aa071071878a0e95c9b78910223e4fe26bc92409
 ---
 
 ## Acceptance

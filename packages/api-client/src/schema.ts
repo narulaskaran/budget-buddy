@@ -153,6 +153,8 @@ export type MonthSummary = {
   averagePaceCents: number | null;
   averageMonths: string[];
   foreignAccountIds: string[];
+  billsCents: number;
+  daysLeft: number;
 };
 
 export type AnalyticsUnusual = {
@@ -218,7 +220,16 @@ export type AnalyticsUnusualRequest = { kind: "unusual" };
 export type Budgets = {
   month: string;
   budgetingOff: boolean;
+  planned: boolean;
+  uncategorisedSpendCents: number;
+  groups: {
+    groupId: string;
+    spentCents: number;
+    budgetedSpentCents: number;
+    limitCents: number;
+  }[];
   items: CategoryBudget[];
+  batch?: string | null;
 };
 
 export type CategoryBudget = {
@@ -232,6 +243,9 @@ export type CategoryBudget = {
   baselineCents: number | null;
   overrideCents: number | null;
   rolloverStartMonth: string | null;
+  leftCents: number;
+  nextMonthCents: number | null;
+  nextChangeMonth: string | null;
 };
 
 export type Backups = {
@@ -258,6 +272,7 @@ export type CategoryGroup = {
   position: number;
   excluded: boolean;
   categories: Category[];
+  batch?: string | null;
 };
 
 export type Category = {
@@ -269,6 +284,7 @@ export type Category = {
   position: number;
   excluded: boolean;
   rolloverStartMonth: string | null;
+  batch?: string | null;
 };
 
 export type Connections = {
@@ -1040,8 +1056,9 @@ export interface paths {
         content: {
           "application/json": {
             month: string;
-            amountCents: number;
-            scope: "this-month" | "from-now-on";
+            amountCents?: number;
+            scope?: "this-month" | "from-now-on";
+            rollover?: { mode: "on" | "off" | "reset"; month: string };
           };
         };
       };
@@ -1101,6 +1118,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/budgets/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            month: string;
+            items: { categoryId: string; amountCents: number }[];
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Budgets;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/categories/{id}/rollover": {
     parameters: {
       query?: never;
@@ -1139,6 +1207,7 @@ export interface paths {
               position: number;
               excluded: boolean;
               rolloverStartMonth: string | null;
+              batch?: string | null;
             };
           };
         };
@@ -1199,7 +1268,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": { off: boolean };
+            "application/json": { off: boolean; batch?: string | null };
           };
         };
         400: {
@@ -1351,6 +1420,148 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/category-groups/order": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { ids: string[] } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { batch: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/category-groups/{id}/order": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { ids: string[] } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { batch: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/categories/{id}/usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: { intoId?: string; month?: string };
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              month: string;
+              spentCents: number;
+              budgetCents: number | null;
+              intoExcluded: boolean;
+              inUse: boolean;
+              transactions: number;
+              recurrings: number;
+              rules: number;
+              restartsRollover: boolean;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/category-groups/{id}": {
     parameters: {
       query?: never;
@@ -1395,7 +1606,11 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": { id: string; deleted: boolean };
+            "application/json": {
+              id: string;
+              deleted: boolean;
+              batch?: string | null;
+            };
           };
         };
         400: {
@@ -1543,7 +1758,9 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": Category | { id: string; deleted: boolean };
+            "application/json":
+              | Category
+              | { id: string; deleted: boolean; batch?: string | null };
           };
         };
         400: {

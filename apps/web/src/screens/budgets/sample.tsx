@@ -14,25 +14,43 @@ export default function Sample(d: Demo) {
   const f = monthFigures(false);
   const extra = d.example === "awkward" ? 95000 : 0;
   const group = (name: string, keys: CategoryId[]) => {
-    const items = keys.map((k) => ({
-      category: categories[k],
-      budgetCents: budgets[k],
-      spentCents: f.spentIn(k) + (k === "groceries" ? extra : 0),
-      carry: k === "dining",
-      day: 10,
-      daysInMonth: 31,
-    }));
+    const items = keys.map((k) => {
+      const spentCents = f.spentIn(k) + (k === "groceries" ? extra : 0);
+      return {
+        category: categories[k],
+        budgeted: true,
+        budgetCents: budgets[k],
+        rolloverCents: 0,
+        effectiveCents: budgets[k],
+        spentCents,
+        leftCents: budgets[k] - spentCents,
+        source: "from-now-on" as const,
+        nextMonthCents: budgets[k],
+        nextChangeMonth: null,
+        carry: k === "dining",
+        day: 10,
+        daysInMonth: 31,
+      };
+    });
+    const spent = items.reduce((s, i) => s + i.spentCents, 0);
     return {
       name,
       id: name,
+      excluded: false,
       items,
-      spent: items.reduce((s, i) => s + i.spentCents, 0),
+      spent,
+      budgetedSpent: spent,
       limit: items.reduce((s, i) => s + i.budgetCents, 0),
     };
   };
+  const groups = [
+    group("Everyday", ["groceries", "dining", "transport", "fun"]),
+    group("Home & bills", ["rent", "utilities", "subscriptions"]),
+  ];
   return (
     <Budgets
       {...state(d)}
+      status={d.example === "empty" ? "ready" : state(d).status}
       summary={{
         ...f,
         month: MONTH,
@@ -40,10 +58,17 @@ export default function Sample(d: Demo) {
         freeCents: f.freeCents - extra,
         spentCents: f.spentCents + extra,
       }}
-      groups={[
-        group("Everyday", ["groceries", "dining", "transport", "fun"]),
-        group("Home & bills", ["rent", "utilities", "subscriptions"]),
-      ]}
+      month={MONTH}
+      groups={groups}
+      catalog={[]}
+      totalCents={f.outCents + extra}
+      uncategorisedCents={0}
+      planned={d.example !== "empty"}
+      suggestions={groups[0]!.items.map((i) => ({
+        category: i.category,
+        cents: i.budgetCents,
+      }))}
+      averagePace={76000}
       average={236000}
       actual={f.outCents + extra}
       enabled={enabled}

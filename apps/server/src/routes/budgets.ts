@@ -1,6 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { HttpBindings } from "@hono/node-server";
 import {
+  applyBudgets,
   budgetSuggestions,
   clearBudget,
   readBudgeting,
@@ -32,14 +33,31 @@ const CategoryBudgetSchema = z
     baselineCents: z.number().int().nullable(),
     overrideCents: z.number().int().nullable(),
     rolloverStartMonth: z.string().nullable(),
+    leftCents: z.number().int(),
+    nextMonthCents: z.number().int().nullable(),
+    nextChangeMonth: z.string().nullable(),
   })
   .openapi("CategoryBudget");
+
+/** Set on writes, for Undo. */
+const Batch = z.string().nullable().optional();
 
 const BudgetsSchema = z
   .object({
     month: z.string(),
     budgetingOff: z.boolean(),
+    planned: z.boolean(),
+    uncategorisedSpendCents: z.number().int(),
+    groups: z.array(
+      z.object({
+        groupId: z.string(),
+        spentCents: z.number().int(),
+        budgetedSpentCents: z.number().int(),
+        limitCents: z.number().int(),
+      }),
+    ),
     items: z.array(CategoryBudgetSchema),
+    batch: Batch,
   })
   .openapi("Budgets");
 
@@ -75,8 +93,14 @@ const putRoute = createRoute({
         "application/json": {
           schema: z.object({
             month: z.string(),
-            amountCents: z.number().int(),
-            scope: z.enum(["this-month", "from-now-on"]),
+            amountCents: z.number().int().optional(),
+            scope: z.enum(["this-month", "from-now-on"]).optional(),
+            rollover: z
+              .object({
+                mode: z.enum(["on", "off", "reset"]),
+                month: z.string(),
+              })
+              .optional(),
           }),
         },
       },
@@ -85,6 +109,36 @@ const putRoute = createRoute({
   responses: {
     200: {
       description: "Updated budgets",
+      content: { "application/json": { schema: BudgetsSchema } },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
+const applyRoute = createRoute({
+  method: "post",
+  path: "/api/v1/budgets/apply",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            month: z.string(),
+            items: z.array(
+              z.object({
+                categoryId: z.string().min(1),
+                amountCents: z.number().int(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Budgets set from now on, as one change",
       content: { "application/json": { schema: BudgetsSchema } },
     },
     400: error,
@@ -141,6 +195,7 @@ const rolloverRoute = createRoute({
             position: z.number().int(),
             excluded: z.boolean(),
             rolloverStartMonth: z.string().nullable(),
+            batch: Batch,
           }),
         },
       },
@@ -177,7 +232,9 @@ const budgetingPatch = createRoute({
     200: {
       description: "Updated budgeting switch",
       content: {
-        "application/json": { schema: z.object({ off: z.boolean() }) },
+        "application/json": {
+          schema: z.object({ off: z.boolean(), batch: Batch }),
+        },
       },
     },
     400: error,
@@ -234,6 +291,12 @@ export function registerBudgets(
       fromCatalog(() =>
         setBudget(deps.db, c.req.valid("param").id, c.req.valid("json")),
       ),
+      200,
+    ),
+  );
+  app.openapi(applyRoute, (c) =>
+    c.json(
+      fromCatalog(() => applyBudgets(deps.db, c.req.valid("json"))),
       200,
     ),
   );
