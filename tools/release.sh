@@ -6,6 +6,7 @@ compose() {
   docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" "$@"
 }
 project_lan="${project}-lan"
+bind_project="${project}-bind"
 warn_id=
 cleanup() {
   # A second Ctrl-C must not interrupt cleanup, so detach it where possible.
@@ -22,6 +23,8 @@ cleanup() {
     $detach docker compose -p "$project_lan" -f "$tmp/repo/docker-compose.yml" \
       down --volumes --rmi local --remove-orphans
     $detach docker compose -p "${project}-demo" -f "$tmp/repo/docker-compose.yml" \
+      down --volumes --rmi local --remove-orphans
+    $detach docker compose -p "$bind_project" -f "$tmp/repo/docker-compose.yml" \
       down --volumes --rmi local --remove-orphans
   fi
   rm -rf "$tmp"
@@ -232,6 +235,25 @@ console.log('demo data ok')
 JS
 docker compose -p "$demo_project" -f docker-compose.yml exec -T app test ! -e /data/budget-buddy.db
 docker compose -p "$demo_project" -f docker-compose.yml down --volumes
+
+# Folders of the host in place of the volumes, then one the app can't write to.
+mkdir "$tmp/data" "$tmp/backups"
+chmod 777 "$tmp/data" "$tmp/backups"
+bind() {
+  DATA_VOLUME="$tmp/data" BACKUP_VOLUME="$tmp/backups" PORT=0 \
+    docker compose -p "$bind_project" -f docker-compose.yml "$@"
+}
+bind up -d --wait --wait-timeout 60
+test -s "$tmp/data/budget-buddy.db"
+test -n "$(ls "$tmp/backups/budget-buddy.db")"
+bind down
+# The files belong to the container's user, who may not be this one.
+bind run --rm -T --no-deps app sh -ec 'rm -rf /data/* /backups/*'
+chmod 555 "$tmp/data"
+if bind run --rm -T --no-deps app >"$tmp/result" 2>&1; then exit 1; fi
+grep 'DATA_VOLUME' "$tmp/result"
+bind down --volumes
+echo "Host folders ok"
 echo "Public peer refusal is best effort and is covered by unit tests; Docker hides the real source address."
 
 run() {

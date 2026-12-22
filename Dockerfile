@@ -1,7 +1,10 @@
 FROM node:24.24.0-bookworm-slim AS base
 WORKDIR /app
 
-FROM base AS manifests
+# The manifests and the web app are the same on every processor, so they are
+# prepared on the one doing the build.
+FROM --platform=$BUILDPLATFORM node:24.24.0-bookworm-slim AS manifests
+WORKDIR /app
 COPY package.json pnpm-*.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
@@ -18,7 +21,8 @@ COPY packages/api-client packages/api-client
 COPY packages/domain packages/domain
 RUN corepack pnpm build
 
-FROM manifests AS production
+FROM base AS production
+COPY --from=manifests /app ./
 RUN corepack pnpm install --prod --frozen-lockfile --filter '!@budget-buddy/web'
 
 FROM base

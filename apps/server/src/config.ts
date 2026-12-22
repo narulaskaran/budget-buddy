@@ -1,9 +1,16 @@
+import { accessSync, constants, mkdirSync } from "node:fs";
 import { isIP, isIPv4 } from "node:net";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseKey } from "@budget-buddy/db/secrets";
 import { hostAllowed, parseOrigin } from "./access.ts";
 
-export function config(env: NodeJS.ProcessEnv) {
+export function config(given: NodeJS.ProcessEnv) {
+  // An empty line in .env means the same as no line.
+  const env = Object.fromEntries(
+    Object.entries(given)
+      .map(([name, value]) => [name, value?.trim()] as const)
+      .filter(([, value]) => value),
+  ) as NodeJS.ProcessEnv;
   const port = Number(env.PORT ?? 8420);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw Error("PORT must be a number between 1 and 65535.");
@@ -41,6 +48,14 @@ export function config(env: NodeJS.ProcessEnv) {
     throw Error(
       "Set PLAID_CLIENT_ID and PLAID_SECRET together or leave both empty.",
     );
+  if (
+    env.PLAID_SECRET &&
+    env.PLAID_ENV !== "sandbox" &&
+    env.PLAID_ENV !== "production"
+  )
+    throw Error(
+      "PLAID_ENV must be sandbox or production, to match the Plaid keys you set.",
+    );
   if (env.DATA_MODE && env.DATA_MODE !== "demo")
     throw Error("DATA_MODE must be demo or left empty.");
   if (env.SECRET_KEY) parseKey(env.SECRET_KEY);
@@ -73,6 +88,37 @@ function parseAppOrigin(value: string, allowedHosts: readonly string[]) {
     throw Error(
       "APP_ORIGIN host must be localhost, a private address, or a name in ALLOWED_HOSTS.",
     );
+}
+
+/** Both folders can be written, or one sentence says which can't and why. */
+export function checkFolders(paths: { file: string; backups: string }) {
+  for (const [name, volume, folder] of [
+    ["DATA_DIR", "DATA_VOLUME", dirname(paths.file)],
+    ["BACKUP_DIR", "BACKUP_VOLUME", paths.backups],
+  ] as const)
+    try {
+      mkdirSync(folder, { recursive: true });
+      accessSync(folder, constants.W_OK | constants.X_OK);
+    } catch {
+      throw Error(
+        `${name} (${folder}) can't be written: make that folder, or the one ${volume} mounts there, writable for user ${process.getuid?.() ?? "running the app"}.`,
+      );
+    }
+}
+
+/** Why the server could not listen, in one sentence. */
+export function listenError(
+  error: NodeJS.ErrnoException,
+  hostname: string,
+  port: number,
+) {
+  if (error.code === "EADDRINUSE")
+    return `PORT ${port} is in use by another program: stop it or set another PORT.`;
+  if (error.code === "EACCES")
+    return `PORT ${port} is not allowed for this user: set a PORT of 1024 or more.`;
+  if (error.code === "EADDRNOTAVAIL")
+    return `LISTEN_HOST ${hostname} is not an address of this machine: set one that is, or leave it empty.`;
+  return `Could not listen on ${hostname}:${port}: ${error.message}`;
 }
 
 export function calendarToday(timeZone: string, now = new Date()) {
