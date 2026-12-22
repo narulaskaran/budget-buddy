@@ -3,6 +3,7 @@ services:
     build: .
     env_file: .env
     environment:
+      PORT: "8420"
       BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8420}:8420"

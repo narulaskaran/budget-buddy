@@ -20,7 +20,7 @@
   "devDependencies": {
     "@types/node": "24.19.5",
     "typescript": "7.1.2",
-    "oxlint": "1.99.0",
+    "oxlint": "1.98.0",
     "prettier": "3.10.3",
     "vitest": "5.1.2",
     "@playwright/test": "1.66.1",

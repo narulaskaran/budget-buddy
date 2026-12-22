@@ -2,5 +2,6 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: true,
+  reporter: [["list"], ["./e2e/require-run.ts"]],
   use: { screenshot: "on" },
 });
