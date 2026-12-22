@@ -243,8 +243,16 @@ export type TransactionDetail = {
     status: string;
     amountCents: number;
   } | null;
+  /** The day the card was used, when the bank says; `date` is when it posted. */
+  authorizedDate: string | null;
+  /** Money that came back against this purchase. */
+  refunds: { id: string }[];
   history: {
     batchId: string;
+    /** When the change was made, ISO 8601. */
+    at: string;
+    /** The same change touched other transactions too. */
+    shared: boolean;
     actor: string;
     entity: string;
     rowId: string;
@@ -317,15 +325,39 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
  WHERE o.deleted_at IS NULL AND o.matched_transaction_id=?`,
     )
     .get(id) as TransactionDetail["recurring"] | undefined;
-  const history = db
+  const history = (
+    db
+      .prepare(
+        `SELECT a.batch_id AS batchId, b.created_at AS at, a.actor, a.entity,
+ a.row_id AS rowId, a.field, a.before, a.after,
+ EXISTS(SELECT 1 FROM audit_log o WHERE o.batch_id=a.batch_id
+  AND o.entity='transactions' AND o.row_id<>@id) AS shared
+ FROM audit_log a JOIN audit_batches b ON b.id=a.batch_id
+ WHERE (a.entity='transactions' AND a.row_id=@id)
+ OR (a.entity='transaction_splits' AND a.row_id IN (SELECT id FROM transaction_splits WHERE transaction_id=@id))
+ OR (a.entity='transaction_tags' AND a.row_id IN (SELECT id FROM transaction_tags WHERE transaction_id=@id))
+ ORDER BY a.rowid`,
+      )
+      .all({ id }) as (Omit<TransactionDetail["history"][number], "shared"> & {
+      shared: number;
+    })[]
+  ).map((change) => ({ ...change, shared: Boolean(change.shared) }));
+  const authorizedDate = db
     .prepare(
-      `SELECT batch_id AS batchId, actor, entity, row_id AS rowId, field, before, after
- FROM audit_log WHERE (entity='transactions' AND row_id=?)
- OR (entity='transaction_splits' AND row_id IN (SELECT id FROM transaction_splits WHERE transaction_id=?))
- OR (entity='transaction_tags' AND row_id IN (SELECT id FROM transaction_tags WHERE transaction_id=?))
- ORDER BY rowid`,
+      `SELECT json_extract(p.payload,'$.authorized_date')
+ FROM transaction_provider_links l
+ JOIN provider_transactions p ON p.id=l.provider_transaction_id
+ WHERE l.transaction_id=? AND l.deleted_at IS NULL AND p.deleted_at IS NULL
+ ORDER BY l.rowid DESC LIMIT 1`,
     )
-    .all(id, id, id) as TransactionDetail["history"];
+    .pluck()
+    .get(id) as string | null | undefined;
+  const refunds = db
+    .prepare(
+      `SELECT t.id FROM transactions t WHERE t.refund_of=? AND ${VISIBLE}
+ ORDER BY t.date, t.id`,
+    )
+    .all(id) as { id: string }[];
   return {
     id: row.id,
     date: row.date,
@@ -360,6 +392,8 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
         }
       : null,
     recurring: recurring ?? null,
+    authorizedDate: authorizedDate ?? null,
+    refunds,
     history,
   };
 }

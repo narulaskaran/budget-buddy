@@ -427,8 +427,12 @@ export type TransactionDetail = {
     status: string;
     amountCents: number;
   } | null;
+  authorizedDate: string | null;
+  refunds: { id: string }[];
   history: {
     batchId: string;
+    at: string;
+    shared: boolean;
     actor: string;
     entity: string;
     rowId: string;

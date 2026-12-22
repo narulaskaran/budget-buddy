@@ -242,6 +242,9 @@ importers:
       '@budget-buddy/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@budget-buddy/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)

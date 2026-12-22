@@ -1,281 +1,783 @@
-import { useState } from "react";
-import { Drawer } from "@/components/ui/drawer";
-import { Button } from "@/components/ui/button";
-import { TextField, Select, Checkbox } from "@/components/ui/field";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+// One transaction, beside the list it came from. Every change is saved as it is
+// made and can be undone; only a split and a spread wait for a Save, because
+// they have to be seen whole first.
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { addMonths, spreadAmount } from "@budget-buddy/domain";
 import { MoneyAmount } from "@/components/money-amount";
-import { shortDate } from "@/lib/date";
-import { parseCents, fieldText } from "@/lib/money";
-import type { Txn, Category } from "@/types";
-import { Content, type Status, stack, meta, row } from "../shared";
-type Fields = {
-  merchant: string;
-  category: string;
-  tags: string;
-  note: string;
-  type: string;
-  excluded: boolean;
-  reviewed: boolean;
-};
-type Part = { category: string; text: string; percent: boolean };
-export type DetailProps = Status & {
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+} from "@/components/icons";
+import { Tag } from "@/components/tag";
+import { Button, IconButton } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
+import { Checkbox, Select, TextField } from "@/components/ui/field";
+import { KeyHints } from "@/components/ui/kbd";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/ui/states";
+import { fullDate, monthAndYear } from "@/lib/date";
+import { fieldText } from "@/lib/money";
+import type { Category, Txn } from "@/types";
+import { meta, row, stack, type Status } from "../shared";
+import { partCents, type Part } from "./split.ts";
+
+export type Kind = "regular" | "income" | "transfer" | "refund";
+
+export interface Detail {
   txn: Txn;
-  fields: Fields;
+  kind: Kind;
+  /** The kind was chosen by the user, so it can be handed back. */
+  kindChosen: boolean;
+  /** The user renamed the merchant, so the bank's name can come back. */
+  renamed: boolean;
+  /** "Set by you", "From your bank". */
+  categoryFrom: string;
+  /** The category isn't the bank's, so the bank's can come back. */
+  categoryChanged: boolean;
+  categoryId: string;
+  tags: string[];
+  reviewed: boolean;
   bankText: string;
-  posted: string | null;
-  source: string;
-  links: { label: string; id: string }[];
-  history: { id: string; label: string; when: string }[];
+  /** When the card was used, if the bank says it was another day. */
+  boughtOn: string | null;
+  /** The other side of a transfer or refund. */
+  links: { id: string; label: string; detail: string; cents: number }[];
+  bill: { name: string; detail: string } | null;
+  history: {
+    id: string;
+    label: string;
+    when: string;
+    /** It touched other transactions too, which undo would put back with it. */
+    shared: boolean;
+    undoable: boolean;
+  }[];
+  /** The saved split, sizes without sign. Null when its parts pull both ways. */
+  parts: Part[] | null;
+}
+
+export type Action =
+  | { do: "merchant"; value: string | null }
+  | { do: "category"; value: string | null }
+  | { do: "kind"; value: Exclude<Kind, "refund"> | null }
+  | { do: "tag"; value: string }
+  | { do: "note"; value: string }
+  | { do: "exclude" }
+  | { do: "reviewed"; value: boolean }
+  | { do: "answer"; spending: boolean }
+  | { do: "split"; parts: { category: string; cents: number }[] }
+  | { do: "spread"; months: number }
+  | { do: "undo"; id: string };
+
+export type DetailProps = Status & {
+  /** Null while loading, or when there is nothing to show. */
+  detail: Detail | null;
   categories: Category[];
-  parts: Part[];
-  spread: Record<number, { month: string; cents: number }[]>;
+  knownTags: string[];
   onClose: () => void;
   previous?: () => void;
   next?: () => void;
   onLink: (id: string) => void;
-  onUndo: (id: string) => void;
-  onSave: (f: Fields) => void;
-  onRule: (f: Fields) => void;
-  onSplit: (parts: Part[]) => void;
-  onSpread: (months: number) => void;
-  resolve: (part: Part) => number | null;
+  onBills: () => void;
+  onUndo: () => void;
+  onAction: (action: Action) => void;
 };
+
+const tabs = ["Details", "Split", "Spread", "History"] as const;
+type Tab = (typeof tabs)[number];
+
+/** Keys that jump to a field, by the `data-key` around it. */
+const fields = ["c", "t", "n"];
+
 export function TransactionDrawer(p: DetailProps) {
+  const body = useRef<HTMLDivElement>(null);
+  const [tab, show] = useState<Tab>("Details");
+  const d = p.detail;
+  const id = d?.txn.id;
+
+  // A new row, or a finished field, hands the keys back to the drawer.
+  const rest = () => body.current?.focus({ preventScroll: true });
+  useEffect(() => {
+    const at = document.activeElement;
+    if (id && (!body.current?.contains(at) || at?.matches(":disabled"))) rest();
+  }, [id]);
+  // A button that removes itself would otherwise drop them on the floor.
+  useEffect(() => {
+    if (document.activeElement === document.body) rest();
+  });
+
+  const jump = (key: string) => {
+    show("Details");
+    requestAnimationFrame(() =>
+      body.current
+        ?.querySelector<HTMLElement>(
+          `[data-key="${key}"] :is(input, [role="combobox"])`,
+        )
+        ?.focus(),
+    );
+  };
+
+  function keys(event: React.KeyboardEvent) {
+    const target = event.target as HTMLElement;
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // The drawer is a dialog, so ask about what is inside it.
+    if (
+      event.defaultPrevented ||
+      target.closest('input, [role="combobox"], [role="listbox"]')
+    )
+      return;
+    const press = (run: (() => void) | undefined) => {
+      event.preventDefault();
+      run?.();
+    };
+    if (key === "j") return press(p.next);
+    if (key === "k") return press(p.previous);
+    if (!d || event.repeat) return;
+    if (key === "z") return press(p.onUndo);
+    if (fields.includes(key)) return press(() => jump(key));
+    if (key === "x") return press(() => p.onAction({ do: "exclude" }));
+    if (d.txn.question && (key === "o" || key === "s"))
+      return press(() => p.onAction({ do: "answer", spending: key === "s" }));
+    if (
+      key === "enter" &&
+      !d.reviewed &&
+      !d.txn.question &&
+      !target.closest("button, a")
+    )
+      return press(() => p.onAction({ do: "reviewed", value: true }));
+  }
+
   return (
     <Drawer
       open
       onOpenChange={(open) => {
         if (!open) p.onClose();
       }}
-      title={p.status === "ready" ? p.txn.merchant : "Transaction"}
-      description={p.txn.account}
+      title={d?.txn.merchant ?? "Transaction"}
+      description={d && `${fullDate(d.txn.date)} · ${d.txn.account}`}
+      initialFocus={body}
     >
-      <Content
-        {...p}
-        empty="This transaction is no longer here"
-        action={<Button onClick={p.onClose}>Back to ledger</Button>}
+      <div
+        ref={body}
+        tabIndex={-1}
+        onKeyDown={keys}
+        data-detail={id}
+        className={stack + " outline-none"}
       >
-        <Editor key={p.txn.id} {...p} />
-      </Content>
+        {p.status === "failed" ? (
+          <ErrorState title="Couldn’t load this one" onRetry={p.retry}>
+            Your data is safe. Check your connection and try again.
+          </ErrorState>
+        ) : p.status === "empty" ? (
+          <EmptyState
+            title="This transaction isn’t here"
+            actions={<Button onClick={p.onClose}>Back to the list</Button>}
+          >
+            The bank may have replaced it.
+          </EmptyState>
+        ) : (
+          <>
+            <div className="flex min-h-12 items-center justify-between gap-3">
+              {d ? (
+                <MoneyAmount
+                  cents={d.txn.amountCents}
+                  kind="flow"
+                  neutral={d.txn.transfer}
+                  size="large"
+                />
+              ) : (
+                <Skeleton className="h-10 w-36" />
+              )}
+              <div className="flex shrink-0 gap-1">
+                <IconButton
+                  label="Previous transaction"
+                  disabled={!p.previous}
+                  onClick={p.previous}
+                  className="disabled:opacity-35"
+                >
+                  <ChevronLeftIcon />
+                </IconButton>
+                <IconButton
+                  label="Next transaction"
+                  disabled={!p.next}
+                  onClick={p.next}
+                  className="disabled:opacity-35"
+                >
+                  <ChevronRightIcon />
+                </IconButton>
+              </div>
+            </div>
+            {d ? (
+              <>
+                <States txn={d.txn} />
+                {d.txn.needsReview && <Question d={d} act={p.onAction} />}
+                <SegmentedControl
+                  label="Transaction tools"
+                  value={tab}
+                  onChange={show}
+                  options={tabs.map((t) => ({ label: t, value: t }))}
+                  className="flex"
+                />
+                {/* Keyed, so that drafts never cross from one row to another. */}
+                <div key={d.txn.id} className={stack}>
+                  {tab === "Details" && <Details {...p} d={d} rest={rest} />}
+                  {tab === "Split" && <Split {...p} d={d} />}
+                  {tab === "Spread" && <Spread {...p} d={d} />}
+                  {tab === "History" && <History {...p} d={d} />}
+                </div>
+                <KeyHints
+                  className="pt-2"
+                  hints={[
+                    { keys: ["J", "K"], action: "next, previous" },
+                    { keys: ["C"], action: "category" },
+                    { keys: ["T"], action: "tag" },
+                    { keys: ["N"], action: "note" },
+                    { keys: ["X"], action: "leave out" },
+                    { keys: ["Z"], action: "undo" },
+                  ]}
+                />
+              </>
+            ) : (
+              <div className={stack} role="status" aria-label="Loading">
+                <Skeleton className="h-12" />
+                {Array.from({ length: 5 }, (_, i) => (
+                  <Skeleton key={i} className="h-16" />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </Drawer>
   );
 }
-function Editor(p: DetailProps) {
-  const [tab, set] = useState("Details");
-  const [f, edit] = useState(p.fields);
-  const blank = { category: f.category, text: "", percent: false };
-  const [parts, split] = useState(p.parts.length ? p.parts : [blank, blank]);
-  const [months, spread] = useState("3");
-  const total = Math.abs(p.txn.amountCents);
-  const amounts = parts.map((part) =>
-    part.percent ? p.resolve(part) : parseCents(part.text),
-  );
-  const left = total - amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
-  const options = p.categories.map((c) => ({ value: c.id, label: c.name }));
+
+function States({ txn }: { txn: Txn }) {
+  const states = [
+    txn.pending && "Pending",
+    txn.needsReview && "To review",
+    txn.transfer && "Transfer",
+    txn.refund && "Refund",
+    txn.income && "Income",
+    txn.excluded && "Left out of totals",
+    txn.splits && "Split",
+    txn.spreadMonths && `Spread over ${txn.spreadMonths} months`,
+    txn.currency,
+  ].filter((s): s is string => !!s);
+  return states.length ? (
+    <div className="flex flex-wrap gap-1.5">
+      {states.map((s) => (
+        <Tag key={s} tone={s === "To review" ? "accent" : "neutral"}>
+          {s}
+        </Tag>
+      ))}
+    </div>
+  ) : null;
+}
+
+/** The same question the review queue asks, answered in place. */
+function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
+  if (!d.txn.question)
+    return (
+      <Button
+        variant="primary"
+        onClick={() => act({ do: "reviewed", value: true })}
+      >
+        Mark reviewed
+      </Button>
+    );
   return (
-    <div className={stack}>
-      <div className={row}>
-        <MoneyAmount
-          cents={p.txn.amountCents}
-          kind="flow"
-          neutral={p.txn.transfer}
-          size="large"
-        />
-        <div>
-          <Button size="sm" disabled={!p.previous} onClick={p.previous}>
-            Previous
-          </Button>{" "}
-          <Button size="sm" disabled={!p.next} onClick={p.next}>
-            Next
-          </Button>
-        </div>
+    <div className="grid gap-2 rounded-panel bg-accent-wash p-3">
+      <p className="font-medium">
+        Is this spending, or money moving between your own accounts?
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button onClick={() => act({ do: "answer", spending: false })}>
+          Own account
+        </Button>
+        <Button onClick={() => act({ do: "answer", spending: true })}>
+          Spending
+        </Button>
       </div>
-      <div className={meta + " break-words"}>
-        {p.bankText}
-        <br />
-        {shortDate(p.txn.date)} ·{" "}
-        {p.posted ? "Posted " + shortDate(p.posted) : "Pending"} · {p.source}
-      </div>
-      <SegmentedControl
-        label="Transaction tools"
-        value={tab}
-        onChange={set}
-        options={["Details", "Split", "Spread", "History"].map((label) => ({
-          label,
-          value: label,
-        }))}
+    </div>
+  );
+}
+
+/** A text field that saves when you leave it or press Enter. */
+function Commit({
+  value,
+  onCommit,
+  done,
+  ...props
+}: Omit<ComponentProps<typeof TextField>, "value" | "onChange"> & {
+  value: string;
+  onCommit: (value: string) => void;
+  done: () => void;
+}) {
+  const [draft, type] = useState<string>();
+  const latest = useRef({ draft, value, onCommit });
+  latest.current = { draft, value, onCommit };
+  const commit = () => {
+    const { draft, value, onCommit } = latest.current;
+    if (draft === undefined) return;
+    latest.current.draft = undefined;
+    type(undefined);
+    if (draft.trim() !== value) onCommit(draft.trim());
+  };
+  // Closing the drawer, or stepping on, keeps what was typed.
+  useEffect(() => commit, []);
+  return (
+    <TextField
+      {...props}
+      value={draft ?? value}
+      autoComplete="off"
+      onChange={(e) => type(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        commit();
+        done();
+      }}
+    />
+  );
+}
+
+/** A quiet line under a field: where the value came from, and the way back. */
+function Under({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mt-3 flex flex-wrap items-center justify-between gap-x-3 text-small text-ink-3">
+      {children}
+    </div>
+  );
+}
+
+const linkButton = "-mr-3";
+
+function Details(p: DetailProps & { d: Detail; rest: () => void }) {
+  const { d, onAction: act } = p;
+  const kinds = [
+    { value: "regular", label: "Spending" },
+    { value: "income", label: "Income" },
+    { value: "transfer", label: "Transfer" },
+    ...(d.kind === "refund" ? [{ value: "refund", label: "Refund" }] : []),
+  ];
+  return (
+    <>
+      <Commit
+        label="Merchant"
+        value={d.txn.merchant}
+        done={p.rest}
+        onCommit={(value) => value && act({ do: "merchant", value })}
       />
-      {tab === "Details" && (
-        <>
-          <TextField
-            label="Merchant"
-            value={f.merchant}
-            onChange={(e) => edit({ ...f, merchant: e.target.value })}
-          />
-          <Select
-            label="Category"
-            value={f.category}
-            options={[{ value: "", label: "Uncategorised" }, ...options]}
-            onChange={(category) => edit({ ...f, category })}
-          />
-          <Select
-            label="Type"
-            value={f.type}
-            options={["Spending", "Income", "Refund", "Transfer"].map(
-              (value) => ({ value, label: value }),
-            )}
-            onChange={(type) => edit({ ...f, type })}
-          />
-          {(["tags", "note"] as const).map((k) => (
-            <TextField
-              key={k}
-              label={k === "tags" ? "Tags" : "Note"}
-              value={f[k]}
-              onChange={(e) => edit({ ...f, [k]: e.target.value })}
-            />
-          ))}
-          <div className={row}>
-            <Checkbox
-              label="Excluded"
-              checked={f.excluded}
-              onChange={(excluded) => edit({ ...f, excluded })}
-            />
-            <Checkbox
-              label="Reviewed"
-              checked={f.reviewed}
-              onChange={(reviewed) => edit({ ...f, reviewed })}
-            />
-          </div>
-          {p.links.map((l) => (
-            <Button key={l.id} onClick={() => p.onLink(l.id)}>
-              {l.label}
-            </Button>
-          ))}
-          <Button variant="primary" onClick={() => p.onSave(f)}>
-            Save changes
-          </Button>
-          <Button variant="quiet" onClick={() => p.onRule(f)}>
-            Always do this for this merchant
-          </Button>
-        </>
-      )}
-      {tab === "Split" && (
-        <>
-          <div
-            role="status"
-            className={row + " sticky top-0 z-10 bg-raised py-3"}
-          >
-            {left < 0 ? "Over by" : "Left to assign"}
-            <MoneyAmount cents={Math.abs(left)} size="figure" />
-          </div>
-          {parts.map((part, i) => {
-            const update = (change: Partial<Part>) =>
-              split(
-                parts.map((item, j) =>
-                  i === j ? { ...item, ...change } : item,
-                ),
-              );
-            return (
-              <div key={i} className="grid gap-2 border-t border-line pt-3">
-                <Select
-                  label={"Part " + (i + 1)}
-                  value={part.category}
-                  options={options}
-                  onChange={(category) => update({ category })}
-                />
-                <div className="flex items-end gap-2">
-                  <TextField
-                    inputMode="decimal"
-                    label={part.percent ? "Percentage" : "Amount"}
-                    value={part.text}
-                    onChange={(e) => update({ text: e.target.value })}
-                  />
-                  <Button
-                    onClick={() => update({ percent: !part.percent, text: "" })}
-                  >
-                    {part.percent ? "Use $" : "Use %"}
-                  </Button>
-                </div>
-                <div className={row}>
-                  <Button
-                    size="sm"
-                    disabled={left + (amounts[i] ?? 0) <= 0}
-                    onClick={() =>
-                      update({
-                        percent: false,
-                        text: fieldText(left + (amounts[i] ?? 0)),
-                      })
-                    }
-                  >
-                    Assign rest
-                  </Button>
-                  {parts.length > 2 && (
-                    <Button
-                      size="sm"
-                      onClick={() => split(parts.filter((_, j) => j !== i))}
-                    >
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          <Button onClick={() => split([...parts, blank])}>Add part</Button>
+      {d.renamed && (
+        <Under>
+          <span>Renamed by you</span>
           <Button
-            variant="primary"
-            disabled={
-              left !== 0 ||
-              amounts.some((n) => !n) ||
-              parts.some((a) => !a.category)
-            }
-            onClick={() => p.onSplit(parts)}
+            size="sm"
+            variant="quiet"
+            className={linkButton}
+            onClick={() => act({ do: "merchant", value: null })}
           >
-            Save split
+            Use the bank’s name
           </Button>
-          <Button variant="quiet" onClick={() => p.onSplit([])}>
-            Restore original
-          </Button>
-        </>
+        </Under>
       )}
-      {tab === "Spread" && (
-        <>
-          <SegmentedControl
-            label="Months"
-            options={["3", "6", "12"].map((value) => ({
-              value,
-              label: value + " mo",
-            }))}
-            value={months}
-            onChange={spread}
-          />
-          {p.spread[Number(months)]?.map((m) => (
-            <div key={m.month} className={row}>
-              {m.month}
-              <MoneyAmount cents={m.cents} />
-            </div>
+      <div data-key="c">
+        <Select
+          label="Category"
+          value={d.categoryId}
+          options={[
+            ...(d.categoryId ? [] : [{ value: "", label: "Uncategorised" }]),
+            ...p.categories.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+          onChange={(value) => value && act({ do: "category", value })}
+        />
+      </div>
+      <Under>
+        <span>{d.txn.splits ? "Split into parts" : d.categoryFrom}</span>
+        {d.categoryChanged && !d.txn.splits && (
+          <Button
+            size="sm"
+            variant="quiet"
+            className={linkButton}
+            onClick={() => act({ do: "category", value: null })}
+          >
+            Use the bank’s category
+          </Button>
+        )}
+      </Under>
+      <Select
+        label="Type"
+        value={d.kind}
+        options={kinds}
+        onChange={(value) =>
+          value !== "refund" &&
+          value !== d.kind &&
+          act({ do: "kind", value: value as Exclude<Kind, "refund"> })
+        }
+      />
+      {d.kindChosen && (
+        <Under>
+          <span>Set by you</span>
+          <Button
+            size="sm"
+            variant="quiet"
+            className={linkButton}
+            onClick={() => act({ do: "kind", value: null })}
+          >
+            Work it out for me
+          </Button>
+        </Under>
+      )}
+      <div data-key="t" className="grid gap-2">
+        <Commit
+          label="Add a tag"
+          value=""
+          list="known-tags"
+          done={p.rest}
+          onCommit={(value) => {
+            const has = d.tags.some(
+              (t) => t.toLowerCase() === value.toLowerCase(),
+            );
+            if (value && !has) act({ do: "tag", value });
+          }}
+        />
+        <datalist id="known-tags">
+          {p.knownTags
+            .filter((t) => !d.tags.includes(t))
+            .map((t) => (
+              <option key={t} value={t} />
+            ))}
+        </datalist>
+        {d.tags.length > 0 && (
+          <ul aria-label="Tags" className="flex flex-wrap gap-2">
+            {d.tags.map((tag) => (
+              <li key={tag}>
+                <Button
+                  size="sm"
+                  aria-label={`Remove tag ${tag}`}
+                  onClick={() => act({ do: "tag", value: tag })}
+                >
+                  {tag}
+                  <CloseIcon className="size-4 text-ink-3" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div data-key="n">
+        <Commit
+          label="Note"
+          value={d.txn.note ?? ""}
+          done={p.rest}
+          onCommit={(value) => act({ do: "note", value })}
+        />
+      </div>
+      <div className="flex flex-wrap gap-x-6">
+        <Checkbox
+          label="Leave out of totals"
+          checked={!!d.txn.excluded}
+          onChange={() => act({ do: "exclude" })}
+        />
+        <Checkbox
+          label="Reviewed"
+          checked={d.reviewed}
+          onChange={(value) => act({ do: "reviewed", value })}
+        />
+      </div>
+      {(d.links.length > 0 || d.bill) && (
+        <ul className="divide-y divide-line border-y border-line">
+          {d.links.map((link) => (
+            <li key={link.id}>
+              <button
+                type="button"
+                onClick={() => p.onLink(link.id)}
+                className="flex min-h-14 w-full items-center justify-between gap-3 text-left hover:bg-hover"
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium">{link.label}</span>
+                  <span className={meta + " block break-words"}>
+                    {link.detail}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <MoneyAmount cents={link.cents} kind="flow" />
+                  <ChevronRightIcon className="text-ink-3" />
+                </span>
+              </button>
+            </li>
           ))}
-          <Button variant="primary" onClick={() => p.onSpread(Number(months))}>
-            Save spread
-          </Button>
-        </>
+          {d.bill && (
+            <li>
+              <button
+                type="button"
+                onClick={p.onBills}
+                className="flex min-h-14 w-full items-center justify-between gap-3 text-left hover:bg-hover"
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium break-words">
+                    {d.bill.name}
+                  </span>
+                  <span className={meta + " block"}>{d.bill.detail}</span>
+                </span>
+                <ChevronRightIcon className="shrink-0 text-ink-3" />
+              </button>
+            </li>
+          )}
+        </ul>
       )}
-      {tab === "History" &&
-        (p.history.length ? (
-          p.history.map((h) => (
-            <div key={h.id} className={row}>
-              <div>
-                {h.label}
-                <p className={meta}>{h.when}</p>
-              </div>
-              <Button size="sm" onClick={() => p.onUndo(h.id)}>
-                Undo
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
+        <dt className="text-ink-3">Bank’s text</dt>
+        <dd className="min-w-0 break-words">{d.bankText}</dd>
+        <dt className="text-ink-3">Account</dt>
+        <dd className="min-w-0 break-words">{d.txn.account}</dd>
+        {d.boughtOn && (
+          <>
+            <dt className="text-ink-3">Bought</dt>
+            <dd>{fullDate(d.boughtOn)}</dd>
+          </>
+        )}
+        <dt className="text-ink-3">
+          {d.txn.pending ? "Pending since" : "Posted"}
+        </dt>
+        <dd>{fullDate(d.txn.date)}</dd>
+      </dl>
+    </>
+  );
+}
+
+function Split(p: DetailProps & { d: Detail }) {
+  const { d, onAction: act } = p;
+  const total = Math.abs(d.txn.amountCents);
+  const blank = { category: "", text: "", percent: false };
+  const saved = d.parts?.length ? d.parts : null;
+  const starting = saved ?? [{ ...blank, category: d.categoryId }, blank];
+  // Until something is typed, the parts are whatever is saved.
+  const [draft, split] = useState<Part[]>();
+  const parts = draft ?? starting;
+  const amounts = partCents(parts, total);
+  const left = total - amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const options = [
+    { value: "", label: "Uncategorised" },
+    ...p.categories.map((c) => ({ value: c.id, label: c.name })),
+  ];
+  const ready = left === 0 && amounts.every((n) => !!n);
+  if (!total) return <p className={meta}>There is nothing here to split.</p>;
+  if (d.parts === null)
+    return (
+      <>
+        <p className={meta}>
+          These parts pull in both directions, so they can’t be edited here.
+        </p>
+        <Button onClick={() => act({ do: "split", parts: [] })}>
+          Remove split
+        </Button>
+      </>
+    );
+  return (
+    <>
+      <div
+        role="status"
+        className={
+          row +
+          " sticky -top-1 z-10 rounded-control px-3 py-2 " +
+          (left < 0 ? "bg-over-wash" : ready ? "bg-good-wash" : "bg-sunken")
+        }
+      >
+        <span className="font-medium">
+          {left < 0 ? "Over by" : ready ? "All assigned" : "Left to assign"}
+        </span>
+        <MoneyAmount cents={Math.abs(left)} size="figure" />
+      </div>
+      {parts.map((part, i) => {
+        const update = (change: Partial<Part>) =>
+          split(
+            parts.map((item, j) => (i === j ? { ...item, ...change } : item)),
+          );
+        const rest = left + (amounts[i] ?? 0);
+        return (
+          <fieldset key={i} className="grid gap-2 border-t border-line pt-3">
+            <legend className="sr-only">Part {i + 1}</legend>
+            <Select
+              label={`Part ${i + 1} category`}
+              value={part.category}
+              options={options}
+              onChange={(category) => update({ category })}
+            />
+            <div className="flex items-end gap-2">
+              <TextField
+                inputMode="decimal"
+                autoComplete="off"
+                className="tabular"
+                label={part.percent ? "Percent" : "Amount"}
+                prefix={part.percent ? undefined : "$"}
+                value={part.text}
+                onChange={(e) => update({ text: e.target.value })}
+              />
+              <Button
+                aria-label={
+                  part.percent
+                    ? `Part ${i + 1} as an amount`
+                    : `Part ${i + 1} as a percentage`
+                }
+                onClick={() => update({ percent: !part.percent, text: "" })}
+              >
+                {part.percent ? "$" : "%"}
               </Button>
             </div>
-          ))
-        ) : (
-          <p>No changes yet.</p>
+            <div className={row}>
+              <span className={meta}>
+                {part.percent && amounts[i] != null && (
+                  <MoneyAmount cents={amounts[i]} />
+                )}
+              </span>
+              <span className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  disabled={left === 0 || rest <= 0}
+                  onClick={() =>
+                    update({ percent: false, text: fieldText(rest) })
+                  }
+                >
+                  The rest goes here
+                </Button>
+                {parts.length > 2 && (
+                  <IconButton
+                    label={`Remove part ${i + 1}`}
+                    onClick={() => split(parts.filter((_, j) => j !== i))}
+                  >
+                    <CloseIcon />
+                  </IconButton>
+                )}
+              </span>
+            </div>
+          </fieldset>
+        );
+      })}
+      <Button onClick={() => split([...parts, blank])}>Add a part</Button>
+      <Button
+        variant="primary"
+        disabled={!ready || !draft}
+        onClick={() => {
+          act({
+            do: "split",
+            parts: parts.map((part, i) => ({
+              category: part.category,
+              cents: amounts[i]! * Math.sign(d.txn.amountCents),
+            })),
+          });
+          split(undefined);
+        }}
+      >
+        Save split
+      </Button>
+      {saved && (
+        <Button
+          variant="quiet"
+          onClick={() => {
+            act({ do: "split", parts: [] });
+            split(undefined);
+          }}
+        >
+          Remove split
+        </Button>
+      )}
+    </>
+  );
+}
+
+function Spread(p: DetailProps & { d: Detail }) {
+  const { d } = p;
+  const now = d.txn.spreadMonths ?? 1;
+  const [choice, choose] = useState<string>();
+  const months = Number(choice ?? (now > 1 ? now : 3));
+  // Each part of a split is spread on its own, as the budgets count it.
+  const shares = (d.txn.splits ?? [d.txn]).map((part) =>
+    spreadAmount(part.amountCents, months),
+  );
+  const first = d.txn.date.slice(0, 7);
+  return (
+    <>
+      <p className={meta}>
+        Count this a little each month in budgets, instead of all at once.
+      </p>
+      <SegmentedControl
+        label="Months"
+        value={String(months)}
+        onChange={choose}
+        options={[1, 3, 6, 12].map((n) => ({
+          value: String(n),
+          label: n === 1 ? "Off" : `${n} months`,
+        }))}
+        className="flex"
+      />
+      <ul aria-label="What lands when" className="divide-y divide-line">
+        {Array.from({ length: months }, (_, i) => (
+          <li key={i} className="flex justify-between gap-3 py-2">
+            <span>{monthAndYear(addMonths(first, i))}</span>
+            <MoneyAmount
+              kind="flow"
+              neutral={d.txn.transfer}
+              cents={shares.reduce((sum, share) => sum + share[i]!, 0)}
+            />
+          </li>
         ))}
-    </div>
+      </ul>
+      {(months > 1 || now > 1) && (
+        <Button
+          variant="primary"
+          disabled={months === now}
+          onClick={() => p.onAction({ do: "spread", months })}
+        >
+          {months === 1
+            ? "Stop spreading"
+            : months === now
+              ? `Spread over ${months} months`
+              : `Spread it over ${months} months`}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function History(p: DetailProps & { d: Detail }) {
+  if (!p.d.history.length)
+    return (
+      <p className={meta}>No changes yet. It’s just as the bank sent it.</p>
+    );
+  return (
+    <ul aria-label="Changes" className="divide-y divide-line">
+      {p.d.history.map((change) => (
+        <li key={change.id} className="flex items-start gap-3 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="break-words">{change.label}</p>
+            <p className="text-small text-ink-3">
+              {change.when}
+              {change.shared && " · changed with other transactions"}
+            </p>
+          </div>
+          {change.undoable && (
+            <Button
+              size="sm"
+              aria-label={`${change.shared ? "Undo for all" : "Undo"}: ${change.label}`}
+              onClick={() => p.onAction({ do: "undo", id: change.id })}
+            >
+              {change.shared ? "Undo for all" : "Undo"}
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

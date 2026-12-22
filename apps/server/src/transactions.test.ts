@@ -767,3 +767,70 @@ test("needing review ends once a row is reviewed, and a row says it is split or 
     ctx.close();
   }
 });
+
+test("detail says when each change was made, what it shared, when it was bought and what was refunded", async () => {
+  let ids!: ReturnType<typeof seedLedger>;
+  const ctx = withApp({
+    seed(db) {
+      ids = seedLedger(db);
+    },
+  });
+  try {
+    const [first, second] = ctx.db
+      .prepare(
+        "SELECT id FROM transactions WHERE account_id=? ORDER BY date LIMIT 2",
+      )
+      .pluck()
+      .all(ids.checking) as string[];
+    const bulk = await ctx.app.request("/api/v1/transactions/bulk", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({ ids: [first, second], count: 2, reviewed: true }),
+    });
+    expect(bulk.status).toBe(200);
+    await ctx.app.request(`/api/v1/transactions/${first}`, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ notes: "Mine alone" }),
+    });
+    const connection = ctx.db
+      .prepare(
+        "INSERT INTO connections(environment) VALUES('mock') RETURNING id",
+      )
+      .pluck()
+      .get();
+    const raw = ctx.db
+      .prepare(
+        "INSERT INTO provider_transactions(connection_id,provider_id,payload) VALUES(?,'row',?) RETURNING id",
+      )
+      .pluck()
+      .get(connection, JSON.stringify({ authorized_date: "2026-03-01" }));
+    ctx.db
+      .prepare(
+        "INSERT INTO transaction_provider_links(transaction_id,provider_transaction_id) VALUES(?,?)",
+      )
+      .run(first, raw);
+    ctx.db
+      .prepare("UPDATE transactions SET refund_of=? WHERE id=?")
+      .run(first, second);
+    const detail = await (
+      await ctx.app.request(`/api/v1/transactions/${first}`, {
+        headers: headers(),
+      })
+    ).json();
+    expect(detail.authorizedDate).toBe("2026-03-01");
+    expect(detail.refunds).toEqual([{ id: second }]);
+    expect(
+      detail.history.map((h: { field: string; shared: boolean }) => [
+        h.field,
+        h.shared,
+      ]),
+    ).toEqual([
+      ["reviewed", true],
+      ["notes", false],
+    ]);
+    expect(new Date(detail.history[0].at).getTime()).toBeGreaterThan(0);
+  } finally {
+    ctx.close();
+  }
+});

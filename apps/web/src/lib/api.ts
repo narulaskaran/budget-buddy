@@ -40,6 +40,8 @@ export const keys = {
   accounts: ["accounts"],
   tags: ["tags"],
   transactions: ["transactions"],
+  details: ["transactions", "one"],
+  detail: (id: string) => ["transactions", "one", id],
   lists: ["transactions", "list"],
   list: (query: object) => ["transactions", "list", query],
   totals: ["transactions", "totals"],

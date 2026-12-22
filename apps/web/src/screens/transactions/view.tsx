@@ -73,6 +73,8 @@ export type TransactionsProps = Status & {
   virtual?: Virtual;
   onQuery: (q: Query) => void;
   onOpen: (t: Txn) => void;
+  /** The row whose detail is open, kept in view. */
+  openId?: string;
   onUndo: () => void;
   /** `value` is a category id, a tag name or the note. */
   onEdit: (ids: string[] | "all", edit: Edit, value?: string) => void;
@@ -384,7 +386,7 @@ export function Transactions(p: TransactionsProps) {
                       : { top: 160, bottom: 8 },
                 }
               }
-              selectedId={query.review && !selection ? current?.id : undefined}
+              selectedId={query.review && !selection ? current?.id : p.openId}
               onSelect={p.onOpen}
               action={
                 selection

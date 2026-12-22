@@ -212,9 +212,13 @@ const TransactionDetail = z
         amountCents: z.number().int(),
       })
       .nullable(),
+    authorizedDate: z.string().nullable(),
+    refunds: z.array(z.object({ id: z.string() })),
     history: z.array(
       z.object({
         batchId: z.string(),
+        at: z.string(),
+        shared: z.boolean(),
         actor: z.string(),
         entity: z.string(),
         rowId: z.string(),
