@@ -189,6 +189,16 @@ function check(db: Db, r: Random) {
       );
   }
 
+  // Cash flow compares with the cash flow of that earlier range.
+  for (const compare of ["previous-period", "last-year"]) {
+    const { previous } = flow(db, { ...base, compare });
+    const then = flow(db, { ...base, range: previous!.range });
+    assert.deepEqual(
+      [previous!.incomeCents, previous!.spendingCents],
+      [then.incomeCents, then.spendingCents],
+    );
+  }
+
   // What is compared with is the same query over the earlier range.
   for (const compare of ["previous-period", "last-year"]) {
     const by = r.pick(["category", "month", "week", "day", "tag"]);
@@ -402,6 +412,17 @@ test("relative ranges and the ranges they are compared with", () => {
       r("2026-01-01", "2026-03-31"),
       r("2025-10-01", "2025-12-31"),
     ]);
+    // A month so far meets the same days of the month before.
+    const soFar = query(db, {
+      range: r("2026-03-01", "2026-03-18"),
+      compare: "previous-period",
+    });
+    expect(soFar.previousRange).toEqual(r("2026-02-01", "2026-02-18"));
+    const year = query(db, {
+      range: r("2025-04-01", "2026-03-30"),
+      compare: "previous-period",
+    });
+    expect(year.previousRange).toEqual(r("2024-04-01", "2025-03-30"));
     expect(at(1, "month", "last-year")).toEqual([
       r("2026-03-01", "2026-03-31"),
       r("2025-03-01", "2025-03-31"),

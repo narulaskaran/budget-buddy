@@ -62,7 +62,11 @@ const Request = z
           "date defaults to budget. average is monthly spending. Groups by date are in date order and include empty periods.",
       }),
     z
-      .object({ kind: z.literal("cash-flow"), ...scope })
+      .object({
+        kind: z.literal("cash-flow"),
+        ...scope,
+        compare: z.enum(COMPARISONS).optional(),
+      })
       .strict()
       .openapi("AnalyticsCashFlowRequest", {
         description: "date defaults to cash.",
@@ -118,6 +122,10 @@ const CashFlow = z
     incomeCents: cents,
     spendingCents: cents,
     leftCents: cents,
+    previous: z
+      .object({ range: RangeOut, incomeCents: cents, spendingCents: cents })
+      .optional(),
+    firstDate: date.nullable(),
     nodes: z.array(
       z.object({
         id: z.string(),

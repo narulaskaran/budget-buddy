@@ -52,6 +52,18 @@ const transaction = createRoute({
   staticData: { title: "Transaction" },
 });
 
+// The dates, the switches and the categories compared are all in the address.
+const cashFlow = createRoute({
+  getParentRoute: () => root,
+  path: "/cash-flow",
+  component: lazyRouteComponent(() => import("@/screens/cash-flow/screen")),
+  staticData: { title: "Cash flow" },
+  validateSearch: (search: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(search).map(([key, value]) => [key, String(value)]),
+    ),
+});
+
 // The month's filter is in the address; a bill and the add form have addresses
 // of their own, drawn over the list so that it keeps its place.
 const recurring = createRoute({
@@ -113,7 +125,7 @@ const routeTree = root.addChildren([
       accounts().then((mod) => ({ default: mod.AccountScreen })),
     ),
   ),
-  page("/cash-flow", "Cash flow", screen("CashFlowScreen")),
+  cashFlow,
   page("/dashboards", "Dashboards", screen("DashboardsScreen")),
   page(
     "/rules",

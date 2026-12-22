@@ -69,6 +69,8 @@ type Scope = {
   date: DateBasis;
   filter: Filter;
   includeExcluded: boolean;
+  /** "The last 10 days" is compared by days, whatever day it starts on. */
+  byDays?: boolean;
 };
 export type Query = Scope & {
   measure: Measure;
@@ -119,6 +121,10 @@ export type CashFlow = {
   incomeCents: number;
   spendingCents: number;
   leftCents: number;
+  /** The same totals over the period before, when asked for. */
+  previous?: { range: DateRange; incomeCents: number; spendingCents: number };
+  /** The day the ledger starts: earlier dates have nothing to compare. */
+  firstDate: string | null;
   nodes: FlowNode[];
   links: FlowLink[];
   unpaired: { outCents: number; inCents: number };
@@ -204,9 +210,17 @@ export function analyze(
       return read(() => runQuery(db, query));
     }
     case "cash-flow": {
-      known(raw, ["kind", "range", "date", "filters", "includeExcluded"]);
+      known(raw, [
+        "kind",
+        "range",
+        "date",
+        "filters",
+        "includeExcluded",
+        "compare",
+      ]);
       const scope = parseScope(raw, today, "cash");
-      return read(() => cashFlow(db, scope));
+      const compare = parseCompare(raw.compare, scope.range);
+      return read(() => cashFlow(db, scope, compare));
     }
     case "overview":
       known(raw, ["kind"]);
@@ -315,6 +329,9 @@ function parseScope(
     throw new FilterError("includeExcluded", "Enter true or false.");
   return {
     range: parseRange(raw.range, today),
+    byDays: ["day", "week"].includes(
+      (raw.range as { unit?: string }).unit ?? "",
+    ),
     date,
     filter: { ...filter, date },
     // Asking for excluded rows by filter includes them unless opted out.
@@ -323,6 +340,17 @@ function parseScope(
         ? filter.excluded === true || filter.notExcluded === false
         : raw.includeExcluded,
   };
+}
+
+function parseCompare(value: unknown, range: DateRange) {
+  const compare =
+    value === undefined ? undefined : oneOf(value, COMPARISONS, "compare");
+  if (compare === "last-year" && range.to >= shift(range.from, { months: 12 }))
+    throw new FilterError(
+      "compare",
+      "Compare with last year needs a range of a year or less.",
+    );
+  return compare;
 }
 
 export function parseQuery(input: unknown, today: string): Query {
@@ -359,18 +387,7 @@ export function parseQuery(input: unknown, today: string): Query {
       throw new FilterError("range.from", "That range has not started.");
     if (scope.range.to > end) scope.range = { ...scope.range, to: end };
   }
-  const compare =
-    raw.compare === undefined
-      ? undefined
-      : oneOf(raw.compare, COMPARISONS, "compare");
-  if (
-    compare === "last-year" &&
-    scope.range.to >= shift(scope.range.from, { months: 12 })
-  )
-    throw new FilterError(
-      "compare",
-      "Compare with last year needs a range of a year or less.",
-    );
+  const compare = parseCompare(raw.compare, scope.range);
   const limit = raw.limit as number | undefined;
   if (limit !== undefined) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
@@ -407,13 +424,18 @@ function shift(date: string, by: Shift): string {
   return `${month}-${String(day).padStart(2, "0")}`;
 }
 
-function comparedRange(query: Query) {
+/**
+ * The range before. One that starts on the first of a month moves by whole
+ * months, so a month so far meets the same days of the last one, rent included.
+ */
+function comparedRange(query: Pick<Query, "range" | "compare" | "byDays">) {
   const { from, to } = query.range;
-  const whole = from.endsWith("-01") && to === monthEnd(to.slice(0, 7));
+  const monthly = !query.byDays && from.endsWith("-01");
+  const whole = monthly && to === monthEnd(to.slice(0, 7));
   const by: Shift =
     query.compare === "last-year"
       ? { months: -12 }
-      : whole
+      : monthly
         ? {
             months: -(
               (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
@@ -791,7 +813,11 @@ function incomeAndSpending(result: QueryResult) {
   };
 }
 
-export function cashFlow(db: Db, scope: Scope): CashFlow {
+export function cashFlow(
+  db: Db,
+  scope: Scope,
+  compare?: Query["compare"],
+): CashFlow {
   const result = flows(db, scope);
   const { incomeCents, spendingCents, income, spending } =
     incomeAndSpending(result);
@@ -859,6 +885,9 @@ export function cashFlow(db: Db, scope: Scope): CashFlow {
   const into = total(links.filter((l) => l.target === hub).map((l) => l.cents));
   if (into > 0) addNode(hub, "total", "Money in", null, into);
 
+  const before = compare && comparedRange({ ...scope, compare }).range;
+  const then =
+    before && incomeAndSpending(flows(db, { ...scope, range: before }));
   const column = scope.date === "budget" ? "l.budget_date" : "l.cash_date";
   const where = filterSql(scope.filter);
   return {
@@ -868,6 +897,14 @@ export function cashFlow(db: Db, scope: Scope): CashFlow {
     incomeCents,
     spendingCents,
     leftCents: left,
+    ...(then && {
+      previous: {
+        range: before,
+        incomeCents: then.incomeCents,
+        spendingCents: then.spendingCents,
+      },
+    }),
+    firstDate: firstDate(db) ?? null,
     nodes,
     links,
     unpaired: unansweredTotals(db, {

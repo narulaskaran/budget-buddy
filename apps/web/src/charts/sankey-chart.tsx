@@ -5,9 +5,17 @@ import { escapeHtml, slot, type ChartTheme } from "./theme.ts";
 
 export interface FlowNode {
   name: string;
+  /** What links call it, where names can repeat. */
+  id?: string;
+  /** The id of the node whose colour it shares: a category in its group. */
+  within?: string;
   /** Not a category (income, what is left): drawn grey. */
   neutral?: boolean;
+  /** Drawn under the rest, where its flow crosses nothing. */
+  last?: boolean;
 }
+const idOf = (n: FlowNode) => n.id ?? n.name;
+
 export interface FlowLink {
   from: string;
   to: string;
@@ -26,7 +34,8 @@ export function SankeyChart({
   height = 340,
 }: {
   nodes: FlowNode[];
-  onPick?: (name: string, link?: FlowLink) => void;
+  /** The node's id, and the flow when that is what was chosen. */
+  onPick?: (id: string, link?: FlowLink) => void;
   links: FlowLink[];
   summary: string;
   height?: number;
@@ -35,13 +44,15 @@ export function SankeyChart({
   const used = new Set(links.flatMap((l) => [l.from, l.to]));
   // Grey is only known to stay apart from the first colour, so it goes first.
   const nodes = [
-    ...all.filter((n) => n.neutral && used.has(n.name)),
-    ...all.filter((n) => !n.neutral && used.has(n.name)),
+    ...all.filter((n) => n.neutral && !n.last && used.has(idOf(n))),
+    ...all.filter((n) => !n.neutral && used.has(idOf(n))),
+    ...all.filter((n) => n.neutral && n.last && used.has(idOf(n))),
   ];
+  const nameOf = (id: string) => nodes.find((n) => idOf(n) === id)?.name ?? id;
   const totalOf = useCallback(
-    (name: string) => {
+    (id: string) => {
       const sum = (key: "from" | "to") =>
-        links.reduce((n, l) => (l[key] === name ? n + l.cents : n), 0);
+        links.reduce((n, l) => (l[key] === id ? n + l.cents : n), 0);
       return Math.max(sum("from"), sum("to"));
     },
     [flows],
@@ -53,11 +64,20 @@ export function SankeyChart({
       const longest = Math.max(
         ...nodes.map(
           (n) =>
-            `${n.name} ${formatMoney(totalOf(n.name), "balance", "auto")}`
+            `${n.name} ${formatMoney(totalOf(idOf(n)), "balance", "auto")}`
               .length,
         ),
       );
       const labelRoom = Math.min(width * 0.55, longest * 6.6 + 12);
+      const coloured = nodes.filter((n) => !n.neutral && !n.within);
+      const colourOf = (n: FlowNode) =>
+        n.neutral
+          ? t.color("other")
+          : t.color(
+              slot(
+                coloured.findIndex((m) => idOf(m) === (n.within ?? idOf(n))),
+              ),
+            );
       return {
         ...t.base,
         tooltip: {
@@ -66,11 +86,16 @@ export function SankeyChart({
           formatter: (p: {
             dataType: string;
             name: string;
-            data: { source: string; target: string; value: number };
+            data: {
+              id: string;
+              source: string;
+              target: string;
+              value: number;
+            };
           }) =>
             p.dataType === "edge"
-              ? `${escapeHtml(p.data.source)} → ${escapeHtml(p.data.target)}<br><b>${formatMoney(p.data.value)}</b>`
-              : `${escapeHtml(p.name)}<br><b>${formatMoney(totalOf(p.name))}</b>`,
+              ? `${escapeHtml(nameOf(p.data.source))} → ${escapeHtml(nameOf(p.data.target))}<br><b>${formatMoney(p.data.value)}</b>`
+              : `${escapeHtml(p.name)}<br><b>${formatMoney(totalOf(p.data.id))}</b>`,
         },
         series: [
           {
@@ -86,11 +111,10 @@ export function SankeyChart({
             // Keep the order given: it decides which colours are neighbours.
             layoutIterations: 0,
             data: nodes.map((n) => ({
+              id: idOf(n),
               name: n.name,
               itemStyle: {
-                color: n.neutral
-                  ? t.color("other")
-                  : t.color(slot(nodes.filter((m) => !m.neutral).indexOf(n))),
+                color: colourOf(n),
                 borderWidth: 0,
                 borderRadius: 3,
               },
@@ -106,8 +130,8 @@ export function SankeyChart({
               fontFamily: t.font,
               fontSize: 12,
               // One line each, so thin flows never stack their names.
-              formatter: (p: { name: string }) =>
-                `{n|${p.name}} {v|${formatMoney(totalOf(p.name), "balance", "auto")}}`,
+              formatter: (p: { name: string; data: { id: string } }) =>
+                `{n|${p.name}} {v|${formatMoney(totalOf(p.data.id), "balance", "auto")}}`,
               rich: {
                 n: {
                   color: t.ink,
@@ -127,8 +151,8 @@ export function SankeyChart({
   return (
     <Chart
       kind="sankey"
-      onPoint={(name, index) =>
-        onPick?.(name, index === undefined ? undefined : links[index])
+      onPoint={(name, index, id) =>
+        onPick?.(id ?? name, index === undefined ? undefined : links[index])
       }
       empty={
         links.length === 0
@@ -140,7 +164,10 @@ export function SankeyChart({
       option={option}
       data={{
         columns: ["From and to", "Amount"],
-        rows: links.map((l) => [`${l.from} → ${l.to}`, formatMoney(l.cents)]),
+        rows: links.map((l) => [
+          `${nameOf(l.from)} → ${nameOf(l.to)}`,
+          formatMoney(l.cents),
+        ]),
       }}
     />
   );
