@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -116,8 +123,9 @@ export function Chart({
     };
   }, [attempt, empty]);
 
-  // Redraw on new data or a theme change. A theme change must be instant.
-  useEffect(() => {
+  // Redraw on new data or a theme change. A theme change must be instant, and
+  // in the same frame as the page around it.
+  useLayoutEffect(() => {
     redraw.current?.(drawnTheme.current === theme);
     drawnTheme.current = theme;
   }, [option, theme]);

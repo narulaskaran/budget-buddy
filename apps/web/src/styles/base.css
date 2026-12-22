@@ -110,6 +110,12 @@
   button:disabled {
     cursor: not-allowed;
   }
+  /* Set for the moment the theme changes (see theme/theme.ts). */
+  [data-switching] *,
+  [data-switching] *::before,
+  [data-switching] *::after {
+    transition: none !important;
+  }
   ::selection {
     background: var(--accent);
     color: var(--on-accent);

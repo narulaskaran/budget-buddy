@@ -19,8 +19,17 @@ export const currentTheme = (): Theme =>
 function apply(choice: ThemeChoice) {
   const dark = choice === "dark" || (choice === "system" && media().matches);
   const root = document.documentElement;
+  const theme = dark ? "dark" : "light";
+  // Everything changes at once: a hundred colours easing in would repaint the
+  // page for every frame of it. Transitions come back after the next paint.
+  if (root.dataset.theme !== theme) {
+    root.dataset.switching = "";
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => delete root.dataset.switching),
+    );
+  }
   root.dataset.themeChoice = choice;
-  root.dataset.theme = dark ? "dark" : "light";
+  root.dataset.theme = theme;
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", dark ? "#090f1f" : "#f4f6fb");
@@ -37,10 +46,14 @@ export function setTheme(choice: ThemeChoice) {
   apply(choice);
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
+/**
+ * The device and other tabs are followed once, however many parts of the page
+ * read the theme.
+ */
+let unfollow: (() => void) | undefined;
+function follow() {
   const query = media();
-  const follow = () => apply(currentChoice());
+  const system = () => apply(currentChoice());
   const stored = (event: StorageEvent) => {
     if (event.key === KEY)
       apply(
@@ -49,12 +62,22 @@ function subscribe(listener: () => void) {
           : "system",
       );
   };
-  query.addEventListener("change", follow);
+  query.addEventListener("change", system);
   window.addEventListener("storage", stored);
   return () => {
-    listeners.delete(listener);
-    query.removeEventListener("change", follow);
+    query.removeEventListener("change", system);
     window.removeEventListener("storage", stored);
+  };
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  unfollow ??= follow();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size) return;
+    unfollow?.();
+    unfollow = undefined;
   };
 }
 
