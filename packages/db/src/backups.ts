@@ -34,6 +34,11 @@ export function retention(copies: readonly Copy[], now: Date) {
     weeks = new Set<number>();
   let upgrades = 0;
   const sorted = [...copies].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const firstOfDay = new Map(
+    sorted
+      .filter((copy) => !copy.damaged && !copy.upgrade)
+      .map((copy) => [localDay(copy.at), copy.name]),
+  );
   const decide = (copy: Copy): Kept | undefined => {
     // Made while the clock was ahead: it takes no one's place.
     if (copy.at.getTime() - now.getTime() > DAY) return "extra";
@@ -45,7 +50,11 @@ export function retention(copies: readonly Copy[], now: Date) {
       return ++upgrades <= KEEP.upgrades ? "upgrade" : undefined;
     const day = localDay(copy.at),
       week = Math.floor((day + 3) / 7);
-    if (days.has(day)) return;
+    // A copy made just after a mistake must not replace the one from before it.
+    if (days.has(day))
+      return localDay(now) - day <= 1 && firstOfDay.get(day) === copy.name
+        ? "extra"
+        : undefined;
     days.add(day);
     if (days.size <= KEEP.days) return "daily";
     if (weeks.size < KEEP.weeks && !weeks.has(week)) {

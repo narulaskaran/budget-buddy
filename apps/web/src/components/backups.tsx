@@ -64,7 +64,7 @@ const groups = [
   { kept: "daily", title: "The last seven days" },
   { kept: "weekly", title: "Earlier weeks" },
   { kept: "upgrade", title: "Before upgrades" },
-  { kept: "extra", title: "Set aside" },
+  { kept: "extra", title: "Also kept" },
 ] as const;
 
 function Copies({ items, now }: { items: BackupCopy[]; now: Date }) {

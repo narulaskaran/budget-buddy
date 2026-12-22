@@ -100,11 +100,13 @@ test.each([
   expect(result.copies).toHaveLength(daily.length + weekly.length);
 });
 
-test("several a day keep the newest one of each day", () => {
+test("several a day keep the newest, and the first of the last two days", () => {
   const result = run(range(1, 3), { every: [8, 13, 19] });
   expect(result.copies.map((copy) => copy.name)).toEqual([
     "1-19",
+    "2-8",
     "2-19",
+    "3-8",
     "3-19",
   ]);
 });
