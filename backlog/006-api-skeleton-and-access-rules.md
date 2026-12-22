@@ -1,11 +1,11 @@
 ---
 id: 6
 title: 'API skeleton, access rules, OpenAPI contract and typed client'
-state: active
+state: merged
 depends: [1, 4]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: gemini-4-neon
+commit: 81bcdf40fa537cc2530ffb465d2896a422fdd6ae
 ---
 
 ## Acceptance

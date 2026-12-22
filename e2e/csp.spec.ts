@@ -71,7 +71,7 @@ test("the sample overview charts keep the policy", async ({ page }) => {
   expect(await cspViolations(page)).toEqual([]);
 });
 
-test("the policy header is the one item 6 will send", async ({ page }) => {
+test("the server sends the expected policy header", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.headers()["content-security-policy"]).toBe(
     CONTENT_SECURITY_POLICY,

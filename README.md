@@ -15,6 +15,8 @@ Open [Budget Buddy](http://127.0.0.1:8420/) or [check health](http://127.0.0.1:8
 
 **There is no password. Anyone who reaches the port can use the app.** Keep the default IPv4 loopback binding. For trusted LAN or Tailscale access only, set `BIND_ADDRESS` in `.env` to the specific private IPv4 address. `0.0.0.0` publishes on every IPv4 interface. Change `PORT` to select another host port, then rerun Compose. Never expose this service through IPv6, public servers, port forwarding, public reverse proxies or Tailscale Funnel.
 
+The server accepts a `Host` of `localhost`, a private or Tailscale address, or an exact name in `ALLOWED_HOSTS`. If you put your own HTTPS reverse proxy in front, add that name to `ALLOWED_HOSTS` and set `APP_ORIGIN` to the browser origin, for example `https://budget.example`. The app does not trust `X-Forwarded-*` headers.
+
 Compose uses named volumes for `/data` and `/backups`. For bind mounts, set `DATA_VOLUME` and `BACKUP_VOLUME` to absolute directory paths in `.env` and make both writable by container UID 1000.
 
 ## Develop

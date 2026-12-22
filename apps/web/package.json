@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@base-ui/react": "1.10.0",
+    "@budget-buddy/api-client": "workspace:*",
     "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.171.0",
     "clsx": "2.1.1",

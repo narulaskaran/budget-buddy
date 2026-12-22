@@ -1,13 +1,15 @@
 import { serve } from "@hono/node-server";
-import { dirname, join } from "node:path";
-import { app } from "./app.ts";
-import { config, daily } from "./config.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { createApp } from "./app.ts";
+import { bindWarning, calendarToday, config, daily } from "./config.ts";
 import { start, restore, backup } from "@budget-buddy/db/storage";
 import { open } from "@budget-buddy/db/database";
 import { loadKey, checkCode, verifyKey } from "@budget-buddy/db/secrets";
 
 function main() {
-  const { port, hostname, paths } = config(process.env);
+  const settings = config(process.env);
+  const { port, hostname, paths } = settings;
   const [command = "serve", source] = process.argv.slice(2);
   if (command === "restore") {
     if (!source) throw Error("Supply the path to a backup file.");
@@ -40,13 +42,32 @@ function main() {
   if (command !== "serve")
     throw Error("Expected serve, key, start-fresh, backup or restore.");
   const store = start(paths);
-  if (process.env.BIND_ADDRESS === "0.0.0.0")
-    console.warn(
-      "Warning: published on all IPv4 interfaces without authentication.",
-    );
+  const warning = bindWarning(settings.bindAddress);
+  if (warning) console.warn(warning);
   const save = daily(store.daily);
   save();
   const timer = setInterval(save, 3600000);
+  const keyFile = join(dirname(paths.file), "secret.key");
+  const secrets = [
+    paths.secret,
+    process.env.PLAID_SECRET,
+    process.env.PLAID_CLIENT_ID,
+    existsSync(keyFile) ? readFileSync(keyFile, "utf8").trim() : "",
+  ].filter((value): value is string => Boolean(value));
+  const version = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
+  ).version as string;
+  const app = createApp({
+    db: store.db,
+    today: () => calendarToday(settings.timeZone),
+    allowedHosts: settings.allowedHosts,
+    appOrigin: settings.appOrigin,
+    version: version ?? "0.0.0",
+    dataMode: settings.dataMode,
+    plaidKeysSet: settings.plaidKeysSet,
+    secretKeySet: Boolean(paths.secret) || existsSync(keyFile),
+    secrets,
+  });
   const server = serve({ fetch: app.fetch, hostname, port });
   for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => {
