@@ -1,4 +1,3 @@
-import { defaultConfigPath } from "./config.ts";
 import { runCandidate } from "./candidate.ts";
 import { FactoryError, repoRoot } from "./gitutil.ts";
 import { classify, readWorkingItems, unmetDependencies } from "./items.ts";
@@ -13,7 +12,7 @@ type Parsed = {
 function usage(): string {
   return [
     "usage:",
-    "  node tools/factory/cli.ts status [--config <file>]",
+    "  node tools/factory/cli.ts status",
     "  node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--config <file>]",
     "  node tools/factory/cli.ts merge <commit> --item <n> --verifier <model> [--config <file>]",
   ].join("\n");
@@ -23,11 +22,7 @@ function parseArgs(argv: string[]): Parsed {
   const flags = new Map<string, string>();
   const positionals: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--") {
-      positionals.push(...argv.slice(i + 1));
-      break;
-    }
+    const arg = argv[i] ?? "";
     if (arg.startsWith("--")) {
       const eq = arg.indexOf("=");
       if (eq > 0) {
@@ -36,17 +31,15 @@ function parseArgs(argv: string[]): Parsed {
       }
       const key = arg.slice(2);
       const value = argv[i + 1];
-      if (!value || value.startsWith("--")) {
+      if (!value || value.startsWith("--"))
         throw new FactoryError(`missing value for --${key}`);
-      }
       flags.set(key, value);
       i++;
       continue;
     }
     positionals.push(arg);
   }
-  const command = positionals.shift() ?? "";
-  return { command, positionals, flags };
+  return { command: positionals.shift() ?? "", positionals, flags };
 }
 
 function requireFlag(flags: Map<string, string>, name: string): string {
@@ -58,12 +51,9 @@ function requireFlag(flags: Map<string, string>, name: string): string {
 function requireItem(flags: Map<string, string>): number {
   const raw = requireFlag(flags, "item");
   const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw new FactoryError(`bad --item ${raw}`);
+  if (!Number.isInteger(id) || id < 1)
+    throw new FactoryError(`bad --item ${raw}`);
   return id;
-}
-
-function configPath(flags: Map<string, string>): string {
-  return flags.get("config") ?? process.env.FACTORY_CONFIG ?? defaultConfigPath();
 }
 
 function runStatus(repo: string): void {
@@ -84,56 +74,60 @@ function runStatus(repo: string): void {
     }
     groups[bucket].push(line);
   }
-  for (const name of ["ready", "active", "blocked", "parked", "merged"] as const) {
+  for (const name of [
+    "ready",
+    "active",
+    "blocked",
+    "parked",
+    "merged",
+  ] as const) {
     console.log(`# ${name}`);
     for (const line of groups[name]) console.log(line);
   }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const parsed = parseArgs(process.argv.slice(2));
   const repo = repoRoot(process.cwd());
+  const configPath = parsed.flags.get("config") ?? null;
 
   if (parsed.command === "status") {
     if (parsed.positionals.length > 0) throw new FactoryError(usage());
     runStatus(repo);
     return;
   }
-
   if (parsed.command === "candidate") {
     if (parsed.positionals.length !== 1) throw new FactoryError(usage());
-    runCandidate({
+    await runCandidate({
       repo,
-      branch: parsed.positionals[0],
+      branch: parsed.positionals[0] ?? "",
       builder: requireFlag(parsed.flags, "builder"),
       item: requireItem(parsed.flags),
-      configPath: configPath(parsed.flags),
+      configPath,
     });
     return;
   }
-
   if (parsed.command === "merge") {
     if (parsed.positionals.length !== 1) throw new FactoryError(usage());
     runMerge({
       repo,
-      commit: parsed.positionals[0],
+      commit: parsed.positionals[0] ?? "",
       item: requireItem(parsed.flags),
       verifier: requireFlag(parsed.flags, "verifier"),
-      configPath: configPath(parsed.flags),
+      configPath,
     });
     return;
   }
-
   throw new FactoryError(usage());
 }
 
-try {
-  main();
-} catch (err) {
+main().catch((err: unknown) => {
   if (err instanceof FactoryError) {
     console.error(err.message);
     process.exit(1);
   }
-  console.error(err instanceof Error ? err.stack ?? err.message : String(err));
+  console.error(
+    err instanceof Error ? (err.stack ?? err.message) : String(err),
+  );
   process.exit(1);
-}
+});

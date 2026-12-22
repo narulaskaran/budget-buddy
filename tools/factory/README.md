@@ -5,21 +5,27 @@ Run with Node 24. There are no npm dependencies.
 ```sh
 node tools/factory/cli.ts status
 node tools/factory/cli.ts candidate <branch> --builder <model> --item <n>
-node tools/factory/cli.ts merge <commit> --item <n> --verifier <model>
+node tools/factory/cli.ts merge <full-commit> --item <n> --verifier <model>
 ```
 
-`--config <file>` overrides `tools/factory/gates.json`. That file lists the gate commands, an optional `regenerate` command, and artifact paths to copy after the gates pass.
+Gate commands are read from the committed file `main:tools/factory/gates.json`. If `main` does not have that file yet, pass `--config <file>`. There is no environment override. The default gates are `corepack pnpm install --frozen-lockfile`, `corepack pnpm check:full` and `corepack pnpm check:release`. `regenerate` is optional.
 
-`candidate` rebases the branch onto `main` in a temporary worktree, runs `regenerate` when it is set, commits those files if they changed, runs every gate, and writes a record for that exact commit under the shared git directory (`git rev-parse --git-common-dir`). It prints the candidate commit, the record, and the log and artifact paths. `--builder` is required. A rebase conflict or a failed gate exits non-zero and does not write a record that `merge` will accept. If the branch is checked out in a worktree, its ref is left alone; the commit is kept at `refs/factory/candidates/<sha>`.
+`candidate` refuses `main`, rebases the branch onto `main` in a temporary detached worktree, runs `regenerate` when set, then runs every gate. After each command, `HEAD` must still be the candidate and the tree must be unchanged. A failed gate deletes the record. The source branch is not moved. The candidate commit is printed and kept at `refs/factory/candidates/<sha>`. `--builder` and `--item` are required. One candidate runs at a time.
 
-`merge` takes a lock, then checks the record, the current gates, ancestry, the item and its dependencies, and that the verifier's provider differs from the builder's. Known names map as Claude, Sonnet and Opus to anthropic, GPT to openai, and Grok to xai. Unknown models are refused. `main` is fast-forwarded when it has not moved. If `main` gained only commits that touch `backlog/`, the CLI creates a merge commit whose tree outside `backlog/` matches the candidate, then adds a bookkeeping commit that writes `state`, `builder`, `verifier` and `commit` into the item file. Any other movement of `main` is a stale base. The checkout that has `main` is updated, and a dirty checkout is refused.
+A branch that changes `tools/factory/` and anything outside it is refused. If the branch changes other gate-related files, `candidate` prints a note so the verifier looks at them.
+
+`merge` requires the full 40-character commit id. The item must be `active` on `main`, with every dependency merged. The record must match the commit, the current gate config, and a zero exit for every gate. The verifier's provider must differ from the builder's. Model names are matched from the start: Claude, Sonnet and Opus are anthropic, GPT is openai, and Grok is xai.
+
+The candidate must not touch `backlog/`. If `main` moved, every intervening commit, including merges, may change only paths that start with `backlog/`. Merge then builds one commit whose parents are current `main` and the candidate. Its tree is the candidate tree with `main`'s `backlog/` and the item file marked merged. Paths outside `backlog/` must match the candidate, including mode. The commit carries `Factory-Item`, `Factory-Candidate`, `Factory-Builder` and `Factory-Verifier`.
+
+In the checkout that has `main`, the CLI runs `git merge --ff-only --no-overwrite-ignore`. If `main` is checked out nowhere, it updates the ref from the expected old value. A dirty checkout is refused, including untracked files, regardless of `status.showUntrackedFiles`. An ignored file that the merge would overwrite is refused. Git lock files are reported and never deleted.
 
 ## Recovery
 
-Records, logs, the lock and the merge journal live under the shared git directory in `factory/`. Writes use a temporary file and a rename.
+Records, logs, locks and the candidate ownership file live under the shared git directory in `factory/`.
 
-The lock is an exclusive SQLite transaction plus an owner file with the holder pid and process start time. A dead holder releases the SQLite lock. A leftover owner file is replaced only by the process that holds that lock, so two waiters cannot both steal it. A recycled pid does not count as the original holder, because the start time differs.
+The lock is a SQLite exclusive transaction. It is released when the process exits, including after `SIGKILL`.
 
-If `merge` is killed, rerun the same command. The journal records the planned commits. A kill before the ref moves, after the ref moves and before the checkout updates, or before the bookkeeping commit is finished by that rerun. A second rerun does nothing further: the bookkeeping commit is created once.
+If `merge` is killed, rerun the same command. If `main` already contains a commit with the matching trailers, the CLI prints `already merged` and does not create another commit. A checkout left half-updated is finished only when every differing path already matches `main` or the merge result, so nothing unique is discarded. Otherwise the merge is planned again from current `main`.
 
-If `candidate` is killed, remove any leftover worktree with `git worktree remove --force <path>` and delete the temporary directory. `main` and the source branch are not moved by a failed candidate.
+If `candidate` is killed, the next `candidate` removes only the worktree named in its ownership file. It does not prune other worktrees. `SIGINT` or `SIGTERM` stops the running gate's process group and removes the temporary worktree.

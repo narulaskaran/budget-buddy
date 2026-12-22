@@ -1,24 +1,24 @@
 import { FactoryError } from "./gitutil.ts";
 
-// Known model families, matched on the lowercased name. Unknown names are refused.
+// Anchored at the start of the model name so "octopus" and "not-a-gpt" do not match.
+const ANTHROPIC = /^(claude|sonnet|opus)(?:$|[-.\s/])/;
+const OPENAI = /^gpt(?:$|[-.\s/])/;
+const XAI = /^grok(?:$|[-.\s/])/;
+
 export function providerOf(model: string): string {
   const name = model.trim().toLowerCase();
-  if (!name) throw new FactoryError("unknown model: (empty)");
-
-  const hits = new Set<string>();
-  if (name.includes("claude") || name.includes("sonnet") || name.includes("opus")) {
-    hits.add("anthropic");
-  }
-  if (name.includes("gpt")) hits.add("openai");
-  if (name.includes("grok")) hits.add("xai");
-
-  if (hits.size !== 1) {
-    throw new FactoryError(`unknown model: ${model}`);
-  }
-  return [...hits][0];
+  const hits: string[] = [];
+  if (ANTHROPIC.test(name)) hits.push("anthropic");
+  if (OPENAI.test(name)) hits.push("openai");
+  if (XAI.test(name)) hits.push("xai");
+  if (hits.length !== 1) throw new FactoryError(`unknown model: ${model}`);
+  return hits[0] ?? "";
 }
 
-export function assertDifferentProviders(builder: string, verifier: string): void {
+export function assertDifferentProviders(
+  builder: string,
+  verifier: string,
+): void {
   const builderProvider = providerOf(builder);
   const verifierProvider = providerOf(verifier);
   if (builderProvider === verifierProvider) {
