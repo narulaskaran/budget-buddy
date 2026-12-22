@@ -325,6 +325,22 @@ test("a missing balance stays unknown and a real snapshot beats an estimate", ()
     .pluck()
     .get(TODAY);
   expect(earlier).toBe(1);
+  expect(
+    db
+      .prepare(
+        "SELECT balance_cents FROM balance_snapshots WHERE date='2026-12-21'",
+      )
+      .pluck()
+      .get(),
+  ).toBe(5100);
+  expect(
+    db
+      .prepare(
+        "SELECT balance_cents FROM balance_snapshots WHERE date='2026-12-20'",
+      )
+      .pluck()
+      .get(),
+  ).toBe(5100);
   applySync(
     db,
     batch(id, [page({ nextCursor: "c2" })], {
@@ -352,6 +368,155 @@ test("a missing balance stays unknown and a real snapshot beats an estimate", ()
       .pluck()
       .get(account, TODAY),
   ).toBeNull();
+});
+
+test("a later estimate does not replace a real snapshot", () => {
+  const { db } = setup();
+  const id = connection(db);
+  const checking = {
+    providerAccountId: "acc-card",
+    name: "Everyday card",
+    mask: "3103",
+    kind: "checking",
+    currency: "USD",
+    balanceCents: 5000,
+    availableCents: 5000,
+    creditLimitCents: null,
+    asOf: TODAY,
+  };
+  applySync(
+    db,
+    batch(
+      id,
+      [page({ added: [tx("a", { amountCents: -100, date: "2026-12-20" })] })],
+      {
+        accounts: [checking],
+      },
+    ),
+  );
+  applySync(
+    db,
+    batch(id, [page({ nextCursor: "c2" })], {
+      startCursor: "c1",
+      today: "2026-12-23",
+      accounts: [{ ...checking, balanceCents: 4900, asOf: "2026-12-23" }],
+    }),
+  );
+  expect(
+    db
+      .prepare(
+        "SELECT estimated, balance_cents FROM balance_snapshots WHERE date=?",
+      )
+      .get(TODAY),
+  ).toEqual({ estimated: 0, balance_cents: 5000 });
+});
+
+test("a holdings fetch replaces the day's picture", () => {
+  const { db } = setup();
+  const id = connection(db);
+  const accounts = [
+    {
+      providerAccountId: "acc-broker",
+      name: "Brokerage",
+      mask: "3106",
+      kind: "investment",
+      currency: "USD",
+      balanceCents: 1000,
+      availableCents: null,
+      creditLimitCents: null,
+      asOf: TODAY,
+    },
+  ];
+  applySync(
+    db,
+    batch(id, [page({ nextCursor: "c1" })], {
+      accounts,
+      securities: [
+        {
+          providerSecurityId: "sec-a",
+          name: "Fund A",
+          ticker: "AAA",
+          currency: "USD",
+          cashEquivalent: false,
+        },
+        {
+          providerSecurityId: "sec-b",
+          name: "Fund B",
+          ticker: "BBB",
+          currency: "USD",
+          cashEquivalent: false,
+        },
+      ],
+      holdings: [
+        {
+          providerAccountId: "acc-broker",
+          providerSecurityId: "sec-a",
+          quantity: "1",
+          priceCents: 100,
+          valueCents: 100,
+          costBasisCents: 90,
+        },
+        {
+          providerAccountId: "acc-broker",
+          providerSecurityId: "sec-b",
+          quantity: "2",
+          priceCents: 50,
+          valueCents: null,
+          costBasisCents: null,
+        },
+      ],
+    }),
+  );
+  expect(
+    db
+      .prepare(
+        "SELECT count(*) FROM holding_snapshots WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .get(),
+  ).toBe(2);
+  applySync(
+    db,
+    batch(id, [page({ nextCursor: "c2" })], {
+      startCursor: "c1",
+      accounts,
+      securities: [
+        {
+          providerSecurityId: "sec-a",
+          name: "Fund A",
+          ticker: "AAA",
+          currency: "USD",
+          cashEquivalent: false,
+        },
+      ],
+      holdings: [
+        {
+          providerAccountId: "acc-broker",
+          providerSecurityId: "sec-a",
+          quantity: "1",
+          priceCents: 110,
+          valueCents: 110,
+          costBasisCents: 90,
+        },
+      ],
+    }),
+  );
+  expect(
+    db
+      .prepare(
+        "SELECT count(*) FROM holding_snapshots WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .get(),
+  ).toBe(1);
+  expect(
+    db
+      .prepare(
+        "SELECT value_cents FROM holding_snapshots WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .get(),
+  ).toBe(110);
 });
 
 test("a disappeared account keeps its history", () => {
