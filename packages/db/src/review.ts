@@ -22,6 +22,21 @@ export type ReviewItem = {
   question: "own-account-or-spending" | null;
 };
 
+/** The rows of `transactions t` that are waiting in To Review. */
+const WAITING = `t.deleted_at IS NULL AND t.voided=0 AND t.needs_review=1 AND t.reviewed=0
+ AND NOT (t.pending=1 AND EXISTS(
+  SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
+  AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))`;
+
+export function reviewCount(db: Db): number {
+  return Number(
+    db
+      .prepare(`SELECT count(*) FROM transactions t WHERE ${WAITING}`)
+      .pluck()
+      .get(),
+  );
+}
+
 export function listReview(db: Db, page: { cursor?: string; limit: number }) {
   const cursor = decodeCursor(page.cursor, "string");
   const after = cursor
@@ -35,12 +50,7 @@ export function listReview(db: Db, page: { cursor?: string; limit: number }) {
       `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant, t.description,
  t.account_id AS accountId, t.category_id AS categoryId, t.type,
  t.type_reason AS typeReason, t.pending, t.needs_review AS needsReview
- FROM transactions t
- WHERE t.deleted_at IS NULL AND t.voided=0 AND t.needs_review=1 AND t.reviewed=0
- AND NOT (t.pending=1 AND EXISTS(
-  SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
-  AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))
-` +
+ FROM transactions t WHERE ${WAITING}` +
         after.sql +
         " ORDER BY t.date DESC, t.id ASC LIMIT ?",
     )

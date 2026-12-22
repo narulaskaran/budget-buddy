@@ -988,10 +988,11 @@ export function afterUndo(
   retype(db);
 }
 
-function priceChangeFor(db: Db, bill: StoredBill) {
-  if (!bill.price_changed) return null;
-  const rows = paidAmounts(db, bill.id);
-  if (rows.length < 2) return null;
+function priceChangeFrom(
+  bill: StoredBill,
+  rows: { date: string; amountCents: number }[],
+) {
+  if (!bill.price_changed || rows.length < 2) return null;
   const latest = rows[rows.length - 1]!;
   let i = rows.length - 1;
   while (i > 0 && rows[i - 1]!.amountCents === latest.amountCents) i -= 1;
@@ -1001,6 +1002,11 @@ function priceChangeFor(db: Db, bill: StoredBill) {
     newAmountCents: latest.amountCents,
     date: rows[i]!.date,
   };
+}
+
+function priceChangeFor(db: Db, bill: StoredBill) {
+  if (!bill.price_changed) return null;
+  return priceChangeFrom(bill, paidAmounts(db, bill.id));
 }
 
 function nextDateOf(db: Db, bill: StoredBill): string | null {
@@ -1200,9 +1206,10 @@ export function monthRecurring(db: Db, month: string, today: string) {
     .prepare(
       `SELECT o.*, r.name FROM recurring_occurrences o
        JOIN recurrings r ON r.id = o.recurring_id
-       WHERE o.deleted_at IS NULL AND r.deleted_at IS NULL AND r.decision='confirmed'`,
+       WHERE o.deleted_at IS NULL AND r.deleted_at IS NULL AND r.decision='confirmed'
+       AND o.due_date BETWEEN ? AND ?`,
     )
-    .all() as (StoredOcc & { name: string })[];
+    .all(`${previous}-01`, `${month}-31`) as (StoredOcc & { name: string })[];
   type Item = OccurrenceRow & {
     name: string;
     paidCents: number | null;
@@ -1249,6 +1256,29 @@ export function monthRecurring(db: Db, month: string, today: string) {
     stillToComeCents,
     yearly: yearlyTotals(db, today),
   };
+}
+
+/** Confirmed bills still running, with their first charge and any price change. */
+export function billHistory(db: Db, today: string) {
+  return bills(db)
+    .filter(
+      (b) =>
+        !b.deleted_at &&
+        b.decision === "confirmed" &&
+        (b.amount_cents ?? 0) < 0 &&
+        !endedOf(db, b, today),
+    )
+    .map((b) => {
+      const paid = paidAmounts(db, b.id);
+      return {
+        id: b.id,
+        name: b.name,
+        merchant: b.merchant,
+        interval: asInterval(b.interval),
+        first: paid[0] ?? null,
+        priceChange: priceChangeFrom(b, paid),
+      };
+    });
 }
 
 export function yearlyTotals(db: Db, today = "9999-12-31") {

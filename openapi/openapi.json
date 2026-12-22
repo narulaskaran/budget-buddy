@@ -141,6 +141,794 @@
           "foreignCurrencies"
         ]
       },
+      "AnalyticsResult": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AnalyticsQueryResult"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsCashFlow"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsOverview"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsUnusual"
+          }
+        ]
+      },
+      "AnalyticsQueryResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["query"]
+          },
+          "measure": {
+            "type": "string",
+            "enum": ["spending", "income", "net", "count", "average"]
+          },
+          "date": {
+            "type": "string",
+            "enum": ["cash", "budget"]
+          },
+          "range": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "example": "2026-03-01"
+              },
+              "to": {
+                "type": "string",
+                "example": "2026-03-01"
+              }
+            },
+            "required": ["from", "to"]
+          },
+          "previousRange": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "example": "2026-03-01"
+              },
+              "to": {
+                "type": "string",
+                "example": "2026-03-01"
+              }
+            },
+            "required": ["from", "to"]
+          },
+          "groupBy": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "category",
+                "group",
+                "merchant",
+                "account",
+                "tag",
+                "type",
+                "day",
+                "week",
+                "month",
+                "year"
+              ]
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "previousTotal": {
+            "type": "integer"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsGroup"
+            }
+          },
+          "rowsCountTwice": {
+            "type": "boolean"
+          },
+          "foreignCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "measure",
+          "date",
+          "range",
+          "groupBy",
+          "total",
+          "groups",
+          "rowsCountTwice",
+          "foreignCount"
+        ],
+        "description": "Values are cents, or a number of transactions for count. Other currencies are left out."
+      },
+      "AnalyticsGroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string"
+          },
+          "other": {
+            "type": "boolean",
+            "enum": [true]
+          },
+          "value": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsSubgroup"
+            }
+          }
+        },
+        "required": ["key", "label", "value"]
+      },
+      "AnalyticsSubgroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string"
+          },
+          "other": {
+            "type": "boolean",
+            "enum": [true]
+          },
+          "value": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          }
+        },
+        "required": ["key", "label", "value"]
+      },
+      "AnalyticsCashFlow": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["cash-flow"]
+          },
+          "date": {
+            "type": "string",
+            "enum": ["cash", "budget"]
+          },
+          "range": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "example": "2026-03-01"
+              },
+              "to": {
+                "type": "string",
+                "example": "2026-03-01"
+              }
+            },
+            "required": ["from", "to"]
+          },
+          "incomeCents": {
+            "type": "integer"
+          },
+          "spendingCents": {
+            "type": "integer"
+          },
+          "leftCents": {
+            "type": "integer"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "income",
+                    "total",
+                    "group",
+                    "category",
+                    "left",
+                    "shortfall"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "cents": {
+                  "type": "integer"
+                }
+              },
+              "required": ["id", "kind", "label", "key", "cents"]
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "cents": {
+                  "type": "integer"
+                }
+              },
+              "required": ["source", "target", "cents"]
+            }
+          },
+          "unpaired": {
+            "type": "object",
+            "properties": {
+              "outCents": {
+                "type": "integer"
+              },
+              "inCents": {
+                "type": "integer"
+              }
+            },
+            "required": ["outCents", "inCents"]
+          },
+          "foreignCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "range",
+          "incomeCents",
+          "spendingCents",
+          "leftCents",
+          "nodes",
+          "links",
+          "unpaired",
+          "foreignCount"
+        ]
+      },
+      "AnalyticsOverview": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["overview"]
+          },
+          "today": {
+            "type": "string",
+            "example": "2026-03-01"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/MonthSummary"
+          },
+          "pace": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "integer"
+                },
+                "spentCents": {
+                  "type": "integer",
+                  "nullable": true
+                },
+                "ceilingCents": {
+                  "type": "integer",
+                  "nullable": true
+                }
+              },
+              "required": ["day", "spentCents", "ceilingCents"]
+            }
+          },
+          "reviewCount": {
+            "type": "integer"
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "effectiveCents": {
+                  "type": "integer"
+                },
+                "netSpendCents": {
+                  "type": "integer"
+                },
+                "remainingCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "categoryId",
+                "name",
+                "effectiveCents",
+                "netSpendCents",
+                "remainingCents"
+              ]
+            }
+          },
+          "bills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "recurringId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "example": "2026-03-01"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["expected", "overdue"]
+                }
+              },
+              "required": [
+                "id",
+                "recurringId",
+                "name",
+                "dueDate",
+                "amountCents",
+                "status"
+              ]
+            }
+          },
+          "net": {
+            "type": "object",
+            "properties": {
+              "incomeCents": {
+                "type": "integer"
+              },
+              "spendingCents": {
+                "type": "integer"
+              },
+              "netCents": {
+                "type": "integer"
+              }
+            },
+            "required": ["incomeCents", "spendingCents", "netCents"]
+          }
+        },
+        "required": [
+          "kind",
+          "today",
+          "summary",
+          "pace",
+          "reviewCount",
+          "budgets",
+          "bills",
+          "net"
+        ]
+      },
+      "MonthSummary": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "day": {
+            "type": "integer"
+          },
+          "daysInMonth": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["budget", "no-budget"]
+          },
+          "netSpendCents": {
+            "type": "integer"
+          },
+          "nonRecurringSpendCents": {
+            "type": "integer"
+          },
+          "spentToDateCents": {
+            "type": "integer"
+          },
+          "recurringPaidCents": {
+            "type": "integer"
+          },
+          "recurringExpectedCents": {
+            "type": "integer"
+          },
+          "budgetCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "freeToSpendCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "paceCeilingCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "unbudgetedSpendCents": {
+            "type": "integer"
+          },
+          "unansweredOutCents": {
+            "type": "integer"
+          },
+          "unansweredInCents": {
+            "type": "integer"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryId": {
+                  "type": "string"
+                },
+                "budgeted": {
+                  "type": "boolean"
+                },
+                "budgetCents": {
+                  "type": "integer"
+                },
+                "rolloverInCents": {
+                  "type": "integer"
+                },
+                "effectiveCents": {
+                  "type": "integer"
+                },
+                "netSpendCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "categoryId",
+                "budgeted",
+                "budgetCents",
+                "rolloverInCents",
+                "effectiveCents",
+                "netSpendCents"
+              ]
+            }
+          },
+          "averageCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "averagePaceCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "averageMonths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "foreignAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "day",
+          "daysInMonth",
+          "mode",
+          "netSpendCents",
+          "nonRecurringSpendCents",
+          "spentToDateCents",
+          "recurringPaidCents",
+          "recurringExpectedCents",
+          "budgetCents",
+          "freeToSpendCents",
+          "paceCeilingCents",
+          "unbudgetedSpendCents",
+          "unansweredOutCents",
+          "unansweredInCents",
+          "categories",
+          "averageCents",
+          "averagePaceCents",
+          "averageMonths",
+          "foreignAccountIds"
+        ]
+      },
+      "AnalyticsUnusual": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["unusual"]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "large-charge",
+                    "new-recurring",
+                    "price-rise",
+                    "category-high"
+                  ]
+                },
+                "why": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "example": "2026-03-01"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "usualCents": {
+                  "type": "integer",
+                  "nullable": true
+                },
+                "transactionId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "recurringId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "categoryId": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "rule",
+                "why",
+                "date",
+                "amountCents",
+                "usualCents",
+                "transactionId",
+                "recurringId",
+                "categoryId"
+              ]
+            }
+          }
+        },
+        "required": ["kind", "items"]
+      },
+      "AnalyticsRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AnalyticsQuery"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsCashFlowRequest"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsOverviewRequest"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsUnusualRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "query": "#/components/schemas/AnalyticsQuery",
+            "cash-flow": "#/components/schemas/AnalyticsCashFlowRequest",
+            "overview": "#/components/schemas/AnalyticsOverviewRequest",
+            "unusual": "#/components/schemas/AnalyticsUnusualRequest"
+          }
+        }
+      },
+      "AnalyticsQuery": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["query"]
+          },
+          "measure": {
+            "type": "string",
+            "enum": ["spending", "income", "net", "count", "average"]
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRange"
+          },
+          "date": {
+            "type": "string",
+            "enum": ["cash", "budget"]
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "nullable": true
+                }
+              }
+            ],
+            "description": "The transaction filters, as text or an object, without from, to or date."
+          },
+          "includeExcluded": {
+            "type": "boolean"
+          },
+          "groupBy": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "category",
+                "group",
+                "merchant",
+                "account",
+                "tag",
+                "type",
+                "day",
+                "week",
+                "month",
+                "year"
+              ]
+            },
+            "maxItems": 2
+          },
+          "compare": {
+            "type": "string",
+            "enum": ["previous-period", "last-year"]
+          },
+          "sort": {
+            "type": "string",
+            "enum": ["value-desc", "value-asc", "label"]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": ["kind", "measure", "range"],
+        "additionalProperties": false,
+        "description": "date defaults to budget. average is monthly spending. Groups by date are in date order and include empty periods."
+      },
+      "AnalyticsRange": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "example": "2026-03-01"
+              },
+              "to": {
+                "type": "string",
+                "example": "2026-03-01"
+              }
+            },
+            "required": ["from", "to"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "last": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "unit": {
+                "type": "string",
+                "enum": ["day", "week", "month", "year"]
+              }
+            },
+            "required": ["last", "unit"],
+            "additionalProperties": false,
+            "description": "Whole calendar units ending with today's: last 1 month is this month."
+          }
+        ]
+      },
+      "AnalyticsCashFlowRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["cash-flow"]
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRange"
+          },
+          "date": {
+            "type": "string",
+            "enum": ["cash", "budget"]
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "nullable": true
+                }
+              }
+            ],
+            "description": "The transaction filters, as text or an object, without from, to or date."
+          },
+          "includeExcluded": {
+            "type": "boolean"
+          }
+        },
+        "required": ["kind", "range"],
+        "additionalProperties": false,
+        "description": "date defaults to cash."
+      },
+      "AnalyticsOverviewRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["overview"]
+          }
+        },
+        "required": ["kind"],
+        "additionalProperties": false
+      },
+      "AnalyticsUnusualRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["unusual"]
+          }
+        },
+        "required": ["kind"],
+        "additionalProperties": false
+      },
       "Budgets": {
         "type": "object",
         "properties": {
@@ -682,136 +1470,6 @@
           "action",
           "securityName",
           "ticker"
-        ]
-      },
-      "MonthSummary": {
-        "type": "object",
-        "properties": {
-          "month": {
-            "type": "string"
-          },
-          "day": {
-            "type": "integer"
-          },
-          "daysInMonth": {
-            "type": "integer"
-          },
-          "mode": {
-            "type": "string",
-            "enum": ["budget", "no-budget"]
-          },
-          "netSpendCents": {
-            "type": "integer"
-          },
-          "nonRecurringSpendCents": {
-            "type": "integer"
-          },
-          "spentToDateCents": {
-            "type": "integer"
-          },
-          "recurringPaidCents": {
-            "type": "integer"
-          },
-          "recurringExpectedCents": {
-            "type": "integer"
-          },
-          "budgetCents": {
-            "type": "integer",
-            "nullable": true
-          },
-          "freeToSpendCents": {
-            "type": "integer",
-            "nullable": true
-          },
-          "paceCeilingCents": {
-            "type": "integer",
-            "nullable": true
-          },
-          "unbudgetedSpendCents": {
-            "type": "integer"
-          },
-          "unansweredOutCents": {
-            "type": "integer"
-          },
-          "unansweredInCents": {
-            "type": "integer"
-          },
-          "categories": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "categoryId": {
-                  "type": "string"
-                },
-                "budgeted": {
-                  "type": "boolean"
-                },
-                "budgetCents": {
-                  "type": "integer"
-                },
-                "rolloverInCents": {
-                  "type": "integer"
-                },
-                "effectiveCents": {
-                  "type": "integer"
-                },
-                "netSpendCents": {
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "categoryId",
-                "budgeted",
-                "budgetCents",
-                "rolloverInCents",
-                "effectiveCents",
-                "netSpendCents"
-              ]
-            }
-          },
-          "averageCents": {
-            "type": "integer",
-            "nullable": true
-          },
-          "averagePaceCents": {
-            "type": "integer",
-            "nullable": true
-          },
-          "averageMonths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "foreignAccountIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "month",
-          "day",
-          "daysInMonth",
-          "mode",
-          "netSpendCents",
-          "nonRecurringSpendCents",
-          "spentToDateCents",
-          "recurringPaidCents",
-          "recurringExpectedCents",
-          "budgetCents",
-          "freeToSpendCents",
-          "paceCeilingCents",
-          "unbudgetedSpendCents",
-          "unansweredOutCents",
-          "unansweredInCents",
-          "categories",
-          "averageCents",
-          "averagePaceCents",
-          "averageMonths",
-          "foreignAccountIds"
         ]
       },
       "NetWorth": {
@@ -2379,6 +3037,42 @@
           },
           "404": {
             "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, of the same kind as the request. Reads only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {

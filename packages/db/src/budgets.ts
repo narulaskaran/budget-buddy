@@ -7,7 +7,7 @@ import { CatalogError } from "./catalog.ts";
 import { getCategory } from "./categories.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
-import { summarizeMonth } from "./summary.ts";
+import { firstDate, summarizeMonth } from "./summary.ts";
 
 const USER: Actor = { actor: "user" };
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -268,22 +268,10 @@ export function readMonthSummary(
   return summarizeMonth(db, { asOf, month });
 }
 
-function historyStart(db: Db, facts: ReturnType<typeof loadBudgetFacts>) {
-  if (facts.historyStartDate) return facts.historyStartDate;
-  return (
-    (db
-      .prepare(
-        "SELECT min(cash_date) FROM v_ledger_lines WHERE cash_date IS NOT NULL",
-      )
-      .pluck()
-      .get() as string | null) ?? undefined
-  );
-}
-
 /** Last three complete months, same completeness rule as the domain. */
 export function completeMonths(db: Db, month: string, asOf: string): string[] {
   const current = monthOf(asOf);
-  const start = historyStart(db, loadBudgetFacts(db));
+  const start = loadBudgetFacts(db).historyStartDate ?? firstDate(db);
   if (!start) return [];
   const months: string[] = [];
   const anchor = month < current ? month : current;

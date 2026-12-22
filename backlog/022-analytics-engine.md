@@ -1,11 +1,11 @@
 ---
 id: 22
 title: 'Analytics engine'
-state: active
+state: merged
 depends: [14, 16]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: 0340c973b1e3f9cab744cd0c8bcd448303208a98
 ---
 
 ## Acceptance

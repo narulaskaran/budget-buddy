@@ -107,20 +107,48 @@ function transactionPresent(db: Db, id: string) {
   );
 }
 
+/** The date of the first transaction that shows. */
+export function firstDate(db: Db): string | undefined {
+  const date = db
+    .prepare(
+      `SELECT min(t.date) FROM transactions t
+       WHERE t.deleted_at IS NULL AND t.voided=0
+       AND NOT (t.pending=1 AND EXISTS(
+         SELECT 1 FROM transactions p
+         WHERE p.pending_transaction_id=t.id AND p.deleted_at IS NULL
+           AND p.voided=0 AND p.pending=0))`,
+    )
+    .pluck()
+    .get() as string | null;
+  return date ?? undefined;
+}
+
 export function summarizeMonth(
   db: Db,
   options: { asOf: string; month?: string },
 ): MonthSummary {
   const cacheOk = !db.inTransaction;
-  if (cacheOk) return db.transaction(() => readSummary(db, options, true))();
-  return readSummary(db, options, false);
+  if (cacheOk)
+    return db.transaction(() => readSummary(db, options, true))().summary;
+  return readSummary(db, options, false).summary;
+}
+
+/**
+ * The summary and its pace line for any day of the month. Call it inside a read
+ * transaction that has written nothing: it shares the line cache.
+ */
+export function summarizeWithPace(
+  db: Db,
+  options: { asOf: string; month?: string },
+) {
+  return readSummary(db, options, true);
 }
 
 function readSummary(
   db: Db,
   options: { asOf: string; month?: string },
   useCache: boolean,
-): MonthSummary {
+): { summary: MonthSummary; paceAt: (day: number) => number | null } {
   const facts = loadBudgetFacts(db);
   const { asOf } = options;
   const currentMonth = monthOf(asOf);
@@ -176,20 +204,7 @@ function readSummary(
     categories.filter((c) => c.budgeted).map((c) => c.categoryId),
   );
 
-  const historyStart =
-    facts.historyStartDate ??
-    (db
-      .prepare(
-        `SELECT min(t.date) FROM transactions t
-         WHERE t.deleted_at IS NULL AND t.voided=0
-         AND NOT (t.pending=1 AND EXISTS(
-           SELECT 1 FROM transactions p
-           WHERE p.pending_transaction_id=t.id AND p.deleted_at IS NULL
-             AND p.voided=0 AND p.pending=0))`,
-      )
-      .pluck()
-      .get() as string | null) ??
-    undefined;
+  const historyStart = facts.historyStartDate ?? firstDate(db);
   const averageMonths: string[] = [];
   if (mode === "no-budget" && historyStart !== undefined) {
     for (let back = 1; back <= 3; back += 1) {
@@ -210,7 +225,18 @@ function readSummary(
     .filter(([id]) => id === null || !budgeted.has(id))
     .map(([, spent]) => spent);
 
-  return {
+  const paceBase =
+    budget === null
+      ? null
+      : total([budget, -totals.recurringPaidCents, -recurringExpected]);
+  const paceAt = (d: number) =>
+    paceBase !== null
+      ? paced(paceBase, d, days)
+      : count
+        ? paced(compared, d, count * days)
+        : null;
+
+  const summary: MonthSummary = {
     month,
     day,
     daysInMonth: days,
@@ -230,20 +256,13 @@ function readSummary(
             -totals.recurringPaidCents,
             -recurringExpected,
           ]),
-    paceCeilingCents:
-      budget === null
-        ? null
-        : paced(
-            total([budget, -totals.recurringPaidCents, -recurringExpected]),
-            day,
-            days,
-          ),
+    paceCeilingCents: budget === null ? null : paceAt(day),
     unbudgetedSpendCents: total(unbudgeted),
     unansweredOutCents: unanswered.outCents,
     unansweredInCents: unanswered.inCents,
     categories,
     averageCents: average,
-    averagePaceCents: count ? paced(compared, day, count * days) : null,
+    averagePaceCents: budget === null ? paceAt(day) : null,
     averageMonths,
     foreignAccountIds: (
       db
@@ -257,4 +276,5 @@ function readSummary(
         .all() as string[]
     ).sort(compare),
   };
+  return { summary, paceAt };
 }

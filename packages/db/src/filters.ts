@@ -855,7 +855,7 @@ function boolText(value: boolean | undefined) {
   return value === undefined ? undefined : value ? "1" : "0";
 }
 
-function isCalendarDate(value: string) {
+export function isCalendarDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") return false;
   const year = Number(value.slice(0, 4));
   const month = Number(value.slice(5, 7));

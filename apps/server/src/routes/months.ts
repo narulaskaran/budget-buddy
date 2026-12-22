@@ -14,7 +14,7 @@ const CategoryBudgetSchema = z.object({
   netSpendCents: z.number().int(),
 });
 
-const MonthSummarySchema = z
+export const MonthSummarySchema = z
   .object({
     month: z.string(),
     day: z.number().int(),
