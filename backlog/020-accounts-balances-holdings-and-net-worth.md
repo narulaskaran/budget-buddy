@@ -1,7 +1,7 @@
 ---
 id: 20
 title: 'Accounts, balances, holdings and net worth API'
-state: ready
+state: active
 depends: [5, 6, 35]
 builder:
 verifier:
