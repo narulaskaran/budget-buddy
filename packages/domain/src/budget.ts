@@ -1,0 +1,256 @@
+// Budgets, rollover, Free to Spend, pace and the no-budget comparison. Every
+// figure is for a calendar month, by budget date, over pending and posted lines.
+import {
+  addMonths,
+  dayOfMonth,
+  daysInMonth,
+  firstDay,
+  monthOf,
+} from "./dates.ts";
+import {
+  buildLines,
+  CURRENCY,
+  excludedCategoryIds,
+  isSpend,
+} from "./ledger.ts";
+import type { LedgerLine } from "./ledger.ts";
+import { total } from "./money.ts";
+import { byId, compare } from "./order.ts";
+import type { Facts } from "./types.ts";
+import { activeTransactions, typeRows } from "./typing.ts";
+import { checkFacts } from "./validate.ts";
+
+/** -SUM over counted lines; refunds net out. */
+export const netSpend = (lines: readonly LedgerLine[]): number =>
+  total(lines.filter(isSpend).map((line) => -line.amountCents));
+
+const inMonth = (lines: readonly LedgerLine[], month: string): LedgerLine[] =>
+  lines.filter((line) => line.budgetDate.startsWith(`${month}-`));
+
+/** The month's override, else the latest baseline, else null (no budget). */
+export function budgetFor(
+  facts: Pick<Facts, "baselines" | "overrides">,
+  categoryId: string,
+  month: string,
+): number | null {
+  const override = facts.overrides.find(
+    (o) => o.categoryId === categoryId && o.month === month,
+  );
+  if (override) return override.amountCents;
+  const past = facts.baselines.filter(
+    (b) => b.categoryId === categoryId && b.fromMonth <= month,
+  );
+  const latest = past.sort((a, b) => compare(a.fromMonth, b.fromMonth)).at(-1);
+  return latest?.amountCents ?? null;
+}
+
+export interface CategoryBudget {
+  categoryId: string;
+  budgeted: boolean;
+  budgetCents: number;
+  rolloverInCents: number;
+  effectiveCents: number;
+  netSpendCents: number;
+}
+
+/**
+ * Effective budget = budget + rollover in, where rollover in is last month's
+ * effective budget less its net spend (it can be negative). It is 0 in the
+ * start month, and earlier months are never read.
+ */
+export function categoryBudget(
+  facts: Pick<Facts, "baselines" | "overrides" | "rollovers">,
+  lines: readonly LedgerLine[],
+  categoryId: string,
+  month: string,
+): CategoryBudget {
+  const own = lines.filter((line) => line.categoryId === categoryId);
+  const rollover = facts.rollovers.find((r) => r.categoryId === categoryId);
+  let rolloverInCents = 0;
+  if (rollover) {
+    for (let m = rollover.startMonth; m < month; m = addMonths(m, 1)) {
+      rolloverInCents = total([
+        rolloverInCents,
+        budgetFor(facts, categoryId, m) ?? 0,
+        -netSpend(inMonth(own, m)),
+      ]);
+    }
+  }
+  const budget = budgetFor(facts, categoryId, month);
+  return {
+    categoryId,
+    budgeted: budget !== null,
+    budgetCents: budget ?? 0,
+    rolloverInCents,
+    effectiveCents: total([budget ?? 0, rolloverInCents]),
+    netSpendCents: netSpend(inMonth(own, month)),
+  };
+}
+
+export interface MonthSummary {
+  month: string;
+  /** D of N: today's day in the current month, N for past months, 0 for future ones. */
+  day: number;
+  daysInMonth: number;
+  mode: "budget" | "no-budget";
+  netSpendCents: number;
+  /** S: non-recurring net spend. */
+  nonRecurringSpendCents: number;
+  /** S up to and including today, to compare with the pace line. */
+  spentToDateCents: number;
+  /** Rp: net spend matched to recurring bills and their credits. */
+  recurringPaidCents: number;
+  /** Rr: still expected, less expected credits. */
+  recurringExpectedCents: number;
+  /** B. Null in no-budget mode, as are the next two. */
+  budgetCents: number | null;
+  freeToSpendCents: number | null;
+  paceCeilingCents: number | null;
+  /** Net spend in categories with no budget this month, and uncategorised. */
+  unbudgetedSpendCents: number;
+  /** Every unpaired transfer still unanswered, in any month. Both positive. */
+  unansweredOutCents: number;
+  unansweredInCents: number;
+  categories: CategoryBudget[];
+  /** No-budget mode only: average non-recurring spend of the months listed. */
+  averageCents: number | null;
+  averagePaceCents: number | null;
+  averageMonths: string[];
+  foreignAccountIds: string[];
+}
+
+/**
+ * floor(max(0, cents) * day / days): the line never rounds up. BigInt, because
+ * the product can leave the safe integer range.
+ */
+export const paced = (cents: number, day: number, days: number): number =>
+  Number((BigInt(Math.max(0, cents)) * BigInt(day)) / BigInt(days));
+
+export function monthSummary(
+  facts: Facts,
+  options: { asOf: string; month?: string },
+): MonthSummary {
+  checkFacts(facts);
+  const { asOf } = options;
+  const currentMonth = monthOf(asOf);
+  const month = options.month ?? currentMonth;
+  const days = daysInMonth(month);
+  const day =
+    month === currentMonth ? dayOfMonth(asOf) : month < currentMonth ? days : 0;
+
+  const active = activeTransactions(facts.transactions);
+  const typings = typeRows(facts, active);
+  const lines = buildLines(facts, active, typings);
+  const spend = inMonth(lines, month).filter(isSpend);
+  const net = netSpend(spend);
+  const recurringPaid = netSpend(spend.filter((line) => line.recurring));
+  const nonRecurring = netSpend(spend.filter((line) => !line.recurring));
+
+  const excluded = excludedCategoryIds(facts);
+  const present = new Set(lines.map((line) => line.transactionId));
+  const previousMonth = addMonths(month, -1);
+  const expected: number[] = [];
+  for (const o of byId(facts.occurrences)) {
+    const due = monthOf(o.dueDate);
+    // A bill from last month that is still unpaid is carried into this one; a
+    // late credit is not, since it is money that has not come.
+    const carried =
+      o.amountCents < 0 && month <= currentMonth && due === previousMonth;
+    if (due !== month && !carried) continue;
+    if (o.skipped || (o.categoryId !== null && excluded.has(o.categoryId)))
+      continue;
+    if (
+      o.matchedTransactionId !== undefined &&
+      present.has(o.matchedTransactionId)
+    )
+      continue;
+    expected.push(-o.amountCents);
+  }
+  const recurringExpected = total(expected);
+
+  const counted = byId(facts.categories).filter((c) => !excluded.has(c.id));
+  const categories = counted.map((c) =>
+    categoryBudget(facts, lines, c.id, month),
+  );
+  const mode =
+    !facts.budgetingOff && categories.some((c) => c.budgeted)
+      ? "budget"
+      : "no-budget";
+  const budget =
+    mode === "budget" ? total(categories.map((c) => c.effectiveCents)) : null;
+  const budgeted = new Set(
+    categories.filter((c) => c.budgeted).map((c) => c.categoryId),
+  );
+
+  // A month is complete when the bank history covers its 1st.
+  const historyStart =
+    facts.historyStartDate ??
+    lines.reduce<string | undefined>(
+      (first, l) => (first && first <= l.cashDate ? first : l.cashDate),
+      undefined,
+    );
+  const averageMonths: string[] = [];
+  if (mode === "no-budget" && historyStart !== undefined) {
+    for (let back = 1; back <= 3; back += 1) {
+      const m = addMonths(month < currentMonth ? month : currentMonth, -back);
+      if (firstDay(m) >= historyStart) averageMonths.unshift(m);
+    }
+  }
+  const compared = total(
+    averageMonths.map((m) =>
+      netSpend(inMonth(lines, m).filter((line) => !line.recurring)),
+    ),
+  );
+  const count = averageMonths.length;
+  const average = count ? Math.floor(compared / count) : null;
+
+  // Once per transaction, at its bank amount. Excluding the transaction itself
+  // is an answer; excluding a part or a category is not.
+  const usd = new Set(
+    facts.accounts.filter((a) => a.currency === CURRENCY).map((a) => a.id),
+  );
+  const unanswered = active
+    .filter(
+      (t) =>
+        typings.get(t.id)?.reason === "unpaired-transfer" &&
+        !t.excluded &&
+        usd.has(t.accountId),
+    )
+    .map((t) => t.amountCents);
+
+  return {
+    month,
+    day,
+    daysInMonth: days,
+    mode,
+    netSpendCents: net,
+    nonRecurringSpendCents: nonRecurring,
+    spentToDateCents: netSpend(
+      spend.filter((line) => !line.recurring && line.budgetDate <= asOf),
+    ),
+    recurringPaidCents: recurringPaid,
+    recurringExpectedCents: recurringExpected,
+    budgetCents: budget,
+    freeToSpendCents:
+      budget === null
+        ? null
+        : total([budget, -nonRecurring, -recurringPaid, -recurringExpected]),
+    paceCeilingCents:
+      budget === null
+        ? null
+        : paced(total([budget, -recurringPaid, -recurringExpected]), day, days),
+    unbudgetedSpendCents: netSpend(
+      spend.filter((l) => l.categoryId === null || !budgeted.has(l.categoryId)),
+    ),
+    unansweredOutCents: total(unanswered.filter((c) => c < 0).map((c) => -c)),
+    unansweredInCents: total(unanswered.filter((c) => c > 0)),
+    categories,
+    averageCents: average,
+    // From the total, not the rounded average, so it is rounded only once.
+    averagePaceCents: count ? paced(compared, day, count * days) : null,
+    averageMonths,
+    foreignAccountIds: [
+      ...new Set(lines.filter((l) => l.foreign).map((l) => l.accountId)),
+    ].sort(compare),
+  };
+}

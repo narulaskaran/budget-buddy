@@ -1,7 +1,12 @@
 {
   "name": "@budget-buddy/domain",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures/index.ts"
+  },
   "dependencies": {
     "re2js": "2.11.0"
   },
