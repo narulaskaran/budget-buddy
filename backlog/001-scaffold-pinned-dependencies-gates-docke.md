@@ -1,11 +1,11 @@
 ---
 id: 1
 title: 'Scaffold, pinned dependencies, gates, Dockerfile and compose, `AGENTS.md`'
-state: ready
+state: merged
 depends: []
-builder:
-verifier:
-commit:
+builder: gpt-6.3-astra
+verifier: claude-sonnet-5-6, grok-4.7
+commit: 1e4830e283d92e70c4e9799a87f0f5bc07fdc928
 ---
 
 ## Acceptance
