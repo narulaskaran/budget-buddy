@@ -68,6 +68,7 @@ export type RecurringRow = {
 
 export type Charge = {
   transactionId: string;
+  accountId: string;
   date: string;
   amountCents: number;
 };
@@ -317,7 +318,14 @@ function chargesOf(db: Db, bill: StoredBill): Charge[] {
       if (o.amount_cents > 0 !== inflow) return [];
       const tx = liveTx(db, o.matched_transaction_id);
       return tx
-        ? [{ transactionId: tx.id, date: tx.date, amountCents: tx.amountCents }]
+        ? [
+            {
+              transactionId: tx.id,
+              accountId: tx.accountId,
+              date: tx.date,
+              amountCents: tx.amountCents,
+            },
+          ]
         : [];
     })
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -1271,6 +1279,7 @@ export function listSuggestions(db: Db, today: string) {
         .sort((a, b) => a.date.localeCompare(b.date))
         .map((t) => ({
           transactionId: t.id,
+          accountId: t.accountId,
           date: t.date,
           amountCents: t.amountCents,
         }));

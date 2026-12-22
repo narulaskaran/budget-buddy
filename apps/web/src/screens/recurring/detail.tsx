@@ -2,8 +2,8 @@
 // make to it.
 import { ApiError } from "@budget-buddy/api-client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, useParams } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
 import { CategoryChip } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
 import { Tag } from "@/components/tag";
@@ -14,7 +14,12 @@ import { ErrorState } from "@/components/ui/states";
 import { api, unwrap } from "@/lib/api";
 import { dueIn, fullDate, shortDate } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
-import { useCategories, useStatus, type CatalogCategory } from "@/lib/queries";
+import {
+  useAccounts,
+  useCategories,
+  useStatus,
+  type CatalogCategory,
+} from "@/lib/queries";
 import {
   billKeys,
   drop,
@@ -78,8 +83,8 @@ export default function BillDetail() {
           <div role="status" aria-label="Loading" className="grid gap-4">
             <Skeleton className="h-10 w-40" />
             <Skeleton className="h-6 w-28" />
-            <Skeleton className="h-40" />
-            <Skeleton className="h-64" />
+            <Skeleton className="h-36" />
+            <Skeleton className="h-72" />
           </div>
         )}
       </Sheet>
@@ -92,6 +97,7 @@ export default function BillDetail() {
       description={b.interval ? intervals[b.interval] : undefined}
     >
       <Body
+        key={b.id}
         bill={b}
         suggested={suggested}
         today={today}
@@ -115,6 +121,11 @@ function Body({
   const write = useWrite();
   const decide = useDecide();
   const close = useClose();
+  const accounts = useAccounts();
+  // Unset until the form has been opened: closing it gives Edit the focus back.
+  const [editing, edit] = useState<boolean>();
+  const accountName = (id: string) =>
+    accounts.data?.find((a) => a.id === id)?.name;
   const amount = b.amountCents ?? 0;
   const income = amount > 0;
   const categoryId =
@@ -132,10 +143,13 @@ function Body({
   const change = b.priceChange;
   const yearly = b.yearlyCostCents ?? b.yearlyIncomeCents;
   const size = (cents: number) => formatMoney(Math.abs(cents), "balance");
+  const last = charges.at(-1);
+  const payer = last && accountName(last.accountId);
+  const costs = yearly !== null && live;
 
   return (
     <div className="grid min-w-0 gap-6">
-      <div className="grid justify-items-start gap-2">
+      <div className="grid justify-items-start gap-3">
         <p data-figure="amount">
           {b.varying && <span className="mr-2 text-ink-2">About</span>}
           <MoneyAmount cents={amount} kind="flow" size="large" />
@@ -147,12 +161,6 @@ function Body({
           {b.decision === "suggested" && <Tag tone="accent">Suggestion</Tag>}
           {b.decision === "dismissed" && <Tag>Dismissed</Tag>}
         </div>
-        {yearly !== null && b.decision === "confirmed" && !b.stopped && (
-          <p data-figure="bill-yearly" className="text-small text-ink-2">
-            <MoneyAmount cents={Math.abs(yearly)} /> a year
-            {b.expectedCreditCents ? ", after the roommate’s share" : ""}
-          </p>
-        )}
       </div>
 
       {change && (
@@ -195,47 +203,71 @@ function Body({
         </div>
       )}
 
-      {next && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p>
-            <span className="block text-small text-ink-2">
-              {next.status === "overdue" ? "Overdue since" : "Next"}
-            </span>
-            <span className="font-semibold">
+      {(next || payer || costs) && (
+        <dl className="divide-y divide-line rounded-panel border border-line px-4">
+          {next && (
+            <Fact
+              label={next.status === "overdue" ? "Overdue since" : "Next"}
+              action={
+                <Button
+                  size="sm"
+                  aria-label={`Skip this one, ${shortDate(next.dueDate)}`}
+                  onClick={() =>
+                    write({
+                      title: `Skipped ${shortDate(next.dueDate)}`,
+                      now: (client) => skip(client, b.id, next.id),
+                      run: () =>
+                        unwrap(
+                          api.POST("/api/v1/recurring-occurrences/{id}/skip", {
+                            params: { path: { id: next.id } },
+                          }),
+                        ),
+                    })
+                  }
+                >
+                  Skip
+                </Button>
+              }
+            >
               {fullDate(next.dueDate)}
-              {next.status !== "overdue" && `, ${dueIn(next.dueDate, today)}`}
-            </span>
-          </p>
-          <Button
-            size="sm"
-            aria-label={`Skip this one, ${shortDate(next.dueDate)}`}
-            onClick={() =>
-              write({
-                title: `Skipped ${shortDate(next.dueDate)}`,
-                now: (client) => skip(client, b.id, next.id),
-                run: () =>
-                  unwrap(
-                    api.POST("/api/v1/recurring-occurrences/{id}/skip", {
-                      params: { path: { id: next.id } },
-                    }),
-                  ),
-              })
-            }
-          >
-            Skip this one
-          </Button>
-        </div>
+              {next.status !== "overdue" && (
+                <span className="block text-small font-normal text-ink-2">
+                  {dueIn(next.dueDate, today)}
+                </span>
+              )}
+            </Fact>
+          )}
+          {payer && (
+            <Fact label={income ? "Paid into" : "Paid from"}>
+              <span data-figure="account">{payer}</span>
+            </Fact>
+          )}
+          {costs && (
+            <Fact label="Each year">
+              <span data-figure="bill-yearly">
+                <MoneyAmount cents={Math.abs(yearly)} />
+              </span>
+              {b.expectedCreditCents ? (
+                <span className="block text-small font-normal text-ink-2">
+                  after the roommate’s share
+                </span>
+              ) : null}
+            </Fact>
+          )}
+        </dl>
       )}
 
       <Charges
         charges={charges}
+        accountName={accountName}
         skipped={b.occurrences
           .filter((o) => o.status === "skipped")
           .map((o) => o.dueDate)}
       />
 
-      {!b.stopped && b.decision !== "dismissed" && (
-        <>
+      {!b.stopped &&
+        b.decision !== "dismissed" &&
+        (editing ? (
           <Edit
             key={JSON.stringify([
               b.name,
@@ -248,9 +280,18 @@ function Body({
             bill={b}
             categoryId={categoryId}
             categories={categories}
+            done={() => edit(false)}
           />
+        ) : (
           <div className="grid gap-3 border-t border-line pt-4">
             <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                autoFocus={editing === false}
+                onClick={() => edit(true)}
+              >
+                Edit
+              </Button>
               {b.decision === "confirmed" && (
                 <Button
                   size="sm"
@@ -290,8 +331,7 @@ function Body({
               </p>
             )}
           </div>
-        </>
-      )}
+        ))}
     </div>
   );
 }
@@ -311,56 +351,103 @@ function skip(client: QueryClient, billId: string, occurrenceId: string) {
 
 const SHOWN = 6;
 
-/** Newest first, each with a bar, so a rise shows without a chart to read. */
+/** One line of what there is to know, with an optional button at its end. */
+function Fact({
+  label,
+  action,
+  children,
+}: {
+  label: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-12 items-center gap-3 py-2.5">
+      <dt className="w-20 shrink-0 text-small text-ink-2">{label}</dt>
+      <dd className="min-w-0 flex-1 font-medium break-words">{children}</dd>
+      {action && <dd className="shrink-0">{action}</dd>}
+    </div>
+  );
+}
+
+/**
+ * Newest first, each with the account it came from and a way to its
+ * transaction. Bars only when those on show differ, so that a rise shows.
+ */
 function Charges({
   charges,
   skipped,
+  accountName,
 }: {
-  charges: { transactionId: string; date: string; amountCents: number }[];
+  charges: {
+    transactionId: string;
+    accountId: string;
+    date: string;
+    amountCents: number;
+  }[];
   skipped: string[];
+  accountName: (id: string) => string | undefined;
 }) {
   const [all, setAll] = useState(false);
-  const largest = Math.max(1, ...charges.map((c) => Math.abs(c.amountCents)));
   const newest = [...charges].reverse();
+  const shown = all ? newest : newest.slice(0, SHOWN);
+  const largest = Math.max(1, ...shown.map((c) => Math.abs(c.amountCents)));
+  const differ = shown.some((c) => c.amountCents !== shown[0]!.amountCents);
   return (
     <section aria-label="Charges">
-      <h3 className="mb-2 text-heading">Charges</h3>
+      <h3 className="mb-1 text-heading">Charges</h3>
       {newest.length === 0 && (
         <p className="text-small text-ink-3">
           Nothing has charged this yet. It will show here when it does.
         </p>
       )}
       <ul className="divide-y divide-line">
-        {(all ? newest : newest.slice(0, SHOWN)).map((c, i) => {
+        {shown.map((c, i) => {
           const before = newest[i + 1];
           const rose =
             before && before.amountCents !== c.amountCents
               ? Math.abs(c.amountCents) > Math.abs(before.amountCents)
               : undefined;
           return (
-            <li key={c.transactionId} data-charge="" className="py-2">
-              <div className="flex items-baseline gap-3">
-                <span className="tabular flex-1 text-small text-ink-2">
-                  {fullDate(c.date)}
-                </span>
-                {rose !== undefined && (
-                  <Tag tone="warn">{rose ? "Went up" : "Went down"}</Tag>
-                )}
-                <MoneyAmount cents={c.amountCents} kind="flow" size="row" />
-              </div>
-              <span
-                aria-hidden="true"
-                data-mark="track"
-                className="mt-1 block h-1 rounded-full bg-sunken"
+            <li key={c.transactionId} data-charge="">
+              <Link
+                to="/transactions/$id"
+                params={{ id: c.transactionId }}
+                className="-mx-2 block rounded-control px-2 py-2.5 hover:bg-hover"
               >
-                <span
-                  data-mark="fill"
-                  className="block h-full rounded-full bg-chart-1"
-                  style={{
-                    width: `${(Math.abs(c.amountCents) / largest) * 100}%`,
-                  }}
-                />
-              </span>
+                <span className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="tabular block font-medium">
+                      {fullDate(c.date)}
+                    </span>
+                    <span
+                      data-account=""
+                      className="block min-h-5 truncate text-small text-ink-2"
+                    >
+                      {accountName(c.accountId)}
+                    </span>
+                  </span>
+                  {rose !== undefined && (
+                    <Tag tone="warn">{rose ? "Went up" : "Went down"}</Tag>
+                  )}
+                  <MoneyAmount cents={c.amountCents} kind="flow" size="row" />
+                </span>
+                {differ && (
+                  <span
+                    aria-hidden="true"
+                    data-mark="track"
+                    className="mt-1.5 block h-1 rounded-full bg-sunken"
+                  >
+                    <span
+                      data-mark="fill"
+                      className="block h-full rounded-full bg-chart-1"
+                      style={{
+                        width: `${(Math.abs(c.amountCents) / largest) * 100}%`,
+                      }}
+                    />
+                  </span>
+                )}
+              </Link>
             </li>
           );
         })}
@@ -388,10 +475,12 @@ function Edit({
   bill: b,
   categoryId,
   categories,
+  done,
 }: {
   bill: Detail;
   categoryId: string | null;
   categories: CatalogCategory[];
+  done: () => void;
 }) {
   const write = useWrite();
   const amount = b.amountCents ?? 0;
@@ -429,6 +518,7 @@ function Edit({
       onSubmit={(e) => {
         e.preventDefault();
         if (!ok) return;
+        done();
         write({
           title: `${name.trim()} saved`,
           now: (client) => {
@@ -455,9 +545,10 @@ function Edit({
         });
       }}
     >
-      <h3 className="text-heading">Change it</h3>
+      <h3 className="text-heading">Edit bill</h3>
       <TextField
         label="Name"
+        autoFocus
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
@@ -508,9 +599,12 @@ function Edit({
           )}
         </>
       )}
-      <Button type="submit" variant="primary" disabled={!ok}>
-        Save
-      </Button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button onClick={done}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={!ok}>
+          Save
+        </Button>
+      </div>
     </form>
   );
 }

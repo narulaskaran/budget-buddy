@@ -134,22 +134,53 @@ test("every figure is the API's, on the list and on a bill's page", async ({
   await expect(figure(page, "bill-yearly")).toHaveText(
     formatMoney(-rent.yearlyCostCents!, "balance"),
   );
-  const detail = await get<{ charges: { amountCents: number }[] }>(
-    request,
-    `${url}/api/v1/recurrings/${rent.id}`,
+  const detail = await get<{
+    charges: {
+      transactionId: string;
+      accountId: string;
+      amountCents: number;
+    }[];
+  }>(request, `${url}/api/v1/recurrings/${rent.id}`);
+  const accounts = (
+    await get<{ items: { id: string; displayName: string }[] }>(
+      request,
+      `${url}/api/v1/accounts?limit=100&includeClosed=true&includeHidden=true`,
+    )
+  ).items;
+  const payers = detail.charges
+    .map((c) => accounts.find((a) => a.id === c.accountId)!.displayName)
+    .reverse();
+  await expect(dialog(page).locator("[data-figure=account]")).toHaveText(
+    payers[0]!,
   );
+  // The latest charges are all the new price, so there is nothing to compare.
+  const bars = dialog(page).locator("[data-charge] [data-mark=track]");
+  await expect(bars).toHaveCount(0);
   await dialog(page)
     .getByRole("button", { name: `Show all ${detail.charges.length}` })
     .click();
   await expect(
     dialog(page).locator("[data-charge] [data-money] > [aria-hidden]"),
   ).toHaveText(detail.charges.map((c) => money(c.amountCents)).reverse());
+  await expect(bars).toHaveCount(detail.charges.length);
+  await expect(dialog(page).locator("[data-charge] [data-account]")).toHaveText(
+    payers,
+  );
 
   await waitForTransitions(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
   ).toEqual([]);
+
+  // A charge opens its transaction, and Back returns to the bill.
+  await dialog(page).locator("[data-charge] a").first().click();
+  await expect(page).toHaveURL(
+    `${url}/transactions/${detail.charges.at(-1)!.transactionId}`,
+  );
+  await expect(dialog(page)).toContainText(payers[0]!);
+  await page.goBack();
+  await expect(change).toBeVisible();
 });
 
 test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
@@ -197,6 +228,12 @@ test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
     (b) => b.name === "Apartment Rent",
   )!;
   await row(page, "Apartment Rent").click();
+  const editBill = dialog(page).getByRole("button", {
+    name: "Edit",
+    exact: true,
+  });
+  await editBill.click();
+  await expect(dialog(page).getByLabel("Name")).toBeFocused();
   await dialog(page).getByLabel("Name").fill("Home rent");
   await dialog(page).getByLabel("Roommate’s expected share").fill("1000.00");
   await dialog(page).getByRole("button", { name: "Save" }).click();
@@ -208,6 +245,8 @@ test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
       expectedCreditCents: 100000,
       nextDate: "2026-04-01",
     });
+  await expect(editBill).toBeFocused();
+  await editBill.click();
   await dialog(page).getByLabel("Roommate’s expected share").fill("abc");
   await expect(
     dialog(page).getByRole("button", { name: "Save" }),

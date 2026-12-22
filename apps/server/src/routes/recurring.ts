@@ -65,6 +65,7 @@ const OkSchema = z.object({ ok: z.literal(true), batch: Batch });
 const ChargeSchema = z
   .object({
     transactionId: z.string(),
+    accountId: z.string(),
     date: z.string(),
     amountCents: z.number().int(),
   })
