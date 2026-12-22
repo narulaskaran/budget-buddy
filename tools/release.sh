@@ -300,7 +300,7 @@ run sh -ec 'head -c 8192 "$1" > /backups/damaged.db' sh "$file"
 if cli restore /backups/damaged.db >"$tmp/result" 2>&1; then exit 1; fi
 grep 'damaged and was not restored' "$tmp/result"
 mkdir "$tmp/read-only"
-if compose run --rm -T --no-deps -v "$tmp/read-only:/backups:ro" app node apps/server/src/index.ts backup >"$tmp/result" 2>&1; then exit 1; fi
+if compose run --rm -T --no-deps -v "$tmp/read-only:/read-only:ro" -e BACKUP_DIR=/read-only app node apps/server/src/index.ts backup >"$tmp/result" 2>&1; then exit 1; fi
 grep 'Check directory permissions' "$tmp/result"
 test "$(checksum)" = "$before"
 image=$(docker inspect -f '{{.Image}}' "$id")
