@@ -19,3 +19,4 @@ commit:
 - One request, drawn in one go, under a second on the built app with 100,000 transactions
 - Every worked example in SPEC section 5 shows the expected figures here
 - A calm, delightful page: compare with `gallery/sample-overview`, which is the standard to beat
+- Shows `BackupWarning` from item 30 when the last backup failed or is old
