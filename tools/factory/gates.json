@@ -30,6 +30,7 @@
         "packages/db/**",
         "pnpm-lock.yaml",
         "apps/server/src/index*",
+        "apps/server/src/config*",
         "apps/server/src/access*",
         "apps/server/src/app*"
       ]

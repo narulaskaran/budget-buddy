@@ -37,7 +37,7 @@ Each gate runs in a scope `factory-<project>-<pid>-<start>-<n>` with `memory` as
 
 `merge --reviewed <sha>` lets a review of `<sha>` stand for a different candidate only if both patches are the same, whitespace included (`git patch-id --verbatim` against each one's merge base with `main`, plus file modes and binary contents).
 
-`doctor` exits non-zero for low memory, high load, a gate over 25% slower than its recent median, or leftovers. It looks for `factory-` scopes whose candidate is gone, and for folders: `factory-` and `doctor.prefixes` in the temporary folder and `doctor.dirs`, and everything in the gates cache and `doctor.caches` (relative to home). `--clean` removes those older than 30 minutes that no process uses.
+`doctor` exits non-zero for low memory, high load, a gate over 25% slower than its recent median, or leftovers. It looks for `factory-` scopes whose candidate is gone, and for folders: `factory-` and `doctor.prefixes` in the temporary folder and `doctor.dirs`, and everything in the gates cache and `doctor.caches` (relative to home). `--clean` removes those older than 30 minutes that no process uses; in `doctor.caches`, where agents keep their scratch, 12 hours.
 
 `setup` installs a pre-commit hook that lets commits on `main` change only `mainPaths`. It never replaces a different hook.
 

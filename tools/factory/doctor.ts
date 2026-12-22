@@ -24,6 +24,8 @@ import { commonDir, gitRaw } from "./gitutil.ts";
 import { processIds, stopUnit, usesDir } from "./run.ts";
 
 const OLD_MS = 30 * 60 * 1000;
+// An agent's own folder shows no process while the agent thinks or waits.
+const AGENT_OLD_MS = 12 * 60 * 60 * 1000;
 const GB = 1024 ** 3;
 
 function alive(pid: number): boolean {
@@ -228,14 +230,19 @@ export function runDoctor(args: {
     } else act(`${name}, left over`);
   }
 
-  const cutoff = Date.now() - OLD_MS;
+  const agentCaches = config.doctor.caches.map((dir) =>
+    path.resolve(homedir(), dir),
+  );
   const readable = existsSync("/proc");
   for (const dir of ownFolders(args.repo, config)) {
+    const cutoff =
+      Date.now() -
+      (agentCaches.includes(path.dirname(dir)) ? AGENT_OLD_MS : OLD_MS);
     if (!readable) {
       console.log(`folder: ${dir} (cannot tell whether it is in use)`);
     } else if (inUse(args.repo, dir)) console.log(`folder: ${dir}, in use`);
     else if (newestChange(dir, cutoff) > cutoff)
-      console.log(`folder: ${dir}, under 30 minutes old`);
+      console.log(`folder: ${dir}, recent`);
     else if (args.clean) {
       try {
         if (dir.startsWith(`${commonDir(args.repo)}${path.sep}`))

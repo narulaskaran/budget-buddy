@@ -431,8 +431,12 @@ describe("doctor", () => {
   };
 
   test("reports, and --clean removes only old leftovers that are unused", async () => {
-    const repo = h.initRepo([PASS], "factory-doc-", { extra: quiet });
+    const agents = h.tempDir("doc-agents-");
+    const repo = h.initRepo([PASS], "factory-doc-", {
+      extra: { doctor: { ...quiet.doctor, caches: [agents] } },
+    });
     const tmp = h.tempDir("doc-tmp-");
+    const thinking = path.join(agents, "x");
     const make = (dir: string, name: string) => {
       const full = path.join(dir, name);
       mkdirSync(full, { recursive: true });
@@ -444,7 +448,8 @@ describe("doctor", () => {
     const used = make(tmp, "factory-used");
     const fresh = make(tmp, "factory-fresh");
     const foreign = make(tmp, "other-old");
-    for (const dir of [old, cached, used, foreign]) age(dir);
+    make(agents, "x");
+    for (const dir of [old, cached, used, foreign, thinking]) age(dir);
     const user = spawn("sleep", ["30"], { cwd: used, stdio: "ignore" });
     try {
       const env = { TMPDIR: tmp };
@@ -458,8 +463,10 @@ describe("doctor", () => {
 
       await h.runCli(repo, ["doctor", "--clean"], env);
       assert.deepEqual(
-        [old, cached, used, fresh, foreign].map((dir) => existsSync(dir)),
-        [false, false, true, true, true],
+        [old, cached, used, fresh, foreign, thinking].map((dir) =>
+          existsSync(dir),
+        ),
+        [false, false, true, true, true, true],
       );
     } finally {
       user.kill("SIGKILL");

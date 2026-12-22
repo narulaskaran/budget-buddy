@@ -55,7 +55,7 @@ export function runSetup(repo: string): void {
   const text = `#!/bin/sh
 # Installed by the factory: blocks commits of code on main.
 [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || exit 0
-exec node ${shellQuote(cli)} hook
+exec ${shellQuote(process.execPath)} ${shellQuote(cli)} hook
 `;
   const hooks = path.join(commonDir(repo), "hooks");
   const file = path.join(hooks, "pre-commit");

@@ -157,7 +157,7 @@ export function compilePathPattern(pattern: string): RegExp {
     else if (ch === "?") body += "[^/]";
     else body += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
-  return new RegExp(`^${body}$`);
+  return new RegExp(`^${body}$`, "s");
 }
 
 export function matchesAny(file: string, patterns: string[]): boolean {
