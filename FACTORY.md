@@ -142,6 +142,10 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 **Factory**
 34. Factory tuning, round 1 [2]
 
+**Quality**
+
+36. Close the test gaps the mutation check found in the money logic [5, 34]
+
 **Needs the owner, blocks only live use:** a Plaid Trial account and keys, linking real banks, saving the encryption key.
 
 **v1.1:** Copilot CSV import, Apple Card CSV, Apple Card Shortcut.
