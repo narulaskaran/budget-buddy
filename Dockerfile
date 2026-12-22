@@ -19,7 +19,7 @@ FROM manifests AS production
 RUN corepack pnpm install --prod --frozen-lockfile --filter '!@budget-buddy/web'
 
 FROM base
-ENV NODE_ENV=production LISTEN_HOST=0.0.0.0
+ENV NODE_ENV=production LISTEN_HOST=0.0.0.0 DATA_DIR=/data BACKUP_DIR=/backups
 RUN mkdir /data /backups && chown node:node /data /backups
 COPY --from=production /app/ ./
 COPY packages packages

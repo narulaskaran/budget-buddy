@@ -1,0 +1,22 @@
+import { expect, test } from "vitest";
+import { config, daily } from "./config.ts";
+
+test("invalid startup configuration fails with the field name", () => {
+  for (const [name, value] of Object.entries({
+    PORT: "0",
+    TZ: "invalid",
+    BIND_ADDRESS: "::",
+    ALLOWED_HOSTS: "*.",
+    PLAID_ENV: "live",
+    PLAID_CLIENT_ID: "fake",
+    SECRET_KEY: "fake",
+  }))
+    expect(() => config({ [name]: value })).toThrow(name);
+  expect(config({}).port).toBe(8420);
+});
+test("backup on start and on each new local day", () => {
+  let count = 0;
+  const save = daily(() => count++);
+  for (const hour of [0, 1, 23, 24, 25]) save(new Date(2026, 0, 1, hour));
+  expect(count).toBe(2);
+});
