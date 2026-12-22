@@ -13,7 +13,7 @@ function usage(): string {
   return [
     "usage:",
     "  node tools/factory/cli.ts status",
-    "  node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--config <file>]",
+    "  node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--config <file>] [--allow-gate-changes]",
     "  node tools/factory/cli.ts merge <commit> --item <n> --verifier <model> [--config <file>]",
   ].join("\n");
 }
@@ -30,6 +30,10 @@ function parseArgs(argv: string[]): Parsed {
         continue;
       }
       const key = arg.slice(2);
+      if (key === "allow-gate-changes") {
+        flags.set(key, "true");
+        continue;
+      }
       const value = argv[i + 1];
       if (!value || value.startsWith("--"))
         throw new FactoryError(`missing value for --${key}`);
@@ -104,6 +108,7 @@ async function main(): Promise<void> {
       builder: requireFlag(parsed.flags, "builder"),
       item: requireItem(parsed.flags),
       configPath,
+      allowGateChanges: parsed.flags.get("allow-gate-changes") === "true",
     });
     return;
   }

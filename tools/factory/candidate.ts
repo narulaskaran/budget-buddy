@@ -5,22 +5,24 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
-  rmSync,
+  readlinkSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { loadConfig, type FactoryConfig } from "./config.ts";
 import {
   FactoryError,
-  changedPaths,
   commonDir,
   git,
   gitNul,
   gitRaw,
   mergeBase,
   resolveCommit,
+  showFile,
 } from "./gitutil.ts";
 import { acquireLock } from "./lock.ts";
 import { providerOf } from "./providers.ts";
@@ -31,13 +33,13 @@ export type CandidateRecord = {
   branch: string;
   builder: string;
   gates: string[];
-  regenerate: string | null;
+  gateFiles: string[];
   results: { command: string; exitCode: number; log: string }[];
   logs: string;
   artifacts: string;
 };
 
-type Ownership = { worktree: string };
+type BuilderNote = { builder: string; item: number };
 
 let activeGate: ChildProcess | null = null;
 let cleanupRepo: string | null = null;
@@ -55,14 +57,8 @@ function recordFile(repo: string, commit: string): string {
   return path.join(factoryDir(repo), "records", `${commit}.json`);
 }
 
-function readRecord(repo: string, commit: string): CandidateRecord | null {
-  const file = recordFile(repo, commit);
-  if (!existsSync(file)) return null;
-  try {
-    return JSON.parse(readFileSync(file, "utf8")) as CandidateRecord;
-  } catch {
-    return null;
-  }
+function builderFile(repo: string, commit: string): string {
+  return path.join(factoryDir(repo), "builders", `${commit}.json`);
 }
 
 function writeAtomic(file: string, contents: string): void {
@@ -72,7 +68,22 @@ function writeAtomic(file: string, contents: string): void {
   renameSync(tmp, file);
 }
 
+function stopWorktreeProcesses(worktree: string): void {
+  const root = path.resolve(worktree);
+  for (const pidText of readdirSync("/proc")) {
+    if (!/^\d+$/.test(pidText) || Number(pidText) === process.pid) continue;
+    try {
+      const cwd = readlinkSync(`/proc/${pidText}/cwd`);
+      if (cwd === root || cwd.startsWith(`${root}/`))
+        process.kill(Number(pidText), "SIGKILL");
+    } catch {
+      // Process exited or cwd is unreadable.
+    }
+  }
+}
+
 function removeOwnedWorktree(repo: string, worktree: string): void {
+  stopWorktreeProcesses(worktree);
   gitRaw(repo, ["worktree", "remove", "--force", worktree]);
   rmSync(worktree, { recursive: true, force: true });
 }
@@ -81,10 +92,12 @@ function cleanupPrevious(repo: string): void {
   const file = ownerFile(repo);
   if (!existsSync(file)) return;
   try {
-    const owned = JSON.parse(readFileSync(file, "utf8")) as Ownership;
+    const owned = JSON.parse(readFileSync(file, "utf8")) as {
+      worktree?: string;
+    };
     if (owned.worktree) removeOwnedWorktree(repo, owned.worktree);
   } catch {
-    // A corrupt owner file is replaced by this run.
+    // Replaced by this run.
   }
   rmSync(file, { force: true });
 }
@@ -131,16 +144,13 @@ function runCommand(
       env: process.env,
     });
     activeGate = child;
-    child.on("exit", (code, signal) => {
+    const done = (code: number) => {
       activeGate = null;
       closeSync(fd);
-      resolve(signal ? 1 : (code ?? 1));
-    });
-    child.on("error", () => {
-      activeGate = null;
-      closeSync(fd);
-      resolve(1);
-    });
+      resolve(code);
+    };
+    child.on("exit", (code, signal) => done(signal ? 1 : (code ?? 1)));
+    child.on("error", () => done(1));
   });
 }
 
@@ -149,9 +159,9 @@ function assertUnchanged(
   commit: string,
   label: string,
 ): void {
-  const head = git(worktree, ["rev-parse", "HEAD"]).trim();
-  if (head !== commit)
+  if (git(worktree, ["rev-parse", "HEAD"]).trim() !== commit) {
     throw new FactoryError(`${label} moved HEAD from the candidate`);
+  }
   if (gitRaw(worktree, ["symbolic-ref", "-q", "HEAD"]).status === 0) {
     throw new FactoryError(`${label} left HEAD attached to a branch`);
   }
@@ -167,13 +177,61 @@ function assertUnchanged(
     "--others",
     "--exclude-standard",
   ]);
-  if (untracked.length > 0) {
+  if (untracked.length > 0)
     throw new FactoryError(`${label} left untracked files: ${untracked[0]}`);
-  }
 }
 
 function branchPaths(repo: string, base: string, tip: string): string[] {
-  return gitNul(repo, ["diff", "-z", "--name-only", base, tip]);
+  return gitNul(repo, ["diff", "-z", "--no-renames", "--name-only", base, tip]);
+}
+
+function packageGateChanged(repo: string, base: string, tip: string): boolean {
+  const before = showFile(repo, base, "package.json");
+  const after = showFile(repo, tip, "package.json");
+  if (before === after) return false;
+  const pick = (text: string | null) => {
+    if (!text) return "";
+    try {
+      const parsed = JSON.parse(text) as {
+        scripts?: unknown;
+        devDependencies?: unknown;
+      };
+      return JSON.stringify({
+        scripts: parsed.scripts ?? null,
+        devDependencies: parsed.devDependencies ?? null,
+      });
+    } catch {
+      return text;
+    }
+  };
+  return pick(before) !== pick(after);
+}
+
+function isGateFile(file: string): boolean {
+  if (file.startsWith("tools/") && !file.startsWith("tools/factory/"))
+    return true;
+  if (
+    file === "Dockerfile" ||
+    file === "docker-compose.yml" ||
+    file === "compose.yml" ||
+    file === "compose.yaml"
+  )
+    return true;
+  return /(^|\/)(tsconfig.*\.json|vitest\.config\..*|playwright\.config\..*|.*eslint.*|.*prettier.*|oxlint[^/]*)$/.test(
+    file,
+  );
+}
+
+export function gateFilesChanged(
+  repo: string,
+  base: string,
+  tip: string,
+): string[] {
+  const paths = branchPaths(repo, base, tip);
+  const files = paths.filter(isGateFile);
+  if (paths.includes("package.json") && packageGateChanged(repo, base, tip))
+    files.push("package.json");
+  return [...new Set(files)].sort();
 }
 
 function assertFactoryIsolation(paths: string[]): void {
@@ -183,43 +241,39 @@ function assertFactoryIsolation(paths: string[]): void {
   const outside = paths.some(
     (file) => file !== "tools/factory" && !file.startsWith("tools/factory/"),
   );
-  if (factory && outside) {
+  if (factory && outside)
     throw new FactoryError(
       "branch changes tools/factory together with files outside it",
     );
-  }
 }
 
-function gateNotes(paths: string[]): string[] {
-  const interesting = paths.filter((file) => {
-    if (
-      file === "package.json" ||
-      file === "Dockerfile" ||
-      file === "docker-compose.yml" ||
-      file === "compose.yml"
-    )
-      return true;
-    if (file.startsWith("tools/")) return true;
-    if (
-      /(^|\/)(tsconfig.*|vitest\.config\..*|playwright\.config\..*|.*eslint.*|.*prettier.*|oxlint.*)$/.test(
-        file,
-      )
-    )
-      return true;
-    return false;
-  });
-  return interesting;
+function requireBranch(repo: string, branch: string): string {
+  if (branch === "main")
+    throw new FactoryError("candidate refuses main as the branch");
+  const ref = gitRaw(repo, [
+    "show-ref",
+    "--verify",
+    "--quiet",
+    `refs/heads/${branch}`,
+  ]);
+  if (ref.status !== 0)
+    throw new FactoryError(
+      `candidate requires an existing local branch: ${branch}`,
+    );
+  const tip = resolveCommit(repo, `refs/heads/${branch}`);
+  const main = resolveCommit(repo, "main");
+  const ahead = git(repo, ["rev-list", "--count", `${main}..${tip}`]).trim();
+  if (ahead === "0")
+    throw new FactoryError(`branch ${branch} has no commit beyond main`);
+  return tip;
 }
 
-function assertNoBacklogTouch(repo: string, base: string, tip: string): void {
-  for (const commit of git(repo, ["rev-list", `${base}..${tip}`])
-    .trim()
-    .split("\n")
-    .filter(Boolean)) {
-    for (const file of changedPaths(repo, commit)) {
-      if (file.startsWith("backlog/"))
-        throw new FactoryError(`candidate touches backlog/: ${file}`);
-    }
+function withStateLock<T>(repo: string, fn: () => T): T {
+  const release = acquireLock(factoryDir(repo), "state");
+  try {
+    return fn();
+  } finally {
+    release();
   }
 }
 
@@ -229,11 +283,9 @@ export async function runCandidate(args: {
   builder: string;
   item: number;
   configPath: string | null;
+  allowGateChanges: boolean;
 }): Promise<void> {
   providerOf(args.builder);
-  if (args.branch === "main" || args.branch === "refs/heads/main") {
-    throw new FactoryError("candidate refuses main as the branch");
-  }
   const config: FactoryConfig = loadConfig(args.repo, args.configPath);
   const dir = factoryDir(args.repo);
   mkdirSync(dir, { recursive: true });
@@ -242,7 +294,10 @@ export async function runCandidate(args: {
   cleanupRepo = args.repo;
   try {
     cleanupPrevious(args.repo);
-    const branchCommit = resolveCommit(args.repo, args.branch);
+    const branchCommit = requireBranch(args.repo, args.branch);
+    withStateLock(args.repo, () =>
+      rmSync(recordFile(args.repo, branchCommit), { force: true }),
+    );
     const main = resolveCommit(args.repo, "main");
     const worktree = path.join(dir, "worktrees", `candidate-${process.pid}`);
     mkdirSync(path.dirname(worktree), { recursive: true });
@@ -250,7 +305,7 @@ export async function runCandidate(args: {
     cleanupWorktree = worktree;
 
     git(args.repo, ["worktree", "add", "--detach", worktree, branchCommit]);
-    const rebase = gitRaw(worktree, ["rebase", "main"]);
+    const rebase = gitRaw(worktree, ["rebase", "--no-update-refs", "main"]);
     if (rebase.status !== 0) {
       gitRaw(worktree, ["rebase", "--abort"]);
       const detail = (rebase.stderr || rebase.stdout.toString("utf8")).trim();
@@ -261,48 +316,37 @@ export async function runCandidate(args: {
       );
     }
 
-    if (config.regenerate) {
-      const before = git(worktree, ["rev-parse", "HEAD"]).trim();
-      const regenLog = path.join(dir, "logs", "regenerate.log");
-      const code = await runCommand(config.regenerate, worktree, regenLog);
-      if (code !== 0)
-        throw new FactoryError(
-          `regenerate failed: ${config.regenerate}\nlog: ${regenLog}`,
-        );
-      const changed =
-        gitRaw(worktree, ["diff", "--quiet"]).status !== 0 ||
-        gitRaw(worktree, ["diff", "--cached", "--quiet"]).status !== 0 ||
-        gitNul(worktree, ["ls-files", "-z", "--others", "--exclude-standard"])
-          .length > 0;
-      if (changed) {
-        git(worktree, ["add", "-A"]);
-        git(worktree, ["commit", "-m", "Regenerate derived files."]);
-      } else if (git(worktree, ["rev-parse", "HEAD"]).trim() !== before) {
-        throw new FactoryError("regenerate moved HEAD from the candidate");
-      }
-      assertUnchanged(
-        worktree,
-        git(worktree, ["rev-parse", "HEAD"]).trim(),
-        "regenerate",
-      );
-    }
-
     const commit = git(worktree, ["rev-parse", "HEAD"]).trim();
     const base = mergeBase(args.repo, main, commit);
     const paths = branchPaths(args.repo, base, commit);
     assertFactoryIsolation(paths);
-    assertNoBacklogTouch(args.repo, base, commit);
-
-    const existing = readRecord(args.repo, commit);
-    if (
-      existing &&
-      (existing.builder !== args.builder || existing.item !== args.item)
-    ) {
+    const gateFiles = gateFilesChanged(args.repo, base, commit);
+    if (gateFiles.length > 0 && !args.allowGateChanges) {
       throw new FactoryError(
-        `commit ${commit} is already recorded for builder ${existing.builder} item ${existing.item}`,
+        `candidate changes gate files: ${gateFiles.join(", ")}; pass --allow-gate-changes to continue`,
       );
     }
-    rmSync(recordFile(args.repo, commit), { force: true });
+
+    withStateLock(args.repo, () => {
+      const noted = existsSync(builderFile(args.repo, commit))
+        ? (JSON.parse(
+            readFileSync(builderFile(args.repo, commit), "utf8"),
+          ) as BuilderNote)
+        : null;
+      if (
+        noted &&
+        (noted.builder !== args.builder || noted.item !== args.item)
+      ) {
+        throw new FactoryError(
+          `commit ${commit} is already recorded for builder ${noted.builder} item ${noted.item}`,
+        );
+      }
+      writeAtomic(
+        builderFile(args.repo, commit),
+        `${JSON.stringify({ builder: args.builder, item: args.item })}\n`,
+      );
+      rmSync(recordFile(args.repo, commit), { force: true });
+    });
 
     git(args.repo, ["update-ref", `refs/factory/candidates/${commit}`, commit]);
     const logDir = path.join(dir, "logs", commit);
@@ -332,7 +376,9 @@ export async function runCandidate(args: {
         }
       }
     } catch (err) {
-      rmSync(recordFile(args.repo, commit), { force: true });
+      withStateLock(args.repo, () =>
+        rmSync(recordFile(args.repo, commit), { force: true }),
+      );
       throw err;
     }
 
@@ -349,23 +395,24 @@ export async function runCandidate(args: {
       branch: args.branch,
       builder: args.builder,
       gates: config.gates,
-      regenerate: config.regenerate,
+      gateFiles,
       results,
       logs: logDir,
       artifacts: artifactDir,
     };
-    writeAtomic(
-      recordFile(args.repo, commit),
-      `${JSON.stringify(record, null, 2)}\n`,
+    withStateLock(args.repo, () =>
+      writeAtomic(
+        recordFile(args.repo, commit),
+        `${JSON.stringify(record, null, 2)}\n`,
+      ),
     );
 
-    const notes = gateNotes(paths);
     console.log(`candidate ${commit}`);
     console.log(`record ${recordFile(args.repo, commit)}`);
     console.log(`logs ${logDir}`);
     console.log(`artifacts ${artifactDir}`);
-    if (notes.length > 0)
-      console.log(`note: gate-related files changed: ${notes.join(", ")}`);
+    if (gateFiles.length > 0)
+      console.log(`gate files: ${gateFiles.join(", ")}`);
   } finally {
     if (cleanupWorktree) removeOwnedWorktree(args.repo, cleanupWorktree);
     rmSync(ownerFile(args.repo), { force: true });

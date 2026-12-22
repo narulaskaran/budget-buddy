@@ -47,10 +47,6 @@ export function git(
   return result.stdout.toString("utf8");
 }
 
-export function gitOk(cwd: string, args: string[]): boolean {
-  return gitRaw(cwd, args).status === 0;
-}
-
 export function splitNul(buf: Buffer): string[] {
   if (buf.length === 0) return [];
   const text = buf.toString("utf8");
@@ -144,6 +140,7 @@ export function changedPaths(repo: string, commit: string): string[] {
     "-z",
     "--no-commit-id",
     "--name-only",
+    "--no-renames",
     "-r",
     "-m",
     "--root",

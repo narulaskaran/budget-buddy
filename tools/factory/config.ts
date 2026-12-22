@@ -3,7 +3,6 @@ import { FactoryError, gitRaw } from "./gitutil.ts";
 
 export type FactoryConfig = {
   gates: string[];
-  regenerate: string | null;
   artifacts: string[];
 };
 
@@ -30,12 +29,6 @@ export function parseConfig(text: string, source: string): FactoryConfig {
     }
     gates.push(gate);
   }
-  let regenerate: string | null = null;
-  if (obj.regenerate != null && obj.regenerate !== "") {
-    if (typeof obj.regenerate !== "string")
-      throw new FactoryError("config regenerate must be a command or null");
-    regenerate = obj.regenerate;
-  }
   let artifacts = ["test-results", "playwright-report"];
   if (obj.artifacts != null) {
     if (
@@ -46,37 +39,41 @@ export function parseConfig(text: string, source: string): FactoryConfig {
     }
     artifacts = obj.artifacts as string[];
   }
-  return { gates, regenerate, artifacts };
+  return { gates, artifacts };
 }
 
 export function loadConfig(
   repo: string,
   explicit: string | null,
 ): FactoryConfig {
-  if (explicit) {
-    try {
-      return parseConfig(readFileSync(explicit, "utf8"), explicit);
-    } catch (err) {
-      if (err instanceof FactoryError) throw err;
-      const detail = err instanceof Error ? err.message : String(err);
-      throw new FactoryError(`cannot read config ${explicit}: ${detail}`);
-    }
-  }
   const shown = gitRaw(repo, ["show", "main:tools/factory/gates.json"]);
-  if (shown.status !== 0) {
+  if (shown.status === 0) {
+    if (explicit) {
+      throw new FactoryError(
+        "--config is refused because main already has tools/factory/gates.json",
+      );
+    }
+    return parseConfig(
+      shown.stdout.toString("utf8"),
+      "main:tools/factory/gates.json",
+    );
+  }
+  if (!explicit) {
     throw new FactoryError(
       "main has no committed tools/factory/gates.json; pass --config <file> to bootstrap",
     );
   }
-  return parseConfig(
-    shown.stdout.toString("utf8"),
-    "main:tools/factory/gates.json",
-  );
+  try {
+    return parseConfig(readFileSync(explicit, "utf8"), explicit);
+  } catch (err) {
+    if (err instanceof FactoryError) throw err;
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new FactoryError(`cannot read config ${explicit}: ${detail}`);
+  }
 }
 
 export function configsEqual(a: FactoryConfig, b: FactoryConfig): boolean {
   return (
-    a.regenerate === b.regenerate &&
     a.gates.length === b.gates.length &&
     a.gates.every((gate, i) => gate === b.gates[i])
   );

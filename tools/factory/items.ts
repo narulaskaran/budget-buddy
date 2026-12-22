@@ -158,17 +158,11 @@ export function findItemInTree(
   treeish: string,
   id: number,
 ): { item: Item; text: string } {
-  const matches: { item: Item; text: string }[] = [];
-  for (const item of itemsInTree(repo, treeish)) {
-    if (item.id !== id) continue;
-    const text = showFile(repo, treeish, item.file);
-    if (text == null) continue;
-    matches.push({ item, text });
-  }
-  if (matches.length === 0)
-    throw new FactoryError(`item ${id} not found in backlog`);
-  if (matches.length > 1) throw new FactoryError(`duplicate item id ${id}`);
-  return matches[0] as { item: Item; text: string };
+  const item = itemsInTree(repo, treeish).find((entry) => entry.id === id);
+  if (!item) throw new FactoryError(`item ${id} not found in backlog`);
+  const text = showFile(repo, treeish, item.file);
+  if (text == null) throw new FactoryError(`item ${id} not found in backlog`);
+  return { item, text };
 }
 
 export function unmetDependencies(item: Item, items: Item[]): number[] {

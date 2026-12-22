@@ -1,12 +1,4 @@
-import { createHash } from "node:crypto";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readlinkSync,
-  rmSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { configsEqual, loadConfig, type FactoryConfig } from "./config.ts";
 import type { CandidateRecord } from "./candidate.ts";
@@ -26,7 +18,6 @@ import {
   resolveCommit,
   revList,
   treeEntries,
-  type TreeEntry,
 } from "./gitutil.ts";
 import {
   findItemInTree,
@@ -65,17 +56,11 @@ function assertRecord(
     throw new FactoryError(
       `gate record is for item ${record.item}, not item ${item}`,
     );
-  if (
-    !configsEqual(
-      { gates: record.gates, regenerate: record.regenerate, artifacts: [] },
-      config,
-    )
-  ) {
+  if (!configsEqual({ gates: record.gates, artifacts: [] }, config)) {
     throw new FactoryError("gate config changed since the candidate was built");
   }
-  if (record.results.length !== config.gates.length) {
+  if (record.results.length !== config.gates.length)
     throw new FactoryError("record does not cover every current gate");
-  }
   for (let i = 0; i < config.gates.length; i++) {
     const result = record.results[i];
     if (
@@ -88,154 +73,56 @@ function assertRecord(
   }
 }
 
-function assertBacklogOnlySince(
+function assertPaths(
   repo: string,
   base: string,
   tip: string,
+  backlogOnly: boolean,
   label: string,
 ): void {
   for (const commit of revList(repo, `${base}..${tip}`)) {
     for (const file of changedPaths(repo, commit)) {
-      if (!isBacklogPath(file))
+      if (backlogOnly ? !isBacklogPath(file) : isBacklogPath(file)) {
         throw new FactoryError(
           `${label}: ${commit} touches ${JSON.stringify(file)}`,
         );
+      }
     }
   }
 }
 
-function assertCandidateCleanOfBacklog(
-  repo: string,
-  base: string,
-  candidate: string,
-): void {
-  for (const commit of revList(repo, `${base}..${candidate}`)) {
-    for (const file of changedPaths(repo, commit)) {
-      if (isBacklogPath(file))
-        throw new FactoryError(`candidate touches backlog/: ${file}`);
-    }
-  }
+function checkoutIssue(worktree: string): string | null {
+  if (gitRaw(worktree, ["diff", "--quiet"]).status !== 0)
+    return "tracked files differ";
+  if (gitRaw(worktree, ["diff", "--cached", "--quiet"]).status !== 0)
+    return "staged files differ";
+  const untracked = gitNul(worktree, [
+    "ls-files",
+    "-z",
+    "--others",
+    "--exclude-standard",
+  ]);
+  if (untracked.length > 0) return `untracked file ${untracked[0]}`;
+  return null;
 }
 
-function hashBlob(contents: Buffer): string {
-  return createHash("sha1")
-    .update(`blob ${contents.length}\0`)
-    .update(contents)
-    .digest("hex");
+function inspectHint(worktree: string, finish: string): string {
+  return [
+    `Inspect with: git -C ${worktree} status --short`,
+    `git -C ${worktree} diff`,
+    `git -C ${worktree} diff --cached`,
+    `If the checkout has no edits of its own, finish with: ${finish}`,
+  ].join("\n");
 }
 
-function worktreeEntry(root: string, filePath: string): TreeEntry | null {
-  const full = path.join(root, filePath);
-  let stat;
-  try {
-    stat = lstatSync(full);
-  } catch {
-    return null;
-  }
-  if (stat.isSymbolicLink()) {
-    const target = Buffer.from(readlinkSync(full));
-    return {
-      mode: "120000",
-      type: "blob",
-      blob: hashBlob(target),
-      path: filePath,
-    };
-  }
-  if (!stat.isFile()) return null;
-  const mode = stat.mode & 0o111 ? "100755" : "100644";
-  return {
-    mode,
-    type: "blob",
-    blob: hashBlob(readFileSync(full)),
-    path: filePath,
-  };
-}
-
-function indexEntries(worktree: string): Map<string, TreeEntry> {
-  const rows = gitNul(worktree, ["ls-files", "-s", "-z"]);
-  const map = new Map<string, TreeEntry>();
-  for (const row of rows) {
-    const tab = row.indexOf("\t");
-    if (tab < 0) continue;
-    const meta = row.slice(0, tab).split(" ");
-    const filePath = row.slice(tab + 1);
-    map.set(filePath, {
-      mode: meta[0] ?? "",
-      type: "blob",
-      blob: meta[1] ?? "",
-      path: filePath,
-    });
-  }
-  return map;
-}
-
-function sameEntry(
-  a: TreeEntry | null | undefined,
-  b: TreeEntry | null | undefined,
-): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return a.mode === b.mode && a.blob === b.blob;
-}
-
-function listUntracked(worktree: string, ignored: boolean): string[] {
-  const args = ignored
-    ? ["ls-files", "-z", "--others", "--ignored", "--exclude-standard"]
-    : ["ls-files", "-z", "--others", "--exclude-standard"];
-  return gitNul(worktree, args);
-}
-
-type Dirt = { path: string; safe: boolean };
-
-function inspectCheckout(
-  worktree: string,
-  main: string,
-  finalTree: Map<string, TreeEntry> | null,
-): Dirt[] {
-  const mainEntries = treeEntries(worktree, main);
-  const index = indexEntries(worktree);
-  const dirt: Dirt[] = [];
-  const seen = new Set<string>();
-
-  const consider = (
-    filePath: string,
-    actual: TreeEntry | null,
-    expectedMain: TreeEntry | null,
-  ) => {
-    if (seen.has(filePath)) return;
-    seen.add(filePath);
-    if (
-      sameEntry(actual, expectedMain) &&
-      sameEntry(index.get(filePath) ?? null, expectedMain)
-    )
-      return;
-    const expectedFinal = finalTree?.get(filePath) ?? null;
-    const indexOk =
-      sameEntry(index.get(filePath) ?? null, expectedMain) ||
-      sameEntry(index.get(filePath) ?? null, expectedFinal);
-    const workOk =
-      sameEntry(actual, expectedMain) || sameEntry(actual, expectedFinal);
-    dirt.push({
-      path: filePath,
-      safe: Boolean(finalTree) && indexOk && workOk,
-    });
-  };
-
-  for (const [filePath, entry] of mainEntries) {
-    consider(filePath, worktreeEntry(worktree, filePath), entry);
-  }
-  for (const filePath of index.keys()) {
-    if (!mainEntries.has(filePath))
-      consider(filePath, worktreeEntry(worktree, filePath), null);
-  }
-  for (const filePath of listUntracked(worktree, false)) {
-    consider(
-      filePath,
-      worktreeEntry(worktree, filePath),
-      mainEntries.get(filePath) ?? null,
+function assertCheckoutClean(repo: string, finish: string): void {
+  const wt = mainWorktree(repo);
+  if (!wt) return;
+  const issue = checkoutIssue(wt);
+  if (issue)
+    throw new FactoryError(
+      `main checkout is dirty (${issue}).\n${inspectHint(wt, finish)}`,
     );
-  }
-  return dirt;
 }
 
 function assertIgnoredSafe(
@@ -245,41 +132,13 @@ function assertIgnoredSafe(
 ): void {
   const finalEntries = treeEntries(worktree, finalCommit);
   const mainEntries = treeEntries(worktree, main);
-  const index = indexEntries(worktree);
-  for (const [filePath, incoming] of finalEntries) {
-    if (sameEntry(incoming, mainEntries.get(filePath) ?? null)) continue;
-    if (index.has(filePath) || mainEntries.has(filePath)) continue;
+  for (const filePath of finalEntries.keys()) {
+    if (mainEntries.has(filePath)) continue;
     if (!existsSync(path.join(worktree, filePath))) continue;
     if (gitRaw(worktree, ["check-ignore", "-q", "--", filePath]).status === 0) {
       throw new FactoryError(`ignored file would be overwritten: ${filePath}`);
     }
   }
-}
-
-function recoverCheckout(worktree: string, main: string): void {
-  git(worktree, ["checkout", "-f", "main"]);
-  const mainEntries = treeEntries(worktree, main);
-  for (const filePath of listUntracked(worktree, false)) {
-    if (!mainEntries.has(filePath))
-      rmSync(path.join(worktree, filePath), { force: true });
-  }
-}
-
-function assertCheckoutReady(
-  repo: string,
-  main: string,
-  finalCommit: string | null,
-  recovering: boolean,
-): void {
-  const wt = mainWorktree(repo);
-  if (!wt) return;
-  const finalTree = finalCommit ? treeEntries(repo, finalCommit) : null;
-  const dirt = inspectCheckout(wt, main, recovering ? finalTree : null);
-  const unsafe = dirt.filter((entry) => !entry.safe);
-  if (unsafe.length > 0)
-    throw new FactoryError(`main checkout is dirty: ${unsafe[0]?.path ?? wt}`);
-  if (finalCommit) assertIgnoredSafe(wt, main, finalCommit);
-  if (dirt.length > 0) recoverCheckout(wt, main);
 }
 
 function buildFinalCommit(
@@ -289,6 +148,7 @@ function buildFinalCommit(
   itemId: number,
   builder: string,
   verifier: string,
+  gateFiles: string[],
 ): string {
   const indexFile = path.join(factoryDir(repo), `index-${process.pid}`);
   const env = { ...process.env, GIT_INDEX_FILE: indexFile };
@@ -338,26 +198,36 @@ function buildFinalCommit(
     );
     const tree = git(repo, ["write-tree"], { env }).trim();
     const built = treeEntries(repo, tree);
-    const cand = treeEntries(repo, candidate);
-    const paths = new Set([...built.keys(), ...cand.keys()]);
-    for (const filePath of paths) {
+    for (const filePath of new Set([
+      ...built.keys(),
+      ...candidateEntries.keys(),
+    ])) {
       if (isBacklogPath(filePath)) continue;
-      if (!sameEntry(built.get(filePath), cand.get(filePath))) {
+      const left = built.get(filePath);
+      const right = candidateEntries.get(filePath);
+      if (
+        !left ||
+        !right ||
+        left.mode !== right.mode ||
+        left.blob !== right.blob
+      ) {
         throw new FactoryError(
           `merge would change ${filePath} outside backlog`,
         );
       }
     }
-    const message = [
+    const lines = [
       `Merge item ${itemId}`,
       "",
       `Factory-Item: ${itemId}`,
       `Factory-Candidate: ${candidate}`,
       `Factory-Builder: ${builder}`,
       `Factory-Verifier: ${verifier}`,
-      "",
-    ].join("\n");
-    return commitTree(repo, tree, [main, candidate], message);
+    ];
+    if (gateFiles.length > 0)
+      lines.push(`Factory-Gate-Files: ${gateFiles.join(", ")}`);
+    lines.push("");
+    return commitTree(repo, tree, [main, candidate], lines.join("\n"));
   } finally {
     rmSync(indexFile, { force: true });
   }
@@ -368,25 +238,27 @@ function trailerValue(body: string, key: string): string | null {
   return match?.[1]?.trim() ?? null;
 }
 
-function alreadyMerged(
+function findMergeCommit(
   repo: string,
   candidate: string,
   item: number,
   verifier: string,
-): boolean {
-  const log = gitRaw(repo, ["log", "-z", "--format=%B", "main"]);
-  if (log.status !== 0) return false;
-  const bodies = log.stdout.toString("utf8").split("\0");
-  for (const body of bodies) {
+): string | null {
+  const log = gitRaw(repo, ["log", "-z", "--format=%H%x00%B", "main"]);
+  if (log.status !== 0) return null;
+  const parts = log.stdout.toString("utf8").split("\0");
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const sha = parts[i]?.trim() ?? "";
+    const body = parts[i + 1] ?? "";
     if (
       trailerValue(body, "Factory-Candidate") === candidate &&
       trailerValue(body, "Factory-Item") === String(item) &&
       trailerValue(body, "Factory-Verifier") === verifier
     ) {
-      return true;
+      return sha;
     }
   }
-  return false;
+  return null;
 }
 
 function moveMain(repo: string, finalCommit: string, previous: string): void {
@@ -398,11 +270,10 @@ function moveMain(repo: string, finalCommit: string, previous: string): void {
       "--no-overwrite-ignore",
       finalCommit,
     ]);
-    if (result.status !== 0) {
+    if (result.status !== 0)
       throw new FactoryError(
         result.stderr.trim() || "fast-forward of main failed",
       );
-    }
     return;
   }
   git(repo, ["update-ref", "refs/heads/main", finalCommit, previous]);
@@ -420,16 +291,33 @@ export function runMerge(args: {
   const config = loadConfig(args.repo, args.configPath);
   const dir = factoryDir(args.repo);
   mkdirSync(dir, { recursive: true });
-  const release = acquireLock(dir, "merge");
+  const release = acquireLock(dir, "state");
   try {
     const candidate = resolveCommit(args.repo, args.commit);
     if (candidate !== args.commit)
       throw new FactoryError("merge requires the full 40-character commit id");
     reportGitLocks(args.repo, mainWorktree(args.repo));
 
-    if (alreadyMerged(args.repo, candidate, args.item, args.verifier)) {
+    const merged = findMergeCommit(
+      args.repo,
+      candidate,
+      args.item,
+      args.verifier,
+    );
+    if (merged) {
+      const found = findItemInTree(args.repo, "main", args.item);
+      if (found.item.state !== "merged" || found.item.commit !== candidate) {
+        throw new FactoryError(
+          `main already contains the merge for item ${args.item}, but the item file is ${found.item.state || "unset"} with commit ${found.item.commit || "(none)"}`,
+        );
+      }
       const main = resolveCommit(args.repo, "main");
-      assertCheckoutReady(args.repo, main, main, true);
+      const wt = mainWorktree(args.repo);
+      if (wt && checkoutIssue(wt)) {
+        throw new FactoryError(
+          `main is already at the merge ${main}, but the checkout is dirty.\n${inspectHint(wt, `git -C ${wt} merge --ff-only ${main}`)}`,
+        );
+      }
       console.log("already merged");
       console.log(`main ${main}`);
       console.log(`candidate ${candidate}`);
@@ -456,18 +344,16 @@ export function runMerge(args: {
       );
 
     const base = mergeBase(args.repo, main, candidate);
-    assertCandidateCleanOfBacklog(args.repo, base, candidate);
-    if (base !== main)
-      assertBacklogOnlySince(args.repo, base, main, "stale base");
-    if (
-      gitRaw(args.repo, ["merge-base", "--is-ancestor", main, candidate])
-        .status !== 0 &&
-      base === main
-    ) {
-      throw new FactoryError(`commit ${candidate} does not descend from main`);
-    }
+    assertPaths(
+      args.repo,
+      base,
+      candidate,
+      false,
+      "candidate touches backlog/",
+    );
+    if (base !== main) assertPaths(args.repo, base, main, true, "stale base");
 
-    assertCheckoutReady(args.repo, main, null, false);
+    assertCheckoutClean(args.repo, "rerun the same merge command");
     const finalCommit = buildFinalCommit(
       args.repo,
       main,
@@ -475,8 +361,27 @@ export function runMerge(args: {
       args.item,
       record.builder,
       args.verifier,
+      record.gateFiles ?? [],
     );
-    assertCheckoutReady(args.repo, main, finalCommit, true);
+    const wt = mainWorktree(args.repo);
+    if (wt) {
+      const issue = checkoutIssue(wt);
+      if (issue) {
+        const staged = git(wt, ["write-tree"]).trim();
+        const planned = git(args.repo, [
+          "rev-parse",
+          `${finalCommit}^{tree}`,
+        ]).trim();
+        const extra =
+          staged === planned
+            ? `the staged content equals the merge ${finalCommit} an interrupted run was making.\n`
+            : "";
+        throw new FactoryError(
+          `main checkout is dirty (${issue}).\n${extra}${inspectHint(wt, `git -C ${wt} merge --ff-only ${finalCommit}`)}`,
+        );
+      }
+      assertIgnoredSafe(wt, main, finalCommit);
+    }
     moveMain(args.repo, finalCommit, main);
     console.log(`merged ${args.item}`);
     console.log(`main ${finalCommit}`);
