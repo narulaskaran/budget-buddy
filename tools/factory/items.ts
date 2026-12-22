@@ -1,6 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { FactoryError, showFile, treeEntries } from "./gitutil.ts";
+import {
+  FactoryError,
+  catFileBatch,
+  treeEntries,
+  type TreeEntry,
+} from "./gitutil.ts";
 
 export type Item = {
   id: number;
@@ -104,12 +109,11 @@ export function setFrontmatter(
   return lines.join("\n");
 }
 
-function backlogFiles(paths: string[]): string[] {
-  return paths.filter(
-    (file) =>
-      file.startsWith("backlog/") &&
-      file.endsWith(".md") &&
-      !file.slice("backlog/".length).includes("/"),
+function isBacklogMarkdown(file: string): boolean {
+  return (
+    file.startsWith("backlog/") &&
+    file.endsWith(".md") &&
+    !file.slice("backlog/".length).includes("/")
   );
 }
 
@@ -137,31 +141,49 @@ export function readWorkingItems(repo: string): Item[] {
   return items;
 }
 
-export function itemsInTree(repo: string, treeish: string): Item[] {
+export function readTreeItems(
+  repo: string,
+  treeish: string,
+  entries?: Map<string, TreeEntry>,
+): { items: Item[]; texts: Map<string, string> } {
+  const map = entries ?? treeEntries(repo, treeish);
+  const files: TreeEntry[] = [];
+  for (const entry of map.values()) {
+    if (entry.type === "blob" && isBacklogMarkdown(entry.path))
+      files.push(entry);
+  }
+  const contents = catFileBatch(
+    repo,
+    files.map((entry) => entry.blob),
+  );
   const items: Item[] = [];
+  const texts = new Map<string, string>();
   const seen = new Set<number>();
-  for (const file of backlogFiles([...treeEntries(repo, treeish).keys()])) {
-    const text = showFile(repo, treeish, file);
+  for (const entry of files) {
+    const text = contents.get(entry.blob);
     if (text == null) continue;
-    const item = parseItem(text, file);
+    const item = parseItem(text, entry.path);
     if (!item) continue;
     if (seen.has(item.id))
       throw new FactoryError(`duplicate item id ${item.id}`);
     seen.add(item.id);
     items.push(item);
+    texts.set(entry.path, text);
   }
-  return items;
+  return { items, texts };
 }
 
 export function findItemInTree(
   repo: string,
   treeish: string,
   id: number,
+  entries?: Map<string, TreeEntry>,
 ): { item: Item; text: string } {
-  const item = itemsInTree(repo, treeish).find((entry) => entry.id === id);
-  if (!item) throw new FactoryError(`item ${id} not found in backlog`);
-  const text = showFile(repo, treeish, item.file);
-  if (text == null) throw new FactoryError(`item ${id} not found in backlog`);
+  const { items, texts } = readTreeItems(repo, treeish, entries);
+  const item = items.find((entry) => entry.id === id);
+  const text = item ? texts.get(item.file) : undefined;
+  if (!item || text == null)
+    throw new FactoryError(`item ${id} not found in backlog`);
   return { item, text };
 }
 

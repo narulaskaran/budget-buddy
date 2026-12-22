@@ -27,14 +27,22 @@ import {
 import { acquireLock } from "./lock.ts";
 import { providerOf } from "./providers.ts";
 
+export type GateResult = {
+  command: string;
+  exitCode: number;
+  durationMs: number;
+  log: string;
+};
+
 export type CandidateRecord = {
   commit: string;
   item: number;
   branch: string;
   builder: string;
   gates: string[];
+  configGateFiles: string[];
   gateFiles: string[];
-  results: { command: string; exitCode: number; log: string }[];
+  results: GateResult[];
   logs: string;
   artifacts: string;
 };
@@ -66,6 +74,10 @@ function writeAtomic(file: string, contents: string): void {
   const tmp = `${file}.tmp.${process.pid}`;
   writeFileSync(tmp, contents);
   renameSync(tmp, file);
+}
+
+function formatDuration(ms: number): string {
+  return `${(ms / 1000).toFixed(2)}s`;
 }
 
 function stopWorktreeProcesses(worktree: string): void {
@@ -116,7 +128,7 @@ function killGateGroup(): void {
   }
 }
 
-function installSignalCleanup(): void {
+function installSignalCleanup(): () => void {
   const stop = (signal: NodeJS.Signals) => {
     killGateGroup();
     if (cleanupRepo && cleanupWorktree)
@@ -126,6 +138,10 @@ function installSignalCleanup(): void {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  return () => {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+  };
 }
 
 function runCommand(
@@ -185,12 +201,22 @@ function branchPaths(repo: string, base: string, tip: string): string[] {
   return gitNul(repo, ["diff", "-z", "--no-renames", "--name-only", base, tip]);
 }
 
-function packageGateChanged(repo: string, base: string, tip: string): boolean {
-  const before = showFile(repo, base, "package.json");
-  const after = showFile(repo, tip, "package.json");
+const EMPTY_PACKAGE_GATE = JSON.stringify({
+  scripts: null,
+  devDependencies: null,
+});
+
+function packageGateChanged(
+  repo: string,
+  base: string,
+  tip: string,
+  file: string,
+): boolean {
+  const before = showFile(repo, base, file);
+  const after = showFile(repo, tip, file);
   if (before === after) return false;
   const pick = (text: string | null) => {
-    if (!text) return "";
+    if (!text) return EMPTY_PACKAGE_GATE;
     try {
       const parsed = JSON.parse(text) as {
         scripts?: unknown;
@@ -207,31 +233,60 @@ function packageGateChanged(repo: string, base: string, tip: string): boolean {
   return pick(before) !== pick(after);
 }
 
-function isGateFile(file: string): boolean {
+function compilePathPattern(pattern: string): RegExp {
+  let body = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === "*" && pattern[i + 1] === "*") {
+      body += ".*";
+      i++;
+    } else if (ch === "*") body += "[^/]*";
+    else if (ch === "?") body += "[^/]";
+    else body += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${body}$`);
+}
+
+function isGateFile(file: string, extraMatchers: RegExp[]): boolean {
   if (file === "tools/factory/gates.json") return true;
   if (file.startsWith("tools/") && !file.startsWith("tools/factory/"))
     return true;
   if (
     file === "Dockerfile" ||
     file === "docker-compose.yml" ||
+    file === "docker-compose.yaml" ||
     file === "compose.yml" ||
-    file === "compose.yaml"
+    file === "compose.yaml" ||
+    file === "pnpm-workspace.yaml" ||
+    file === "pnpm-workspace.yml"
   )
     return true;
-  return /(^|\/)(tsconfig.*\.json|vitest\.config\..*|playwright\.config\..*|.*eslint.*|.*prettier.*|\.?oxlint[^/]*)$/.test(
-    file,
-  );
+  if (
+    /(^|\/)(tsconfig.*\.json|vitest\.config\..*|playwright\.config\..*|.*eslint.*|.*prettier.*|\.?oxlint[^/]*)$/.test(
+      file,
+    )
+  )
+    return true;
+  return extraMatchers.some((re) => re.test(file));
 }
 
 export function gateFilesChanged(
   repo: string,
   base: string,
   tip: string,
+  extraGateFiles: string[] = [],
 ): string[] {
   const paths = branchPaths(repo, base, tip);
-  const files = paths.filter(isGateFile);
-  if (paths.includes("package.json") && packageGateChanged(repo, base, tip))
-    files.push("package.json");
+  const extraMatchers = extraGateFiles.map(compilePathPattern);
+  const files = paths.filter((file) => isGateFile(file, extraMatchers));
+  for (const file of paths) {
+    if (
+      (file === "package.json" || file.endsWith("/package.json")) &&
+      packageGateChanged(repo, base, tip, file)
+    ) {
+      files.push(file);
+    }
+  }
   return [...new Set(files)].sort();
 }
 
@@ -286,12 +341,12 @@ export async function runCandidate(args: {
   configPath: string | null;
   allowGateChanges: boolean;
 }): Promise<void> {
-  providerOf(args.builder);
   const config: FactoryConfig = loadConfig(args.repo, args.configPath);
+  providerOf(args.builder, config.providers);
   const dir = factoryDir(args.repo);
   mkdirSync(dir, { recursive: true });
   const release = acquireLock(dir, "candidate");
-  installSignalCleanup();
+  const uninstallSignals = installSignalCleanup();
   cleanupRepo = args.repo;
   try {
     cleanupPrevious(args.repo);
@@ -321,7 +376,12 @@ export async function runCandidate(args: {
     const base = mergeBase(args.repo, main, commit);
     const paths = branchPaths(args.repo, base, commit);
     assertFactoryIsolation(paths);
-    const gateFiles = gateFilesChanged(args.repo, base, commit);
+    const gateFiles = gateFilesChanged(
+      args.repo,
+      base,
+      commit,
+      config.gateFiles,
+    );
     if (gateFiles.length > 0 && !args.allowGateChanges) {
       throw new FactoryError(
         `candidate changes gate files: ${gateFiles.join(", ")}; pass --allow-gate-changes to continue`,
@@ -355,7 +415,7 @@ export async function runCandidate(args: {
     mkdirSync(logDir, { recursive: true });
     mkdirSync(artifactDir, { recursive: true });
 
-    const results: CandidateRecord["results"] = [];
+    const results: GateResult[] = [];
     try {
       for (let i = 0; i < config.gates.length; i++) {
         const command = config.gates[i] ?? "";
@@ -363,10 +423,15 @@ export async function runCandidate(args: {
           logDir,
           `${String(i + 1).padStart(2, "0")}.log`,
         );
+        const start = performance.now();
         const exitCode = await runCommand(command, worktree, logPath);
-        results.push({ command, exitCode, log: logPath });
-        if (exitCode !== 0)
-          throw new FactoryError(`gate failed: ${command}\nlog: ${logPath}`);
+        const durationMs = Math.max(0, Math.round(performance.now() - start));
+        results.push({ command, exitCode, durationMs, log: logPath });
+        if (exitCode !== 0) {
+          throw new FactoryError(
+            `gate failed (${formatDuration(durationMs)}): ${command}\nlog: ${logPath}`,
+          );
+        }
         try {
           assertUnchanged(worktree, commit, `gate ${command}`);
         } catch (err) {
@@ -396,6 +461,7 @@ export async function runCandidate(args: {
       branch: args.branch,
       builder: args.builder,
       gates: config.gates,
+      configGateFiles: config.gateFiles,
       gateFiles,
       results,
       logs: logDir,
@@ -412,9 +478,16 @@ export async function runCandidate(args: {
     console.log(`record ${recordFile(args.repo, commit)}`);
     console.log(`logs ${logDir}`);
     console.log(`artifacts ${artifactDir}`);
+    for (let i = 0; i < results.length; i++) {
+      const res = results[i]!;
+      console.log(
+        `gate ${i + 1} (${formatDuration(res.durationMs)}): ${res.command}`,
+      );
+    }
     if (gateFiles.length > 0)
       console.log(`gate files: ${gateFiles.join(", ")}`);
   } finally {
+    uninstallSignals();
     if (cleanupWorktree) removeOwnedWorktree(args.repo, cleanupWorktree);
     rmSync(ownerFile(args.repo), { force: true });
     cleanupWorktree = null;

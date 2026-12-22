@@ -4,5 +4,18 @@
     "corepack pnpm check:full",
     "corepack pnpm check:release"
   ],
-  "artifacts": ["test-results", "playwright-report"]
+  "artifacts": ["test-results", "playwright-report"],
+  "providers": {
+    "anthropic": ["claude", "sonnet", "opus"],
+    "openai": ["gpt"],
+    "xai": ["grok"],
+    "google": ["gemini"],
+    "cursor": ["composer"]
+  },
+  "gateFiles": ["e2e/require-run.ts"],
+  "mutation": {
+    "include": ["packages/domain"],
+    "exclude": ["**/fixtures/**"],
+    "timeoutSec": 120
+  }
 }

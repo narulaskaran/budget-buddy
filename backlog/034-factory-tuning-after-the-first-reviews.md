@@ -1,11 +1,11 @@
 ---
 id: 34
 title: 'Factory tuning, round 1: providers in config, faster tests, stronger protections'
-state: active
+state: merged
 depends: [2]
-builder:
-verifier:
-commit:
+builder: gemini-4-neon
+verifier: grok-4.7
+commit: 838766fdd441e8fae2d33c6fc0fbd5fc592f651b
 ---
 
 ## Acceptance
