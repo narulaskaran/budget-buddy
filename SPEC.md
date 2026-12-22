@@ -103,7 +103,7 @@ WAL mode, foreign keys on, `BEGIN IMMEDIATE` for writes, no transaction held acr
 
 **Encryption key:** generated on first run at `/data/secret.key` (mode 0600), or supplied as `SECRET_KEY`. It protects copies of the database, not a compromised server.
 
-**Backups:** `VACUUM INTO` daily, right after a bank is linked, and before every migration, written to `/backups`. Keep 7 daily and 4 weekly. The key is *not* in the backup. Losing it means relinking every bank and spending slots, so a container command prints it (never the web UI), and production linking stays locked until the owner re-enters a short check code from it to prove it was saved. A documented restore command is tested in the release gate.
+**Backups:** `VACUUM INTO` daily, right after a bank is linked, and before every migration, written to `/backups`. Keep 7 daily and 4 weekly, counting only the newest backup of each day, plus the last 3 made before a migration. If the database is missing but backups exist, the app refuses to start and says how to restore, instead of starting empty. The key is *not* in the backup. Losing it means relinking every bank and spending slots, so a container command prints it (never the web UI) together with a short check code, which appears nowhere else. Production linking stays locked until the owner re-enters that code to prove the key was saved. If `SECRET_KEY` and the key file differ, `SECRET_KEY` is used, with a warning. A documented restore command is tested in the release gate.
 
 **Upgrades:** migrations run on start after a backup. If one fails, the container exits and leaves the original database untouched.
 
@@ -117,7 +117,7 @@ WAL mode, foreign keys on, `BEGIN IMMEDIATE` for writes, no transaction held acr
 
 ## 5. Data and accounting rules
 
-**Conventions.** Money is integer minor units. Outflow is negative, inflow positive. Balances are signed contributions to net worth, so debts are negative. v1 is USD; accounts in other currencies are shown but left out of totals, with a notice. IDs are UUIDv7. Synced rows carry `sync_seq` and `deleted_at` for future native clients. Dates from Plaid are calendar dates and never timezone-shifted; `TZ` only decides what "today" is.
+**Conventions.** Money is integer minor units. Outflow is negative, inflow positive. Balances are signed contributions to net worth, so debts are negative. v1 is USD; accounts in other currencies are shown but left out of totals, with a notice. IDs are UUIDv7. A user's own name for an account is stored apart from the bank's, and an account can be closed without losing its history. Synced rows carry `sync_seq` and `deleted_at` for future native clients. Dates from Plaid are calendar dates and never timezone-shifted; `TZ` only decides what "today" is.
 
 **Tables**
 - `connections`, `accounts`, `balance_snapshots`, `securities`, `holding_snapshots`, `investment_transactions`
@@ -207,7 +207,7 @@ Streamable HTTP at `/mcp`, inside the same process.
 - **Suggest:** propose categories, which wait in To Review.
 - **Write:** categorise, note, tag, mark reviewed, link transfers, create a rule (dry run first), create a dashboard widget, sync, and undo its own batch.
 - **Never:** delete accounts or transactions, change bank amounts or dates, touch credentials, link or remove banks.
-- Every write is logged with before and after values. Undo reverts only fields nobody has changed since. Settings shows an activity feed.
+- Every write is logged with before and after values. Undo reverts only fields nobody has changed since, and says which ones it skipped. Settings shows an activity feed.
 
 **No raw SQL in v1.** The general query tool covers custom analysis. Raw SQL needs a hard memory limit and a function allowlist to be safe: in tests on Node 24.20 a small read-only query allocated far more memory than its limits allowed, and a view allowlist was bypassed by a CTE with the same name.
 
