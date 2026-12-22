@@ -1,11 +1,11 @@
 ---
 id: 24
 title: 'Cash flow'
-state: active
+state: merged
 depends: [7, 22]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 39ae9b72f23b0663ef5ba2c679a1731603e7b764
 ---
 
 ## Acceptance

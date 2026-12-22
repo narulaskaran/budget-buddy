@@ -336,6 +336,37 @@
           "leftCents": {
             "type": "integer"
           },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "range": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "example": "2026-03-01"
+                  },
+                  "to": {
+                    "type": "string",
+                    "example": "2026-03-01"
+                  }
+                },
+                "required": ["from", "to"]
+              },
+              "incomeCents": {
+                "type": "integer"
+              },
+              "spendingCents": {
+                "type": "integer"
+              }
+            },
+            "required": ["range", "incomeCents", "spendingCents"]
+          },
+          "firstDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-03-01"
+          },
           "nodes": {
             "type": "array",
             "items": {
@@ -410,6 +441,7 @@
           "incomeCents",
           "spendingCents",
           "leftCents",
+          "firstDate",
           "nodes",
           "links",
           "unpaired",
@@ -917,6 +949,10 @@
           },
           "includeExcluded": {
             "type": "boolean"
+          },
+          "compare": {
+            "type": "string",
+            "enum": ["previous-period", "last-year"]
           }
         },
         "required": ["kind", "range"],

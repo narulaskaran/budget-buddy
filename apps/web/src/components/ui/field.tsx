@@ -221,16 +221,19 @@ export function Checkbox({
   label,
   checked,
   onChange,
+  disabled,
 }: {
   label: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-9">
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 has-data-disabled:cursor-default has-data-disabled:text-ink-3 md:min-h-9">
       <BaseCheckbox.Root
         checked={checked}
         onCheckedChange={onChange}
+        disabled={disabled}
         className="flex size-5 shrink-0 items-center justify-center rounded-tag border border-control bg-surface transition-colors data-checked:border-accent-ink data-checked:bg-accent"
       >
         <BaseCheckbox.Indicator className="text-on-accent">

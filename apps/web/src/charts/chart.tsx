@@ -30,7 +30,7 @@ export interface ChartData {
 }
 
 export interface ChartProps {
-  onPoint?: (name: string, edgeIndex?: number) => void;
+  onPoint?: (name: string, edgeIndex?: number, id?: string) => void;
   /** Says what the chart shows, in words, with the numbers that matter. */
   summary: string;
   /** The same data as a table. */
@@ -91,6 +91,7 @@ export function Chart({
           pick.current?.(
             event.name,
             event.dataType === "edge" ? event.dataIndex : undefined,
+            (event.data as { id?: string } | undefined)?.id,
           ),
         );
         redraw.current = (animate = true) => {

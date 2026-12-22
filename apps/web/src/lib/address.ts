@@ -63,6 +63,8 @@ export function readFilters(search: Record<string, unknown>): Filter[] {
           add(field, id, negated);
     for (const flag of FLAGS)
       if (text(prefix + flag) === "1") add("status", flag, negated);
+    if (!negated && text("date") === "budget")
+      add("status", "budgetDate", false);
     const dates = negated
       ? text("not.dates")
       : text("from") || text("to")
@@ -88,7 +90,11 @@ export function writeFilters(filters: readonly Filter[]): Address {
     const key = (negated ? "not." : "") + field;
     if ((LISTS as readonly string[]).includes(field))
       address[key] = address[key] ? `${address[key]},${value}` : value;
-    else if (field === "status") address[(negated ? "not." : "") + value] = "1";
+    else if (field === "status" && value === "budgetDate") {
+      // Which date the range goes by: there is nothing to leave out.
+      if (!negated) address.date = "budget";
+    } else if (field === "status")
+      address[(negated ? "not." : "") + value] = "1";
     else if (field === "words") address["not.search"] = value;
     else if (negated) address[`not.${field}`] = value;
     else {

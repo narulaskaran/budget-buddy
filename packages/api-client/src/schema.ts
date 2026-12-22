@@ -85,6 +85,12 @@ export type AnalyticsCashFlow = {
   incomeCents: number;
   spendingCents: number;
   leftCents: number;
+  previous?: {
+    range: { from: string; to: string };
+    incomeCents: number;
+    spendingCents: number;
+  };
+  firstDate: string | null;
   nodes: {
     id: string;
     kind: "income" | "total" | "group" | "category" | "left" | "shortfall";
@@ -211,6 +217,7 @@ export type AnalyticsCashFlowRequest = {
   date?: "cash" | "budget";
   filters?: string | { [key: string]: unknown | null };
   includeExcluded?: boolean;
+  compare?: "previous-period" | "last-year";
 };
 
 export type AnalyticsOverviewRequest = { kind: "overview" };

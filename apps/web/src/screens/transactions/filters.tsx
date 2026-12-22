@@ -127,6 +127,7 @@ export function filterFields({
         { id: "excluded", label: "Excluded" },
         { id: "needsReview", label: "Needs review" },
         { id: "uncategorised", label: "Uncategorised" },
+        { id: "budgetDate", label: "By budget date" },
       ],
     },
     { field: "tags", label: "Tag", options: named(tags) },

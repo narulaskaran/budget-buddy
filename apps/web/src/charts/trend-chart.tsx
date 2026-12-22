@@ -77,6 +77,7 @@ export function TrendChart({
           axisLabel: {
             ...t.axisText,
             alignMinLabel: "left",
+            alignMaxLabel: "right",
             // Counted back from the newest month, which is always named.
             interval: (i: number) => (months.length - 1 - i) % step === 0,
           },
