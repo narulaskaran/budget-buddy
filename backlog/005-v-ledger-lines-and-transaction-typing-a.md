@@ -1,7 +1,7 @@
 ---
 id: 5
 title: '`v_ledger_lines` and transaction typing against the same fixtures'
-state: active
+state: ready
 depends: [3, 4]
 builder:
 verifier:
