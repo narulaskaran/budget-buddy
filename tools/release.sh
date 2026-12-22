@@ -18,7 +18,6 @@ cleanup() {
     $detach docker compose -p "$project_lan" -f "$tmp/repo/docker-compose.yml" \
       down --volumes --rmi local
   fi
-  if [ -n "${warn_pid:-}" ]; then kill "$warn_pid" 2>/dev/null || true; fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -180,16 +179,12 @@ JS
 docker compose -p "$project_lan" -f docker-compose.yml down --volumes
 
 # Warning when BIND_ADDRESS is 0.0.0.0, without publishing on every interface.
-warn_port=$(node -p '20000+Math.floor(Math.random()*20000)')
-mkdir -p "$tmp/warn-data" "$tmp/warn-backups"
-BIND_ADDRESS=0.0.0.0 LISTEN_HOST=127.0.0.1 PORT="$warn_port" DATA_DIR="$tmp/warn-data" BACKUP_DIR="$tmp/warn-backups" \
-  node apps/server/src/index.ts >"$tmp/warn.log" 2>&1 &
-warn_pid=$!
-sleep 1
+warn_id=$(compose run -d --no-deps -e BIND_ADDRESS=0.0.0.0 -e DATA_DIR=/tmp/warn-data -e BACKUP_DIR=/tmp/warn-backups app)
+sleep 2
+docker logs "$warn_id" >"$tmp/warn.log" 2>&1
 grep 'without authentication' "$tmp/warn.log"
-kill "$warn_pid"
-wait "$warn_pid" || true
-warn_pid=
+docker stop -t 5 "$warn_id" >/dev/null
+docker rm "$warn_id" >/dev/null
 echo "0.0.0.0 warning ok"
 echo "Public peer refusal is best effort and is covered by unit tests; Docker hides the real source address."
 
