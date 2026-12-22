@@ -1,0 +1,34 @@
+// What the components take. Money is integer cents (negative is money out) and
+// dates are YYYY-MM-DD. The API (backlog item 6 onward) will produce these.
+
+/** A slot in the chart palette; "other" is grey. A category keeps its slot. */
+export type ChartColor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | "other";
+
+export interface Category {
+  id: string;
+  name: string;
+  emoji: string;
+  color: ChartColor;
+}
+
+export interface SplitPart {
+  category: Category | null;
+  amountCents: number;
+}
+
+export interface Txn {
+  id: string;
+  date: string;
+  merchant: string;
+  amountCents: number;
+  account: string;
+  category: Category | null;
+  pending?: boolean;
+  excluded?: boolean;
+  transfer?: boolean;
+  refund?: boolean;
+  income?: boolean;
+  needsReview?: boolean;
+  recurring?: boolean;
+  splits?: SplitPart[];
+}

@@ -1,0 +1,86 @@
+import { cn } from "@/lib/utils";
+import {
+  moneyParts,
+  spokenMoney,
+  UNKNOWN,
+  type CentsDisplay,
+  type MoneyKind,
+} from "@/lib/money";
+
+const sizes = {
+  inherit: "",
+  row: "text-body font-semibold",
+  small: "text-small font-medium",
+  figure: "font-serif text-figure font-medium",
+  large: "font-serif text-figure-lg font-[460]",
+  hero: "font-serif text-hero font-[420] tracking-[-0.025em]",
+};
+
+export interface MoneyAmountProps {
+  /** Integer cents; negative is money out. null is unknown, never zero. */
+  cents: number | null;
+  kind?: MoneyKind;
+  display?: CentsDisplay;
+  size?: keyof typeof sizes;
+  /** Ledger inflows are green unless this says otherwise (transfers). */
+  neutral?: boolean;
+  className?: string;
+}
+
+export function MoneyAmount({
+  cents,
+  kind = "balance",
+  size = "inherit",
+  display = size === "large" || size === "hero" || size === "figure"
+    ? "auto"
+    : "always",
+  neutral,
+  className,
+}: MoneyAmountProps) {
+  const classes = cn(
+    "tabular relative inline-block whitespace-nowrap",
+    sizes[size],
+    className,
+  );
+  if (cents === null)
+    return (
+      <span data-money className={cn(classes, "text-ink-3")}>
+        <span aria-hidden="true">{UNKNOWN}</span>
+        <span className="sr-only">unknown amount</span>
+      </span>
+    );
+  const { sign, dollars, fraction } = moneyParts(cents, kind, display);
+  const headline = size === "large" || size === "hero";
+  const figure = (
+    <>
+      {sign}
+      <span className={cn(headline && "mr-[0.03em] text-[0.72em] text-ink-2")}>
+        $
+      </span>
+      {dollars}
+      {fraction && (
+        <span className={cn(headline && "text-[0.55em] text-ink-2")}>
+          .{fraction}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <span
+      data-money
+      className={cn(
+        classes,
+        kind === "flow" && cents > 0 && !neutral && "text-good",
+      )}
+    >
+      {kind === "flow" ? (
+        <>
+          <span aria-hidden="true">{figure}</span>
+          <span className="sr-only">{spokenMoney(cents, kind)}</span>
+        </>
+      ) : (
+        figure
+      )}
+    </span>
+  );
+}

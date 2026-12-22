@@ -1,0 +1,78 @@
+// How money is written. DESIGN_SYSTEM.md section 6 is the rule; this is it in code.
+// Amounts are integer cents. Negative is money out.
+
+export type MoneyKind = "flow" | "balance" | "delta";
+/** `always` for rows and tables; `auto` drops `.00` in headline figures. */
+export type CentsDisplay = "always" | "auto";
+
+export const MINUS = "\u2212";
+export const UNKNOWN = "\u2014";
+
+const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+export interface MoneyParts {
+  sign: "" | "+" | typeof MINUS;
+  /** Grouped whole dollars, without the symbol. */
+  dollars: string;
+  /** Two digits, or "" when `auto` dropped a zero. */
+  fraction: string;
+}
+
+export function moneyParts(
+  cents: number,
+  kind: MoneyKind = "balance",
+  display: CentsDisplay = "always",
+): MoneyParts {
+  if (!Number.isSafeInteger(cents))
+    throw new Error(`Money must be whole cents: ${cents}`);
+  const abs = Math.abs(cents);
+  const rest = abs % 100;
+  const inflow = cents > 0;
+  const sign =
+    kind === "flow"
+      ? inflow
+        ? "+"
+        : ""
+      : cents < 0
+        ? MINUS
+        : kind === "delta" && inflow
+          ? "+"
+          : "";
+  return {
+    sign,
+    dollars: grouped.format((abs - rest) / 100),
+    fraction:
+      display === "auto" && rest === 0 ? "" : String(rest).padStart(2, "0"),
+  };
+}
+
+/** Plain string form, for chart labels, titles and toasts. */
+export function formatMoney(
+  cents: number | null,
+  kind: MoneyKind = "balance",
+  display: CentsDisplay = "always",
+): string {
+  if (cents === null) return UNKNOWN;
+  const { sign, dollars, fraction } = moneyParts(cents, kind, display);
+  return `${sign}$${dollars}${fraction && `.${fraction}`}`;
+}
+
+/** What a screen reader hears for an amount in a ledger. */
+export function spokenMoney(cents: number | null, kind: MoneyKind): string {
+  if (cents === null) return "unknown amount";
+  const { dollars, fraction } = moneyParts(cents, "balance");
+  const amount = `$${dollars}.${fraction}`;
+  if (kind === "flow") return `${cents > 0 ? "received" : "spent"} ${amount}`;
+  if (cents < 0) return `minus ${amount}`;
+  return kind === "delta" && cents > 0 ? `plus ${amount}` : amount;
+}
+
+/** Short form for chart axes only: $900, $1.2k, $3M. */
+export function compactMoney(cents: number): string {
+  const sign = cents < 0 ? MINUS : "";
+  const dollars = Math.abs(cents) / 100;
+  const short = (value: number) => String(Math.round(value * 10) / 10);
+  if (dollars >= 999_950) return `${sign}$${short(dollars / 1_000_000)}M`;
+  if (dollars >= 1000) return `${sign}$${short(dollars / 1000)}k`;
+  return `${sign}$${Math.round(dollars)}`;
+}

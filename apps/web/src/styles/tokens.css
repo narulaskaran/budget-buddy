@@ -1,0 +1,193 @@
+/*
+ * Design tokens. DESIGN_SYSTEM.md says what each one is for. Each theme is
+ * designed on its own; e2e/tokens.spec.ts checks contrast and the chart palette.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+
+  --bg: #f5f1ea;
+  --surface: #fffdf9;
+  --sunken: #ede8df;
+  --raised: #fffdf9;
+  --hover: #f4efe6;
+  --ink: #14203a;
+  --ink-2: #47536c;
+  --ink-3: #5f687d;
+  --line: #e4ded2;
+  --line-strong: #d3ccbd;
+  --control: #868071;
+  --accent: #eca63a;
+  --accent-hover: #e39a28;
+  --on-accent: #17213a;
+  --accent-ink: #855000;
+  --accent-wash: #fbeed3;
+  --good: #0b6e54;
+  --good-wash: #ddf0e8;
+  --warn: #9a430a;
+  --warn-wash: #fbe7d8;
+  --over: #ae1f3b;
+  --over-wash: #fbe2e5;
+  --info: #2457b8;
+  --focus: #2457d6;
+  --scrim: rgb(20 32 58 / 0.36);
+
+  --chart-1: #2a6fdb;
+  --chart-2: #c75a0f;
+  --chart-3: #0a8f7a;
+  --chart-4: #b08200;
+  --chart-5: #c23f7d;
+  --chart-6: #4f7d16;
+  --chart-7: #7652c9;
+  --chart-8: #c23a32;
+  --chart-other: #8a8478;
+  --chart-grid: #e9e4da;
+
+  --shadow-panel:
+    0 1px 2px rgb(52 40 18 / 0.05), 0 8px 24px -16px rgb(52 40 18 / 0.16);
+  --shadow-raised:
+    0 2px 6px rgb(20 32 58 / 0.08), 0 16px 40px -12px rgb(20 32 58 / 0.22);
+  --shadow-modal: 0 32px 80px -16px rgb(20 32 58 / 0.38);
+  --panel-edge: var(--line);
+  --glow: rgb(236 166 58 / 0.13);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #090f1f;
+  --surface: #111a31;
+  --sunken: #0c1327;
+  --raised: #19233f;
+  --hover: #17213c;
+  --ink: #ecf0f9;
+  --ink-2: #b4bed5;
+  --ink-3: #929dba;
+  --line: #232e4c;
+  --line-strong: #32406a;
+  --control: #5f6e96;
+  --accent: #f2b450;
+  --accent-hover: #f7c374;
+  --on-accent: #131c33;
+  --accent-ink: #f6c675;
+  --accent-wash: #2d2619;
+  --good: #54d3a8;
+  --good-wash: #10302d;
+  --warn: #ffa263;
+  --warn-wash: #33221c;
+  --over: #ff8495;
+  --over-wash: #37192b;
+  --info: #9dbcff;
+  --focus: #90b5ff;
+  --scrim: rgb(3 6 16 / 0.66);
+
+  --chart-1: #4a8fe8;
+  --chart-2: #d9722b;
+  --chart-3: #12a594;
+  --chart-4: #bb9316;
+  --chart-5: #e0619a;
+  --chart-6: #6b9e2e;
+  --chart-7: #9a7ee6;
+  --chart-8: #e0605a;
+  --chart-other: #6f7a96;
+  --chart-grid: #1f2945;
+
+  /* Depth at night comes from lighter surfaces and a lit top edge. */
+  --shadow-panel:
+    inset 0 1px 0 rgb(184 200 255 / 0.06), 0 12px 32px -20px rgb(0 0 0 / 0.8);
+  --shadow-raised:
+    inset 0 1px 0 rgb(184 200 255 / 0.08), 0 18px 44px -12px rgb(0 0 0 / 0.7);
+  --shadow-modal:
+    inset 0 1px 0 rgb(184 200 255 / 0.09), 0 36px 90px -16px rgb(0 0 0 / 0.85);
+  --panel-edge: var(--line);
+  --glow: rgb(74 122 232 / 0.16);
+}
+
+:root {
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --font-sans:
+    "Instrument Sans", ui-sans-serif, system-ui, sans-serif, "Noto Color Emoji";
+  --font-serif:
+    "Newsreader", ui-serif, Georgia, "Times New Roman", serif,
+    "Noto Color Emoji";
+
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.35;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.45;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5;
+  --text-aside: 1.0625rem;
+  --text-aside--line-height: 1.45;
+  --text-heading: 1.1875rem;
+  --text-heading--line-height: 1.3;
+  --text-figure: 1.5rem;
+  --text-figure--line-height: 1.2;
+  --text-title: 1.875rem;
+  --text-title--line-height: 1.15;
+  --text-figure-lg: 2.25rem;
+  --text-figure-lg--line-height: 1.1;
+  --text-hero: clamp(3.75rem, 2.2rem + 6.6vw, 6.5rem);
+  --text-hero--line-height: 0.98;
+
+  --radius-tag: 6px;
+  --radius-control: 10px;
+  --radius-panel: 18px;
+  --radius-full: 9999px;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-control: var(--control);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-good: var(--good);
+  --color-good-wash: var(--good-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --color-over: var(--over);
+  --color-over-wash: var(--over-wash);
+  --color-info: var(--info);
+  --color-focus: var(--focus);
+  --color-scrim: var(--scrim);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-chart-other: var(--chart-other);
+
+  --shadow-panel: var(--shadow-panel);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-modal: var(--shadow-modal);
+}

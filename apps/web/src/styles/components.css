@@ -1,0 +1,196 @@
+/* Motion and third-party parts that are clearer as CSS than as utility lists. */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  min-height: 100dvh;
+  background: var(--scrim);
+  transition: opacity var(--dur-base) var(--ease);
+}
+.scrim[data-starting-style],
+.scrim[data-ending-style] {
+  opacity: 0;
+}
+
+.float-pop {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
+}
+.float-pop[data-starting-style],
+.float-pop[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.modal-pop {
+  transition:
+    opacity var(--dur-base) var(--ease),
+    scale var(--dur-base) var(--ease);
+}
+.modal-pop[data-starting-style],
+.modal-pop[data-ending-style] {
+  opacity: 0;
+  scale: 0.97;
+}
+
+.drawer-popup {
+  transform: translate(
+    var(--drawer-swipe-movement-x, 0),
+    var(--drawer-swipe-movement-y, 0)
+  );
+  transition: transform var(--dur-slow) var(--ease);
+  outline: none;
+}
+.drawer-popup[data-side="right"] {
+  border-left: 1px solid var(--panel-edge);
+}
+.drawer-popup[data-side="bottom"] {
+  border-radius: 22px 22px 0 0;
+  border-top: 1px solid var(--panel-edge);
+}
+.drawer-popup[data-swiping] {
+  transition: none;
+}
+.drawer-popup[data-side="right"][data-starting-style],
+.drawer-popup[data-side="right"][data-ending-style] {
+  transform: translateX(100%);
+}
+.drawer-popup[data-side="bottom"][data-starting-style],
+.drawer-popup[data-side="bottom"][data-ending-style] {
+  transform: translateY(100%);
+}
+
+.toast {
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-slow) var(--ease);
+}
+.toast[data-starting-style],
+.toast[data-ending-style] {
+  opacity: 0;
+  transform: translateY(0.75rem);
+}
+.toast[data-limited] {
+  display: none;
+}
+
+.skeleton {
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--surface) 70%, transparent) 50%,
+      transparent 70%
+    )
+    var(--sunken);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* A tick that draws itself: the small reward for finishing something. */
+.tick path {
+  stroke-dasharray: 24;
+  animation: draw var(--dur-slow) var(--ease) both;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Bars fill once, on first paint. */
+.grow-x {
+  transform-origin: left;
+  animation: grow var(--dur-slow) var(--ease) both;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--control) 0 1.5px,
+    transparent 1.5px 5px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-pop[data-starting-style],
+  .float-pop[data-ending-style],
+  .modal-pop[data-starting-style],
+  .modal-pop[data-ending-style],
+  .toast[data-starting-style],
+  .toast[data-ending-style],
+  .drawer-popup[data-side][data-starting-style],
+  .drawer-popup[data-side][data-ending-style] {
+    transform: none;
+    scale: none;
+  }
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* Chart text is SVG: ink colours come from the theme, figures line up here. */
+.chart-frame svg text {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* react-day-picker, dressed in our tokens. */
+.calendar {
+  --rdp-accent-color: var(--accent);
+  --rdp-accent-background-color: var(--accent-wash);
+  --rdp-day-height: 2.5rem;
+  --rdp-day-width: 2.5rem;
+  --rdp-day_button-height: 2.375rem;
+  --rdp-day_button-width: 2.375rem;
+  --rdp-day_button-border-radius: var(--radius-control);
+  --rdp-selected-border: 0;
+  --rdp-today-color: var(--accent-ink);
+  --rdp-range_middle-color: var(--ink);
+  --rdp-range_start-color: var(--on-accent);
+  --rdp-range_end-color: var(--on-accent);
+  --rdp-range_start-date-background-color: var(--accent);
+  --rdp-range_end-date-background-color: var(--accent);
+  --rdp-weekday-opacity: 1;
+  --rdp-outside-opacity: 1;
+  --rdp-disabled-opacity: 0.5;
+  margin: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.calendar .rdp-month_caption {
+  font-family: var(--font-serif);
+  font-size: var(--text-heading);
+  font-weight: 560;
+}
+.calendar .rdp-weekday {
+  color: var(--ink-3);
+  font-size: var(--text-micro);
+  font-weight: 500;
+}
+.calendar .rdp-outside {
+  color: var(--ink-3);
+}
+.calendar .rdp-selected {
+  font-size: inherit;
+}
+.calendar .rdp-today:not(.rdp-selected) .rdp-day_button {
+  border: 1.5px solid var(--accent-ink);
+  font-weight: 700;
+}

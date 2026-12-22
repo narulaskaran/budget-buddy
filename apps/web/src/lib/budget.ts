@@ -1,0 +1,33 @@
+// How a budget bar reads. The money rules themselves live in packages/domain;
+// this only turns its figures into what a person sees.
+
+export type BudgetStatus = "over" | "near" | "fast" | "ok" | "unbudgeted";
+
+export interface BudgetNumbers {
+  spentCents: number;
+  /** This month's budget before rollover; null when none is set. */
+  budgetCents: number | null;
+  /** Carried in from last month; negative when last month overspent. */
+  rolloverCents?: number;
+  /** Today's day of the month and its length, for the "today" tick. */
+  day: number;
+  daysInMonth: number;
+}
+
+export function budgetStatus(n: BudgetNumbers) {
+  const effective =
+    n.budgetCents === null ? null : n.budgetCents + (n.rolloverCents ?? 0);
+  if (effective === null)
+    return { status: "unbudgeted" as const, effective, left: null };
+  const left = effective - n.spentCents;
+  const status: BudgetStatus =
+    left < 0
+      ? "over"
+      : // Near: 85% or more of it is gone.
+        n.spentCents * 100 >= effective * 85 && n.spentCents > 0
+        ? "near"
+        : n.spentCents * n.daysInMonth > Math.max(0, effective) * n.day
+          ? "fast"
+          : "ok";
+  return { status, effective, left };
+}
