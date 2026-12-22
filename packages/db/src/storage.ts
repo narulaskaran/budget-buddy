@@ -1,0 +1,224 @@
+import { basename, dirname, join } from "node:path";
+import { randomUUIDv7 } from "node:crypto";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+} from "node:fs";
+import { open, type Db, durable } from "./database.ts";
+import { loadKey, verifyKey, digest } from "./secrets.ts";
+import { clearStage, flush } from "./files.ts";
+
+export type Paths = { file: string; backups: string; secret?: string };
+export function migrations(dir = join(import.meta.dirname, "../migrations")) {
+  return readdirSync(dir)
+    .filter((f) => /^\d+_.*\.sql$/.test(f))
+    .sort()
+    .map((name, i) => {
+      if (Number(name.split("_")[0]) !== i)
+        throw Error("Missing migration before " + name);
+      return { name, sql: readFileSync(join(dir, name), "utf8") };
+    });
+}
+function inspect(db: Db) {
+  if (
+    db.pragma("integrity_check", { simple: true }) !== "ok" ||
+    (db.pragma("foreign_key_check") as unknown[]).length
+  )
+    throw Error("Database integrity check failed");
+}
+function using<T>(file: string, fn: (db: Db) => T, readonly = false) {
+  const db = open(file, readonly);
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+function version(db: Db, count: number) {
+  const v = Number(db.pragma("user_version", { simple: true }));
+  if (v > count)
+    throw Error("Database is newer than this app. Upgrade Budget Buddy.");
+  if (v < 0 || (!v && db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get()))
+    throw Error("Unrecognized database version");
+  return v;
+}
+function publish(temp: string, destination: string) {
+  flush(temp);
+  using(temp, inspect, true);
+  renameSync(temp, destination);
+  flush(dirname(destination));
+}
+function retain(folder: string) {
+  const files = readdirSync(folder)
+    .filter((f) => /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/.test(f))
+    .sort()
+    .reverse();
+  const days = new Set<string>(),
+    weeks = new Set<number>();
+  for (const file of files) {
+    const day = file.slice(0, 10);
+    const week = Math.floor((Date.parse(day) / 86400000 + 3) / 7);
+    if (days.size < 7 && !days.has(day)) days.add(day);
+    else if (weeks.size < 4 && !weeks.has(week)) weeks.add(week);
+    else unlinkSync(join(folder, file));
+  }
+}
+export function backup(db: Db, paths: Paths, now = new Date()) {
+  const folder = join(paths.backups, basename(paths.file));
+  mkdirSync(folder, { recursive: true });
+  const name =
+    now.toISOString().replace(/[:.]/g, "-") + "-" + randomUUIDv7() + ".db";
+  const dest = join(folder, name);
+  const temp = dest + ".tmp";
+  try {
+    db.prepare("VACUUM INTO ?").run(temp);
+    publish(temp, dest);
+    retain(folder);
+    return dest;
+  } finally {
+    clearStage(temp);
+  }
+}
+// Separate SQLite lock survives database replacement and is released by the OS
+// on a crash, including SIGKILL inside a migration.
+function acquire(paths: Paths) {
+  mkdirSync(dirname(paths.file), { recursive: true });
+  const lock = open(paths.file + ".lock");
+  try {
+    lock.pragma("busy_timeout=0");
+    lock.exec("BEGIN IMMEDIATE");
+    return lock;
+  } catch {
+    lock.close();
+    throw Error("Database in use. Stop the server first.");
+  }
+}
+function copySnapshot(source: string, target: string) {
+  copyFileSync(source, target);
+  if (existsSync(source + "-wal"))
+    copyFileSync(source + "-wal", target + "-wal");
+}
+function checkpoint(file: string) {
+  using(file, (db) => {
+    if (db.pragma("wal_checkpoint(TRUNCATE)", { simple: true }) !== 0)
+      throw Error("Database in use");
+  });
+}
+function install(stage: string, file: string) {
+  // Only touch live sidecars once the replacement is fully checked and durable.
+  checkpoint(stage);
+  flush(stage);
+  if (existsSync(file)) checkpoint(file);
+  renameSync(stage, file);
+  flush(dirname(file));
+}
+function migrate(
+  paths: Paths,
+  key: Buffer,
+  steps: ReturnType<typeof migrations>,
+) {
+  const { file } = paths;
+  const stage = file + ".stage";
+  clearStage(stage);
+  const present = existsSync(file) && statSync(file).size > 0;
+  if (present) {
+    const current = using(
+      file,
+      (db) => {
+        const v = version(db, steps.length);
+        if (v) verifyKey(db, key);
+        return v;
+      },
+      true,
+    );
+    if (current === steps.length) return;
+    copySnapshot(file, stage);
+  }
+  try {
+    using(stage, (db) => {
+      const start = version(db, steps.length);
+      for (const [i, step] of steps.entries()) {
+        if (i < start) continue;
+        try {
+          if (i > 0) backup(db, paths);
+          durable(db, () => {
+            db.exec(step.sql);
+            if (i === 0)
+              db.prepare("INSERT INTO key_check VALUES(?)").run(digest(key));
+            db.pragma("user_version=" + (i + 1));
+          });
+          inspect(db);
+          verifyKey(db, key);
+        } catch (error) {
+          throw Error(
+            "Migration " + step.name + " failed. Original database kept.",
+            { cause: error },
+          );
+        }
+      }
+    });
+    install(stage, file);
+  } finally {
+    clearStage(stage);
+  }
+}
+export function start(paths: Paths, steps = migrations()) {
+  const lock = acquire(paths);
+  try {
+    const key = loadKey(
+      join(dirname(paths.file), "secret.key"),
+      paths.secret,
+      !existsSync(paths.file) || !statSync(paths.file).size,
+    );
+    migrate(paths, key, steps);
+    const db = open(paths.file);
+    const save = () => backup(db, paths);
+    return {
+      db,
+      key,
+      backup: save,
+      afterBankLinked: save,
+      close() {
+        db.close();
+        lock.close();
+      },
+    };
+  } catch (error) {
+    lock.close();
+    throw error;
+  }
+}
+
+export function restore(paths: Paths, source: string) {
+  const lock = acquire(paths);
+  const stage = paths.file + ".stage";
+  try {
+    clearStage(stage);
+    const key = loadKey(join(dirname(paths.file), "secret.key"), paths.secret);
+    copySnapshot(source, stage);
+    using(stage, (db) => {
+      inspect(db);
+      version(db, migrations().length);
+      verifyKey(db, key);
+    });
+    let aside: string | undefined;
+    if (existsSync(paths.file)) {
+      aside = paths.file + ".before-" + randomUUIDv7();
+      copySnapshot(paths.file, aside);
+      flush(aside);
+      if (existsSync(aside + "-wal")) flush(aside + "-wal");
+      flush(dirname(aside));
+    }
+    install(stage, paths.file);
+    return aside;
+  } finally {
+    clearStage(stage);
+    lock.close();
+  }
+}

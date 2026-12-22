@@ -1,0 +1,46 @@
+import SQLite from "better-sqlite3";
+import { randomUUIDv7 } from "node:crypto";
+export type Db = SQLite.Database;
+export function open(path: string, readonly = false) {
+  const db = new SQLite(path, { readonly, timeout: 5000 });
+  try {
+    db.function("uuid7", () => randomUUIDv7());
+    db.pragma("foreign_keys=ON");
+    db.pragma("recursive_triggers=ON");
+    if (!readonly) {
+      db.pragma("journal_mode=WAL");
+      db.pragma("synchronous=NORMAL");
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+export function write<T>(
+  db: Db,
+  fn: () => T & (T extends PromiseLike<unknown> ? never : unknown),
+) {
+  if (fn.constructor.name === "AsyncFunction")
+    throw Error("Use a synchronous write");
+  return db
+    .transaction(() => {
+      const value = fn();
+      if (value && typeof (value as { then?: unknown }).then === "function")
+        throw Error("Use a synchronous write");
+      return value;
+    })
+    .immediate();
+}
+export function durable(db: Db, fn: () => void) {
+  if (db.inTransaction)
+    throw Error("Durable commit requires its own transaction");
+  const previous = db.pragma("synchronous", { simple: true });
+  db.pragma("synchronous=FULL");
+  try {
+    write(db, fn);
+  } finally {
+    db.pragma("synchronous=" + previous);
+  }
+}
