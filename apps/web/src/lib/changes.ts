@@ -24,25 +24,33 @@ interface Done {
 /** Kept across screens, so undo still works after looking elsewhere. */
 const history: Done[] = [];
 
-/** Lists are only marked stale: what they show was already changed in place. */
-const STALE: QueryKey = keys.lists;
-const REFRESH: QueryKey[] = [keys.totals, keys.review, keys.months, keys.tags];
-
 export function useChanges() {
   const client = useQueryClient();
   return useMemo(() => {
     // A read already on its way would write the old values back.
-    const hold = () => client.cancelQueries({ queryKey: keys.transactions });
+    const hold = () =>
+      Promise.all(
+        [keys.transactions, keys.accounts].map((queryKey) =>
+          client.cancelQueries({ queryKey }),
+        ),
+      );
+    /**
+     * One change can move figures anywhere, so every read is stale after it and
+     * those on screen are asked again. Lists wait for their next visit: what
+     * they show was already changed in place, and rows mustn't jump away.
+     */
     const refresh = () => {
-      void client.invalidateQueries({ queryKey: STALE, refetchType: "none" });
-      for (const queryKey of REFRESH)
-        void client.invalidateQueries({ queryKey });
+      const inPlace = (key: QueryKey) =>
+        keys.lists.every((part, i) => key[i] === part);
+      void client.invalidateQueries({ refetchType: "none" });
+      void client.refetchQueries({
+        type: "active",
+        stale: true,
+        predicate: (query) => !inPlace(query.queryKey),
+      });
     };
     /** Something went wrong: ask the server what is true. */
-    const reread = () => {
-      for (const queryKey of [keys.transactions, keys.review])
-        void client.invalidateQueries({ queryKey });
-    };
+    const reread = () => void client.invalidateQueries();
     const forget = (entry: Done) => {
       const at = history.indexOf(entry);
       if (at >= 0) history.splice(at, 1);
