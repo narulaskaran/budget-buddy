@@ -13,6 +13,16 @@ test("invalid startup configuration fails with the field name", () => {
     APP_ORIGIN: "https://budget.test/path",
   }))
     expect(() => config({ [name]: value })).toThrow(name);
+  expect(() => config({ ALLOWED_HOSTS: "127.0.0.1" })).toThrow("ALLOWED_HOSTS");
+  expect(() =>
+    config({ APP_ORIGIN: "https://budget.test", ALLOWED_HOSTS: "" }),
+  ).toThrow("APP_ORIGIN");
+  expect(
+    config({
+      APP_ORIGIN: "https://budget.test",
+      ALLOWED_HOSTS: "budget.test",
+    }).appOrigin,
+  ).toBe("https://budget.test");
   expect(config({}).port).toBe(8420);
 });
 test("backup on start and on each new local day", () => {

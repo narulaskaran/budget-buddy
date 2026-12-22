@@ -1,4 +1,6 @@
 export type Cursor = { key: string | number; id: string };
+export type CursorKey = "string" | "number";
+export type CursorDirection = "asc" | "desc";
 
 export class CursorError extends Error {
   constructor() {
@@ -10,17 +12,16 @@ export function encodeCursor(cursor: Cursor) {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
-export function decodeCursor(raw: string | undefined): Cursor | undefined {
+export function decodeCursor(
+  raw: string | undefined,
+  keyType: CursorKey,
+): Cursor | undefined {
   if (raw === undefined) return;
   try {
     const value = JSON.parse(
       Buffer.from(raw, "base64url").toString("utf8"),
     ) as Cursor;
-    if (
-      !value ||
-      typeof value.id !== "string" ||
-      (typeof value.key !== "string" && typeof value.key !== "number")
-    )
+    if (!value || typeof value.id !== "string" || typeof value.key !== keyType)
       throw new CursorError();
     return { key: value.key, id: value.id };
   } catch (error) {
@@ -32,11 +33,18 @@ export function decodeCursor(raw: string | undefined): Cursor | undefined {
 export function afterCursor(
   cursor: Cursor | undefined,
   keySql: string,
+  direction: CursorDirection = "asc",
 ): { sql: string; params: (string | number)[] } {
   if (!cursor) return { sql: "", params: [] };
+  if (keySql === "id") return { sql: " AND id > ?", params: [cursor.id] };
+  if (direction === "desc")
+    return {
+      sql: ` AND ${keySql} <= ? AND (${keySql} < ? OR id > ?)`,
+      params: [cursor.key, cursor.key, cursor.id],
+    };
   return {
-    sql: ` AND (${keySql} > ? OR (${keySql} = ? AND id > ?))`,
-    params: [cursor.key, cursor.key, cursor.id],
+    sql: ` AND (${keySql}, id) > (?, ?)`,
+    params: [cursor.key, cursor.id],
   };
 }
 

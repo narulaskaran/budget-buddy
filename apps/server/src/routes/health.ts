@@ -14,6 +14,9 @@ const healthRoute = createRoute({
   },
 });
 
-export function registerHealth(app: OpenAPIHono<{ Bindings: HttpBindings }>) {
+export function registerHealth(
+  app: OpenAPIHono<{ Bindings: HttpBindings }>,
+  _deps?: unknown,
+) {
   app.openapi(healthRoute, (c) => c.json({ ok: true as const }, 200));
 }

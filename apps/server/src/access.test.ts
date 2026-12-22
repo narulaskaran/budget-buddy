@@ -5,6 +5,7 @@ import {
   parseHostHeader,
   parseOrigin,
   peerAllowed,
+  requestScheme,
 } from "./access.ts";
 import { serve } from "@hono/node-server";
 import { once } from "node:events";
@@ -47,6 +48,10 @@ test("refuses awkward or foreign Host values", () => {
     "127.00.0.1",
     "127.0.0.1.1",
     "8.8.8.8",
+    "172.15.0.1",
+    "172.32.0.1",
+    "100.63.0.1",
+    "100.128.0.1",
     "1.1.1.1:8420",
     "[::1",
     "::1",
@@ -69,6 +74,8 @@ test("origin must match scheme, host and port", () => {
   ).toBe(true);
   expect(parseOrigin(undefined)).toBeNull();
   expect(parseOrigin("null")).toBeNull();
+  expect(parseOrigin("http://localhost:8420/path")).toBeNull();
+  expect(parseOrigin("")).toBeNull();
   expect(
     originMatches(parseOrigin("https://localhost:8420")!, host, "http"),
   ).toBe(false);
@@ -86,6 +93,11 @@ test("origin must match scheme, host and port", () => {
       "https://budget.test",
     ),
   ).toBe(true);
+});
+
+test("scheme comes only from whether the socket is encrypted", () => {
+  expect(requestScheme(false)).toBe("http");
+  expect(requestScheme(true)).toBe("https");
 });
 
 test("public peers are refused when the address is visible", () => {

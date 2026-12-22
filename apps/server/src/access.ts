@@ -175,17 +175,19 @@ export function originMatches(
   origin: OriginValue,
   host: HostName,
   scheme: string,
-  appOrigin?: string,
+  appOrigin?: OriginValue | string,
 ) {
-  if (appOrigin) {
-    const allowed = parseOrigin(appOrigin);
+  const allowed =
+    typeof appOrigin === "string" ? parseOrigin(appOrigin) : appOrigin;
+  if (allowed) {
+    if (host.name === allowed.host && origin.scheme !== allowed.scheme)
+      return false;
     if (
-      allowed &&
       origin.scheme === allowed.scheme &&
       origin.host === allowed.host &&
       origin.port === allowed.port
     )
-      return true;
+      return host.name === allowed.host;
   }
   const hostPort = host.port ?? (scheme === "https" ? 443 : 80);
   return (
@@ -193,6 +195,17 @@ export function originMatches(
     origin.host === host.name &&
     origin.port === hostPort
   );
+}
+
+export function normalizePath(path: string) {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    decoded = path;
+  }
+  const collapsed = "/" + decoded.split("/").filter(Boolean).join("/");
+  return collapsed;
 }
 
 export function requestScheme(encrypted: boolean) {

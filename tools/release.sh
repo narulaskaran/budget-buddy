@@ -6,16 +6,21 @@ compose() {
   docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" "$@"
 }
 project_lan="${project}-lan"
+warn_id=
 cleanup() {
   # A second Ctrl-C must not interrupt cleanup, so detach it where possible.
   trap '' HUP INT TERM
+  set +e
   detach=
   if command -v setsid >/dev/null; then detach="setsid -w"; fi
+  if [ -n "$warn_id" ]; then
+    docker rm -f "$warn_id" >/dev/null 2>&1
+  fi
   if [ -f "$tmp/repo/.env" ]; then
     $detach docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" \
-      down --volumes --rmi local
+      down --volumes --rmi local --remove-orphans
     $detach docker compose -p "$project_lan" -f "$tmp/repo/docker-compose.yml" \
-      down --volumes --rmi local
+      down --volumes --rmi local --remove-orphans
   fi
   rm -rf "$tmp"
 }
@@ -191,6 +196,7 @@ done
 grep 'without authentication' "$tmp/warn.log"
 docker stop -t 5 "$warn_id" >/dev/null
 docker rm "$warn_id" >/dev/null
+warn_id=
 compose stop -t 5 app
 echo "0.0.0.0 warning ok"
 echo "Public peer refusal is best effort and is covered by unit tests; Docker hides the real source address."

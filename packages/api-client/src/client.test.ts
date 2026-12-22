@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { once } from "node:events";
-import { createClient, apiQueries } from "./index.ts";
+import { createClient, apiQueries, readApiError } from "./index.ts";
 import { serve } from "../../../apps/server/src/app.ts";
 import { withApp, headers } from "../../../apps/server/src/test-app.ts";
 
@@ -30,10 +30,15 @@ test("typed client and query helpers read the running API", async () => {
       params: { query: { limit: 10 } },
     });
     expect(accounts.data?.items[0]?.balanceCents).toBe(500);
-    expect(apiQueries(client).status().queryKey).toEqual([
+    expect(apiQueries(client).get("/api/v1/status").queryKey).toEqual([
       "get",
       "/api/v1/status",
     ]);
+    const html = await readApiError(
+      new Response("<html>bad gateway</html>", { status: 502 }),
+      undefined,
+    );
+    expect(html.error.message).toBe("That request could not be completed.");
     const denied = await ctx.app.request("/api/v1/status", {
       headers: headers({ host: "example.com" }),
     });

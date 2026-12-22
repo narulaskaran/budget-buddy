@@ -558,6 +558,212 @@ test("successful health checks are not logged", async () => {
   }
 });
 
+test("writes other than POST still need Origin, and MCP refuses an empty Origin", async () => {
+  const ctx = withApp();
+  try {
+    for (const method of ["PUT", "PATCH", "DELETE"] as const) {
+      ctx.app.on(method, "/api/v1/example", (c) => c.json({ ok: true }));
+    }
+    for (const method of ["PUT", "PATCH", "DELETE"] as const) {
+      expect(
+        (
+          await ctx.app.request("/api/v1/example", {
+            method,
+            headers: headers(),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await ctx.app.request("/api/v1/example", {
+            method,
+            headers: headers({ origin: "http://localhost" }),
+          })
+        ).status,
+      ).toBe(200);
+    }
+    expect(
+      (
+        await ctx.app.request("/mcp", {
+          headers: headers({ origin: "" }),
+        })
+      ).status,
+    ).toBe(403);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("normalised paths keep API cache rules and asset 404s uncached", async () => {
+  const ctx = withApp();
+  try {
+    mkdirSync(join(ctx.dir, "web"), { recursive: true });
+    writeFileSync(
+      join(ctx.dir, "web", "index.html"),
+      "<!doctype html><title>Budget Buddy</title>",
+    );
+    const encoded = await ctx.app.request("/%61pi/v1/status", {
+      headers: headers(),
+    });
+    expect(encoded.status).toBe(200);
+    expect(encoded.headers.get("cache-control")).toBe("no-store");
+    const slashes = await ctx.app.request("//api/v1/status", {
+      headers: headers({ accept: "text/html" }),
+    });
+    expect(slashes.headers.get("content-type") ?? "").not.toContain(
+      "text/html",
+    );
+    const missing = await ctx.app.request("/assets/missing", {
+      headers: headers({ accept: "text/html" }),
+    });
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).not.toBe(
+      "public, max-age=31536000, immutable",
+    );
+    const ok = await ctx.app.request("/api/v1/status", { headers: headers() });
+    expect(ok.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(ok.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect(ok.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+  } finally {
+    ctx.close();
+  }
+});
+
+test("deleted accounts, groups and categories stay off the lists", async () => {
+  const ctx = withApp({
+    seed(db) {
+      db.prepare(
+        "INSERT INTO accounts(kind,name,deleted_at) VALUES('cash','Gone','2026-01-01')",
+      ).run();
+      db.prepare("INSERT INTO accounts(kind,name) VALUES('cash','Kept')").run();
+      const gone = db
+        .prepare(
+          "INSERT INTO category_groups(name,deleted_at) VALUES('Gone','2026-01-01') RETURNING id",
+        )
+        .pluck()
+        .get();
+      const kept = db
+        .prepare(
+          "INSERT INTO category_groups(name) VALUES('Kept') RETURNING id",
+        )
+        .pluck()
+        .get();
+      db.prepare(
+        "INSERT INTO categories(name,group_id,deleted_at) VALUES('Gone',?,'2026-01-01')",
+      ).run(kept);
+      db.prepare("INSERT INTO categories(name,group_id) VALUES('Kept',?)").run(
+        kept,
+      );
+      void gone;
+    },
+  });
+  try {
+    const accounts = await (
+      await ctx.app.request("/api/v1/accounts", { headers: headers() })
+    ).json();
+    expect(accounts.items.map((row: { name: string }) => row.name)).toEqual([
+      "Kept",
+    ]);
+    const groups = await (
+      await ctx.app.request("/api/v1/category-groups", { headers: headers() })
+    ).json();
+    expect(groups.items.map((row: { name: string }) => row.name)).toEqual([
+      "Kept",
+    ]);
+    expect(
+      groups.items[0].categories.map((row: { name: string }) => row.name),
+    ).toEqual(["Kept"]);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("APP_ORIGIN must match host, scheme and port", async () => {
+  const ctx = withApp({
+    allowedHosts: ["budget.test"],
+    appOrigin: "https://budget.test",
+  });
+  try {
+    ctx.app.post("/api/v1/example", (c) => c.json({ ok: true }));
+    const write = (extra: Record<string, string>) =>
+      ctx.app.request("/api/v1/example", {
+        method: "POST",
+        headers: headers(extra),
+      });
+    expect(
+      (
+        await write({
+          host: "budget.test",
+          origin: "https://budget.test",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await write({
+          host: "localhost",
+          origin: "https://budget.test",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await write({
+          host: "budget.test",
+          origin: "http://budget.test",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await write({
+          host: "budget.test",
+          origin: "https://budget.test:444",
+        })
+      ).status,
+    ).toBe(403);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("a cursor from another list is refused", async () => {
+  const ctx = withApp({
+    seed(db) {
+      db.prepare("INSERT INTO accounts(kind) VALUES('cash')").run();
+      db.prepare("INSERT INTO category_groups(name) VALUES('Food')").run();
+    },
+  });
+  try {
+    const accounts = await (
+      await ctx.app.request("/api/v1/accounts?limit=1", { headers: headers() })
+    ).json();
+    const groups = await (
+      await ctx.app.request("/api/v1/category-groups?limit=1", {
+        headers: headers(),
+      })
+    ).json();
+    if (accounts.nextCursor)
+      expect(
+        (
+          await ctx.app.request(
+            "/api/v1/category-groups?cursor=" + accounts.nextCursor,
+            { headers: headers() },
+          )
+        ).status,
+      ).toBe(400);
+    const mixed = await ctx.app.request(
+      "/api/v1/accounts?cursor=" +
+        Buffer.from(JSON.stringify({ key: 1, id: "x" })).toString("base64url"),
+      { headers: headers() },
+    );
+    expect(mixed.status).toBe(400);
+    void groups;
+  } finally {
+    ctx.close();
+  }
+});
+
 test("schema.ts matches the generated contract", async () => {
   const { execFileSync } = await import("node:child_process");
   const generated = execFileSync(

@@ -24,13 +24,34 @@ const accountSelect = `SELECT id, connection_id AS connectionId, kind, name,
   credit_limit_cents AS creditLimitCents, as_of AS asOf
   FROM accounts WHERE deleted_at IS NULL`;
 
+const firstPage = new WeakMap<Db, ReturnType<Db["prepare"]>>();
+const nextPage = new WeakMap<Db, ReturnType<Db["prepare"]>>();
+
+export function accountPageSql(cursor: boolean) {
+  const after = afterCursor(cursor ? { key: "x", id: "x" } : undefined, "id");
+  return accountSelect + after.sql + " ORDER BY id LIMIT ?";
+}
+
 export function listAccounts(db: Db, page: Page) {
-  const cursor = decodeCursor(page.cursor);
+  const cursor = decodeCursor(page.cursor, "string");
   const after = afterCursor(cursor, "id");
-  const rows = db
-    .prepare(accountSelect + after.sql + " ORDER BY id LIMIT ?")
-    .all(...after.params, page.limit + 1) as AccountRow[];
+  const statement = cursor
+    ? cached(nextPage, db, accountSelect + after.sql + " ORDER BY id LIMIT ?")
+    : cached(firstPage, db, accountSelect + " ORDER BY id LIMIT ?");
+  const rows = statement.all(...after.params, page.limit + 1) as AccountRow[];
   return takePage(rows, page.limit, (row) => row.id);
+}
+
+function cached(
+  store: WeakMap<Db, ReturnType<Db["prepare"]>>,
+  db: Db,
+  sql: string,
+) {
+  const existing = store.get(db);
+  if (existing) return existing;
+  const statement = db.prepare(sql);
+  store.set(db, statement);
+  return statement;
 }
 
 export type { Cursor };

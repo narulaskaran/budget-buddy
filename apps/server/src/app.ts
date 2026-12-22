@@ -11,19 +11,18 @@ import {
   allowedHost,
   isMcpPath,
   isWrite,
+  normalizePath,
   originMatches,
   parseOrigin,
   peerAllowed,
   rawTargetAllowed,
   requestScheme,
   securityHeaders,
+  type OriginValue,
 } from "./access.ts";
 import { ApiError, errorBody, fieldErrors, httpError } from "./errors.ts";
 import { redactSecrets, requestPath, writeLog } from "./log.ts";
-import { registerAccounts } from "./routes/accounts.ts";
-import { registerCategories } from "./routes/categories.ts";
-import { registerHealth } from "./routes/health.ts";
-import { registerStatus } from "./routes/status.ts";
+import { registerRoutes } from "./routes.ts";
 
 export type AppDeps = {
   db: Db;
@@ -52,6 +51,8 @@ export function createApp(deps: AppDeps) {
   const log = deps.log ?? ((line: string) => console.log(line));
   const webRoot =
     deps.webRoot ?? resolve(import.meta.dirname, "../../web/dist");
+  const appOrigin = deps.appOrigin ? parseOrigin(deps.appOrigin) : undefined;
+  let indexHtml: string | undefined;
   const app: App = new OpenAPIHono<{ Bindings: HttpBindings }>({
     defaultHook: (result, c) => {
       if (!result.success)
@@ -68,10 +69,10 @@ export function createApp(deps: AppDeps) {
 
   app.use("*", async (c, next) => {
     const started = Date.now();
-    const path = requestPath(c.req.url);
+    const path = normalizePath(requestPath(c.req.url));
     let status = 500;
     try {
-      const denied = checkAccess(c, deps);
+      const denied = checkAccess(c, deps, path, appOrigin ?? undefined);
       if (denied) {
         status = denied.status;
         return finish(denied, path);
@@ -109,10 +110,7 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
-  registerHealth(app);
-  registerStatus(app, deps);
-  registerAccounts(app, deps);
-  registerCategories(app, deps);
+  registerRoutes(app, deps);
 
   app.all("/mcp", (c) =>
     c.json(errorBody("not_found", "MCP is not available yet."), 404),
@@ -123,10 +121,14 @@ export function createApp(deps: AppDeps) {
 
   app.on(["GET", "HEAD"], "/*", serveStatic({ root: webRoot }));
   app.on(["GET", "HEAD"], "/*", async (c, next) => {
-    if (!clientRoute(c.req.path, c.req.header("accept"))) return next();
-    const file = resolve(webRoot, "index.html");
-    if (!existsSync(file)) return next();
-    return c.html(readFileSync(file, "utf8"));
+    if (!clientRoute(normalizePath(c.req.path), c.req.header("accept")))
+      return next();
+    if (indexHtml === undefined) {
+      const file = resolve(webRoot, "index.html");
+      if (!existsSync(file)) return next();
+      indexHtml = readFileSync(file, "utf8");
+    }
+    return c.html(indexHtml);
   });
 
   app.notFound((c) =>
@@ -134,7 +136,7 @@ export function createApp(deps: AppDeps) {
   );
   app.onError((error, c) => {
     const handled = handleError(error, deps, log);
-    return finish(handled, requestPath(c.req.url));
+    return finish(handled, normalizePath(requestPath(c.req.url)));
   });
 
   return app;
@@ -173,7 +175,10 @@ function finish(response: Response, path: string) {
   for (const [key, value] of Object.entries(securityHeaders))
     headers.set(key, value);
   if (path.startsWith("/api")) headers.set("Cache-Control", "no-store");
-  else if (path.startsWith("/assets/") || path.startsWith("/fonts/"))
+  else if (
+    (path.startsWith("/assets/") || path.startsWith("/fonts/")) &&
+    response.status === 200
+  )
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
   else if ((headers.get("content-type") ?? "").includes("text/html"))
     headers.set("Cache-Control", "no-cache");
@@ -197,6 +202,8 @@ function checkAccess(
     json: (body: unknown, status: 403) => Response;
   },
   deps: AppDeps,
+  path: string,
+  appOrigin: OriginValue | undefined,
 ) {
   const incoming = c.env?.incoming;
   if (incoming && !rawTargetAllowed(incoming.url))
@@ -212,8 +219,8 @@ function checkAccess(
     return c.json(errorBody("forbidden", "This request is not allowed."), 403);
 
   const originHeader = c.req.header("origin");
-  if (isMcpPath(c.req.path)) {
-    if (originHeader)
+  if (isMcpPath(path)) {
+    if (originHeader !== undefined)
       return c.json(
         errorBody("forbidden", "This request is not allowed."),
         403,
@@ -228,7 +235,7 @@ function checkAccess(
     incoming.socket.encrypted,
   );
   const scheme = requestScheme(encrypted);
-  if (!origin || !originMatches(origin, host, scheme, deps.appOrigin))
+  if (!origin || !originMatches(origin, host, scheme, appOrigin))
     return c.json(errorBody("forbidden", "This request is not allowed."), 403);
 }
 

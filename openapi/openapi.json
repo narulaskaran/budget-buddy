@@ -6,33 +6,6 @@
   },
   "components": {
     "schemas": {
-      "Status": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "string"
-          },
-          "dataMode": {
-            "type": "string"
-          },
-          "plaidKeysSet": {
-            "type": "boolean"
-          },
-          "secretKeySet": {
-            "type": "boolean"
-          },
-          "today": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "version",
-          "dataMode",
-          "plaidKeysSet",
-          "secretKeySet",
-          "today"
-        ]
-      },
       "Account": {
         "type": "object",
         "properties": {
@@ -202,50 +175,38 @@
           "excluded",
           "rolloverStartMonth"
         ]
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "dataMode": {
+            "type": "string"
+          },
+          "plaidKeysSet": {
+            "type": "boolean"
+          },
+          "secretKeySet": {
+            "type": "boolean"
+          },
+          "today": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "dataMode",
+          "plaidKeysSet",
+          "secretKeySet",
+          "today"
+        ]
       }
     },
     "parameters": {}
   },
   "paths": {
-    "/healthz": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Service is up",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean",
-                      "enum": [true]
-                    }
-                  },
-                  "required": ["ok"]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/status": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "App status without secrets",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/accounts": {
       "get": {
         "parameters": [
@@ -363,6 +324,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Service is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [true]
+                    }
+                  },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "App status without secrets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
                 }
               }
             }

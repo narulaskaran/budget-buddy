@@ -25,49 +25,36 @@ export function createClient(
   });
 }
 
+export async function readApiError(response: Response, error: unknown) {
+  if (error && typeof error === "object" && "error" in error)
+    return error as ApiErrorBody;
+  try {
+    const body = await response.clone().json();
+    if (body && typeof body === "object" && "error" in body)
+      return body as ApiErrorBody;
+  } catch {
+    // Proxies and other layers may return HTML or plain text.
+  }
+  return {
+    error: {
+      code: "request_failed",
+      message: "That request could not be completed.",
+    },
+  };
+}
+
 export function apiQueries(client = createClient()) {
   return {
-    status: () =>
+    get: <Path extends keyof paths>(path: Path) =>
       queryOptions({
-        queryKey: ["get", "/api/v1/status"],
+        queryKey: ["get", path],
         queryFn: async () => {
-          const { data, error, response } = await client.GET("/api/v1/status");
+          const { data, error, response } = await client.GET(path as never);
           if (!response.ok)
             throw new ApiError(
               response.status,
-              (error ?? {
-                error: {
-                  code: "request_failed",
-                  message: "That request could not be completed.",
-                },
-              }) as ApiErrorBody,
+              await readApiError(response, error),
             );
-          return data;
-        },
-      }),
-    accounts: (query?: { cursor?: string; limit?: number }) =>
-      queryOptions({
-        queryKey: ["get", "/api/v1/accounts", query ?? {}],
-        queryFn: async () => {
-          const { data, error, response } = await client.GET(
-            "/api/v1/accounts",
-            { params: { query } },
-          );
-          if (!response.ok)
-            throw new ApiError(response.status, error as ApiErrorBody);
-          return data;
-        },
-      }),
-    categoryGroups: (query?: { cursor?: string; limit?: number }) =>
-      queryOptions({
-        queryKey: ["get", "/api/v1/category-groups", query ?? {}],
-        queryFn: async () => {
-          const { data, error, response } = await client.GET(
-            "/api/v1/category-groups",
-            { params: { query } },
-          );
-          if (!response.ok)
-            throw new ApiError(response.status, error as ApiErrorBody);
           return data;
         },
       }),

@@ -33,12 +33,12 @@ export function generateSchema(doc) {
       }
       out += `    ${method}: {\n`;
       out += "      parameters: {\n";
-      out += `        query?: ${queryType(op.parameters)};\n`;
+      out += `        ${queryField(op.parameters)};\n`;
       out += "        header?: never;\n";
-      out += `        path?: ${pathType(op.parameters)};\n`;
+      out += `        ${pathField(op.parameters)};\n`;
       out += "        cookie?: never;\n";
       out += "      };\n";
-      out += `      requestBody?: ${bodyType(op.requestBody)};\n`;
+      out += `      ${bodyField(op.requestBody)};\n`;
       out += "      responses: {\n";
       for (const [status, response] of Object.entries(op.responses ?? {})) {
         const content = response.content ?? {};
@@ -56,30 +56,31 @@ export function generateSchema(doc) {
   return out;
 }
 
-function queryType(parameters) {
+function queryField(parameters) {
   const query = (parameters ?? []).filter((item) => item.in === "query");
-  if (!query.length) return "never";
+  if (!query.length) return "query?: never";
+  const required = query.some((item) => item.required);
   const fields = query.map((item) => {
     const optional = item.required ? "" : "?";
     return `${item.name}${optional}: ${ts(item.schema)}`;
   });
-  return `{ ${fields.join("; ")} }`;
+  return `query${required ? "" : "?"}: { ${fields.join("; ")} }`;
 }
 
-function pathType(parameters) {
+function pathField(parameters) {
   const path = (parameters ?? []).filter((item) => item.in === "path");
-  if (!path.length) return "never";
+  if (!path.length) return "path?: never";
   const fields = path.map((item) => `${item.name}: ${ts(item.schema)}`);
-  return `{ ${fields.join("; ")} }`;
+  return `path: { ${fields.join("; ")} }`;
 }
 
-function bodyType(body) {
-  if (!body?.content) return "never";
+function bodyField(body) {
+  if (!body?.content) return "requestBody?: never";
   const parts = Object.entries(body.content).map(
     ([media, value]) => `${JSON.stringify(media)}: ${ts(value.schema)}`,
   );
   const inner = `{ content: { ${parts.join("; ")} } }`;
-  return body.required ? inner : `${inner} | undefined`;
+  return body.required ? `requestBody: ${inner}` : `requestBody?: ${inner}`;
 }
 
 function ts(schema) {
