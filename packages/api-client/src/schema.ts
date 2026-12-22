@@ -391,6 +391,7 @@ export type RepairSession = {
 export type Holding = {
   id: string;
   accountId: string;
+  currency: string;
   securityId: string | null;
   name: string | null;
   ticker: string | null;

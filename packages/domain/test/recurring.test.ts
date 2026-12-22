@@ -168,6 +168,16 @@ test("weekly groceries at about $80 are not a bill", () => {
   assert.deepEqual(detectRecurring(rows), []);
 });
 
+test("a bill every second month is not a monthly one, one missed month is", () => {
+  const every = (dates: string[]) =>
+    detectRecurring(series("Harbor Water", -61_00, dates)).filter(
+      (c) => c.interval === "monthly",
+    );
+  const all = months("2025-05", 11, 10);
+  assert.equal(every(all.filter((_, i) => i % 2 === 0)).length, 0);
+  assert.equal(every(all.filter((_, i) => i !== 4)).length, 1);
+});
+
 test("weekly $5.25 coffee may be a suggestion but never clear", () => {
   const rows = series(
     "Corner Coffee",

@@ -658,7 +658,9 @@ async function runCli(): Promise<void> {
         if (!r.ok) {
           const why = /No test files found|no tests found/i.test(r.output)
             ? "no related tests"
-            : "baseline tests failed";
+            : r.oom
+              ? `baseline tests ran out of memory (limit ${opts.memMb} MB, raise it with --memory-mb)`
+              : "baseline tests failed";
           skipped.push(
             `${p.file}: ${why} (${p.mutations.length} mutants skipped)`,
           );

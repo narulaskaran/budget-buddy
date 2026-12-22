@@ -391,6 +391,16 @@ function apply(
     return batch;
   });
 }
+/** A link somebody made comes back even if its sides found partners meanwhile. */
+function releasePairs(db: Db, id: string) {
+  cached(
+    db,
+    `UPDATE transfer_pairs AS d SET deleted_at=datetime('now')
+ WHERE d.deleted_at IS NULL AND d.derived=1 AND EXISTS(
+  SELECT 1 FROM transfer_pairs p WHERE p.id=? AND p.derived=0
+  AND (d.out_id IN (p.out_id,p.in_id) OR d.in_id IN (p.out_id,p.in_id)))`,
+  ).run(id);
+}
 /**
  * Changes after `batch` that no longer stand between it and today: those taken
  * back, and the undos that took them back. Taking back an undo makes the change
@@ -598,6 +608,14 @@ export function undo(
     for (const change of changes)
       if ("value" in change && change.field === "matched_transaction_id")
         if (typeof change.value === "string") releaseMatch(db, change.value);
+    for (const change of changes)
+      if (
+        change.entity === "transfer_pairs" &&
+        "value" in change &&
+        change.field === "deleted_at" &&
+        change.value === null
+      )
+        releasePairs(db, change.rowId);
     const inverse = apply(db, who, changes, skipped, undefined, batch);
     afterUndo(db, changes, removedBills, today);
     // Who set a value is not news when the value itself is already listed.

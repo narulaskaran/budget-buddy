@@ -14,6 +14,7 @@ const HoldingSchema = z
   .object({
     id: z.string(),
     accountId: z.string(),
+    currency: z.string(),
     securityId: z.string().nullable(),
     name: z.string().nullable(),
     ticker: z.string().nullable(),

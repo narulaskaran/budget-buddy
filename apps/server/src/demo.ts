@@ -95,19 +95,31 @@ export async function openDemo(
   today: () => string,
   log?: (line: string) => void,
 ) {
+  sweep(dir);
   if (!existsSync(metaPath(dir))) await buildDemo(dir, today());
   const meta = JSON.parse(readFileSync(metaPath(dir), "utf8")) as Meta;
   const store = start(demoPaths(dir));
+  const sync = createSync({ db: store.db, file: store.db.name, today, log });
   try {
-    const sync = createSync({ db: store.db, file: store.db.name, today, log });
     sync.register(meta.connectionId, await connect(dir, meta, today));
     // Catch up on the days since the last run before anyone looks.
     await sync.sync(meta.connectionId);
     return { store, sync };
   } catch (error) {
+    await sync.stop();
     store.close();
     throw error;
   }
+}
+
+const building = (dir: string) => dir + ".building-";
+/** Removes what a killed build left beside `dir`. */
+function sweep(dir: string) {
+  const parent = dirname(dir);
+  if (!existsSync(parent)) return;
+  for (const name of readdirSync(parent))
+    if (name.startsWith(basename(building(dir))))
+      rmSync(join(parent, name), { recursive: true, force: true });
 }
 
 /**
@@ -115,13 +127,9 @@ export async function openDemo(
  * one step, so a killed build leaves nothing half made.
  */
 export async function buildDemo(dir: string, linked: string) {
-  const parent = dirname(dir);
-  mkdirSync(parent, { recursive: true });
-  const prefix = basename(dir) + ".building-";
-  for (const name of readdirSync(parent))
-    if (name.startsWith(prefix))
-      rmSync(join(parent, name), { recursive: true, force: true });
-  const temp = join(parent, prefix + randomUUID());
+  mkdirSync(dirname(dir), { recursive: true });
+  sweep(dir);
+  const temp = building(dir) + randomUUID();
   const store = start(demoPaths(temp));
   try {
     const connectionId = store.db
@@ -144,9 +152,12 @@ export async function buildDemo(dir: string, linked: string) {
     if (!report?.ok) throw Error("Demo data failed: " + report?.error);
     furnish(store.db, linked);
     saveMeta(temp, meta);
-  } finally {
+  } catch (error) {
     store.close();
+    rmSync(temp, { recursive: true, force: true });
+    throw error;
   }
+  store.close();
   // Without its demo.json a folder here is not a household; replace it.
   if (!existsSync(metaPath(dir))) rmSync(dir, { recursive: true, force: true });
   renameSync(temp, dir);

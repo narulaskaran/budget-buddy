@@ -346,6 +346,33 @@ test("history starts on the first known live USD balance", () => {
   expect(ignored.points[0]!.totalCents).toBe(10000);
 });
 
+test("a holding names its account's currency and never adds two together", () => {
+  const { db } = setup();
+  const connectionId = connect(db);
+  const security = db
+    .prepare(
+      "INSERT INTO securities(connection_id,provider_id,name) VALUES(?,'sec-1','Index Fund') RETURNING id",
+    )
+    .pluck()
+    .get(connectionId);
+  for (const currency of ["USD", "CAD"]) {
+    const account = db
+      .prepare(
+        "INSERT INTO accounts(connection_id,provider_id,kind,name,currency) VALUES(?,?,'investment','Brokerage',?) RETURNING id",
+      )
+      .pluck()
+      .get(connectionId, "inv-" + currency, currency);
+    db.prepare(
+      "INSERT INTO holding_snapshots(account_id,date,security_id,quantity,value_cents) VALUES(?,'2026-03-09',?,'1',1000)",
+    ).run(account, security);
+  }
+  const { items } = listHoldings(db, { combined: true });
+  expect(items.map((row) => row.currency).sort()).toEqual(["CAD", "USD"]);
+  expect(items.map((row) => row.valueCents)).toEqual([1000, 1000]);
+  // The list is keyed by id, so the two rows need their own.
+  expect(new Set(items.map((row) => row.id)).size).toBe(2);
+});
+
 test("holdings stay off net worth, blank missing fields, and combine on request", () => {
   const { db } = setup();
   const connectionId = connect(db);

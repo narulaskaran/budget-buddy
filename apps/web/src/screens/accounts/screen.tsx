@@ -310,6 +310,7 @@ export function AccountsScreen() {
             value: h.valueCents,
             cost: h.costBasisCents,
             gain: h.gainCents,
+            currency: h.currency === "USD" ? undefined : h.currency,
           })),
         };
 
@@ -472,6 +473,7 @@ function OneAccount({ id }: { id: string }) {
         value: h.valueCents,
         cost: h.costBasisCents,
         gain: h.gainCents,
+        currency: h.currency === "USD" ? undefined : h.currency,
       })),
       // The ledger writes dollars, so other currencies get plain rows.
       transactions: foreign ? [] : txns,
