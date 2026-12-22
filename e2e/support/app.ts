@@ -1,7 +1,6 @@
 // The built app on a random loopback port, served by the real server.
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   test as base,
@@ -11,6 +10,7 @@ import {
 } from "@playwright/test";
 import { createApp, serve } from "../../apps/server/src/app.ts";
 import { start } from "../../packages/db/src/storage.ts";
+import { makeTempDir } from "../../tools/temp-run.ts";
 
 /** Written out here, so loosening the server's policy fails a test. */
 export const CONTENT_SECURITY_POLICY =
@@ -20,7 +20,7 @@ export const test = base.extend<object, { origin: string }>({
   origin: [
     // Playwright wants a destructuring pattern here; we need nothing from it.
     async ({ headless: _unused }, use) => {
-      const dir = mkdtempSync(join(tmpdir(), "buddy-e2e-"));
+      const dir = makeTempDir("buddy-e2e-");
       const store = start({
         file: join(dir, "example.db"),
         backups: join(dir, "backups"),
@@ -41,15 +41,18 @@ export const test = base.extend<object, { origin: string }>({
         hostname: "127.0.0.1",
         port: 0,
       });
-      await once(server, "listening");
-      const address = server.address();
-      if (!address || typeof address === "string")
-        throw Error("Missing TCP address");
-      await use(`http://127.0.0.1:${address.port}`);
-      if ("closeAllConnections" in server) server.closeAllConnections();
-      server.close();
-      store.close();
-      rmSync(dir, { recursive: true, force: true });
+      try {
+        await once(server, "listening");
+        const address = server.address();
+        if (!address || typeof address === "string")
+          throw Error("Missing TCP address");
+        await use(`http://127.0.0.1:${address.port}`);
+      } finally {
+        if ("closeAllConnections" in server) server.closeAllConnections();
+        server.close();
+        store.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
     },
     { scope: "worker" },
   ],

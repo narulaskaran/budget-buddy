@@ -3,17 +3,16 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyMutation, findMutations, parseDiffLines } from "./mutate.ts";
+import { isPidAlive, makeTempDir } from "./temp-run.ts";
 
 const MUTATE = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -27,7 +26,7 @@ after(() => {
 });
 
 function tempDir(prefix: string): string {
-  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  const dir = makeTempDir(prefix);
   temps.push(dir);
   return dir;
 }
@@ -297,12 +296,10 @@ describe("mutation checker", { concurrency: true }, () => {
     assert.match(res.stdout, /interleaved round-robin/);
   });
 
-  test("cleans up temp directories on SIGINT", async () => {
+  test("cleans up disk temp directories and detached children on SIGINT", async () => {
     const repo = makeMutateRepo();
-    const marker = path.join(repo, ".git", "mutate-started");
-    const beforeDirs = new Set(
-      readdirSync(tmpdir()).filter((n) => n.startsWith("factory-mutate-")),
-    );
+    const tmpRoot = tempDir("mutate-root-");
+    const pidFile = path.join(repo, ".git", "detached.pid");
     const child = spawn(
       NODE,
       [
@@ -312,30 +309,99 @@ describe("mutation checker", { concurrency: true }, () => {
         "--timeout",
         "30",
         "--test-cmd",
-        `touch "${marker}" && sleep 30`,
+        `setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "${pidFile}"; sleep 30`,
       ],
-      { cwd: repo, stdio: ["ignore", "pipe", "pipe"] },
+      {
+        cwd: repo,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, BUDGET_BUDDY_TMP_ROOT: tmpRoot },
+      },
     );
     const start = Date.now();
-    while (!existsSync(marker) && Date.now() - start < 5000) {
+    while (
+      (!existsSync(pidFile) || !readFileSync(pidFile, "utf8").trim()) &&
+      Date.now() - start < 5000
+    ) {
       await new Promise((r) => setTimeout(r, 20));
     }
-    assert.equal(existsSync(marker), true, "mutate test command never started");
-    const duringDirs = readdirSync(tmpdir()).filter(
-      (n) => n.startsWith("factory-mutate-") && !beforeDirs.has(n),
+    assert.equal(
+      existsSync(pidFile),
+      true,
+      "mutate test command never started",
     );
-    assert.ok(duringDirs.length >= 1, "expected temp dir while running");
+    const detachedPid = Number(readFileSync(pidFile, "utf8").trim());
+    assert.ok(detachedPid > 0 && isPidAlive(detachedPid));
+    const duringDirs = readdirSync(tmpRoot).filter((n) => n.startsWith("run-"));
+    assert.ok(duringDirs.length >= 1, "expected run dir on disk while running");
 
     assert.ok(child.pid);
     process.kill(child.pid, "SIGINT");
     await new Promise<void>((resolve) => child.on("close", () => resolve()));
 
-    for (const dir of duringDirs) {
-      assert.equal(
-        existsSync(path.join(tmpdir(), dir)),
-        false,
-        `temp dir leaked after SIGINT: ${dir}`,
-      );
+    // Wait briefly for kernel process teardown after SIGKILL.
+    const killWait = Date.now();
+    while (isPidAlive(detachedPid) && Date.now() - killWait < 2000) {
+      await new Promise((r) => setTimeout(r, 20));
     }
+    assert.equal(
+      isPidAlive(detachedPid),
+      false,
+      `detached grandchild ${detachedPid} survived SIGINT`,
+    );
+    assert.deepEqual(
+      readdirSync(tmpRoot),
+      [],
+      "temp run directories leaked after SIGINT",
+    );
   });
+
+  for (const mode of ["systemd", "fallback"] as const) {
+    test(`stops detached grandchild processes on timeout (${mode})`, async () => {
+      const repo = makeMutateRepo();
+      const tmpRoot = tempDir(`mutate-detach-${mode}-`);
+      const pidFile = path.join(repo, ".git", `detached-${mode}.pid`);
+      const res = spawnSync(
+        NODE,
+        [
+          MUTATE,
+          "--jobs",
+          "1",
+          "--timeout",
+          "1.2",
+          "--files",
+          "src/seed.mjs",
+          "--test-cmd",
+          // Baseline succeeds quickly; mutated run spawns a setsid grandchild and hangs.
+          `${NODE} src/seed.test.mjs || (setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "${pidFile}"; sleep 30)`,
+        ],
+        {
+          cwd: repo,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            BUDGET_BUDDY_TMP_ROOT: tmpRoot,
+            ...(mode === "fallback" ? { BB_MUTATE_NO_SYSTEMD: "1" } : {}),
+          },
+        },
+      );
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(existsSync(pidFile), true, "detached child never started");
+      const detachedPid = Number(readFileSync(pidFile, "utf8").trim());
+      assert.ok(detachedPid > 0);
+      const waitStart = Date.now();
+      while (isPidAlive(detachedPid) && Date.now() - waitStart < 2000) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.equal(
+        isPidAlive(detachedPid),
+        false,
+        `detached grandchild ${detachedPid} survived timeout (${mode})`,
+      );
+      assert.deepEqual(
+        readdirSync(tmpRoot),
+        [],
+        `temp run directories leaked after timeout (${mode})`,
+      );
+    });
+  }
 });

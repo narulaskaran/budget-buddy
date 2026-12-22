@@ -1,10 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createRunDir, killProcessTree, newRunTag } from "./temp-run.ts";
 
 export type Mutation = {
   file: string;
@@ -247,8 +248,8 @@ function git(cwd: string, args: string[]): string {
   return r.stdout ?? "";
 }
 
-function extractTemp(repo: string, tarBuf: Buffer): string {
-  const tmp = fs.mkdtempSync(path.join(tmpdir(), "factory-mutate-"));
+function extractTemp(repo: string, tarBuf: Buffer, parentDir: string): string {
+  const tmp = fs.mkdtempSync(path.join(parentDir, "copy-"));
   if (spawnSync("tar", ["-x", "-C", tmp], { input: tarBuf }).status !== 0) {
     fs.rmSync(tmp, { recursive: true, force: true });
     throw new Error("tar extract failed");
@@ -293,17 +294,26 @@ function collectFiles(root: string, inputs: string[]): string[] {
   return [...new Set(found)].sort();
 }
 
-function killGroup(c: ChildProcess): void {
-  if (!c.pid) return;
-  try {
-    process.kill(-c.pid, "SIGKILL");
-  } catch {
-    try {
-      process.kill(c.pid, "SIGKILL");
-    } catch {
-      // Already gone.
-    }
+type ActiveRun = {
+  child: ChildProcess;
+  unit: string | null;
+  tag: string;
+  runTmp: string;
+};
+
+function stopRun(run: ActiveRun): void {
+  if (run.unit) {
+    spawnSync(
+      "systemctl",
+      ["--user", "kill", "--kill-whom=all", "-s", "SIGKILL", run.unit],
+      { stdio: "ignore" },
+    );
+    spawnSync("systemctl", ["--user", "stop", run.unit], { stdio: "ignore" });
+    spawnSync("systemctl", ["--user", "reset-failed", run.unit], {
+      stdio: "ignore",
+    });
   }
+  killProcessTree(run.child.pid, run.tag, "BB_MUTATE_TAG");
 }
 
 async function discoverRelated(
@@ -413,9 +423,13 @@ function loadOpts(repo: string) {
 async function runCli(): Promise<void> {
   const repo = git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
   const opts = loadOpts(repo);
-  const sdArgs = "--user --scope -q -p MemorySwapMax=0".split(" ");
+  const sdArgs =
+    "--user --scope -q -p MemorySwapMax=0 -p CollectMode=inactive-or-failed".split(
+      " ",
+    );
   const systemd =
-    spawnSync("systemd-run", [...sdArgs, "-p", "MemoryMax=64M", "true"])
+    process.env.BB_MUTATE_NO_SYSTEMD !== "1" &&
+    spawnSync("systemd-run", [...sdArgs, "-p", "MemoryMax=64M", "--", "true"])
       .status === 0;
   const head = git(repo, [
     "rev-parse",
@@ -439,18 +453,13 @@ async function runCli(): Promise<void> {
   const startMs = Date.now();
   const deadline = startMs + opts.timeoutSec * 1000;
   const rem = () => deadline - Date.now();
-  const tmpDirs = new Set<string>();
-  const children = new Set<ChildProcess>();
-  const alloc = () => {
-    const d = extractTemp(repo, tar.stdout);
-    tmpDirs.add(d);
-    return d;
-  };
+  const mutateRun = createRunDir("mutate");
+  const activeRuns = new Set<ActiveRun>();
+  const alloc = () => extractTemp(repo, tar.stdout, mutateRun.dir);
   const cleanup = () => {
-    children.forEach(killGroup);
-    children.clear();
-    tmpDirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
-    tmpDirs.clear();
+    for (const r of activeRuns) stopRun(r);
+    activeRuns.clear();
+    mutateRun.remove();
   };
   let interrupted = false;
   const onSig = (s: NodeJS.Signals) => {
@@ -478,10 +487,21 @@ async function runCli(): Promise<void> {
     const args = opts.testCmd
       ? ["-c", opts.testCmd]
       : ["run", ...(bail ? ["--bail=1"] : []), ...tests];
-    const [bin, argv]: [string, string[]] = systemd
+    const tag = newRunTag("mutate");
+    const unit = systemd ? `${tag}.scope` : null;
+    const runTmp = fs.mkdtempSync(path.join(mutateRun.dir, "run-"));
+    const [bin, argv]: [string, string[]] = unit
       ? [
           "systemd-run",
-          [...sdArgs, "-p", `MemoryMax=${opts.memMb}M`, "--", cmd, ...args],
+          [
+            ...sdArgs,
+            `--unit=${unit}`,
+            "-p",
+            `MemoryMax=${opts.memMb}M`,
+            "--",
+            cmd,
+            ...args,
+          ],
         ]
       : [
           "sh",
@@ -496,6 +516,8 @@ async function runCli(): Promise<void> {
     const env = {
       ...process.env,
       ...(opts.testCmd ? { MUTATE_FILE: file } : {}),
+      BB_MUTATE_TAG: tag,
+      BUDGET_BUDDY_RUN_TMP: runTmp,
       NODE_OPTIONS: `${prevNode}${heapOpt}`,
     };
     return new Promise((resolve) => {
@@ -505,7 +527,8 @@ async function runCli(): Promise<void> {
         stdio: ["ignore", "pipe", "pipe"],
         env,
       });
-      children.add(c);
+      const active: ActiveRun = { child: c, unit, tag, runTmp };
+      activeRuns.add(active);
       const chunks: Buffer[] = [];
       c.stdout?.on("data", (d: Buffer) => chunks.push(d));
       c.stderr?.on("data", (d: Buffer) => chunks.push(d));
@@ -513,13 +536,15 @@ async function runCli(): Promise<void> {
       const t = setTimeout(
         () => {
           timedOut = true;
-          killGroup(c);
+          stopRun(active);
         },
         Math.max(100, ms),
       );
       c.on("close", (code, sig) => {
         clearTimeout(t);
-        children.delete(c);
+        activeRuns.delete(active);
+        stopRun(active);
+        fs.rmSync(runTmp, { recursive: true, force: true });
         const output = Buffer.concat(chunks).toString("utf8");
         const memKill =
           code === 137 ||

@@ -1,12 +1,12 @@
 // From the repository root with Node 24: node packages/db/benchmark.ts
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { makeTempDir } from "../../tools/temp-run.ts";
 import { write } from "./src/database.ts";
 import { start } from "./src/storage.ts";
 import { search } from "./src/search.ts";
 import assert from "node:assert/strict";
-const dir = mkdtempSync(join(tmpdir(), "ledger-benchmark-"));
+const dir = makeTempDir("ledger-benchmark-");
 try {
   const store = start({
     file: join(dir, "timing.db"),

@@ -1,18 +1,35 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach } from "vitest";
 import { start } from "@budget-buddy/db/storage";
+import { makeTempDir } from "../../../tools/temp-run.ts";
 import { createApp, type AppDeps } from "./app.ts";
+
+const pendingClose: (() => void)[] = [];
+afterEach(() => {
+  while (pendingClose.length) pendingClose.pop()!();
+});
 
 export function withApp(
   overrides: Partial<AppDeps> & { seed?: (db: AppDeps["db"]) => void } = {},
 ) {
   const { seed, ...rest } = overrides;
-  const dir = mkdtempSync(join(tmpdir(), "buddy-api-"));
+  const dir = makeTempDir("buddy-api-");
   const store = start({
     file: join(dir, "example.db"),
     backups: join(dir, "backups"),
   });
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try {
+      store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  pendingClose.push(close);
   seed?.(store.db);
   mkdirSync(join(dir, "web"), { recursive: true });
   const logs: string[] = [];
@@ -33,10 +50,7 @@ export function withApp(
     db: store.db,
     logs,
     dir,
-    close() {
-      store.close();
-      rmSync(dir, { recursive: true, force: true });
-    },
+    close,
   };
 }
 

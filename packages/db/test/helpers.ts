@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
+import { makeTempDir } from "../../../tools/temp-run.ts";
 import { start } from "../src/storage.ts";
 import type { Db } from "../src/database.ts";
 const cleanup: (() => void)[] = [];
@@ -9,7 +9,7 @@ afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
 });
 export function paths() {
-  const dir = mkdtempSync(join(tmpdir(), "buddy-"));
+  const dir = makeTempDir("buddy-");
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   return { file: join(dir, "example.db"), backups: join(dir, "backups") };
 }
