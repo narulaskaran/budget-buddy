@@ -124,6 +124,14 @@ test("account routes group, hide, and keep bank names", async () => {
       { headers: headers() },
     );
     expect(badDate.status).toBe(400);
+    const yearZero = await ctx.app.request(
+      "/api/v1/net-worth/history?from=0000-01-01",
+      { headers: headers() },
+    );
+    expect(yearZero.status).toBe(400);
+    expect(await yearZero.json()).toMatchObject({
+      error: { fields: { from: "Enter a real calendar date." } },
+    });
 
     const getWrite = await ctx.app.request("/api/v1/accounts", {
       method: "GET",

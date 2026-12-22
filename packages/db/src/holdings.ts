@@ -92,6 +92,7 @@ function latestHoldings(db: Db, accountId?: string) {
             h.date, h.quantity, h.price_cents AS priceCents, h.value_cents AS valueCents,
             h.cost_basis_cents AS costBasisCents, s.name, s.ticker
          FROM holding_snapshots h
+         JOIN accounts a ON a.id = h.account_id AND a.deleted_at IS NULL
          LEFT JOIN securities s ON s.id = h.security_id
          WHERE h.deleted_at IS NULL
            AND h.date = (
@@ -128,12 +129,11 @@ function combine(rows: HoldingRow[]) {
     const costBasisCents = list.every((row) => row.costBasisCents !== null)
       ? list.reduce((sum, row) => sum + (row.costBasisCents ?? 0), 0)
       : null;
-    const priceCents =
-      quantity && Number(quantity) !== 0
-        ? Math.round(valueCents / Number(quantity))
-        : list.every((row) => row.priceCents === first.priceCents)
-          ? first.priceCents
-          : null;
+    const priceCents = list.every((row) => row.priceCents !== null)
+      ? list.every((row) => row.priceCents === first.priceCents)
+        ? first.priceCents
+        : null
+      : null;
     return withGain({
       id: first.securityId ?? first.id,
       accountId: first.accountId,
@@ -154,7 +154,24 @@ function combine(rows: HoldingRow[]) {
 
 function sumQuantity(values: (string | null)[]) {
   if (values.some((value) => value === null)) return null;
-  const total = values.reduce((sum, value) => sum + Number(value), 0);
-  if (!Number.isFinite(total)) return null;
-  return String(total);
+  let scale = 0;
+  for (const value of values) {
+    const fraction = value!.split(".")[1] ?? "";
+    if (fraction.length > scale) scale = fraction.length;
+  }
+  let total = 0n;
+  for (const value of values) {
+    const negative = value!.startsWith("-");
+    const [whole = "0", fraction = ""] = value!.replace("-", "").split(".");
+    const digits = whole + fraction.padEnd(scale, "0");
+    const amount = BigInt(digits || "0");
+    total += negative ? -amount : amount;
+  }
+  const sign = total < 0n ? "-" : "";
+  const abs = total < 0n ? -total : total;
+  if (scale === 0) return sign + abs.toString();
+  const text = abs.toString().padStart(scale + 1, "0");
+  const whole = text.slice(0, -scale);
+  const fraction = text.slice(-scale).replace(/0+$/, "");
+  return sign + whole + (fraction ? "." + fraction : "");
 }

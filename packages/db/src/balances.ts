@@ -95,19 +95,23 @@ export function netWorthHistory(
     });
   const accounts = liveAccounts(db);
   const snapshots = loadSnapshots(db, to, accounts);
-  const first = firstKnownDate(snapshots);
+  const first = firstKnownDate(accounts, snapshots);
+  const foreignAccountIds = accounts
+    .filter((account) => account.currency !== CURRENCY)
+    .map((account) => account.id);
+  const unknownAccountIds = accounts
+    .filter(
+      (account) =>
+        account.currency === CURRENCY && account.balanceCents === null,
+    )
+    .map((account) => account.id);
   if (!first)
     return {
       interval,
       from: query.from ?? null,
       to,
       points: [] as NetWorthPoint[],
-      notice: noticeText(
-        accounts.filter((a) => a.currency !== CURRENCY).map((a) => a.id),
-        accounts
-          .filter((a) => a.currency === CURRENCY && a.balanceCents === null)
-          .map((a) => a.id),
-      ),
+      notice: noticeText(foreignAccountIds, unknownAccountIds),
     };
   const from = query.from && query.from > first ? query.from : first;
   if (from > to)
@@ -116,19 +120,22 @@ export function netWorthHistory(
       from,
       to,
       points: [] as NetWorthPoint[],
-      notice: null,
+      notice: noticeText(foreignAccountIds, unknownAccountIds),
     };
   const days = walkDays(accounts, snapshots, first, from, to);
   const points = bucket(days, interval, to);
-  const foreignAccountIds = accounts
-    .filter((account) => account.currency !== CURRENCY)
-    .map((account) => account.id);
+  const last = points[points.length - 1];
   return {
     interval,
     from,
     to,
     points,
-    notice: noticeText(foreignAccountIds, []),
+    notice: noticeText(
+      foreignAccountIds,
+      last?.unknownAccountIds.length
+        ? last.unknownAccountIds
+        : unknownAccountIds,
+    ),
   };
 }
 
@@ -196,6 +203,7 @@ function loadSnapshots(db: Db, to: string, accounts: LiveAccount[]) {
     );
     snapshotQuery.set(db, statement);
   }
+  const live = new Set(accounts.map((account) => account.id));
   const byAccount = new Map<string, Snapshot[]>();
   const rows = statement.raw().all(to) as [
     string,
@@ -204,6 +212,7 @@ function loadSnapshots(db: Db, to: string, accounts: LiveAccount[]) {
     number,
   ][];
   for (const [accountId, date, balanceCents, estimated] of rows) {
+    if (!live.has(accountId)) continue;
     const list = byAccount.get(accountId) ?? [];
     list.push({ accountId, date, balanceCents, estimated });
     byAccount.set(accountId, list);
@@ -227,10 +236,22 @@ function loadSnapshots(db: Db, to: string, accounts: LiveAccount[]) {
   return byAccount;
 }
 
-function firstKnownDate(snapshots: Map<string, Snapshot[]>) {
+function firstKnownDate(
+  accounts: LiveAccount[],
+  snapshots: Map<string, Snapshot[]>,
+) {
+  const usd = new Set(
+    accounts
+      .filter((account) => account.currency === CURRENCY)
+      .map((account) => account.id),
+  );
   let first: string | undefined;
-  for (const list of snapshots.values())
-    for (const row of list) if (!first || row.date < first) first = row.date;
+  for (const [accountId, list] of snapshots) {
+    if (!usd.has(accountId)) continue;
+    for (const row of list)
+      if (row.balanceCents !== null && (!first || row.date < first))
+        first = row.date;
+  }
   return first;
 }
 

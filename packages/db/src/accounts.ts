@@ -204,12 +204,13 @@ export function updateAccount(
   }[] = [];
   const manual = current.connectionId === null;
   if (patch.userName !== undefined) {
-    if (patch.userName !== null) requireName(patch.userName);
+    const userName =
+      patch.userName === null ? null : requireName(patch.userName, "userName");
     changes.push({
       entity: "accounts",
       rowId: id,
       field: "user_name",
-      value: patch.userName,
+      value: userName,
     });
   }
   if (patch.hidden !== undefined)
@@ -220,8 +221,12 @@ export function updateAccount(
       value: patch.hidden ? 1 : 0,
     });
   if (patch.closed !== undefined || patch.closedDate !== undefined) {
+    if (patch.closed === true && patch.closedDate === null)
+      throw new AccountError(400, "Check the highlighted fields.", {
+        closedDate: "Send a close date, or set closed to false to reopen.",
+      });
     const closedDate =
-      patch.closed === false
+      patch.closed === false || patch.closedDate === null
         ? null
         : (patch.closedDate ?? (patch.closed ? today : current.closedDate));
     if (closedDate) requireDate(closedDate, "closedDate");
@@ -454,6 +459,7 @@ function currencyNotice(rows: AccountRow[]) {
 export function requireDate(date: string, field: string) {
   try {
     daysBetween(date, date);
+    if (date < "0001-01-01") throw new Error("date");
   } catch {
     throw new AccountError(400, "Check the highlighted fields.", {
       [field]: "Enter a real calendar date.",
@@ -468,11 +474,11 @@ export function requireCents(value: number, field: string) {
     });
 }
 
-function requireName(name: string) {
+function requireName(name: string, field = "name") {
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 200)
     throw new AccountError(400, "Check the highlighted fields.", {
-      name: "Enter a name.",
+      [field]: "Enter a name.",
     });
   return trimmed;
 }
