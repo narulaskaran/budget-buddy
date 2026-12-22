@@ -29,10 +29,19 @@ export class BankError extends Error {
   readonly retryAfterMs: number | null;
   /** The provider's own code, for logs. Never a token or a request body. */
   readonly providerCode: string | null;
+  /**
+   * The provider plainly refused, or was never reached, so nothing changed at
+   * its end. False means nobody knows.
+   */
+  readonly noEffect: boolean;
 
   constructor(
     kind: FailureKind,
-    options: { retryAfterMs?: number; providerCode?: string } = {},
+    options: {
+      retryAfterMs?: number;
+      providerCode?: string;
+      noEffect?: boolean;
+    } = {},
   ) {
     super(advice[kind]);
     this.kind = kind;
@@ -41,5 +50,6 @@ export class BankError extends Error {
       throw new Error(`Invalid retry interval: ${wait}`);
     this.retryAfterMs = kind === "rateLimited" ? wait : null;
     this.providerCode = options.providerCode ?? null;
+    this.noEffect = options.noEffect ?? false;
   }
 }

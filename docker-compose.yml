@@ -2,6 +2,8 @@ services:
   app:
     build: .
     env_file: .env
+    # A bank link under way is saved before the app stops.
+    stop_grace_period: 2m
     environment:
       PORT: "8420"
       BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}

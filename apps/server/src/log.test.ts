@@ -15,3 +15,11 @@ test("lenient decoding then redacts a base64 secret in every encoding", () => {
   }
   expect(decodeLenient(doubled)).toBe(secret);
 });
+
+test("redacts anything shaped like a Plaid token", () => {
+  const text =
+    "a access-production-1a2b-3c b public-sandbox-x_y c link-development-9";
+  expect(redactSecrets(text, [])).toBe(
+    "a [redacted] b [redacted] c [redacted]",
+  );
+});

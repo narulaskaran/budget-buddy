@@ -1,11 +1,11 @@
 ---
 id: 9
 title: 'Plaid connector, slot protection, token storage'
-state: active
+state: merged
 depends: [8]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: 7b83148ff5ead53e1c894843b43920e96baeb212
 ---
 
 ## Acceptance

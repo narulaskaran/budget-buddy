@@ -381,6 +381,52 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
   }
 }
 
+const BEFORE_RESTORE =
+  "From before the restore: this bank was linked after the backup was made. " +
+  "Its slot stays counted.";
+/** Slots are for life, so those the backup lacks are carried into it. */
+function keepSlots(stage: string, replaced: string | undefined) {
+  const check = () =>
+    console.warn(
+      "Could not read the replaced database's slot records. Check Plaid's dashboard for the number of Items used.",
+    );
+  if (!replaced) return check();
+  type Row = Record<string, string | null>;
+  let rows: Row[];
+  try {
+    rows = using(replaced, (db) =>
+      db
+        .prepare(
+          `SELECT s.id slot, s.created_at, c.id, c.environment, c.institution_id,
+           c.name, c.connection_state state
+           FROM connection_slots s JOIN connections c ON c.id=s.connection_id`,
+        )
+        .all(),
+    ) as Row[];
+  } catch {
+    return check();
+  }
+  using(stage, (db) =>
+    durable(db, () => {
+      const has = db.prepare(
+        "SELECT 1 FROM connection_slots WHERE connection_id=?",
+      );
+      for (const row of rows) {
+        if (has.get(row.id)) continue;
+        // No token comes with it, so it can only be shown, not synced.
+        db.prepare(
+          `INSERT OR IGNORE INTO connections(id,environment,institution_id,name,connection_state,error)
+           VALUES(@id,@environment,@institution_id,@name,
+             CASE @state WHEN 'removed' THEN 'removed' ELSE 'unresolved' END,@error)`,
+        ).run({ ...row, error: BEFORE_RESTORE });
+        db.prepare(
+          "INSERT INTO connection_slots(id,connection_id,created_at) VALUES(?,?,?)",
+        ).run(row.slot, row.id, row.created_at);
+      }
+    }),
+  );
+}
+
 export function restore(paths: Paths, source: string) {
   const lock = acquire(paths);
   const stage = paths.file + ".stage";
@@ -406,6 +452,7 @@ export function restore(paths: Paths, source: string) {
       if (existsSync(aside + "-wal")) flush(aside + "-wal");
       flush(dirname(aside));
     }
+    keepSlots(stage, aside && paths.file);
     install(stage, paths.file, !!aside);
     return aside;
   } catch (error) {

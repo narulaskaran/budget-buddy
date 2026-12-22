@@ -586,3 +586,51 @@ test("integrity after migration and foreign keys on restore", async () => {
   expect(() => restore(p, copy)).toThrow("integrity");
   expect(readFileSync(p.file).equals(original)).toBe(true);
 });
+
+test("a restore never lowers the slot count", async () => {
+  const where = paths();
+  const first = start(where);
+  const link = (name: string) =>
+    first.db
+      .prepare(
+        "INSERT INTO connection_slots(connection_id,created_at) VALUES((SELECT id FROM connections WHERE name=?),'2026-01-01')",
+      )
+      .run(name);
+  const add = (name: string) => {
+    first.db
+      .prepare(
+        "INSERT INTO connections(environment,name) VALUES('production',?)",
+      )
+      .run(name);
+    link(name);
+  };
+  add("Old");
+  const copy = await first.backup();
+  add("New");
+  first.close();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const read = () => {
+    const store = start(where);
+    const rows = store.db
+      .prepare(
+        "SELECT c.name, c.connection_state state, c.error FROM connection_slots s JOIN connections c ON c.id=s.connection_id ORDER BY c.name",
+      )
+      .all() as { name: string; state: string; error: string | null }[];
+    store.close();
+    return rows;
+  };
+  restore(where, copy);
+  restore(where, copy);
+  expect(read()).toMatchObject([
+    { name: "New", state: "unresolved" },
+    { name: "Old", state: "active", error: null },
+  ]);
+  expect(read()[0]!.error).toContain("From before the restore");
+  expect(warn).not.toHaveBeenCalled();
+  for (const suffix of ["", "-wal", "-shm"])
+    if (existsSync(where.file + suffix)) unlinkSync(where.file + suffix);
+  restore(where, copy);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("Plaid"));
+  expect(read()).toHaveLength(1);
+  warn.mockRestore();
+});

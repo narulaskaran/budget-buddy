@@ -1089,7 +1089,8 @@ function saveStatus(db: Db, batch: SyncBatch) {
   const broken = Boolean(batch.status.error);
   cached(
     db,
-    `UPDATE connections SET institution_id=?, name=?, consent_expires_at=?, error=?,
+    `UPDATE connections SET institution_id=coalesce(?,institution_id),
+      name=coalesce(?,name), consent_expires_at=?, error=?,
       connection_state=CASE
         WHEN connection_state IN ('disconnected','removed','unresolved') THEN connection_state
         WHEN ? THEN 'broken' ELSE 'active' END

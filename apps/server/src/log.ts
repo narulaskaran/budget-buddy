@@ -34,8 +34,12 @@ export function redactSecrets(text: string, secrets: readonly string[]) {
     if (decodedSecret !== secret)
       out = out.split(decodedSecret).join("[redacted]");
   }
-  return out;
+  return out.replace(PLAID_TOKEN, "[redacted]");
 }
+
+/** Access, public and link tokens, known to us or not. */
+const PLAID_TOKEN =
+  /(access|public|link)-(sandbox|production|development)-[\w-]+/g;
 
 export function writeLog(
   log: (line: string) => void,

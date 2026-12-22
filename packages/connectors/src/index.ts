@@ -8,3 +8,6 @@ export type { LinkOptions, Product } from "./link.ts";
 export * from "./convert.ts";
 export { mockBank, MOCK_CASES } from "./mock/bank.ts";
 export type { MockBank, MockCase, MockOptions } from "./mock/bank.ts";
+export { plaidBank } from "./plaid/bank.ts";
+export type { PlaidBankOptions } from "./plaid/bank.ts";
+export type { PlaidEnvironment, ProductionLock } from "./plaid/host.ts";

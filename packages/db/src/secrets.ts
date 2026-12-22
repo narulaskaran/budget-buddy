@@ -97,8 +97,10 @@ function unseal(key: Buffer, row: string, value: string) {
 export function credentials(db: Db, key: Buffer) {
   verifyKey(db, key);
   return {
-    intent(session: string, token: string) {
+    /** `before` shares the transaction, so both happen or neither. */
+    intent(session: string, token: string, before?: () => void) {
       durable(db, () => {
+        before?.();
         db.prepare(
           "INSERT INTO exchange_intents VALUES(?,?,datetime('now'))",
         ).run(session, seal(key, "intent:" + session, token));
@@ -113,8 +115,14 @@ export function credentials(db: Db, key: Buffer) {
         ? unseal(key, "intent:" + session, value)
         : null;
     },
-    commit(connection: string, token: string, session?: string) {
+    commit(
+      connection: string,
+      token: string,
+      session?: string,
+      before?: () => void,
+    ) {
       durable(db, () => {
+        before?.();
         db.prepare(
           "INSERT INTO access_tokens VALUES(?,?) ON CONFLICT(connection_id) DO UPDATE SET ciphertext=excluded.ciphertext",
         ).run(connection, seal(key, "access:" + connection, token));

@@ -39,6 +39,8 @@ export interface SyncService {
   start(): void;
   stop(): Promise<void>;
   register(connectionId: string, bank: BankHandle): void;
+  /** Forgets the bank. Resolves when a sync already running has ended. */
+  unregister(connectionId: string): Promise<void>;
   waitForWrite(): Promise<void>;
 }
 
@@ -171,7 +173,7 @@ export function createSync(options: {
       ? [connectionId]
       : (options.db
           .prepare(
-            "SELECT id FROM connections WHERE deleted_at IS NULL AND connection_state NOT IN ('disconnected','removed')",
+            "SELECT id FROM connections WHERE deleted_at IS NULL AND connection_state NOT IN ('disconnected','removed','unresolved')",
           )
           .pluck()
           .all() as string[]);
@@ -196,7 +198,7 @@ export function createSync(options: {
     if (stopped) return;
     const ids = options.db
       .prepare(
-        "SELECT id FROM connections WHERE deleted_at IS NULL AND connection_state NOT IN ('disconnected','removed')",
+        "SELECT id FROM connections WHERE deleted_at IS NULL AND connection_state NOT IN ('disconnected','removed','unresolved')",
       )
       .pluck()
       .all() as string[];
@@ -213,6 +215,13 @@ export function createSync(options: {
   return {
     register(connectionId, bank) {
       banks.set(connectionId, bank);
+      // A repaired bank should not wait out the old backoff.
+      failures.delete(connectionId);
+      nextAt.delete(connectionId);
+    },
+    async unregister(connectionId) {
+      banks.delete(connectionId);
+      await running.get(connectionId)?.catch(() => {});
     },
     sync,
     start() {
