@@ -39,6 +39,18 @@ const enums: Record<string, string[]> = {
   rule_type: ["regular", "income", "transfer"],
   status: ["expected", "matched", "skipped", "overdue"],
   decision: ["suggested", "confirmed", "dismissed"],
+  type_reason: [
+    "user",
+    "rule",
+    "recurring",
+    "card-payment",
+    "loan-inflow",
+    "transfer-pair",
+    "refund",
+    "income",
+    "unpaired-transfer",
+    "default",
+  ],
   actor: ["user", "rule", "agent", "sync"],
   scope: ["read", "suggest", "write"],
 };
@@ -363,6 +375,12 @@ export const transactions = sqliteTable(
     needsReview: flag("needs_review"),
     reviewed: flag("reviewed"),
     flags: text(),
+    // Results of typing, written only by typing.ts.
+    typeReason: text("type_reason"),
+    inheritsCategory: flag("inherits_category"),
+    inheritedCategoryId: text("inherited_category_id"),
+    inheritedExcluded: flag("inherited_excluded"),
+    pairCandidate: flag("pair_candidate"),
   },
   (t) => [
     ...constraints(t),
@@ -372,6 +390,18 @@ export const transactions = sqliteTable(
     index("by_merchant").on(t.merchant, t.date),
     index("review_queue").on(t.needsReview, t.reviewed, t.date),
     index("pending_link").on(t.pendingTransactionId),
+    index("pair_amounts")
+      .on(sql`abs(amount_cents)`, t.date)
+      .where(sql`pair_candidate=1`),
+    index("refunded")
+      .on(t.refundOf)
+      .where(sql`refund_of is not null`),
+    index("spread_rows")
+      .on(t.date)
+      .where(sql`spread_months>1`),
+    index("unanswered_rows")
+      .on(t.id)
+      .where(sql`type_reason='unpaired-transfer'`),
   ],
 );
 const tx = (name = "transaction_id") => ref(name, () => transactions.id);
@@ -413,6 +443,8 @@ export const pairs = table("transfer_pairs", {
   ...sync(),
   outId: tx("out_id").notNull(),
   inId: tx("in_id").notNull(),
+  // Made by typing, and so typing's to remove. Otherwise someone linked it.
+  derived: flag("derived"),
 });
 export const tags = table("tags", named());
 export const transactionTags = sqliteTable(

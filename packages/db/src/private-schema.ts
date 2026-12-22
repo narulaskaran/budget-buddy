@@ -1,6 +1,14 @@
-import { sqliteTable, text, check } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, check } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { connections, sessions } from "./schema.ts";
+// Changed rows waiting to be typed, filled by triggers (migration 0002).
+export const typingQueue = sqliteTable("typing_queue", {
+  transactionId: text("transaction_id"),
+  accountId: text("account_id"),
+  merchant: text(),
+  date: text(),
+  amountCents: integer("amount_cents"),
+});
 export const keys = sqliteTable("key_check", { digest: text().primaryKey() });
 export const access = sqliteTable("access_tokens", {
   connectionId: text("connection_id")

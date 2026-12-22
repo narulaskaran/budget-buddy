@@ -25,6 +25,7 @@ const poolKey = (group: string, excluded: boolean, amount?: number): string =>
 function buildPools(
   purchases: readonly Transaction[],
   isExcluded: (t: Transaction) => boolean,
+  taken: ReadonlyMap<string, number>,
 ): Map<string, Pool<Purchase>> {
   const members = new Map<string, Purchase[]>();
   for (const t of purchases) {
@@ -33,7 +34,7 @@ function buildPools(
     const purchase = {
       transaction: t,
       day: dayNumber(t.date),
-      left: -t.amountCents,
+      left: -t.amountCents - (taken.get(t.id) ?? 0),
       excluded,
       places: [],
     };
@@ -67,18 +68,21 @@ function buildPools(
 /**
  * Refunds, taken oldest first (then by id), mapped to their purchase. Together
  * they never exceed it. Of several purchases, one that counts is preferred, then
- * the same amount, then the latest.
+ * the same amount, then the latest. `taken` is what refunds outside `inflows`
+ * have already had from a purchase.
  */
 export function matchRefunds(
   inflows: readonly Transaction[],
   purchases: readonly Transaction[],
   isExcluded: (t: Transaction) => boolean,
+  taken: ReadonlyMap<string, number> = new Map(),
 ): Map<string, { purchase: Transaction; excluded: boolean }> {
   // Only purchases some inflow could refund are worth indexing.
   const wanted = new Set(inflows.map(merchantAccount));
   const pools = buildPools(
     purchases.filter((p) => wanted.has(merchantAccount(p))),
     isExcluded,
+    taken,
   );
   const matches = new Map<
     string,

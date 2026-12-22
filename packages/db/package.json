@@ -21,6 +21,8 @@
     "./splits": "./src/splits.ts",
     "./accounts": "./src/accounts.ts",
     "./categories": "./src/categories.ts",
-    "./cursor": "./src/cursor.ts"
+    "./cursor": "./src/cursor.ts",
+    "./typing": "./src/typing.ts",
+    "./ledger": "./src/ledger.ts"
   }
 }

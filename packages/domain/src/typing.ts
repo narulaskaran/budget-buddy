@@ -5,7 +5,13 @@ import type { TransferPair } from "./pairing.ts";
 import { matchRefunds } from "./refunds.ts";
 import { reconcileSplits, splitsByParent } from "./splits.ts";
 import { checkFacts } from "./validate.ts";
-import type { Account, Facts, Transaction, TransactionType } from "./types.ts";
+import type {
+  Account,
+  Facts,
+  Split,
+  Transaction,
+  TransactionType,
+} from "./types.ts";
 
 export interface Typing {
   type: TransactionType;
@@ -108,94 +114,99 @@ export function pairTransfers(facts: Facts): TransferPair[] {
 }
 
 export function pairRows(
-  facts: Facts,
+  facts: Pick<Facts, "accounts" | "occurrences" | "transactions">,
   active = activeTransactions(facts.transactions),
 ): TransferPair[] {
   const accounts = indexById(facts.accounts, "account");
   const recurring = recurringTransactionIds(facts.occurrences);
-  const mayPair = (t: Transaction): boolean => {
-    const chosen = chosenType(t);
-    if (chosen) return chosen.type === "transfer";
-    if (isLoanInflow(t, accounts)) return false;
-    if (isCardPayment(t)) return true;
-    return !recurring.has(t.id) && (isPlaidTransfer(t) || isBlank(t));
-  };
-  const candidates = active.filter(mayPair).map((t) => ({
-    transaction: t,
-    categorised: isPlaidTransfer(t) || isCardPayment(t),
-  }));
+  const candidates = active
+    .filter((t) => mayPair(t, accounts, recurring))
+    .map((t) => ({
+      transaction: t,
+      categorised: isPlaidTransfer(t) || isCardPayment(t),
+    }));
   return pairCandidates(candidates, accounts);
 }
 
-/** Types every active transaction, keyed by id. */
-export function typeTransactions(facts: Facts): Map<string, Typing> {
-  checkFacts(facts);
-  return typeRows(facts);
+/** Whether a row can be one side of a pair at all, whatever else exists. */
+export function mayPair(
+  t: Transaction,
+  accounts: ReadonlyMap<string, Account>,
+  recurring: ReadonlySet<string>,
+): boolean {
+  const chosen = chosenType(t);
+  if (chosen) return chosen.type === "transfer";
+  if (isLoanInflow(t, accounts)) return false;
+  if (isCardPayment(t)) return true;
+  return !recurring.has(t.id) && (isPlaidTransfer(t) || isBlank(t));
 }
 
-export function typeRows(
-  facts: Facts,
-  active = activeTransactions(facts.transactions),
-): Map<string, Typing> {
-  const recurring = recurringTransactionIds(facts.occurrences);
-  const partner = new Map<string, string>();
-  for (const { outId, inId } of pairRows(facts, active))
-    partner.set(outId, inId).set(inId, outId);
-
-  const accounts = indexById(facts.accounts, "account");
-  /** Every step except the refund one, which needs the purchases typed first. */
-  const typeOf = (t: Transaction): Typing => {
-    const pairedWith = partner.get(t.id);
-    const paired = pairedWith === undefined ? {} : { pairedWith };
-    const chosen = chosenType(t);
-    if (chosen)
-      return { ...chosen, ...(chosen.type === "transfer" ? paired : {}) };
-    if (isCardPayment(t))
-      return {
-        type: "transfer",
-        reason: "card-payment",
-        needsReview: false,
-        ...paired,
-      };
-    if (isLoanInflow(t, accounts))
-      return { type: "transfer", reason: "loan-inflow", needsReview: false };
-    if (recurring.has(t.id))
-      return { type: "regular", reason: "recurring", needsReview: false };
-    if (pairedWith !== undefined)
-      return {
-        type: "transfer",
-        reason: "transfer-pair",
-        needsReview: false,
-        pairedWith,
-      };
-    if (t.plaidPrimary === "INCOME")
-      return { type: "income", reason: "income", needsReview: false };
-    if (isPlaidTransfer(t))
-      return {
-        type: "transfer",
-        reason: "unpaired-transfer",
-        needsReview: true,
-      };
-    // An unexplained inflow lowers spending, so it is asked about.
+/**
+ * Every step of the order except the refund one, which needs the purchases typed
+ * first. `pairedWith` is the other side of the row's transfer pair, if any.
+ */
+export function baseTyping(
+  t: Transaction,
+  accounts: ReadonlyMap<string, Account>,
+  recurring: ReadonlySet<string>,
+  pairedWith: string | undefined,
+): Typing {
+  const paired = pairedWith === undefined ? {} : { pairedWith };
+  const chosen = chosenType(t);
+  if (chosen)
+    return { ...chosen, ...(chosen.type === "transfer" ? paired : {}) };
+  if (isCardPayment(t))
     return {
-      type: "regular",
-      reason: "default",
-      needsReview: t.amountCents > 0,
+      type: "transfer",
+      reason: "card-payment",
+      needsReview: false,
+      ...paired,
     };
+  if (isLoanInflow(t, accounts))
+    return { type: "transfer", reason: "loan-inflow", needsReview: false };
+  if (recurring.has(t.id))
+    return { type: "regular", reason: "recurring", needsReview: false };
+  if (pairedWith !== undefined)
+    return {
+      type: "transfer",
+      reason: "transfer-pair",
+      needsReview: false,
+      pairedWith,
+    };
+  if (t.plaidPrimary === "INCOME")
+    return { type: "income", reason: "income", needsReview: false };
+  if (isPlaidTransfer(t))
+    return { type: "transfer", reason: "unpaired-transfer", needsReview: true };
+  // An unexplained inflow lowers spending, so it is asked about.
+  return {
+    type: "regular",
+    reason: "default",
+    needsReview: t.amountCents > 0,
   };
-  const typings = new Map(active.map((t) => [t.id, typeOf(t)]));
+}
 
-  const excludedGroups = new Set(
-    facts.groups.filter((g) => g.excluded).map((g) => g.id),
-  );
-  const excludedCategories = new Set(
-    facts.categories
-      .filter((c) => c.excluded || excludedGroups.has(c.groupId))
-      .map((c) => c.id),
-  );
-  const splitsOf = splitsByParent(facts.splits);
+/** Rows no earlier step explains, so never Plaid income or a transfer. */
+export const mayRefund = (t: Transaction, typing: Typing): boolean =>
+  t.amountCents > 0 &&
+  (typing.reason === "default" || typing.reason === "refund");
+
+/** Rows money can be refunded against. */
+export const mayBeRefunded = (t: Transaction, typing: Typing): boolean =>
+  t.amountCents < 0 && typing.type === "regular";
+
+/**
+ * Step 5: the typing of each inflow that is a refund. `taken` is what earlier
+ * refunds, not among `inflows`, already take from a purchase.
+ */
+export function refundTypings(
+  inflows: readonly Transaction[],
+  purchases: readonly Transaction[],
+  splitsOf: ReadonlyMap<string, Split[]>,
+  hiddenCategories: ReadonlySet<string>,
+  taken?: ReadonlyMap<string, number>,
+): Map<string, Typing> {
   const hidden = (categoryId: string | null): boolean =>
-    categoryId !== null && excludedCategories.has(categoryId);
+    categoryId !== null && hiddenCategories.has(categoryId);
   /** None of the purchase counts: it, or every one of its parts, is excluded. */
   const isExcluded = (t: Transaction): boolean => {
     if (t.excluded) return true;
@@ -207,17 +218,9 @@ export function typeRows(
       : hidden(t.categoryId);
   };
 
-  const matches = matchRefunds(
-    // Only rows no earlier step explains, so never Plaid income or a transfer.
-    active.filter(
-      (t) => t.amountCents > 0 && typings.get(t.id)?.reason === "default",
-    ),
-    active.filter(
-      (t) => t.amountCents < 0 && typings.get(t.id)?.type === "regular",
-    ),
-    isExcluded,
-  );
-  for (const t of active) {
+  const matches = matchRefunds(inflows, purchases, isExcluded, taken);
+  const typings = new Map<string, Typing>();
+  for (const t of inflows) {
     const match = matches.get(t.id);
     if (!match) continue;
     const { purchase } = match;
@@ -240,5 +243,46 @@ export function typeRows(
           }),
     });
   }
+  return typings;
+}
+
+/** Types every active transaction, keyed by id. */
+export function typeTransactions(facts: Facts): Map<string, Typing> {
+  checkFacts(facts);
+  return typeRows(facts);
+}
+
+export function typeRows(
+  facts: Facts,
+  active = activeTransactions(facts.transactions),
+): Map<string, Typing> {
+  const recurring = recurringTransactionIds(facts.occurrences);
+  const partner = new Map<string, string>();
+  for (const { outId, inId } of pairRows(facts, active))
+    partner.set(outId, inId).set(inId, outId);
+
+  const accounts = indexById(facts.accounts, "account");
+  const typings = new Map(
+    active.map((t) => [
+      t.id,
+      baseTyping(t, accounts, recurring, partner.get(t.id)),
+    ]),
+  );
+
+  const excludedGroups = new Set(
+    facts.groups.filter((g) => g.excluded).map((g) => g.id),
+  );
+  const excludedCategories = new Set(
+    facts.categories
+      .filter((c) => c.excluded || excludedGroups.has(c.groupId))
+      .map((c) => c.id),
+  );
+  const refunds = refundTypings(
+    active.filter((t) => mayRefund(t, typings.get(t.id)!)),
+    active.filter((t) => mayBeRefunded(t, typings.get(t.id)!)),
+    splitsByParent(facts.splits),
+    excludedCategories,
+  );
+  for (const [id, typing] of refunds) typings.set(id, typing);
   return typings;
 }

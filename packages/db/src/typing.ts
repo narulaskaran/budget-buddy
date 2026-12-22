@@ -1,0 +1,629 @@
+// Saves what the domain's typing rules say about the stored transactions: type,
+// reason, transfer pairs, refund links and review flags. The rules live in
+// packages/domain. This file decides only which rows a change can have affected.
+//
+// Triggers (migration 0002) queue every changed row with the values it had, so
+// no writer has to remember to say what it did. Three things can spread a change
+// beyond the rows themselves:
+//
+// - Pairing. Only rows of one absolute amount can pair, and only within 5 days,
+//   so a run of candidate dates with no gap over 5 days is paired on its own. A
+//   change re-pairs the runs around the old and new values of the changed rows.
+// - Refunds. Money only comes back from the same account and merchant, is handed
+//   out oldest first, and draws on purchases at most 90 days older. So a change
+//   dated d can move only refunds dated d or later, in its account and merchant.
+//   Earlier refunds keep what they took.
+// - Manual pairs. A linked row's partner depends on the other side being there.
+//
+// Everything else about a row depends on that row alone.
+import {
+  baseTyping,
+  daysBetween,
+  mayBeRefunded,
+  mayPair,
+  mayRefund,
+  merchantKey,
+  pairRows,
+  refundTypings,
+  REFUND_WINDOW_DAYS,
+  splitsByParent,
+  TRANSFER_WINDOW_DAYS,
+} from "@budget-buddy/domain";
+import type {
+  Account,
+  Occurrence,
+  Split,
+  Transaction,
+  TransactionType,
+  TransferPair,
+  Typing,
+} from "@budget-buddy/domain";
+import { write, type Db } from "./database.ts";
+
+/** Past this many changed rows, typing everything is as quick and simpler. */
+const FULL_ABOVE = 5000;
+
+/** True of rows the ledger counts. The view says the same in migration 0002. */
+const ACTIVE = `(t.deleted_at IS NULL AND t.voided=0 AND NOT (t.pending=1 AND EXISTS(
+ SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
+ AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0)))`;
+
+const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
+ t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
+ t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
+ t.needs_review, t.inherits_category, t.inherited_category_id,
+ t.inherited_excluded, t.pair_candidate, ${ACTIVE} AS active
+ FROM transactions t`;
+
+/** The stored result of typing one row, in the order of the UPDATE below. */
+const DERIVED = [
+  "type",
+  "type_reason",
+  "refund_of",
+  "needs_review",
+  "inherits_category",
+  "inherited_category_id",
+  "inherited_excluded",
+  "pair_candidate",
+] as const;
+type Derived = Record<(typeof DERIVED)[number], string | number | null>;
+
+interface Row extends Derived {
+  id: string;
+  account_id: string;
+  date: string;
+  amount_cents: number;
+  merchant: string;
+  pending: number;
+  category_id: string | null;
+  category_source: string;
+  plaid_primary: string | null;
+  plaid_detailed: string | null;
+  user_type: string | null;
+  rule_type: string | null;
+  excluded: number;
+  active: number;
+}
+
+interface Queued {
+  transaction_id: string | null;
+  account_id: string;
+  merchant: string;
+  date: string;
+  amount_cents: number;
+}
+
+function toDomain(r: Row): Transaction {
+  const t: Transaction = {
+    id: r.id,
+    accountId: r.account_id,
+    date: r.date,
+    amountCents: r.amount_cents,
+    merchant: r.merchant,
+    pending: r.pending === 1,
+    categoryId: r.category_id,
+    categorySource: r.category_source as Transaction["categorySource"],
+    excluded: r.excluded === 1,
+  };
+  if (r.plaid_primary !== null) t.plaidPrimary = r.plaid_primary;
+  if (r.plaid_detailed !== null) t.plaidDetailed = r.plaid_detailed;
+  if (r.user_type !== null) t.userType = r.user_type as TransactionType;
+  if (r.rule_type !== null) t.ruleType = r.rule_type as TransactionType;
+  return t;
+}
+
+/** What to store for a row. A row that no longer counts stores nothing. */
+function derived(typing: Typing | undefined, candidate: boolean): Derived {
+  const inherits = typing?.inheritedCategoryId !== undefined;
+  return {
+    type: typing?.type ?? null,
+    type_reason: typing?.reason ?? null,
+    refund_of: typing?.refundOf ?? null,
+    needs_review: Number(typing?.needsReview ?? false),
+    inherits_category: Number(inherits),
+    inherited_category_id: typing?.inheritedCategoryId ?? null,
+    inherited_excluded: Number(typing?.inheritedExcluded ?? false),
+    pair_candidate: Number(candidate),
+  };
+}
+
+function context(db: Db) {
+  const accounts = new Map(
+    (
+      db.prepare("SELECT id,kind,currency FROM accounts").all() as Pick<
+        Account,
+        "id" | "kind" | "currency"
+      >[]
+    ).map((a) => [a.id, { ...a, balanceCents: null }]),
+  );
+  const matched = db
+    .prepare(
+      "SELECT matched_transaction_id FROM recurring_occurrences WHERE deleted_at IS NULL AND status<>'skipped' AND matched_transaction_id IS NOT NULL",
+    )
+    .pluck()
+    .all() as string[];
+  const hidden = new Set(
+    db
+      .prepare(
+        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.excluded=1 OR g.excluded=1",
+      )
+      .pluck()
+      .all() as string[],
+  );
+  // Pairs a person or agent linked. Typing never removes or replaces them, and
+  // never pairs either side with anything else.
+  const links = db
+    .prepare(
+      `SELECT p.out_id,p.in_id,
+ EXISTS(SELECT 1 FROM transactions t WHERE t.id=p.out_id AND ${ACTIVE})
+ AND EXISTS(SELECT 1 FROM transactions t WHERE t.id=p.in_id AND ${ACTIVE}) AS active
+ FROM transfer_pairs p WHERE p.deleted_at IS NULL AND p.derived=0`,
+    )
+    .all() as { out_id: string; in_id: string; active: number }[];
+  const linked = new Set<string>();
+  const linkOf = new Map<string, string>();
+  const partnerOf = new Map<string, string>();
+  for (const { out_id, in_id, active } of links) {
+    linked.add(out_id).add(in_id);
+    linkOf.set(out_id, in_id).set(in_id, out_id);
+    if (active) partnerOf.set(out_id, in_id).set(in_id, out_id);
+  }
+  const recurring = new Set(matched);
+  const occurrences = matched.map((id): Occurrence => ({
+    id,
+    recurringId: id,
+    dueDate: "",
+    amountCents: 0,
+    categoryId: null,
+    matchedTransactionId: id,
+  }));
+  return {
+    accounts,
+    occurrences,
+    recurring,
+    hidden,
+    linked,
+    linkOf,
+    partnerOf,
+  };
+}
+type Context = ReturnType<typeof context>;
+
+const isCandidate = (ctx: Context, r: Row): boolean =>
+  r.active === 1 &&
+  !ctx.linked.has(r.id) &&
+  mayPair(toDomain(r), ctx.accounts, ctx.recurring);
+
+const pairsAmong = (ctx: Context, rows: readonly Row[]): TransferPair[] =>
+  pairRows(
+    {
+      accounts: [...ctx.accounts.values()],
+      occurrences: ctx.occurrences,
+      transactions: [],
+    },
+    rows.map(toDomain),
+  );
+
+const partners = (
+  ctx: Context,
+  pairs: readonly TransferPair[],
+): Map<string, string> => {
+  const map = new Map(ctx.partnerOf);
+  for (const { outId, inId } of pairs) map.set(outId, inId).set(inId, outId);
+  return map;
+};
+
+const rowsById = (db: Db, ids: Iterable<string>): Row[] =>
+  db
+    .prepare(`${SELECT} WHERE t.id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify([...ids])) as Row[];
+
+function splitsOfRows(db: Db, ids: readonly string[]) {
+  return splitsByParent(
+    (
+      db
+        .prepare(
+          `SELECT id,transaction_id transactionId,category_id categoryId,
+ amount_cents amountCents,excluded,flagged FROM transaction_splits
+ WHERE deleted_at IS NULL AND transaction_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(ids)) as (Omit<Split, "excluded" | "flagged"> & {
+        excluded: number;
+        flagged: number;
+      })[]
+    ).map((s) => ({
+      ...s,
+      excluded: Boolean(s.excluded),
+      flagged: Boolean(s.flagged),
+    })),
+  );
+}
+
+/**
+ * Makes the derived pairs touching `scope` (all of them when null) equal
+ * `wanted`. Returns the rows whose partner changed and the number of writes.
+ */
+function savePairs(
+  db: Db,
+  wanted: readonly TransferPair[],
+  scope: ReadonlySet<string> | null,
+) {
+  const select =
+    "SELECT id,out_id,in_id FROM transfer_pairs WHERE deleted_at IS NULL AND derived=1";
+  const stored = (
+    scope === null
+      ? db.prepare(select).all()
+      : db
+          .prepare(
+            `${select} AND out_id IN (SELECT value FROM json_each(@ids))
+ UNION ${select} AND in_id IN (SELECT value FROM json_each(@ids))`,
+          )
+          .all({ ids: JSON.stringify([...scope]) })
+  ) as { id: string; out_id: string; in_id: string }[];
+  const key = (out: string, into: string) => `${out} ${into}`;
+  const keep = new Set(wanted.map((p) => key(p.outId, p.inId)));
+  const have = new Set(stored.map((p) => key(p.out_id, p.in_id)));
+  const changed = new Set<string>();
+  let writes = 0;
+  const remove = db.prepare(
+    "UPDATE transfer_pairs SET deleted_at=datetime('now') WHERE id=?",
+  );
+  // Removals first, so that a freed row can take its new partner.
+  for (const p of stored) {
+    if (keep.has(key(p.out_id, p.in_id))) continue;
+    remove.run(p.id);
+    changed.add(p.out_id).add(p.in_id);
+    writes += 1;
+  }
+  const add = db.prepare(
+    "INSERT INTO transfer_pairs(out_id,in_id,derived) VALUES(?,?,1)",
+  );
+  for (const p of wanted) {
+    if (have.has(key(p.outId, p.inId))) continue;
+    add.run(p.outId, p.inId);
+    changed.add(p.outId).add(p.inId);
+    writes += 1;
+  }
+  return { changed, writes };
+}
+
+/** Writes the rows whose stored result differs. */
+function saveRows(db: Db, rows: Iterable<[Row, Derived]>): number {
+  const update = db.prepare(
+    `UPDATE transactions SET ${DERIVED.map((c) => c + "=?").join(",")} WHERE id=?`,
+  );
+  let writes = 0;
+  for (const [row, next] of rows) {
+    if (DERIVED.every((c) => row[c] === next[c])) continue;
+    update.run(...DERIVED.map((c) => next[c]), row.id);
+    writes += 1;
+  }
+  return writes;
+}
+
+function typeEverything(db: Db): number {
+  const ctx = context(db);
+  const rows = db.prepare(SELECT).all() as Row[];
+  const active = rows.filter((r) => r.active === 1);
+  const candidates = new Set(
+    active.filter((r) => isCandidate(ctx, r)).map((r) => r.id),
+  );
+  const pairs = pairsAmong(
+    ctx,
+    active.filter((r) => candidates.has(r.id)),
+  );
+  const partner = partners(ctx, pairs);
+  const domain = active.map(toDomain);
+  const typings = new Map(
+    domain.map((t) => [
+      t.id,
+      baseTyping(t, ctx.accounts, ctx.recurring, partner.get(t.id)),
+    ]),
+  );
+  const purchases = domain.filter((t) => mayBeRefunded(t, typings.get(t.id)!));
+  const refunds = refundTypings(
+    domain.filter((t) => mayRefund(t, typings.get(t.id)!)),
+    purchases,
+    splitsOfRows(
+      db,
+      purchases.map((t) => t.id),
+    ),
+    ctx.hidden,
+  );
+  return (
+    savePairs(db, pairs, null).writes +
+    saveRows(
+      db,
+      rows.map((r) => [
+        r,
+        derived(refunds.get(r.id) ?? typings.get(r.id), candidates.has(r.id)),
+      ]),
+    )
+  );
+}
+
+/**
+ * The rows that could pair differently: for each amount a changed candidate has
+ * or had, the unbroken runs of candidate dates around those values.
+ */
+function pairingRows(
+  db: Db,
+  amounts: ReadonlyMap<number, ReadonlySet<string>>,
+  changed: ReadonlyMap<string, Row>,
+  candidates: ReadonlySet<string>,
+): Row[] {
+  const dates = db
+    .prepare(
+      "SELECT DISTINCT date FROM transactions WHERE pair_candidate=1 AND abs(amount_cents)=?",
+    )
+    .pluck();
+  const between = db.prepare(
+    `${SELECT} WHERE t.pair_candidate=1 AND abs(t.amount_cents)=? AND t.date BETWEEN ? AND ?`,
+  );
+  // Changed rows count with their new values, not the stored candidacy.
+  const fresh = new Map<number, Row[]>();
+  for (const id of candidates) {
+    const row = changed.get(id)!;
+    const amount = Math.abs(row.amount_cents);
+    const list = fresh.get(amount);
+    if (list) list.push(row);
+    else fresh.set(amount, [row]);
+  }
+  const found: Row[] = [];
+  for (const [amount, seeds] of amounts) {
+    const all = [
+      ...new Set([...(dates.all(amount) as string[]), ...seeds]),
+    ].sort();
+    const own = fresh.get(amount) ?? [];
+    let first = 0;
+    for (let i = 0; i < all.length; i += 1) {
+      const next = all[i + 1];
+      if (
+        next !== undefined &&
+        daysBetween(all[i]!, next) <= TRANSFER_WINDOW_DAYS
+      )
+        continue;
+      const run = all.slice(first, i + 1);
+      first = i + 1;
+      if (!run.some((d) => seeds.has(d))) continue;
+      const from = run[0]!;
+      const to = run.at(-1)!;
+      for (const row of between.all(amount, from, to) as Row[])
+        if (!changed.has(row.id)) found.push(row);
+      for (const row of own)
+        if (row.date >= from && row.date <= to) found.push(row);
+    }
+  }
+  return found;
+}
+
+interface Group {
+  accountId: string;
+  merchant: string;
+  /** The earliest date a change to this group carries. */
+  from: string;
+}
+
+/** Re-hands out refunds in each touched group, from its earliest change on. */
+function regroupRefunds(
+  db: Db,
+  ctx: Context,
+  groups: ReadonlyMap<string, Group>,
+  overlay: ReadonlyMap<string, { row: Row; typing: Typing | undefined }>,
+) {
+  const accountsFrom = new Map<string, string>();
+  for (const { accountId, from } of groups.values()) {
+    const earliest = accountsFrom.get(accountId);
+    if (earliest === undefined || from < earliest)
+      accountsFrom.set(accountId, from);
+  }
+  const load = db.prepare(
+    `${SELECT} WHERE t.account_id=? AND t.type='regular'
+ AND t.date>=coalesce(date(?,'-${REFUND_WINDOW_DAYS} days'),'')`,
+  );
+  const changed = new Map<string, Row[]>();
+  for (const { row, typing } of overlay.values()) {
+    if (typing?.type !== "regular") continue;
+    const list = changed.get(row.account_id);
+    if (list) list.push(row);
+    else changed.set(row.account_id, [row]);
+  }
+
+  const inflows: Transaction[] = [];
+  const purchases: Transaction[] = [];
+  const rows = new Map<string, Row>();
+  const taken = new Map<string, number>();
+  for (const [accountId, from] of accountsFrom) {
+    const members = [
+      ...(load.all(accountId, from) as Row[]).filter((r) => !overlay.has(r.id)),
+      ...(changed.get(accountId) ?? []),
+    ];
+    for (const row of members) {
+      const group = groups.get(
+        JSON.stringify([accountId, merchantKey(row.merchant)]),
+      );
+      if (!group) continue;
+      // What typing already knows about the row: new for a changed one.
+      const typing: Typing = overlay.has(row.id)
+        ? overlay.get(row.id)!.typing!
+        : {
+            type: "regular",
+            reason: row.type_reason as Typing["reason"],
+            needsReview: false,
+          };
+      if (
+        row.date < group.from &&
+        daysBetween(row.date, group.from) > REFUND_WINDOW_DAYS
+      )
+        continue;
+      const t = toDomain(row);
+      if (mayBeRefunded(t, typing)) purchases.push(t);
+      else if (mayRefund(t, typing)) {
+        if (row.date >= group.from) {
+          inflows.push(t);
+          rows.set(row.id, row);
+        } else if (typeof row.refund_of === "string") {
+          taken.set(
+            row.refund_of,
+            (taken.get(row.refund_of) ?? 0) + row.amount_cents,
+          );
+        }
+      }
+    }
+  }
+  const refunds = refundTypings(
+    inflows,
+    purchases,
+    splitsOfRows(
+      db,
+      purchases.map((t) => t.id),
+    ),
+    ctx.hidden,
+    taken,
+  );
+  return { inflows: rows, refunds };
+}
+
+function typeChanges(db: Db, queue: readonly Queued[]): number {
+  const ctx = context(db);
+  const entries = new Map<string, Queued[]>();
+  for (const entry of queue) {
+    const id = entry.transaction_id!;
+    const list = entries.get(id);
+    if (list) list.push(entry);
+    else entries.set(id, [entry]);
+  }
+  const changed = new Map(
+    rowsById(db, entries.keys()).map((r) => [r.id, r] as const),
+  );
+  // A linked row loses or regains its partner when the other side does.
+  const linkedIds = [...changed.keys()]
+    .map((id) => ctx.linkOf.get(id))
+    .filter((id): id is string => id !== undefined && !changed.has(id));
+  for (const row of rowsById(db, linkedIds)) changed.set(row.id, row);
+
+  // 1. Pairing.
+  const candidates = new Set<string>();
+  const amounts = new Map<number, Set<string>>();
+  const seed = (cents: number, date: string) => {
+    const amount = Math.abs(cents);
+    const set = amounts.get(amount);
+    if (set) set.add(date);
+    else amounts.set(amount, new Set([date]));
+  };
+  for (const row of changed.values()) {
+    const now = isCandidate(ctx, row);
+    if (now) candidates.add(row.id);
+    // Neither a candidate before nor now: pairing cannot have noticed it.
+    if (!now && row.pair_candidate !== 1) continue;
+    seed(row.amount_cents, row.date);
+    for (const e of entries.get(row.id) ?? []) seed(e.amount_cents, e.date);
+  }
+  // A row that is gone altogether leaves only what it was.
+  for (const [id, list] of entries)
+    if (!changed.has(id)) for (const e of list) seed(e.amount_cents, e.date);
+  const pairing = pairingRows(db, amounts, changed, candidates);
+  const pairs = pairsAmong(ctx, pairing);
+  const scope = new Set([...pairing.map((r) => r.id), ...changed.keys()]);
+  const saved = savePairs(db, pairs, scope);
+
+  // 2. Every row whose own facts or partner changed.
+  const repartnered = [...saved.changed].filter((id) => !changed.has(id));
+  const affected = [...changed.values(), ...rowsById(db, repartnered)];
+  const partner = partners(ctx, pairs);
+  const overlay = new Map(
+    affected.map((row) => {
+      const typing =
+        row.active === 1
+          ? baseTyping(
+              toDomain(row),
+              ctx.accounts,
+              ctx.recurring,
+              partner.get(row.id),
+            )
+          : undefined;
+      return [row.id, { row, typing }] as const;
+    }),
+  );
+
+  // 3. Refunds, wherever a row was or now is a purchase or possible refund.
+  const groups = new Map<string, Group>();
+  const touch = (accountId: string, merchant: string, date: string) => {
+    const name = merchantKey(merchant);
+    const key = JSON.stringify([accountId, name]);
+    const group = groups.get(key);
+    if (!group) groups.set(key, { accountId, merchant: name, from: date });
+    else if (date < group.from) group.from = date;
+  };
+  for (const { row, typing } of overlay.values()) {
+    if (row.type !== "regular" && typing?.type !== "regular") continue;
+    touch(row.account_id, row.merchant, row.date);
+    for (const e of entries.get(row.id) ?? [])
+      touch(e.account_id, e.merchant, e.date);
+  }
+  for (const [id, list] of entries)
+    if (!changed.has(id))
+      for (const e of list) touch(e.account_id, e.merchant, e.date);
+  const { inflows, refunds } = regroupRefunds(db, ctx, groups, overlay);
+
+  const results = new Map<string, [Row, Derived]>();
+  for (const { row, typing } of overlay.values()) {
+    results.set(row.id, [
+      row,
+      derived(
+        refunds.get(row.id) ?? typing,
+        row.active === 1 && candidates.has(row.id),
+      ),
+    ]);
+  }
+  // Changed rows got their candidacy above; rows that only changed partner and
+  // refunds further on keep theirs.
+  for (const id of repartnered)
+    results.get(id)![1].pair_candidate = overlay.get(id)!.row.pair_candidate;
+  for (const [id, row] of inflows) {
+    if (overlay.has(id)) continue;
+    const typing = refunds.get(id) ?? {
+      type: "regular",
+      reason: "default",
+      needsReview: true,
+    };
+    results.set(id, [row, derived(typing, row.pair_candidate === 1)]);
+  }
+  return saved.writes + saveRows(db, results.values());
+}
+
+export interface Retyped {
+  /** Everything was typed, not just what changed. */
+  full: boolean;
+  /** Rows written: transactions and transfer pairs. */
+  written: number;
+}
+
+/**
+ * Brings stored typing up to date with what has changed since it last ran. Call
+ * it in the same transaction as the change. Writes only rows whose result
+ * differs, never a user's choice of type or category, and never `reviewed`.
+ * `full` types everything from scratch.
+ */
+export function retype(db: Db, options: { full?: boolean } = {}): Retyped {
+  return write(db, () => {
+    const waiting = db
+      .prepare(
+        "SELECT count(*) AS entries, count(*) - count(transaction_id) AS everything, count(DISTINCT transaction_id) AS ids FROM typing_queue",
+      )
+      .get() as { entries: number; everything: number; ids: number };
+    if (!options.full && !waiting.entries) return { full: false, written: 0 };
+    const full = Boolean(
+      options.full || waiting.everything || waiting.ids > FULL_ABOVE,
+    );
+    const written = full
+      ? typeEverything(db)
+      : typeChanges(
+          db,
+          db.prepare("SELECT * FROM typing_queue").all() as Queued[],
+        );
+    // Last, so that it also drops what saving the pairs queued.
+    db.prepare("DELETE FROM typing_queue").run();
+    return { full, written };
+  });
+}
