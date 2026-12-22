@@ -8,19 +8,17 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { api, keys, unwrap } from "@/lib/api";
-import { fullDate, shortDate } from "@/lib/date";
 import { useCategories, useStatus } from "@/lib/queries";
 import type { Txn } from "@/types";
 import {
   rangeStart,
   useAccountChange,
-  useFreshFigures,
   type ApiAccount,
   type Trades,
   type Range,
 } from "./data";
 import type { AccountChange } from "./editor";
-import { Accounts, type Account, type AccountsProps } from "./view";
+import { Accounts, day, type Account, type AccountsProps } from "./view";
 
 const KINDS: Record<string, string> = {
   checking: "Checking",
@@ -39,9 +37,6 @@ const MANUAL = {
   Debt: "loan",
 } as const;
 
-const asOf = (date: string, today: string) =>
-  `As of ${date.slice(0, 4) === today.slice(0, 4) ? shortDate(date) : fullDate(date)}`;
-
 /** "11%", and never "0%" for a card that is used a little. */
 const percent = (share: number) =>
   share > 0 && share < 0.005 ? "Under 1%" : `${Math.round(share * 100)}%`;
@@ -55,7 +50,7 @@ function present(a: ApiAccount, today: string): Account {
     hidden: a.hidden,
     closed: !!a.closedDate,
     closedDate: a.closedDate ?? undefined,
-    asOf: a.asOf ? asOf(a.asOf, today) : "No balance yet",
+    asOf: a.asOf ? `As of ${day(a.asOf, today)}` : "No balance yet",
     balance: a.balanceCents,
     estimated: a.estimated,
     debt:
@@ -103,7 +98,7 @@ function statusOf(
 }
 
 /** How an edit from the drawer reaches the server, for a new or old account. */
-function useManage() {
+function useManage(today: string) {
   const change = useAccountChange();
   return (edit: AccountChange, account?: Account) => {
     const cents = (owed: boolean) =>
@@ -146,7 +141,11 @@ function useManage() {
           done: "Shown",
           show: { hidden: false },
         },
-        Close: { body: { closed: true }, done: "Closed", show: {} },
+        Close: {
+          body: { closed: true },
+          done: "Closed",
+          show: { closedDate: today },
+        },
         Reopen: {
           body: { closed: false },
           done: "Reopened",
@@ -156,20 +155,26 @@ function useManage() {
       const { body, done, show } = flag[edit.action];
       void change({
         title: `${done} ${account.name}`,
-        account: { id, edit: (a) => ({ ...a, ...show }) },
+        account: { id, edit: () => show },
         send: () => patch(body),
       });
       return;
     }
-    if (edit.name !== account.name)
+    // Both show at once; the value is sent after the name has been answered,
+    // saved or refused.
+    let renamed: Promise<unknown> = Promise.resolve();
+    if (edit.name !== account.name) {
+      let answered = () => {};
+      renamed = new Promise<void>((resolve) => (answered = resolve));
       void change({
         title: `Renamed to ${edit.name}`,
         account: {
           id,
-          edit: (a) => ({ ...a, userName: edit.name, displayName: edit.name }),
+          edit: () => ({ userName: edit.name, displayName: edit.name }),
         },
-        send: () => patch({ userName: edit.name }),
+        send: () => patch({ userName: edit.name }).finally(answered),
       });
+    }
     const { date } = edit;
     if (!date) return;
     const balanceCents = cents(!!account.debt);
@@ -179,14 +184,16 @@ function useManage() {
         id,
         // An older date doesn't move today's balance.
         edit: (a) =>
-          !a.asOf || date >= a.asOf ? { ...a, balanceCents, asOf: date } : a,
+          !a.asOf || date >= a.asOf ? { balanceCents, asOf: date } : {},
       },
       send: () =>
-        unwrap(
-          api.PUT("/api/v1/accounts/{id}/balances", {
-            params: { path },
-            body: { date, balanceCents },
-          }),
+        renamed.then(() =>
+          unwrap(
+            api.PUT("/api/v1/accounts/{id}/balances", {
+              params: { path },
+              body: { date, balanceCents },
+            }),
+          ),
         ),
     });
   };
@@ -210,10 +217,9 @@ export function AccountsScreen() {
   const [range, setRange] = useState<Range>("6 mo");
   const [combined, combine] = useState(false);
   const navigate = useNavigate();
-  const manage = useManage();
-  useFreshFigures();
   const status = useStatus();
   const today = status.data?.today;
+  const manage = useManage(today ?? "");
   const groups = useGroups();
   const worth = useQuery({
     queryKey: ["net-worth", "now"],
@@ -342,10 +348,9 @@ export function AccountScreen() {
 function OneAccount({ id }: { id: string }) {
   const [range, setRange] = useState<Range>("6 mo");
   const navigate = useNavigate();
-  const manage = useManage();
-  useFreshFigures();
   const status = useStatus();
   const today = status.data?.today;
+  const manage = useManage(today ?? "");
   const account = useQuery({
     queryKey: [...keys.accounts, id],
     queryFn: () =>
@@ -379,7 +384,7 @@ function OneAccount({ id }: { id: string }) {
       ),
   });
   const rows = useQuery({
-    queryKey: keys.list({ account: id }),
+    queryKey: [...keys.transactions, "account", id],
     enabled: found,
     queryFn: () =>
       unwrap(
@@ -470,35 +475,35 @@ function OneAccount({ id }: { id: string }) {
       })),
       // The ledger writes dollars, so other currencies get plain rows.
       transactions: foreign ? [] : txns,
-      activity: foreign
+      activity: investment
         ? {
-            title: "Account activity",
-            rows: txns.map((t) => ({
+            title: "Investment activity",
+            rows: trades.map((t) => ({
               id: t.id,
-              title: t.merchant,
+              title: [
+                t.action && t.action[0]!.toUpperCase() + t.action.slice(1),
+                t.securityName?.toLowerCase() === t.action
+                  ? null
+                  : t.securityName,
+              ]
+                .filter(Boolean)
+                .join(" · "),
               date: t.date,
               amount: t.amountCents,
             })),
+            more: moves.hasNextPage
+              ? () => void moves.fetchNextPage()
+              : undefined,
           }
-        : investment
+        : foreign
           ? {
-              title: "Investment activity",
-              rows: trades.map((t) => ({
+              title: "Account activity",
+              rows: txns.map((t) => ({
                 id: t.id,
-                title: [
-                  t.action && t.action[0]!.toUpperCase() + t.action.slice(1),
-                  t.securityName?.toLowerCase() === t.action
-                    ? null
-                    : t.securityName,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
+                title: t.merchant,
                 date: t.date,
                 amount: t.amountCents,
               })),
-              more: moves.hasNextPage
-                ? () => void moves.fetchNextPage()
-                : undefined,
             }
           : undefined,
       allTransactions:

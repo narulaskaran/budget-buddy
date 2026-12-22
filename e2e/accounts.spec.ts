@@ -237,6 +237,178 @@ test("by keyboard: open an account, close it and reopen it", async ({
   }
 });
 
+test("a close whose Undo fails stays closed", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const card = (await accountsOf(request, url)).find(
+    (a) => a.displayName === "Travel card",
+  )!;
+  await page.goto(`${url}/accounts/${card.id}`);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/accounts/*", async (route) => {
+    if (route.request().method() === "PATCH") await held;
+    await route.continue();
+  });
+  await page.route("**/api/v1/undo", (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { code: "internal", message: "No." } },
+    }),
+  );
+  await page.getByRole("button", { name: "Manage account" }).click();
+  await page.getByRole("button", { name: "Close account" }).click();
+  // Before the server has heard of it.
+  await expect(page.getByText(/Closed Mar 18/)).toBeVisible();
+  release();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Couldn’t undo that")).toBeVisible();
+  await expect(page.getByText(/Closed Mar 18/)).toBeVisible();
+  const now = await read(request, `${url}/api/v1/accounts/${card.id}`);
+  expect(now.closedDate).toBe("2026-03-18");
+});
+
+test("a refused rename leaves the value saved beside it", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const { account } = await (
+    await request.post(url + "/api/v1/accounts", {
+      headers: { origin: url },
+      data: { kind: "cash", name: "Jar", balanceCents: 10_00 },
+    })
+  ).json();
+  await page.route("**/api/v1/accounts/*", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({
+          status: 400,
+          json: { error: { code: "validation_error", message: "Refused." } },
+        })
+      : route.continue(),
+  );
+  await page.goto(`${url}/accounts/${account.id}`);
+  await page.getByRole("button", { name: "Manage account" }).click();
+  await page.getByLabel("Account name").fill("Tin");
+  await page.getByLabel("Value").fill("25");
+  await page.getByRole("button", { name: "Save account" }).click();
+  await expect(page.getByText("Couldn’t save that change")).toBeVisible();
+  await expect(page.getByText("Saved the value of Tin")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const now = await read(request, `${url}/api/v1/accounts/${account.id}`);
+      return [now.displayName, now.balanceCents];
+    })
+    .toEqual(["Jar", 25_00]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jar");
+  expect(await figures(page, "[data-figure=balance]")).toEqual(["$25"]);
+});
+
+test("Undo pressed on another screen is in the figures on return", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const worth = async () =>
+    (await read(request, url + "/api/v1/net-worth")).totalCents as number;
+  const before = await worth();
+  await page.goto(url + "/accounts");
+  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByLabel("Account name").fill("Hatchback");
+  await page.getByLabel("Value").fill("9500");
+  await page.getByRole("button", { name: "Save account" }).click();
+  await expect(page.getByRole("link", { name: /Hatchback/ })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Transactions" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(worth).toBe(before);
+  await nav.getByRole("link", { name: "Accounts" }).click();
+  await expect(
+    page.locator("[data-figure=balance] [data-money] > [aria-hidden]"),
+  ).toHaveText(written(before, "balance", "auto"));
+  await expect(page.getByRole("link", { name: /Hatchback/ })).toHaveCount(0);
+});
+
+test("hide and show, with a foreign card kept out of the count", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const { account } = await (
+    await request.post(url + "/api/v1/accounts", {
+      headers: { origin: url },
+      data: {
+        kind: "credit",
+        name: "Abroad card",
+        currency: "EUR",
+        balanceCents: -20_00,
+        creditLimitCents: 100_00,
+      },
+    })
+  ).json();
+  await page.goto(`${url}/accounts/${account.id}`);
+  await expect(page.getByText("20% of EUR 100.00 limit used")).toBeVisible();
+  const toggle = async (name: string) => {
+    await page.getByRole("button", { name: "Manage account" }).click();
+    await page.getByRole("button", { name }).click();
+  };
+  const hidden = async () =>
+    (await read(request, `${url}/api/v1/accounts/${account.id}`)).hidden;
+  await toggle("Hide account");
+  await expect.poll(hidden).toBe(true);
+  await page.getByRole("button", { name: "← Accounts" }).click();
+  const away = page
+    .getByRole("heading", { name: "Hidden and closed" })
+    .locator("xpath=ancestor::section[1]");
+  await expect(away).toContainText("Abroad card");
+  await expect(away).toContainText("not counted in net worth");
+  await expect(away).not.toContainText("still count");
+  await away.getByRole("link", { name: /Abroad card/ }).click();
+  await toggle("Show account");
+  await expect.poll(hidden).toBe(false);
+  await page.getByRole("button", { name: "← Accounts" }).click();
+  await expect(page.getByRole("link", { name: /Abroad card/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Hidden and closed" }),
+  ).toHaveCount(0);
+});
+
+test("the range and the combined view ask the server again", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  await page.goto(url + "/accounts");
+  const year = await read(
+    request,
+    url + "/api/v1/net-worth/history?from=2025-03-31&interval=month",
+  );
+  await page.getByRole("button", { name: "1 yr" }).click();
+  await expect(page.locator("[data-figure=change]")).toContainText(
+    "since Mar 31, 2025",
+  );
+  expect(await figures(page, "[data-figure=change]")).toEqual([
+    written(year.change.cents, "delta"),
+  ]);
+
+  const table = page.getByRole("table", { name: "Investment holdings" });
+  await expect(table).toContainText("Brokerage");
+  const asked = page.waitForResponse(/holdings\?combined=true/);
+  await page.getByRole("switch", { name: "Combine by security" }).click();
+  const { items } = await (await asked).json();
+  await expect(table).not.toContainText("Brokerage");
+  expect((await figures(page, "[data-holding=value]")).sort()).toEqual(
+    items.map((h: { valueCents: number }) => written(h.valueCents)).sort(),
+  );
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
   test("the answer is in view and an account is a tap away", async ({

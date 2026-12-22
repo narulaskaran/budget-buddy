@@ -2,8 +2,7 @@
 // edit shows before the server answers.
 import type { paths } from "@budget-buddy/api-client";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { api } from "@/lib/api";
+import { keys } from "@/lib/api";
 import { useChanges } from "@/lib/changes";
 import { parseDate } from "@/lib/date";
 
@@ -32,57 +31,42 @@ export function rangeStart(today: string, range: Range): string {
     .slice(0, 10);
 }
 
+/** The fields an edit sets, worked out from what is held. */
+type Edit = (account: ApiAccount) => Partial<ApiAccount>;
+
 /**
- * Totals and histories are worked out by the server, so they are read again
- * after any write, including an Undo.
+ * Shows an edit at once wherever the account is held. The way back restores
+ * only what this edit set, so it can't take another change with it.
  */
-export function useFreshFigures() {
-  const cache = useQueryClient();
-  useEffect(() => {
-    const middleware = {
-      onResponse({
-        request,
-        response,
-      }: {
-        request: Request;
-        response: Response;
-      }) {
-        if (request.method !== "GET" && response.ok)
-          void cache.invalidateQueries();
-      },
-    };
-    api.use(middleware);
-    return () => api.eject(middleware);
-  }, [cache]);
-}
-
-type Edit = (account: ApiAccount) => ApiAccount;
-
-/** Shows an edit at once wherever the account is held. Returns the way back. */
 function show(cache: QueryClient, id: string, edit: Edit) {
-  void cache.cancelQueries({ queryKey: ["accounts"] });
-  const before = cache.getQueriesData({ queryKey: ["accounts"] });
-  cache.setQueriesData<Groups | ApiAccount | { id: string; name: string }[]>(
-    { queryKey: ["accounts"] },
-    (held) => {
-      if (!held) return held;
-      // The shared list of names, for other screens.
-      if (Array.isArray(held)) return held;
-      if (!("groups" in held)) return held.id === id ? edit(held) : held;
-      return {
-        ...held,
-        groups: held.groups.map((group) => ({
-          ...group,
-          items: group.items.map((item) =>
-            item.id === id ? edit(item) : item,
-          ),
-        })),
-      };
-    },
-  );
-  return () => {
-    for (const [key, data] of before) cache.setQueryData(key, data);
+  let before: Partial<ApiAccount> | undefined;
+  const set = (patch: Edit) => {
+    const one = (account: ApiAccount) =>
+      account.id === id ? { ...account, ...patch(account) } : account;
+    cache.setQueriesData<Groups | ApiAccount | unknown[]>(
+      { queryKey: keys.accounts },
+      (held) => {
+        // Not the shared list of names, which other screens read.
+        if (!held || Array.isArray(held)) return held;
+        if (!("groups" in held)) return one(held);
+        return {
+          ...held,
+          groups: held.groups.map((group) => ({
+            ...group,
+            items: group.items.map(one),
+          })),
+        };
+      },
+    );
   };
+  set((account) => {
+    const patch = edit(account);
+    before ??= Object.fromEntries(
+      Object.keys(patch).map((key) => [key, account[key as keyof ApiAccount]]),
+    );
+    return patch;
+  });
+  return () => set(() => before ?? {});
 }
 
 export interface AccountWrite {

@@ -10,8 +10,8 @@ import { Switch } from "@/components/ui/field";
 import { Panel, Section } from "@/components/ui/panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
-import { shortDate } from "@/lib/date";
-import { compactMoney, formatMoney } from "@/lib/money";
+import { fullDate, shortDate } from "@/lib/date";
+import { compactMoney, formatMoney, type MoneyKind } from "@/lib/money";
 import { AccountsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import type { Txn } from "@/types";
@@ -87,17 +87,27 @@ export type AccountsProps = Status & {
   today: string;
 };
 
-/** Money in the account's own currency, as plain text. */
-export const written = (cents: number | null, currency?: string) =>
+/** "Mar 10", with the year when it isn't this one. */
+export const day = (date: string, today: string) =>
+  date.slice(0, 4) === today.slice(0, 4) ? shortDate(date) : fullDate(date);
+
+/** Money in the account's own currency, as plain text: the sign by the figure. */
+export const written = (
+  cents: number | null,
+  currency?: string,
+  kind: MoneyKind = "balance",
+) =>
   currency && cents !== null
-    ? `${currency} ${formatMoney(cents).replace("$", "")}`
-    : formatMoney(cents);
+    ? `${currency} ${formatMoney(cents, kind).replace("$", "")}`
+    : formatMoney(cents, kind);
 
 function Amount({
   cents,
   currency,
   size = "row",
+  kind,
 }: {
+  kind?: MoneyKind;
   cents: number | null;
   currency?: string;
   size?: "row" | "headline" | "large";
@@ -112,10 +122,25 @@ function Amount({
             : "tabular block font-serif text-figure-lg"
         }
       >
-        {written(cents, currency)}
+        {written(cents, currency, kind)}
       </span>
     );
   return <MoneyAmount cents={cents} size={size} />;
+}
+
+/** "25% of $8,000 limit used", in the account's currency. */
+function Usage({ account: a }: { account: Account }) {
+  return (
+    <>
+      {a.usage} of{" "}
+      {a.currency ? (
+        written(a.limit!, a.currency)
+      ) : (
+        <MoneyAmount cents={a.limit!} display="auto" />
+      )}{" "}
+      limit used
+    </>
+  );
 }
 
 function AccountRow({ account: a }: { account: Account }) {
@@ -141,8 +166,7 @@ function AccountRow({ account: a }: { account: Account }) {
         </span>
         {!!a.limit && (
           <span className={"block " + meta}>
-            {a.usage} of <MoneyAmount cents={a.limit} display="auto" /> limit
-            used
+            <Usage account={a} />
           </span>
         )}
       </span>
@@ -154,7 +178,9 @@ function AccountRow({ account: a }: { account: Account }) {
 function ActivityRows({
   rows,
   currency,
+  today,
 }: {
+  today: string;
   rows: Activity[];
   currency?: string;
 }) {
@@ -168,10 +194,10 @@ function ActivityRows({
           >
             <span className="min-w-0">
               <span className="block truncate font-medium">{item.title}</span>
-              <span className={meta}>{shortDate(item.date)}</span>
+              <span className={meta}>{day(item.date, today)}</span>
             </span>
             {currency ? (
-              <Amount cents={item.amount} currency={currency} />
+              <Amount cents={item.amount} currency={currency} kind="delta" />
             ) : (
               <MoneyAmount cents={item.amount} kind="flow" size="row" />
             )}
@@ -352,7 +378,7 @@ export function Accounts(p: AccountsProps) {
                       "Balance",
                       a.asOf,
                       a.note,
-                      a.closedDate && "Closed " + shortDate(a.closedDate),
+                      a.closedDate && "Closed " + day(a.closedDate, p.today),
                       a.hidden && "Hidden",
                     ]
                       .filter(Boolean)
@@ -378,18 +404,16 @@ export function Accounts(p: AccountsProps) {
               {p.since && p.months.length > 1 && (
                 <p className={"mt-1 " + meta} data-figure="change">
                   {a?.currency ? (
-                    (p.delta !== null && p.delta > 0 ? "+" : "") +
-                    written(p.delta, a.currency)
+                    written(p.delta, a.currency, "delta")
                   ) : (
                     <MoneyAmount kind="delta" cents={p.delta} />
                   )}{" "}
-                  since {shortDate(p.since)}
+                  since {day(p.since, p.today)}
                 </p>
               )}
               {!!a?.limit && (
                 <p className={meta}>
-                  {a.usage} of <MoneyAmount cents={a.limit} display="auto" />{" "}
-                  limit used
+                  <Usage account={a} />
                 </p>
               )}
               {a?.currency && (
@@ -419,7 +443,7 @@ export function Accounts(p: AccountsProps) {
                   months={p.months.length > 1 ? p.months : []}
                   empty={
                     p.since
-                      ? `The history starts at ${shortDate(p.since)}. A line appears as more balances are read.`
+                      ? `The history starts at ${day(p.since, p.today)}. A line appears as more balances are read.`
                       : "Balances will draw a line here as they are read."
                   }
                   axis={
@@ -463,7 +487,7 @@ export function Accounts(p: AccountsProps) {
               {!a && !!p.changes?.length && p.since && (
                 <div className="mt-4 border-t border-line pt-4">
                   <h3 className="text-small font-semibold">
-                    What changed since {shortDate(p.since)}
+                    What changed since {day(p.since, p.today)}
                   </h3>
                   <dl className="mt-1 text-small">
                     {p.changes.map((change) => (
@@ -484,7 +508,11 @@ export function Accounts(p: AccountsProps) {
             <div className="grid min-w-0 gap-8">
               {!!p.activity?.rows.length && (
                 <Section title={p.activity.title}>
-                  <ActivityRows rows={p.activity.rows} currency={a.currency} />
+                  <ActivityRows
+                    rows={p.activity.rows}
+                    currency={a.currency}
+                    today={p.today}
+                  />
                   {p.activity.more && (
                     <Button
                       className="mt-3"
@@ -521,14 +549,28 @@ export function Accounts(p: AccountsProps) {
               ))}
               {!!p.away?.length && (
                 <Section title="Hidden and closed">
-                  <Panel className={list}>
-                    {p.away.map((account) => (
-                      <AccountRow key={account.id} account={account} />
-                    ))}
-                  </Panel>
-                  <p className={"mt-2 " + meta}>
-                    Their balances still count in net worth.
-                  </p>
+                  {[
+                    {
+                      rows: p.away.filter((x) => !x.currency),
+                      note: "Their balances still count in net worth.",
+                    },
+                    {
+                      rows: p.away.filter((x) => x.currency),
+                      note: "Outside USD, so not counted in net worth.",
+                    },
+                  ].map(
+                    ({ rows, note }) =>
+                      !!rows.length && (
+                        <div key={note} className="not-first:mt-4">
+                          <Panel className={list}>
+                            {rows.map((account) => (
+                              <AccountRow key={account.id} account={account} />
+                            ))}
+                          </Panel>
+                          <p className={"mt-2 " + meta}>{note}</p>
+                        </div>
+                      ),
+                  )}
                 </Section>
               )}
             </div>
