@@ -1,7 +1,7 @@
 // Every component in every state. Not in the main navigation; reviewers and
 // builders come here first.
 import { Link, useRouter } from "@tanstack/react-router";
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { InOutChart } from "@/charts/bar-chart";
 import { DonutChart } from "@/charts/donut-chart";
 import { PaceChart } from "@/charts/pace-chart";
@@ -39,7 +39,8 @@ import { Panel } from "@/components/ui/panel";
 import { Popover } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
-import { notify } from "@/components/ui/toast";
+import { lazyPart } from "@/components/ui/lazy-part";
+import { notify, notifyLoadFailure } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ReviewList } from "@/components/review-list";
 import type { DateRange } from "@/lib/range";
@@ -59,7 +60,7 @@ import { PageHeader } from "@/shell/page-header";
 import { setTheme, useThemeChoice } from "@/theme/theme";
 import type { Txn } from "@/types";
 
-const CommandPalette = lazy(() => import("@/components/command-palette"));
+const Palette = lazyPart(() => import("@/components/command-palette"));
 
 const by = (id: string) => transactions.find((t) => t.id === id)!;
 const long =
@@ -741,20 +742,22 @@ export default function Gallery() {
               </Button>
             </div>
             {palette && (
-              <Suspense>
-                <CommandPalette
-                  open
-                  onOpenChange={setPalette}
-                  commands={[
-                    {
-                      id: "a",
-                      label: "Mark all reviewed",
-                      group: "Actions",
-                      run: () => notify("All reviewed"),
-                    },
-                  ]}
-                />
-              </Suspense>
+              <Palette.Part
+                open
+                onOpenChange={setPalette}
+                onFail={() => {
+                  setPalette(false);
+                  notifyLoadFailure("search");
+                }}
+                commands={[
+                  {
+                    id: "a",
+                    label: "Mark all reviewed",
+                    group: "Actions",
+                    run: () => notify("All reviewed"),
+                  },
+                ]}
+              />
             )}
           </Case>
         </Group>

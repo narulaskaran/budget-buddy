@@ -6,10 +6,12 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Logo, MoreIcon, SearchIcon } from "@/components/icons";
 import { Kbd } from "@/components/ui/kbd";
 import { IconButton } from "@/components/ui/button";
+import { lazyPart } from "@/components/ui/lazy-part";
+import { notifyLoadFailure } from "@/components/ui/toast";
 import { setTheme } from "@/theme/theme";
 import { cn } from "@/lib/utils";
 import { screens, type Screen } from "./nav.ts";
@@ -17,12 +19,9 @@ import { useShortcuts } from "./shortcuts.ts";
 import { ThemeIcon, ThemeMenu, themeOptions } from "./theme-menu.tsx";
 
 // Overlays load when first opened, and are fetched early once the page is idle.
-const loadPalette = () => import("@/components/command-palette");
-const loadMore = () => import("./more-sheet.tsx");
-const loadHelp = () => import("./shortcut-help.tsx");
-const CommandPalette = lazy(loadPalette);
-const MoreSheet = lazy(loadMore);
-const ShortcutHelp = lazy(loadHelp);
+const Palette = lazyPart(() => import("@/components/command-palette"));
+const More = lazyPart(() => import("./more-sheet.tsx"));
+const Help = lazyPart(() => import("./shortcut-help.tsx"));
 
 const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const searchKey = mac ? "⌘K" : "Ctrl K";
@@ -178,9 +177,16 @@ function TabBar({ pathname }: { pathname: string }) {
         More
       </button>
       {used && (
-        <Suspense>
-          <MoreSheet screens={more} open={open} onOpenChange={setOpen} />
-        </Suspense>
+        <More.Part
+          screens={more}
+          open={open}
+          onOpenChange={setOpen}
+          onFail={() => {
+            setUsed(false);
+            setOpen(false);
+            notifyLoadFailure("the menu");
+          }}
+        />
       )}
     </nav>
   );
@@ -210,9 +216,9 @@ export function AppShell() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void loadPalette();
-      void loadMore();
-      void loadHelp();
+      Palette.preload();
+      More.preload();
+      Help.preload();
     }, 1200);
     return () => clearTimeout(timer);
   }, []);
@@ -292,22 +298,26 @@ export function AppShell() {
       </div>
       <TabBar pathname={pathname} />
       {palette !== "unused" && (
-        <Suspense>
-          <CommandPalette
-            commands={commands}
-            open={palette === "open"}
-            onOpenChange={(open) => setPalette(open ? "open" : "closed")}
-          />
-        </Suspense>
+        <Palette.Part
+          commands={commands}
+          open={palette === "open"}
+          onOpenChange={(open) => setPalette(open ? "open" : "closed")}
+          onFail={() => {
+            setPalette("unused");
+            notifyLoadFailure("search");
+          }}
+        />
       )}
       {help !== "unused" && (
-        <Suspense>
-          <ShortcutHelp
-            searchKey={searchKey}
-            open={help === "open"}
-            onOpenChange={(open) => setHelp(open ? "open" : "closed")}
-          />
-        </Suspense>
+        <Help.Part
+          searchKey={searchKey}
+          open={help === "open"}
+          onOpenChange={(open) => setHelp(open ? "open" : "closed")}
+          onFail={() => {
+            setHelp("unused");
+            notifyLoadFailure("the shortcuts");
+          }}
+        />
       )}
     </div>
   );

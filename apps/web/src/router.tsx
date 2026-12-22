@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ErrorPage } from "@/routes/error-page";
 import { NotFound } from "@/routes/not-found";
+import { PendingPage } from "@/routes/pending";
 import * as screen from "@/routes/screens";
 import { SettingsScreen } from "@/routes/settings";
 import { AppShell } from "@/shell/app-shell";
@@ -55,6 +56,10 @@ export const router = createRouter({
   routeTree,
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: ErrorPage,
+  // A page whose code is slow to arrive shows its shape, never a blank.
+  defaultPendingComponent: PendingPage,
+  defaultPendingMs: 150,
+  defaultPendingMinMs: 300,
 });
 
 declare module "@tanstack/react-router" {

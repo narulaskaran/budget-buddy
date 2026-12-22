@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { CalendarIcon, ChevronDownIcon } from "@/components/icons";
 import { fullDate, shortDate } from "@/lib/date";
 import { presets, type DateRange } from "@/lib/range";
@@ -6,10 +5,11 @@ import { usePhone } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button.tsx";
 import { Drawer } from "./ui/drawer.tsx";
+import { lazyPart } from "./ui/lazy-part.tsx";
 import { Popover } from "./ui/popover.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
-const Calendar = lazy(() => import("./calendar.tsx"));
+const Calendar = lazyPart(() => import("./calendar.tsx"));
 
 export function rangeLabel({ from, to }: DateRange): string {
   if (from === to) return fullDate(from);
@@ -65,9 +65,22 @@ export function DateRangePicker({
         })}
       </ul>
       <div className="min-h-77 min-w-70 self-center max-md:min-h-86">
-        <Suspense fallback={<Skeleton className="h-77 w-70" />}>
-          <Calendar value={value} today={today} onChange={onChange} />
-        </Suspense>
+        <Calendar.Part
+          value={value}
+          today={today}
+          onChange={onChange}
+          loading={<Skeleton className="h-77 w-70" />}
+          failed={(retry) => (
+            <div role="alert" className="flex w-70 flex-col items-start gap-3">
+              <p className="text-small text-ink-2">
+                Couldn’t load the calendar. The ranges still work.
+              </p>
+              <Button size="sm" onClick={retry}>
+                Try again
+              </Button>
+            </div>
+          )}
+        />
       </div>
     </div>
   );

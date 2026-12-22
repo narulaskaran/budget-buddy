@@ -1,23 +1,16 @@
-import {
-  Link,
-  useRouter,
-  type ErrorComponentProps,
-} from "@tanstack/react-router";
+import { Link, type ErrorComponentProps } from "@tanstack/react-router";
 import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { ErrorState } from "@/components/ui/states";
 
-export function ErrorPage({ error, reset }: ErrorComponentProps) {
-  const router = useRouter();
+export function ErrorPage({ error }: ErrorComponentProps) {
   return (
     <Panel className="mx-auto mt-6 max-w-xl">
       <ErrorState
         headingLevel={1}
         title="Something broke on this page"
-        onRetry={() => {
-          reset();
-          void router.invalidate();
-        }}
+        // A reload is the one retry that also fetches code that never arrived.
+        onRetry={() => location.reload()}
         actions={
           <Link to="/" className={buttonClass()}>
             Go to Overview

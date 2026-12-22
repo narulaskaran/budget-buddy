@@ -20,6 +20,17 @@ export function notify(title: string, undo?: () => void, description?: string) {
   return id;
 }
 
+/** A part that was asked for and never arrived. */
+export function notifyLoadFailure(what: string) {
+  toasts.add({
+    title: `Couldn’t open ${what}`,
+    description: "Check your connection, then try again.",
+    priority: "high",
+    timeout: 8000,
+    actionProps: { children: "Reload", onClick: () => location.reload() },
+  });
+}
+
 function Stack() {
   const { toasts: list } = Toast.useToastManager();
   return list.map((toast) => (
