@@ -625,3 +625,41 @@ test("undoing a new manual account takes it out of net worth", () => {
   expect(netWorthNow(db).totalCents).toBe(0);
   expect(listAccountGroups(db).groups).toEqual([]);
 });
+
+test("change and history hold at the edges of their range", () => {
+  const { db } = setup();
+  const make = (name: string, currency = "USD") =>
+    createManualAccount(db, { kind: "cash", name, currency }, today).account.id;
+  const old = make("Old");
+  const fresh = make("Fresh");
+  const abroad = make("Abroad", "EUR");
+  make("Never");
+  const set = (id: string, date: string, balanceCents: number) =>
+    setManualBalance(db, id, { date, balanceCents });
+  set(old, "2026-01-31", 100);
+  set(fresh, today, 50);
+  set(abroad, "2026-02-01", -999);
+
+  // There from the first day is not "joined"; arriving on the last day is.
+  const { change } = netWorthHistory(db, { from: "2026-01-31", today });
+  expect(change).toMatchObject({
+    cents: 50,
+    joinedCents: 50,
+    joinedAccountIds: [fresh],
+    byKind: {},
+  });
+  expect(netWorthNow(db)).toMatchObject({ assetsCents: 150, debtsCents: 0 });
+
+  const history = (id: string, from?: string, to?: string) =>
+    listBalances(db, id, { from, to, interval: "month", today });
+  // A range that starts before the history starts where the history does.
+  expect(history(old, "2025-01-01").change?.fromDate).toBe("2026-01-31");
+  expect(history(old).items[0]?.date).toBe("2026-01-31");
+  expect(history(old, today).items).toHaveLength(1);
+  expect(history(old, "2026-04-01")).toEqual({ items: [], change: null });
+  const none = listAccountGroups(db).groups[0]!.items.find(
+    (a) => a.name === "Never",
+  )!.id;
+  expect(history(none)).toEqual({ items: [], change: null });
+  expect(() => history("nope")).toThrow("does not exist");
+});
