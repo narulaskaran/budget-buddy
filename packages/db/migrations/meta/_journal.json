@@ -43,6 +43,13 @@
       "when": 1797917631004,
       "tag": "0005_recurring_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797919327756,
+      "tag": "0006_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -956,3 +956,38 @@ test("a recurring match moves with the posted replacement", () => {
   ).toBe(posted);
   expect(search(db, "bistro").ids).toContain(posted);
 });
+
+test("a posted row under the user's name keeps the bank's name for it", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+  const pending = db.prepare("SELECT id FROM transactions").pluck().get();
+  patchTransaction(db, pending as string, { merchant: "My Bistro" });
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+          added: [
+            tx("q1", { merchant: "BISTRO POSTED", pendingProviderId: "p1" }),
+          ],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  const posted = db
+    .prepare("SELECT id FROM transactions WHERE deleted_at IS NULL")
+    .pluck()
+    .get() as string;
+  patchTransaction(db, posted, { merchant: null });
+  expect(
+    db
+      .prepare("SELECT merchant FROM transactions WHERE id=?")
+      .pluck()
+      .get(posted),
+  ).toBe("BISTRO POSTED");
+});

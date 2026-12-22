@@ -1,11 +1,11 @@
 ---
 id: 18
 title: 'Rules engine'
-state: active
+state: merged
 depends: [11]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-6
+verifier: gemini-4-neon
+commit: 9de5808190fdc6b64d657a4db2438448662a2176
 ---
 
 ## Acceptance

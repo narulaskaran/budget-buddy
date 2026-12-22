@@ -72,3 +72,19 @@ export type {
   RecurringInterval,
   RecurringTx,
 } from "./recurring.ts";
+export {
+  compileRules,
+  ruleError,
+  RULE_FIELDS,
+  RULE_OPERATORS,
+} from "./rules.ts";
+export type {
+  AmountRange,
+  Rule,
+  RuleActions,
+  RuleCondition,
+  RuleConditions,
+  RuleOutcome,
+  RuleProblem,
+  RuleSubject,
+} from "./rules.ts";

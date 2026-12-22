@@ -37,6 +37,7 @@
     "./tags": "./src/tags.ts",
     "./review": "./src/review.ts",
     "./sync": "./src/sync.ts",
-    "./recurring": "./src/recurring.ts"
+    "./recurring": "./src/recurring.ts",
+    "./rules": "./src/rules.ts"
   }
 }
