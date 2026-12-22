@@ -116,6 +116,30 @@
   }
 }
 
+/*
+ * A type class is a whole recipe: size, leading and weight come from the theme,
+ * and the face is added here, so `text-title` alone is right.
+ */
+@utility text-aside {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+@utility text-heading {
+  font-family: var(--font-serif);
+}
+@utility text-figure {
+  font-family: var(--font-serif);
+}
+@utility text-title {
+  font-family: var(--font-serif);
+}
+@utility text-figure-lg {
+  font-family: var(--font-serif);
+}
+@utility text-hero {
+  font-family: var(--font-serif);
+}
+
 /* Lining tabular figures: every amount and column of numbers. */
 @utility tabular {
   font-variant-numeric: lining-nums tabular-nums;

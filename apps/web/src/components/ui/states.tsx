@@ -28,7 +28,7 @@ export function EmptyState({
       )}
     >
       {art && <div className="mb-6 w-full max-w-sm">{art}</div>}
-      <Heading className="font-serif text-figure font-medium">{title}</Heading>
+      <Heading className="text-figure">{title}</Heading>
       <div className="mt-2 max-w-[44ch] text-body text-ink-2">{children}</div>
       {actions && (
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -65,7 +65,7 @@ export function ErrorState({
       <Heading
         tabIndex={headingLevel === 1 ? -1 : undefined}
         data-route-heading={headingLevel === 1 ? "" : undefined}
-        className="font-serif text-figure font-medium"
+        className="text-figure"
       >
         {title}
       </Heading>

@@ -143,9 +143,7 @@ export function Chart({
           <rect x="54" y="26" width="14" height="12" rx="3" />
           <rect x="78" y="4" width="14" height="34" rx="3" />
         </svg>
-        <p className="font-serif text-heading font-[560]">
-          Nothing to chart yet
-        </p>
+        <p className="text-heading">Nothing to chart yet</p>
         <p className="max-w-[36ch] text-small text-ink-3">{empty}</p>
       </div>
     );

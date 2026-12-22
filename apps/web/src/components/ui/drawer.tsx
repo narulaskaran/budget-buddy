@@ -41,7 +41,7 @@ export function Drawer({
             />
             <header className="flex items-start justify-between gap-4 px-5 pt-3 pb-3 md:pt-5">
               <div className="min-w-0">
-                <Base.Title className="font-serif text-figure font-medium break-words">
+                <Base.Title className="text-figure break-words">
                   {title}
                 </Base.Title>
                 {description && (

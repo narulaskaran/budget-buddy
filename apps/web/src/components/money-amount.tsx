@@ -11,9 +11,9 @@ const sizes = {
   inherit: "",
   row: "text-body font-semibold",
   small: "text-small font-medium",
-  figure: "font-serif text-figure font-medium",
-  large: "font-serif text-figure-lg font-[460]",
-  hero: "font-serif text-hero font-[420] tracking-[-0.025em]",
+  figure: "text-figure",
+  large: "text-figure-lg",
+  hero: "text-hero",
 };
 
 export interface MoneyAmountProps {

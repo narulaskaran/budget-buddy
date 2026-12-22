@@ -7,15 +7,11 @@ export function NotFound() {
     <div className="flex flex-col items-center px-4 py-12 text-center md:py-20">
       <p
         aria-hidden="true"
-        className="tabular flex items-center gap-1 font-serif text-hero font-[420]"
+        className="tabular flex items-center gap-1 text-hero"
       >
         4<Logo className="size-[0.72em]" />4
       </p>
-      <h1
-        tabIndex={-1}
-        data-route-heading=""
-        className="mt-4 font-serif text-title font-medium"
-      >
+      <h1 tabIndex={-1} data-route-heading="" className="mt-4 text-title">
         That page isn’t in the ledger
       </h1>
       <p className="mt-2 max-w-[40ch] text-ink-2">

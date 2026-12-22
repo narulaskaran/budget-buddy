@@ -154,12 +154,10 @@ export default function SampleOverview() {
                   Spending pace, bills aside
                 </h2>
                 {items ? (
-                  <p className="font-serif text-aside text-ink-2 italic">
-                    {paceRemark(figures)}
-                  </p>
+                  <p className="text-aside text-ink-2">{paceRemark(figures)}</p>
                 ) : (
                   // In a line of the same type, so it wraps where the remark will.
-                  <p className="font-serif text-aside">
+                  <p className="text-aside">
                     <Skeleton className="inline-block h-4 w-64 align-middle" />
                   </p>
                 )}

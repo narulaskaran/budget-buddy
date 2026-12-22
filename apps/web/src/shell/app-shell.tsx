@@ -39,7 +39,7 @@ function Brand({ compact }: { compact?: boolean }) {
       <Logo />
       <span
         className={cn(
-          "font-serif text-heading font-semibold tracking-[-0.01em]",
+          "text-heading font-semibold tracking-[-0.01em]",
           compact && "md:max-lg:hidden",
         )}
       >

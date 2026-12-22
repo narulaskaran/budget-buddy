@@ -177,10 +177,7 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
       aria-labelledby={`${slug(name)}-title`}
       className="scroll-mt-4 border-t border-line-strong pt-6"
     >
-      <h2
-        id={`${slug(name)}-title`}
-        className="mb-5 font-serif text-title font-medium"
-      >
+      <h2 id={`${slug(name)}-title`} className="mb-5 text-title">
         {name}
       </h2>
       <div className="flex flex-col gap-8">{children}</div>

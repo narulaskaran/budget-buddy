@@ -23,9 +23,7 @@ export function UpcomingList({
   if (bills.length === 0)
     return (
       <Panel className="p-5">
-        <p className="font-serif text-heading font-[560]">
-          No bills on the way
-        </p>
+        <p className="text-heading">No bills on the way</p>
         <p className="text-small text-ink-3">
           Recurring charges show here before they’re due.
         </p>
@@ -46,7 +44,7 @@ export function UpcomingList({
               <span className="text-micro text-ink-3">
                 {shortMonthName(bill.date)}
               </span>
-              <span className="font-serif text-heading font-semibold">
+              <span className="text-heading font-semibold">
                 {Number(bill.date.slice(8))}
               </span>
             </span>

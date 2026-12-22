@@ -29,9 +29,7 @@ export function Dialog({
         <Base.Backdrop className="scrim" />
         <Base.Popup className={popup}>
           <div className="flex items-start justify-between gap-4">
-            <Base.Title className="font-serif text-figure font-medium">
-              {title}
-            </Base.Title>
+            <Base.Title className="text-figure">{title}</Base.Title>
             <Base.Close
               render={
                 <IconButton label="Close" className="-mt-1 -mr-2">
@@ -72,9 +70,7 @@ export function ConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="scrim" />
         <AlertDialog.Popup className={popup}>
-          <AlertDialog.Title className="font-serif text-figure font-medium">
-            {title}
-          </AlertDialog.Title>
+          <AlertDialog.Title className="text-figure">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-body text-ink-2">
             {description}
           </AlertDialog.Description>

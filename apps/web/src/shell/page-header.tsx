@@ -13,16 +13,10 @@ export function PageHeader({
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 md:mb-8">
       <div className="min-w-0">
-        <h1
-          tabIndex={-1}
-          data-route-heading=""
-          className="font-serif text-title font-medium tracking-[-0.01em]"
-        >
+        <h1 tabIndex={-1} data-route-heading="" className="text-title">
           {title}
         </h1>
-        {aside && (
-          <p className="font-serif text-aside text-ink-3 italic">{aside}</p>
-        )}
+        {aside && <p className="text-aside text-ink-3">{aside}</p>}
       </div>
       {actions}
     </header>

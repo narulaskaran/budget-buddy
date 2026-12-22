@@ -100,7 +100,7 @@ export function ReviewList({
           />
         </span>
         <div>
-          <p className="font-serif text-heading font-[560]">All caught up</p>
+          <p className="text-heading">All caught up</p>
           <p className="text-small text-ink-3">
             Nothing needs a look. Enjoy the rest of your day.
           </p>
