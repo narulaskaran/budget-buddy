@@ -10,4 +10,6 @@ commit:
 
 ## Acceptance
 
-_The orchestrator writes these from SPEC.md before dispatch._
+- `monthSummary` on 100,000 transactions with many refunds at one merchant takes about 700 ms; bring it under 500 ms
+
+_The orchestrator writes the rest of these from SPEC.md before dispatch._

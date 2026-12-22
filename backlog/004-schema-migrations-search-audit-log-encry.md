@@ -1,7 +1,7 @@
 ---
 id: 4
 title: 'Schema, migrations, search, audit log, encryption key, backup and restore'
-state: ready
+state: active
 depends: [1, 3]
 builder:
 verifier:

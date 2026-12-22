@@ -1,7 +1,7 @@
 ---
 id: 7
 title: 'Design system, app shell with all routes, component gallery, visual checks'
-state: ready
+state: active
 depends: [1]
 builder:
 verifier:

@@ -1,11 +1,11 @@
 ---
 id: 3
 title: 'Worked examples from SPEC section 5 as executable fixtures, then the pure money logic that passes them'
-state: active
+state: merged
 depends: []
 builder: claude-sonnet-5-6
-verifier:
-commit:
+verifier: gpt-6.3-astra, grok-4.7
+commit: 83e8ae89ad20e6a326e4f0724a98add68889091c
 ---
 
 ## Acceptance
