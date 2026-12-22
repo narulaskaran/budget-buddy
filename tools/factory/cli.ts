@@ -1,7 +1,10 @@
 import { runCandidate } from "./candidate.ts";
+import { runDoctor } from "./doctor.ts";
 import { FactoryError, repoRoot } from "./gitutil.ts";
+import { runHook, runSetup } from "./hook.ts";
 import { classify, readWorkingItems, unmetDependencies } from "./items.ts";
 import { runMerge } from "./merge.ts";
+import { runRebase } from "./rebase.ts";
 
 type Parsed = {
   command: string;
@@ -13,8 +16,11 @@ function usage(): string {
   return [
     "usage:",
     "  node tools/factory/cli.ts status",
-    "  node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--config <file>] [--allow-gate-changes]",
-    "  node tools/factory/cli.ts merge <commit> --item <n> --verifier <model> [--config <file>]",
+    "  node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--allow-gate-changes] [--full]",
+    "  node tools/factory/cli.ts merge <commit> --item <n> --verifier <model> [--reviewed <commit>]",
+    "  node tools/factory/cli.ts rebase <branch>",
+    "  node tools/factory/cli.ts doctor [--clean]",
+    "  node tools/factory/cli.ts setup",
   ].join("\n");
 }
 
@@ -30,7 +36,7 @@ function parseArgs(argv: string[]): Parsed {
         continue;
       }
       const key = arg.slice(2);
-      if (key === "allow-gate-changes") {
+      if (["allow-gate-changes", "full", "clean"].includes(key)) {
         flags.set(key, "true");
         continue;
       }
@@ -109,6 +115,7 @@ async function main(): Promise<void> {
       item: requireItem(parsed.flags),
       configPath,
       allowGateChanges: parsed.flags.get("allow-gate-changes") === "true",
+      full: parsed.flags.get("full") === "true",
     });
     return;
   }
@@ -120,7 +127,27 @@ async function main(): Promise<void> {
       item: requireItem(parsed.flags),
       verifier: requireFlag(parsed.flags, "verifier"),
       configPath,
+      reviewed: parsed.flags.get("reviewed") ?? null,
     });
+    return;
+  }
+  if (parsed.command === "rebase") {
+    if (parsed.positionals.length !== 1) throw new FactoryError(usage());
+    runRebase({ repo, branch: parsed.positionals[0] ?? "", configPath });
+    return;
+  }
+  if (parsed.positionals.length > 0) throw new FactoryError(usage());
+  if (parsed.command === "doctor") {
+    const clean = parsed.flags.get("clean") === "true";
+    if (!runDoctor({ repo, configPath, clean })) process.exitCode = 1;
+    return;
+  }
+  if (parsed.command === "setup") {
+    runSetup(repo);
+    return;
+  }
+  if (parsed.command === "hook") {
+    runHook({ repo, configPath });
     return;
   }
   throw new FactoryError(usage());

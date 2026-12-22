@@ -7,8 +7,13 @@ import {
   type Stats,
 } from "node:fs";
 import path from "node:path";
-import { configsEqual, loadConfig, type FactoryConfig } from "./config.ts";
-import type { CandidateRecord } from "./candidate.ts";
+import {
+  configsEqual,
+  loadConfig,
+  selectGates,
+  type FactoryConfig,
+} from "./config.ts";
+import { branchPaths, type CandidateRecord } from "./candidate.ts";
 import {
   FactoryError,
   changedPaths,
@@ -20,6 +25,7 @@ import {
   isBacklogPath,
   mainWorktree,
   mergeBase,
+  patchId,
   reportGitLocks,
   requireFullSha,
   resolveCommit,
@@ -61,6 +67,7 @@ function readRecord(repo: string, commit: string): CandidateRecord {
 }
 
 function assertRecord(
+  repo: string,
   record: CandidateRecord,
   config: FactoryConfig,
   item: number,
@@ -69,25 +76,47 @@ function assertRecord(
     throw new FactoryError(
       `gate record is for item ${record.item}, not item ${item}`,
     );
-  if (
-    !configsEqual(
-      { gates: record.gates, gateFiles: record.configGateFiles ?? [] },
-      config,
-    )
-  ) {
+  const recorded = {
+    gates: record.gates,
+    gateFiles: record.configGateFiles ?? [],
+    known: record.known,
+    providers: record.providers,
+  };
+  if (!configsEqual(recorded, config)) {
     throw new FactoryError("gate config changed since the candidate was built");
   }
-  if (record.results.length !== config.gates.length)
+  // Worked out again here, so a record cannot say which gates were needed.
+  const base = mergeBase(repo, resolveCommit(repo, "main"), record.commit);
+  const { run } = selectGates(
+    config,
+    branchPaths(repo, base, record.commit),
+    record.full === true || (record.gateFiles ?? []).length > 0,
+  );
+  if (record.results.length !== run.length)
     throw new FactoryError("record does not cover every current gate");
-  for (let i = 0; i < config.gates.length; i++) {
+  for (let i = 0; i < run.length; i++) {
     const result = record.results[i];
-    if (
-      !result ||
-      result.command !== config.gates[i] ||
-      result.exitCode !== 0
-    ) {
-      throw new FactoryError(`record does not cover gate: ${config.gates[i]}`);
+    if (!result || result.command !== run[i] || result.exitCode !== 0) {
+      throw new FactoryError(`record does not cover gate: ${run[i]}`);
     }
+  }
+}
+
+function assertSamePatch(
+  repo: string,
+  main: string,
+  reviewed: string,
+  candidate: CandidateRecord,
+): void {
+  const commit = resolveCommit(repo, reviewed);
+  const identity = patchId(repo, mergeBase(repo, main, commit), commit);
+  const mine =
+    candidate.patchId ??
+    patchId(repo, mergeBase(repo, main, candidate.commit), candidate.commit);
+  if (identity !== mine) {
+    throw new FactoryError(
+      `patch differs from the reviewed commit ${reviewed}; it needs a new review`,
+    );
   }
 }
 
@@ -212,6 +241,7 @@ function buildFinalCommit(
   builder: string,
   verifier: string,
   gateFiles: string[],
+  reviewed: string | null,
 ): { commit: string; entries: Map<string, TreeEntry> } {
   const indexFile = path.join(factoryDir(repo), `index-${process.pid}`);
   const env = { ...process.env, GIT_INDEX_FILE: indexFile };
@@ -276,6 +306,7 @@ function buildFinalCommit(
     ];
     if (gateFiles.length > 0)
       lines.push(`Factory-Gate-Files: ${gateFiles.join(", ")}`);
+    if (reviewed) lines.push(`Factory-Reviewed: ${reviewed}`);
     lines.push("");
     const commit = commitTree(repo, tree, [main, candidate], lines.join("\n"));
     return { commit, entries: built };
@@ -318,8 +349,10 @@ export function runMerge(args: {
   item: number;
   verifier: string;
   configPath: string | null;
+  reviewed: string | null;
 }): void {
   requireFullSha(args.commit);
+  if (args.reviewed) requireFullSha(args.reviewed);
   const config = loadConfig(args.repo, args.configPath);
   providerOf(args.verifier, config.providers);
   const dir = factoryDir(args.repo);
@@ -367,10 +400,12 @@ export function runMerge(args: {
     }
 
     const record = readRecord(args.repo, candidate);
-    assertRecord(record, config, args.item);
+    assertRecord(args.repo, record, config, args.item);
     assertDifferentProviders(record.builder, args.verifier, config.providers);
 
     const main = resolveCommit(args.repo, "main");
+    const reviewed = args.reviewed === candidate ? null : args.reviewed;
+    if (reviewed) assertSamePatch(args.repo, main, reviewed, record);
     const mainEntries = treeEntries(args.repo, main);
     const { items, texts } = readTreeItems(args.repo, main, mainEntries);
     const item = items.find((entry) => entry.id === args.item);
@@ -407,6 +442,7 @@ export function runMerge(args: {
       record.builder,
       args.verifier,
       record.gateFiles ?? [],
+      reviewed,
     );
     if (wt) {
       const issue = checkoutIssue(wt);

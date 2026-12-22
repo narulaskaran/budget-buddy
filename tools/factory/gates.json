@@ -1,9 +1,53 @@
 {
   "gates": [
     "corepack pnpm install --frozen-lockfile",
-    "corepack pnpm check:full",
-    "corepack pnpm check:release"
+    {
+      "run": "corepack pnpm check:full",
+      "paths": [
+        "apps/web/**",
+        "e2e/**",
+        "packages/**",
+        "tools/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "playwright.config.*"
+      ],
+      "otherwise": {
+        "run": "corepack pnpm check:fast && corepack pnpm build && corepack pnpm exec playwright test --grep-invert 'gallery|sample'",
+        "paths": ["apps/server/**"],
+        "otherwise": "corepack pnpm check:fast && corepack pnpm build"
+      }
+    },
+    {
+      "run": "corepack pnpm check:release",
+      "paths": [
+        "Dockerfile",
+        "docker-compose*",
+        ".dockerignore",
+        "tools/release.sh",
+        "packages/db/**",
+        "pnpm-lock.yaml",
+        "apps/server/src/index*",
+        "apps/server/src/access*",
+        "apps/server/src/app*"
+      ]
+    }
   ],
+  "known": ["apps/**", "openapi/**", "**.md", ".env.example"],
+  "mainPaths": ["backlog/**", "**.md", "docs/**"],
+  "memory": "6G",
+  "timeoutSec": 1800,
+  "rebase": {
+    "join": ["apps/server/src/routes.ts"],
+    "regenerate": ["openapi/openapi.json", "packages/api-client/src/schema.ts"],
+    "command": "corepack pnpm install --frozen-lockfile && node apps/server/src/openapi.ts"
+  },
+  "doctor": {
+    "prefixes": ["buddy-"],
+    "dirs": ["/tmp"],
+    "caches": [".cache/budget-buddy-tmp"],
+    "minFreeGB": 10
+  },
   "artifacts": ["test-results", "playwright-report"],
   "providers": {
     "anthropic": ["claude", "sonnet", "opus"],
