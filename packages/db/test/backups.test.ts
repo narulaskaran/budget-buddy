@@ -21,6 +21,11 @@ import { paths, seed } from "./helpers.ts";
 
 // Local noon, so the test reads the same in any TZ.
 const noon = (day: number, hour = 12) => new Date(2030, 0, day, hour);
+function patch(file: string, at: number, text: string) {
+  const bytes = readFileSync(file);
+  bytes.write(text, at, "latin1");
+  writeFileSync(file, bytes);
+}
 const date = (at: Date) => at.toLocaleDateString("en-CA").slice(5);
 
 /** One copy a day (or more) on the days the server was on. */
@@ -138,6 +143,57 @@ test("damaged copies take no place, and go after a week", () => {
   ];
   expect(kept(same, 3)).toEqual(["bad", "good"]);
   expect(retention([], noon(1)).remove).toEqual([]);
+});
+
+test("the newest good copy is never removed, whatever surrounds it", () => {
+  // Every mix of pool, damage and age for three copies beside a full shelf.
+  const shelf = range(1, 40).map((d) => copy("s" + d, d));
+  const kinds = [{}, { upgrade: true }, { damaged: true }];
+  const days = [1, 20, 40, 41, 60];
+  for (const a of kinds)
+    for (const b of kinds)
+      for (const day of days)
+        for (const other of days) {
+          const copies = [...shelf, copy("a", day, a), copy("b", other, b)];
+          const newest = copies
+            .filter((c) => !c.damaged)
+            .sort((x, y) => y.at.getTime() - x.at.getTime())[0];
+          expect(retention(copies, noon(41)).remove).not.toContain(newest.name);
+        }
+});
+
+test.each([
+  ["overwritten at the start", (file: string) => patch(file, 0, "nonsense")],
+  [
+    "cut mid-page",
+    (file: string) => truncateSync(file, statSync(file).size - 100),
+  ],
+  ["cut to less than a header", (file: string) => truncateSync(file, 40)],
+  ["given an impossible page size", (file: string) => patch(file, 16, "\0\0")],
+])("a copy %s is marked damaged", (_, harm) => {
+  const s = start(paths());
+  try {
+    const file = s.backup(noon(1));
+    expect(s.backups(noon(1)).items[0].damaged).toBe(false);
+    harm(file);
+    expect(s.backups(noon(1)).items[0].damaged).toBe(true);
+  } finally {
+    s.close();
+  }
+});
+
+test("other files in the backup folder are left alone", () => {
+  const s = start(paths());
+  try {
+    const folder = dirname(s.backup(noon(1)));
+    const others = ["notes.db", "2030-99-99T99-99-99-999Z-aa.db"];
+    for (const name of others) writeFileSync(join(folder, name), "keep");
+    s.backup(noon(30));
+    expect(readdirSync(folder)).toEqual(expect.arrayContaining(others));
+    expect(s.backups(noon(30)).items).toHaveLength(2);
+  } finally {
+    s.close();
+  }
 });
 
 test("copies dated in the future take no one's place", () => {

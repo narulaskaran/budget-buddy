@@ -23,6 +23,8 @@ export const localDay = (date: Date) =>
 /**
  * Which copies to keep and which to delete. Days are counted among the copies
  * there are, not back from today, so time with the server off deletes nothing.
+ * Damaged and future copies take no one's place, so the newest good copy is
+ * always the first of its day or of the upgrades, and is never removed.
  * `copies` may come in any order.
  */
 export function retention(copies: readonly Copy[], now: Date) {
@@ -32,7 +34,6 @@ export function retention(copies: readonly Copy[], now: Date) {
     weeks = new Set<number>();
   let upgrades = 0;
   const sorted = [...copies].sort((a, b) => b.at.getTime() - a.at.getTime());
-  const newestGood = sorted.find((copy) => !copy.damaged)?.name;
   const decide = (copy: Copy): Kept | undefined => {
     // Made while the clock was ahead: it takes no one's place.
     if (copy.at.getTime() - now.getTime() > DAY) return "extra";
@@ -53,8 +54,7 @@ export function retention(copies: readonly Copy[], now: Date) {
     }
   };
   for (const copy of sorted) {
-    const kept =
-      decide(copy) ?? (copy.name === newestGood ? "extra" : undefined);
+    const kept = decide(copy);
     if (kept) keep.set(copy.name, kept);
     else remove.push(copy.name);
   }
