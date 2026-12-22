@@ -40,14 +40,19 @@ export function UpcomingList({
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium" title={bill.name}>
-                {bill.name}
+              <span className="flex items-baseline gap-3">
+                <span
+                  className="min-w-0 flex-1 truncate font-medium"
+                  title={bill.name}
+                >
+                  {bill.name}
+                </span>
+                <MoneyAmount cents={bill.cents} size="row" />
               </span>
               <span className="block truncate text-small text-ink-3">
                 Due {dueIn(bill.date, today)} · {bill.category.name}
               </span>
             </span>
-            <MoneyAmount cents={bill.cents} size="row" />
           </li>
         ))}
       </ul>

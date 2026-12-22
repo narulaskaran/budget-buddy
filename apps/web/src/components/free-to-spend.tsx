@@ -1,5 +1,6 @@
 import { MINUS, formatMoney } from "@/lib/money";
 import { monthName } from "@/lib/date";
+import { cn } from "@/lib/utils";
 import { MoneyAmount } from "./money-amount.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
@@ -62,11 +63,18 @@ export function FreeToSpend({
         className="mt-4 flex w-fit max-w-full items-stretch gap-3 border-t border-line pt-3 sm:gap-4"
       >
         {sum.map((part) => (
-          <div key={part.label} className="flex flex-col-reverse">
+          // The sign hangs in its own column, so each label starts under its number.
+          <div
+            key={part.label}
+            className={cn(
+              "relative flex flex-col-reverse",
+              part.sign && "pl-4 sm:pl-5",
+            )}
+          >
             <dt className="text-micro text-ink-3">{part.label}</dt>
             <dd className="tabular text-body font-semibold whitespace-nowrap">
               {part.sign && (
-                <span className="mr-1 font-normal text-ink-3 sm:mr-2">
+                <span className="absolute top-0 left-0 font-normal text-ink-3">
                   {part.sign}
                 </span>
               )}

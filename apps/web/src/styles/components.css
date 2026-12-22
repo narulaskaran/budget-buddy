@@ -175,6 +175,15 @@
   margin: 0;
   font-variant-numeric: lining-nums tabular-nums;
 }
+/* 44px days under a thumb. */
+@media (max-width: 767px) {
+  .calendar.rdp-root {
+    --rdp-day-height: 2.75rem;
+    --rdp-day-width: 2.75rem;
+    --rdp-day_button-height: 2.75rem;
+    --rdp-day_button-width: 2.75rem;
+  }
+}
 .calendar.rdp-root .rdp-month_caption {
   font-family: var(--font-serif);
   font-size: var(--text-heading);

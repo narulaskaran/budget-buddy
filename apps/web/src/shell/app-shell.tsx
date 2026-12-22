@@ -51,6 +51,9 @@ function Brand({ compact }: { compact?: boolean }) {
 }
 
 /** Desktop: a named column. Tablet: the same column as icons over short names. */
+const rail =
+  "flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 text-micro font-medium hover:text-ink lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body";
+
 function SideLink({ screen }: { screen: Screen }) {
   const Icon = screen.icon;
   return (
@@ -58,7 +61,10 @@ function SideLink({ screen }: { screen: Screen }) {
       <Link
         to={screen.to}
         activeOptions={{ exact: screen.to === "/" }}
-        className="group flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 text-micro font-medium text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken hover:text-ink data-[status=active]:bg-accent-wash data-[status=active]:font-semibold data-[status=active]:text-ink lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body"
+        className={cn(
+          rail,
+          "group text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken data-[status=active]:bg-accent-wash data-[status=active]:font-semibold data-[status=active]:text-ink",
+        )}
       >
         <Icon className="shrink-0 group-data-[status=active]:text-accent-ink" />
         <span className="max-w-full truncate">{screen.label}</span>
@@ -76,12 +82,13 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
       <button
         type="button"
         onClick={onSearch}
-        className="flex min-h-11 items-center justify-center gap-3 rounded-control border border-line-strong text-ink-3 hover:bg-hover hover:text-ink lg:min-h-10 lg:justify-start lg:px-3"
+        className={cn(
+          rail,
+          "border border-line-strong text-ink-3 hover:bg-hover lg:text-small lg:font-normal",
+        )}
       >
         <SearchIcon className="shrink-0" />
-        <span className="flex-1 text-left text-small max-lg:sr-only">
-          Search
-        </span>
+        <span className="lg:flex-1 lg:text-left">Search</span>
         <Kbd className="max-lg:hidden pointer-coarse:hidden">{searchKey}</Kbd>
       </button>
       <nav aria-label="Main" className="flex flex-1 flex-col">
@@ -102,10 +109,10 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
               trigger={
                 <button
                   type="button"
-                  className="flex min-h-11 items-center justify-center gap-3 rounded-control text-ink-2 hover:bg-sunken hover:text-ink lg:min-h-10 lg:justify-start lg:px-3"
+                  className={cn(rail, "text-ink-2 hover:bg-sunken")}
                 >
                   <ThemeIcon />
-                  <span className="max-lg:sr-only">Theme</span>
+                  <span>Theme</span>
                 </button>
               }
             />

@@ -64,7 +64,8 @@ export function DataTable<Row>({
                   }
                   className={cn(
                     "px-2 py-1 text-small font-medium text-ink-3 first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5",
-                    column.numeric && "text-right",
+                    // 28px between number columns, so figures never read as one.
+                    column.numeric && "pl-5 text-right",
                     column.wide && "max-sm:hidden",
                   )}
                 >
@@ -110,7 +111,8 @@ export function DataTable<Row>({
                     scope={index === 0 ? "row" : undefined}
                     className={cn(
                       "h-13 px-2 py-2 font-normal first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5",
-                      column.numeric && "tabular text-right whitespace-nowrap",
+                      column.numeric &&
+                        "tabular pl-5 text-right whitespace-nowrap",
                       index === 0 && "w-full max-w-0",
                       column.wide && "max-sm:hidden",
                     )}

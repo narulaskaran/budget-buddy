@@ -118,16 +118,29 @@ export function ReviewList({
                       event.preventDefault();
                     }}
                     className={cn(
-                      "group flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 -outline-offset-2 md:px-5",
+                      "group flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-line px-3 py-3 -outline-offset-2 sm:gap-x-3 sm:px-4 md:px-5",
                       "focus-visible:bg-accent-wash",
                       index === items.length - 1 && "border-b-0",
                     )}
                   >
                     <CategoryMark category={suggested ?? null} />
+                    {/* The amount shares the name's line, so the line under it
+                        has the whole width. */}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium" title={name}>
-                        {name}
-                      </p>
+                      <div className="flex items-baseline gap-2 sm:gap-3">
+                        <p
+                          className="line-clamp-2 min-w-0 flex-1 font-medium break-words sm:line-clamp-1"
+                          title={name}
+                        >
+                          {name}
+                        </p>
+                        <MoneyAmount
+                          cents={txn.amountCents}
+                          kind="flow"
+                          size="row"
+                          neutral={txn.transfer}
+                        />
+                      </div>
                       <p className="truncate text-small text-ink-3">
                         {relativeDay(txn.date, today)} ·{" "}
                         {suggested
@@ -135,12 +148,6 @@ export function ReviewList({
                           : "Transfer or spending?"}
                       </p>
                     </div>
-                    <MoneyAmount
-                      cents={txn.amountCents}
-                      kind="flow"
-                      size="row"
-                      neutral={txn.transfer}
-                    />
                     <div
                       className={cn(
                         "flex gap-2",

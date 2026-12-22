@@ -31,7 +31,7 @@ export function BudgetBar({
     <span className="flex items-center gap-2.5">
       <CategoryMark category={category} size="sm" />
       <span
-        className="min-w-0 flex-1 truncate font-medium"
+        className="line-clamp-2 min-w-0 flex-1 font-medium break-words"
         title={category.name}
       >
         {category.name}

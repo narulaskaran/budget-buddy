@@ -8,9 +8,10 @@ import {
   settled,
   everyPage,
   sample,
+  gallery,
 } from "./support/app.ts";
 
-const widths = [360, 390, 768, 1440];
+const widths = [360, 390, 768, 1024, 1440];
 
 /** Everything wrong with how the page fits its width. */
 const misfits = (page: Page) =>
@@ -45,6 +46,20 @@ const misfits = (page: Page) =>
     for (const el of document.querySelectorAll("nav span")) {
       if (el.clientWidth > 1 && el.scrollWidth > el.clientWidth)
         problems.push(`navigation label cut off: ${el.textContent}`);
+    }
+
+    // Long names may end in an ellipsis; a short one never should.
+    for (const el of document.querySelectorAll<HTMLElement>("main *")) {
+      const text = el.textContent!.trim();
+      if (!text || text.length > 32 || el.clientWidth <= 1) continue;
+      const style = getComputedStyle(el);
+      const clamped = style.getPropertyValue("-webkit-line-clamp") !== "none";
+      if (
+        (style.textOverflow === "ellipsis" &&
+          el.scrollWidth > el.clientWidth) ||
+        (clamped && el.scrollHeight > el.clientHeight + 1)
+      )
+        problems.push(`short text cut off: ${text}`);
     }
     return problems;
   });
@@ -125,3 +140,82 @@ for (const width of widths) {
     expect(score).toBeLessThan(0.01);
   });
 }
+
+test("the sum under the free figure lines each label up with its number", async ({
+  page,
+}) => {
+  await open(page, sample);
+  const offsets = await page
+    .locator('dl[aria-label="How it adds up"] > div')
+    .evaluateAll((all) =>
+      all.map(
+        (group) =>
+          group.querySelector("dt")!.getBoundingClientRect().left -
+          group.querySelector("dd [data-money]")!.getBoundingClientRect().left,
+      ),
+    );
+  expect(offsets).toHaveLength(3);
+  for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1);
+});
+
+test("every item in the tablet rail is named", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await open(page, "/");
+  const names = await page
+    .locator("header:has(nav) :is(nav a, nav button), header:has(nav) > button")
+    .evaluateAll((all) =>
+      all.map((el) =>
+        [...el.querySelectorAll("span")]
+          .filter((span) => span.getBoundingClientRect().width > 4)
+          .map((span) => span.textContent)
+          .join(""),
+      ),
+    );
+  expect(names).toHaveLength(12);
+  expect(names.filter((name) => !name)).toEqual([]);
+});
+
+test("a selected row keeps its Review tag apart from the wash", async ({
+  page,
+}) => {
+  await open(page, gallery);
+  const row = page.locator("[data-row]", { hasText: "Review" }).first();
+  await row.getByRole("button").click();
+  await expect(row).toHaveAttribute("data-selected", "true");
+  const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+  const tag = row.getByText("Review", { exact: true });
+  await expect
+    .poll(async () => tag.evaluate(fill))
+    .not.toBe(await row.evaluate(fill));
+});
+
+test("on a phone the dates open in a sheet that covers the tab bar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page, gallery);
+  await page.getByRole("button", { name: /Mar 1 – Mar 10/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Choose dates" });
+  await expect(sheet).toHaveAttribute("data-side", "bottom");
+  const day = sheet.getByRole("button", { name: /^10 March 2026/ });
+  await expect(day).toBeVisible();
+  await expect.poll(async () => (await day.boundingBox())!.height).toBe(44);
+  await expect
+    .poll(async () => {
+      const box = (await sheet.boundingBox())!;
+      return Math.round(box.y + box.height);
+    })
+    .toBe(780);
+  const fit = await sheet.evaluate((el) => ({
+    // Nothing inside has to be scrolled to.
+    inner: [...el.querySelectorAll("*")].filter(
+      (child) =>
+        /auto|scroll/.test(getComputedStyle(child).overflowY) &&
+        child.scrollHeight > child.clientHeight + 1,
+    ).length,
+    wide: el.scrollWidth - el.clientWidth,
+    // The tab bar is behind it.
+    covered: el.contains(document.elementFromPoint(180, 760)),
+  }));
+  expect(fit).toEqual({ inner: 0, wide: 0, covered: true });
+});

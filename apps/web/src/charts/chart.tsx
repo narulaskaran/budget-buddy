@@ -206,7 +206,7 @@ export function Chart({
                       scope="col"
                       className={cn(
                         "px-3 py-2 font-medium",
-                        index ? "text-right" : "text-left",
+                        index ? "pl-4 text-right" : "text-left",
                       )}
                     >
                       {column}
@@ -220,7 +220,7 @@ export function Chart({
                   <tr key={line} className="border-t border-line">
                     {row.map((cell, index) =>
                       index ? (
-                        <td key={index} className="px-3 py-1.5 text-right">
+                        <td key={index} className="py-1.5 pr-3 pl-4 text-right">
                           {cell}
                         </td>
                       ) : (

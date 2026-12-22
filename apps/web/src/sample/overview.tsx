@@ -173,7 +173,7 @@ export default function SampleOverview() {
           </section>
 
           {/* On a phone the columns dissolve and `order` sets the reading order. */}
-          <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-x-8">
+          <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(20rem,5fr)] lg:items-start lg:gap-x-8">
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-10">
               <Section
                 title="To review"

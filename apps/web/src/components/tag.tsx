@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils";
 
 const tones = {
   neutral: "bg-sunken text-ink-2",
-  accent: "bg-accent-wash text-accent-ink",
+  // A selected row is washed in the same colour; the tag turns to surface there.
+  accent: "bg-accent-wash text-accent-ink in-data-selected:bg-surface",
   good: "bg-good-wash text-good",
   warn: "bg-warn-wash text-warn",
   over: "bg-over-wash text-over",
