@@ -62,6 +62,8 @@ function main() {
     db: store.db,
     file: store.db.name,
     today: () => calendarToday(settings.timeZone),
+    secrets,
+    log: (line) => console.log(line),
   });
   const app = createApp({
     db: store.db,
@@ -80,8 +82,8 @@ function main() {
   for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => {
       clearInterval(timer);
-      sync.stop();
-      server.close(() => store.close());
+      server.close();
+      void sync.stop().finally(() => store.close());
       if ("closeAllConnections" in server)
         setTimeout(() => server.closeAllConnections(), 1000).unref();
     });

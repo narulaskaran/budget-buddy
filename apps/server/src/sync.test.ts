@@ -237,6 +237,158 @@ test("a failed sync records a plain reason and does not throw", async () => {
   ).toBeTruthy();
 });
 
+test("an account edit during a worker import waits and then succeeds", async () => {
+  const ctx = await linked({ size: 20_000 });
+  const sync = createSync({
+    db: ctx.store.db,
+    file: ctx.store.db.name,
+    today: () => TODAY,
+    worker: true,
+  });
+  sync.register(ctx.connectionId, {
+    connector: ctx.bank.connector,
+    token: (
+      await ctx.bank.connector.exchange(
+        ctx.bank.completeLink().publicToken,
+        new AbortController().signal,
+      )
+    ).accessToken,
+  });
+  const app = createApp({
+    db: ctx.store.db,
+    today: () => TODAY,
+    allowedHosts: ["localhost"],
+    version: "0.0.0",
+    dataMode: "mock",
+    plaidKeysSet: false,
+    secretKeySet: false,
+    webRoot: ctx.dir,
+    log: () => {},
+    sync,
+  });
+  const writeHeaders = {
+    ...headers(),
+    origin: "http://localhost",
+    "content-type": "application/json",
+  };
+  const importing = app.request("/api/v1/sync", {
+    method: "POST",
+    headers: writeHeaders,
+    body: JSON.stringify({ connectionId: ctx.connectionId }),
+  });
+  let accountId: string | undefined;
+  const deadline = Date.now() + 8000;
+  while (!accountId && Date.now() < deadline) {
+    const listed = await app.request("/api/v1/accounts", {
+      headers: headers(),
+    });
+    expect(listed.status).toBe(200);
+    const accounts = (await listed.json()) as { items: { id: string }[] };
+    accountId = accounts.items[0]?.id;
+    if (!accountId) await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (!accountId) {
+    const failed = await importing;
+    throw new Error(
+      `import finished without accounts: ${failed.status} ${await failed.text()}`,
+    );
+  }
+  const edited = await app.request(`/api/v1/accounts/${accountId}`, {
+    method: "PATCH",
+    headers: writeHeaders,
+    body: JSON.stringify({ userName: "Household" }),
+  });
+  expect(edited.status).toBe(200);
+  expect((await importing).status).toBe(200);
+  expect(
+    ctx.store.db
+      .prepare("SELECT user_name FROM accounts WHERE id=?")
+      .pluck()
+      .get(accountId),
+  ).toBe("Household");
+}, 10_000);
+
+test("CursorMoved from the worker is retried and does not mark the connection broken", async () => {
+  const ctx = await linked();
+  const sync = createSync({
+    db: ctx.store.db,
+    file: ctx.store.db.name,
+    today: () => TODAY,
+    worker: true,
+  });
+  sync.register(ctx.connectionId, {
+    connector: ctx.bank.connector,
+    token: (
+      await ctx.bank.connector.exchange(
+        ctx.bank.completeLink().publicToken,
+        new AbortController().signal,
+      )
+    ).accessToken,
+  });
+  const token = (
+    await ctx.bank.connector.exchange(
+      ctx.bank.completeLink().publicToken,
+      new AbortController().signal,
+    )
+  ).accessToken;
+  sync.register(ctx.connectionId, {
+    connector: {
+      ...ctx.bank.connector,
+      async syncPage(access, cursor, signal) {
+        const page = await ctx.bank.connector.syncPage(access, cursor, signal);
+        ctx.store.db
+          .prepare(
+            "INSERT INTO sync_cursors(connection_id, cursor) VALUES(?, '') ON CONFLICT(connection_id) DO UPDATE SET cursor=''",
+          )
+          .run(ctx.connectionId);
+        return page;
+      },
+    },
+    token,
+  });
+  const report = (await sync.sync(ctx.connectionId))[0];
+  expect(report?.ok, report?.error).toBe(true);
+  expect(
+    ctx.store.db
+      .prepare("SELECT connection_state FROM connections")
+      .pluck()
+      .get(),
+  ).toBe("active");
+});
+
+test("an unexpected sync error stores a plain sentence without the raw message", async () => {
+  const ctx = await linked();
+  const secret = "planted-secret-token-value";
+  const sync = createSync({
+    db: ctx.store.db,
+    file: ctx.store.db.name,
+    today: () => TODAY,
+    worker: false,
+    secrets: [secret],
+    log: () => {},
+  });
+  sync.register(ctx.connectionId, {
+    connector: {
+      ...ctx.bank.connector,
+      syncPage: async () => {
+        throw new Error("boom " + secret);
+      },
+    },
+    token: (
+      await ctx.bank.connector.exchange(
+        ctx.bank.completeLink().publicToken,
+        new AbortController().signal,
+      )
+    ).accessToken,
+  });
+  const report = (await sync.sync(ctx.connectionId))[0];
+  expect(report?.error).toBe("Sync failed.");
+  expect(report?.error).not.toContain(secret);
+  expect(
+    ctx.store.db.prepare("SELECT error FROM connections").pluck().get(),
+  ).toBe("Sync failed.");
+});
+
 test("POST /api/v1/sync runs the job", async () => {
   const ctx = await linked();
   const app = createApp({

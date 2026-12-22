@@ -18,6 +18,10 @@ import {
   type SyncBatch,
 } from "@budget-buddy/db/sync";
 import { collectBatch } from "./sync-collect.ts";
+import { redactSecrets } from "./log.ts";
+
+const CURSOR_RETRIES = 3;
+const PLAIN_FAILURE = "Sync failed.";
 
 export const STALE_MS = 6 * 60 * 60 * 1000;
 /** Guess: poll this often while history is still importing. */
@@ -32,8 +36,9 @@ export interface BankHandle {
 export interface SyncService {
   sync(connectionId?: string): Promise<SyncReport[]>;
   start(): void;
-  stop(): void;
+  stop(): Promise<void>;
   register(connectionId: string, bank: BankHandle): void;
+  waitForWrite(): Promise<void>;
 }
 
 export interface SyncReport {
@@ -49,16 +54,39 @@ export function createSync(options: {
   today: () => string;
   now?: () => number;
   worker?: boolean;
+  secrets?: readonly string[];
+  log?: (line: string) => void;
 }): SyncService {
   const banks = new Map<string, BankHandle>();
   const running = new Map<string, Promise<SyncReport>>();
   const failures = new Map<string, number>();
   const nextAt = new Map<string, number>();
   const now = options.now ?? Date.now;
+  const secrets = options.secrets ?? [];
+  const log = options.log ?? ((line: string) => console.log(line));
   let timer: ReturnType<typeof setInterval> | undefined;
   let stopped = false;
+  let abort = new AbortController();
+  let writing: Promise<void> | null = null;
+  let releaseWrite: (() => void) | undefined;
+  const workers = new Set<Worker>();
 
-  async function runOne(connectionId: string): Promise<SyncReport> {
+  function beginWrite() {
+    if (writing) return;
+    writing = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+  }
+  function endWrite() {
+    releaseWrite?.();
+    releaseWrite = undefined;
+    writing = null;
+  }
+
+  async function runOne(
+    connectionId: string,
+    attempt = 0,
+  ): Promise<SyncReport> {
     const bank = banks.get(connectionId);
     if (!bank)
       return {
@@ -67,7 +95,6 @@ export function createSync(options: {
         error: "This connection has no bank session.",
       };
     const start = readCursor(options.db, connectionId);
-    const signal = new AbortController().signal;
     try {
       const batch = await collectBatch(
         bank.connector,
@@ -75,22 +102,38 @@ export function createSync(options: {
         connectionId,
         start.cursor,
         options.today(),
-        signal,
+        abort.signal,
       );
-      const result = await writeBatch(options, batch);
+      const result = await writeBatch(options, batch, {
+        beginWrite,
+        endWrite,
+        workers,
+      });
       failures.delete(connectionId);
       nextAt.delete(connectionId);
       return { connectionId, ok: true, cursor: result.cursor };
     } catch (error) {
       if (error instanceof CursorMoved) {
-        return runOne(connectionId);
+        if (attempt + 1 < CURSOR_RETRIES)
+          return runOne(connectionId, attempt + 1);
+        return {
+          connectionId,
+          ok: false,
+          error: error.message,
+        };
       }
+      const detail =
+        error instanceof Error ? (error.stack ?? error.message) : String(error);
+      log(
+        JSON.stringify({
+          error: "sync",
+          detail: redactSecrets(detail, secrets),
+        }),
+      );
       const reason =
         error instanceof BankError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : "Sync failed.";
+          ? redactSecrets(error.message, secrets)
+          : PLAIN_FAILURE;
       try {
         recordSyncFailure(options.db, connectionId, reason);
       } catch {
@@ -168,14 +211,23 @@ export function createSync(options: {
     sync,
     start() {
       stopped = false;
+      abort = new AbortController();
       void tick();
       timer = setInterval(() => void tick(), IMPORT_MS);
       timer.unref?.();
     },
-    stop() {
+    async stop() {
       stopped = true;
+      abort.abort();
       if (timer) clearInterval(timer);
       timer = undefined;
+      for (const worker of workers) await worker.terminate();
+      workers.clear();
+      await Promise.allSettled(running.values());
+      endWrite();
+    },
+    waitForWrite() {
+      return writing ?? Promise.resolve();
     },
   };
 }
@@ -201,46 +253,66 @@ async function writeBatchFile(path: string, batch: SyncBatch) {
 async function writeBatch(
   options: { db: Db; file: string; worker?: boolean },
   batch: SyncBatch,
+  hooks: {
+    beginWrite: () => void;
+    endWrite: () => void;
+    workers: Set<Worker>;
+  },
 ) {
   if (options.worker === false) return applySync(options.db, batch);
   const dir = mkdtempSync(join(tmpdir(), "buddy-sync-batch-"));
   const batchFile = join(dir, "batch.json");
   await writeBatchFile(batchFile, batch);
-  return await new Promise<{ cursor: string; historyComplete: boolean }>(
-    (resolve, reject) => {
-      const worker = new Worker(new URL("./sync-worker.ts", import.meta.url), {
-        workerData: { file: options.file, batchFile },
-      });
-      const cleanup = () => rmSync(dir, { recursive: true, force: true });
-      let settled = false;
-      const finish = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        fn();
-      };
-      worker.once(
-        "message",
-        (message: {
-          ok: boolean;
-          result?: { cursor: string; historyComplete: boolean };
-          name?: string;
-          message?: string;
-        }) => {
-          finish(() => {
-            if (message.ok && message.result) resolve(message.result);
-            else {
-              const error = new Error(message.message ?? "Sync write failed");
-              error.name = message.name ?? "Error";
-              reject(error);
-            }
-          });
-        },
-      );
-      worker.once("error", (error) => finish(() => reject(error)));
-      worker.once("exit", (code) => {
-        if (code !== 0) finish(() => reject(new Error("Sync worker stopped")));
-      });
-    },
-  );
+  hooks.beginWrite();
+  try {
+    return await new Promise<{ cursor: string; historyComplete: boolean }>(
+      (resolve, reject) => {
+        const worker = new Worker(
+          new URL("./sync-worker.ts", import.meta.url),
+          {
+            workerData: { file: options.file, batchFile },
+          },
+        );
+        hooks.workers.add(worker);
+        const cleanup = () => {
+          hooks.workers.delete(worker);
+          rmSync(dir, { recursive: true, force: true });
+        };
+        let settled = false;
+        const finish = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          fn();
+        };
+        worker.once(
+          "message",
+          (message: {
+            ok: boolean;
+            result?: { cursor: string; historyComplete: boolean };
+            code?: string;
+            name?: string;
+            message?: string;
+          }) => {
+            finish(() => {
+              if (message.ok && message.result) resolve(message.result);
+              else if (message.code === "CursorMoved")
+                reject(new CursorMoved());
+              else {
+                const error = new Error(message.message ?? "Sync write failed");
+                error.name = message.name ?? "Error";
+                reject(error);
+              }
+            });
+          },
+        );
+        worker.once("error", (error) => finish(() => reject(error)));
+        worker.once("exit", () => {
+          finish(() => reject(new Error("Sync worker stopped")));
+        });
+      },
+    );
+  } finally {
+    hooks.endWrite();
+  }
 }

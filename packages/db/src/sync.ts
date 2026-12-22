@@ -255,12 +255,12 @@ export function applySync(db: Db, batch: SyncBatch, onStep?: SyncStep) {
       );
     if (!wrote.changes) throw new CursorMoved();
     onStep?.("retype");
-    retype(db);
     if (askIds.length)
       cached(
         db,
-        `UPDATE transactions SET needs_review=1 WHERE id IN (SELECT value FROM json_each(?))`,
+        `UPDATE transactions SET pending_ask=1 WHERE id IN (SELECT value FROM json_each(?))`,
       ).run(JSON.stringify(askIds));
+    retype(db);
     onStep?.("done");
     return { cursor: reduced.nextCursor, historyComplete };
   });
@@ -387,7 +387,7 @@ function saveAccounts(db: Db, batch: SyncBatch) {
   const update = cached(
     db,
     `UPDATE accounts SET kind=?, name=?, mask=?, currency=?, balance_cents=?,
-      available_balance_cents=?, credit_limit_cents=?, as_of=?, closed_date=NULL
+      available_balance_cents=?, credit_limit_cents=?, as_of=?
      WHERE id=?`,
   );
   for (const account of batch.accounts) {
@@ -754,7 +754,11 @@ function carryPending(
     const t = { ...row.tx };
     if (row.pendingProviderId) {
       const pending = pendingByProvider.get(row.pendingProviderId);
-      if (pending) t.pendingTransactionId = pending.txId;
+      if (pending) {
+        t.pendingTransactionId = pending.txId;
+        const into = [...stored.values()].find((value) => value.txId === t.id);
+        if (into) copyEdits(db, pending, into);
+      }
     }
     return t;
   });
@@ -778,6 +782,13 @@ function carryPending(
       (row) => row.txId === carry.postedId,
     );
     if (!from || !into) continue;
+    const already = cached(
+      db,
+      "SELECT pending_transaction_id FROM transactions WHERE id=?",
+    )
+      .pluck()
+      .get(into.txId);
+    if (already === from.txId) continue;
     copyEdits(db, from, into);
   }
   return matches.ask.flatMap((item) => item.candidateIds);
@@ -823,6 +834,14 @@ function copyEdits(db: Db, from: StoredTx, into: StoredTx) {
   cached(
     db,
     "UPDATE recurring_occurrences SET matched_transaction_id=? WHERE matched_transaction_id=? AND deleted_at IS NULL",
+  ).run(into.txId, from.txId);
+  cached(
+    db,
+    "UPDATE transfer_pairs SET out_id=? WHERE out_id=? AND deleted_at IS NULL",
+  ).run(into.txId, from.txId);
+  cached(
+    db,
+    "UPDATE transfer_pairs SET in_id=? WHERE in_id=? AND deleted_at IS NULL",
   ).run(into.txId, from.txId);
   if (from.amountCents !== into.amountCents)
     adjustSplits(db, into.txId, into.amountCents);

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 import { open } from "@budget-buddy/db/database";
-import { applySync, type SyncBatch } from "@budget-buddy/db/sync";
+import { applySync, CursorMoved, type SyncBatch } from "@budget-buddy/db/sync";
 
 const { file, batchFile } = workerData as { file: string; batchFile: string };
 const batch = JSON.parse(readFileSync(batchFile, "utf8")) as SyncBatch;
@@ -14,6 +14,7 @@ try {
 } catch (error) {
   parentPort?.postMessage({
     ok: false,
+    code: error instanceof CursorMoved ? "CursorMoved" : "Error",
     name: error instanceof Error ? error.name : "Error",
     message: error instanceof Error ? error.message : String(error),
   });

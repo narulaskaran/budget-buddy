@@ -91,6 +91,8 @@ export function createApp(deps: AppDeps) {
         route = matchedRoute(c, path);
         return finish(denied, path);
       }
+      if (deps.sync && isWrite(c.req.method) && path !== "/api/v1/sync")
+        await deps.sync.waitForWrite();
       await next();
       status = c.res.status;
       route = matchedRoute(c, path);

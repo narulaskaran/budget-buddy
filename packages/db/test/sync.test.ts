@@ -3,6 +3,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { search } from "../src/search.ts";
+import { retype } from "../src/typing.ts";
 import {
   applySync,
   readCursor,
@@ -217,6 +218,235 @@ test("pending replaced by posted keeps the user's edits", () => {
       .pluck()
       .get(tag),
   ).toBe(1);
+});
+
+test("a posted row links to its pending row before the pending row is removed", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+  const pending = db
+    .prepare("SELECT id FROM transactions WHERE pending=1")
+    .pluck()
+    .get() as string;
+  db.prepare(
+    "UPDATE transactions SET notes='keep', reviewed=1, spread_months=3 WHERE id=?",
+  ).run(pending);
+  const tag = randomUUIDv7();
+  db.prepare("INSERT INTO tags(id,name) VALUES(?, 'meal')").run(tag);
+  db.prepare(
+    "INSERT INTO transaction_tags(transaction_id,tag_id) VALUES(?,?)",
+  ).run(pending, tag);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          added: [tx("q1", { amountCents: -5000, pendingProviderId: "p1" })],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  const posted = db
+    .prepare(
+      "SELECT id, notes, pending_transaction_id FROM transactions WHERE pending=0 AND deleted_at IS NULL",
+    )
+    .get() as { id: string; notes: string; pending_transaction_id: string };
+  expect(posted.notes).toBe("keep");
+  expect(posted.pending_transaction_id).toBe(pending);
+  expect(
+    db
+      .prepare(
+        "SELECT transaction_id FROM transaction_tags WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .get(),
+  ).toBe(posted.id);
+  expect(
+    db
+      .prepare(
+        "SELECT count(DISTINCT transaction_id) FROM v_ledger_lines WHERE transaction_id=? OR transaction_id=?",
+      )
+      .pluck()
+      .get(pending, posted.id),
+  ).toBe(1);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+          nextCursor: "c3",
+        }),
+      ],
+      { startCursor: "c2" },
+    ),
+  );
+  expect(
+    db
+      .prepare("SELECT notes FROM transactions WHERE id=?")
+      .pluck()
+      .get(posted.id),
+  ).toBe("keep");
+});
+
+test("a hand-linked pair moves from the pending row to the posted row", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          added: [
+            tx("p1", { pending: true, amountCents: -2000 }),
+            tx("in1", {
+              providerAccountId: "acc-save",
+              amountCents: 2000,
+              merchant: "Transfer",
+              description: "Transfer",
+            }),
+          ],
+        }),
+      ],
+      {
+        accounts: [
+          {
+            providerAccountId: "acc-card",
+            name: "Everyday card",
+            mask: "3103",
+            kind: "checking",
+            currency: "USD",
+            balanceCents: 0,
+            availableCents: 0,
+            creditLimitCents: null,
+            asOf: TODAY,
+          },
+          {
+            providerAccountId: "acc-save",
+            name: "Savings",
+            mask: "3102",
+            kind: "savings",
+            currency: "USD",
+            balanceCents: 2000,
+            availableCents: 2000,
+            creditLimitCents: null,
+            asOf: TODAY,
+          },
+        ],
+      },
+    ),
+  );
+  const pending = db
+    .prepare("SELECT id FROM transactions WHERE pending=1")
+    .pluck()
+    .get() as string;
+  const incoming = db
+    .prepare("SELECT id FROM transactions WHERE amount_cents=2000")
+    .pluck()
+    .get() as string;
+  db.prepare(
+    "INSERT INTO transfer_pairs(out_id,in_id,derived) VALUES(?,?,0)",
+  ).run(pending, incoming);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          added: [
+            tx("q1", {
+              amountCents: -2000,
+              pendingProviderId: "p1",
+            }),
+          ],
+          nextCursor: "c2",
+        }),
+      ],
+      {
+        startCursor: "c1",
+        accounts: [
+          {
+            providerAccountId: "acc-card",
+            name: "Everyday card",
+            mask: "3103",
+            kind: "checking",
+            currency: "USD",
+            balanceCents: 0,
+            availableCents: 0,
+            creditLimitCents: null,
+            asOf: TODAY,
+          },
+          {
+            providerAccountId: "acc-save",
+            name: "Savings",
+            mask: "3102",
+            kind: "savings",
+            currency: "USD",
+            balanceCents: 2000,
+            availableCents: 2000,
+            creditLimitCents: null,
+            asOf: TODAY,
+          },
+        ],
+      },
+    ),
+  );
+  const posted = db
+    .prepare(
+      "SELECT id FROM transactions WHERE pending=0 AND amount_cents=-2000 AND deleted_at IS NULL",
+    )
+    .pluck()
+    .get();
+  expect(
+    db
+      .prepare(
+        "SELECT out_id, in_id FROM transfer_pairs WHERE deleted_at IS NULL AND derived=0",
+      )
+      .get(),
+  ).toEqual({ out_id: posted, in_id: incoming });
+});
+
+test("an ambiguous pending ask survives a later retype until the user reviews", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+          added: [
+            tx("q1", { amountCents: -5000 }),
+            tx("q2", { amountCents: -4500 }),
+          ],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  const asked = () =>
+    db
+      .prepare(
+        "SELECT count(*) FROM transactions WHERE pending=0 AND deleted_at IS NULL AND needs_review=1 AND reviewed=0",
+      )
+      .pluck()
+      .get();
+  expect(asked()).toBe(2);
+  retype(db, { full: true });
+  expect(asked()).toBe(2);
+  db.prepare(
+    "UPDATE transactions SET reviewed=1, pending_ask=0 WHERE pending=0 AND deleted_at IS NULL",
+  ).run();
+  retype(db, { full: true });
+  expect(asked()).toBe(0);
 });
 
 test("a changed split amount adds one flagged difference", () => {

@@ -162,6 +162,15 @@ export type Status = {
   today: string;
 };
 
+export type SyncReport = {
+  connectionId: string;
+  ok: boolean;
+  cursor?: string;
+  error?: string;
+};
+
+export type SyncRequest = { connectionId?: string };
+
 export type Tag = { id: string; name: string };
 
 export type TransactionListItem = {
@@ -1605,6 +1614,50 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": SyncRequest } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { items: SyncReport[] };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        503: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;

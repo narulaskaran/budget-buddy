@@ -383,6 +383,7 @@ export const transactions = sqliteTable(
     ),
     refundOf: ref("refund_of", (): AnySQLiteColumn => transactions.id),
     needsReview: flag("needs_review"),
+    pendingAsk: flag("pending_ask"),
     reviewed: flag("reviewed"),
     flags: text(),
     // Results of typing, written only by typing.ts.
