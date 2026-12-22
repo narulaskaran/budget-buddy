@@ -169,7 +169,7 @@ const Overview = z
         name: z.string(),
         dueDate: date,
         amountCents: cents,
-        status: z.string(),
+        status: z.enum(["expected", "overdue"]),
       }),
     ),
     net: z.object({
@@ -218,7 +218,9 @@ const route = createRoute({
       description: "The answer, of the same kind as the request. Reads only.",
       content: {
         "application/json": {
-          schema: z.union([QueryResult, CashFlow, Overview, Unusual]),
+          schema: z
+            .union([QueryResult, CashFlow, Overview, Unusual])
+            .openapi("AnalyticsResult"),
         },
       },
     },

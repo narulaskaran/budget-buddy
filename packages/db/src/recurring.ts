@@ -988,10 +988,11 @@ export function afterUndo(
   retype(db);
 }
 
-function priceChangeFor(db: Db, bill: StoredBill) {
-  if (!bill.price_changed) return null;
-  const rows = paidAmounts(db, bill.id);
-  if (rows.length < 2) return null;
+function priceChangeFrom(
+  bill: StoredBill,
+  rows: { date: string; amountCents: number }[],
+) {
+  if (!bill.price_changed || rows.length < 2) return null;
   const latest = rows[rows.length - 1]!;
   let i = rows.length - 1;
   while (i > 0 && rows[i - 1]!.amountCents === latest.amountCents) i -= 1;
@@ -1001,6 +1002,11 @@ function priceChangeFor(db: Db, bill: StoredBill) {
     newAmountCents: latest.amountCents,
     date: rows[i]!.date,
   };
+}
+
+function priceChangeFor(db: Db, bill: StoredBill) {
+  if (!bill.price_changed) return null;
+  return priceChangeFrom(bill, paidAmounts(db, bill.id));
 }
 
 function nextDateOf(db: Db, bill: StoredBill): string | null {
@@ -1262,13 +1268,17 @@ export function billHistory(db: Db, today: string) {
         (b.amount_cents ?? 0) < 0 &&
         !endedOf(db, b, today),
     )
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      merchant: b.merchant,
-      first: paidAmounts(db, b.id)[0] ?? null,
-      priceChange: priceChangeFor(db, b),
-    }));
+    .map((b) => {
+      const paid = paidAmounts(db, b.id);
+      return {
+        id: b.id,
+        name: b.name,
+        merchant: b.merchant,
+        interval: asInterval(b.interval),
+        first: paid[0] ?? null,
+        priceChange: priceChangeFrom(b, paid),
+      };
+    });
 }
 
 export function yearlyTotals(db: Db, today = "9999-12-31") {

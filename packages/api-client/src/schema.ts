@@ -30,13 +30,19 @@ export type AccountNotice = {
   foreignCurrencies: boolean;
 };
 
+export type AnalyticsResult =
+  | AnalyticsQueryResult
+  | AnalyticsCashFlow
+  | AnalyticsOverview
+  | AnalyticsUnusual;
+
 export type AnalyticsQueryResult = {
   kind: "query";
   measure: "spending" | "income" | "net" | "count" | "average";
   date: "cash" | "budget";
   range: { from: string; to: string };
   previousRange?: { from: string; to: string };
-  groupBy:
+  groupBy: (
     | "category"
     | "group"
     | "merchant"
@@ -46,7 +52,8 @@ export type AnalyticsQueryResult = {
     | "day"
     | "week"
     | "month"
-    | "year"[];
+    | "year"
+  )[];
   total: number;
   previousTotal?: number;
   groups: AnalyticsGroup[];
@@ -113,7 +120,7 @@ export type AnalyticsOverview = {
     name: string;
     dueDate: string;
     amountCents: number;
-    status: string;
+    status: "expected" | "overdue";
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
 };
@@ -162,16 +169,20 @@ export type AnalyticsUnusual = {
   }[];
 };
 
-export type AnalyticsRequest = unknown;
+export type AnalyticsRequest =
+  | AnalyticsQuery
+  | AnalyticsCashFlowRequest
+  | AnalyticsOverviewRequest
+  | AnalyticsUnusualRequest;
 
 export type AnalyticsQuery = {
   kind: "query";
   measure: "spending" | "income" | "net" | "count" | "average";
   range: AnalyticsRange;
   date?: "cash" | "budget";
-  filters?: unknown;
+  filters?: string | { [key: string]: unknown | null };
   includeExcluded?: boolean;
-  groupBy?:
+  groupBy?: (
     | "category"
     | "group"
     | "merchant"
@@ -181,19 +192,22 @@ export type AnalyticsQuery = {
     | "day"
     | "week"
     | "month"
-    | "year"[];
+    | "year"
+  )[];
   compare?: "previous-period" | "last-year";
   sort?: "value-desc" | "value-asc" | "label";
   limit?: number;
 };
 
-export type AnalyticsRange = unknown;
+export type AnalyticsRange =
+  | { from: string; to: string }
+  | { last: number; unit: "day" | "week" | "month" | "year" };
 
 export type AnalyticsCashFlowRequest = {
   kind: "cash-flow";
   range: AnalyticsRange;
   date?: "cash" | "budget";
-  filters?: unknown;
+  filters?: string | { [key: string]: unknown | null };
   includeExcluded?: boolean;
 };
 
@@ -909,7 +923,7 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": unknown;
+            "application/json": AnalyticsResult;
           };
         };
         400: {

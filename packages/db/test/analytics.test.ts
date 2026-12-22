@@ -591,3 +591,161 @@ test("unusual spending: each rule says why, and ordinary spending is quiet", () 
     ]);
   });
 });
+
+test("comparisons handle leap days, month lengths, week starts and partial-month averages", () => {
+  withDb((db) => {
+    const { add } = small(db);
+    add("2015-02-28", -1500, "LeapMon");
+    add("2016-02-29", -2000, "LeapMon");
+    add("2023-02-28", -1100, "LeapPrev");
+    add("2024-02-29", -2200, "LeapNow");
+    add("2026-01-31", -3000, "EndJan");
+    add("2026-02-28", -4000, "EndFeb");
+    add("2026-02-20", -6000, "PartialPrev");
+    add("2026-03-10", -5000, "PartialNow");
+    retype(db);
+
+    const leapDay = analyze(
+      db,
+      {
+        kind: "query",
+        measure: "spending",
+        range: { from: "2024-02-29", to: "2024-02-29" },
+        compare: "last-year",
+        groupBy: ["day"],
+      },
+      "2024-03-01",
+    ) as QueryResult;
+    expect(leapDay.previousTotal).toBe(1100);
+    expect(leapDay.groups).toEqual([
+      { key: "2024-02-29", label: "2024-02-29", value: 2200, previous: 1100 },
+    ]);
+
+    // 2016-02-29 is a Monday; shifting 2015-02-28 forward must not drop into 2016-02-22.
+    const leapWeek = analyze(
+      db,
+      {
+        kind: "query",
+        measure: "spending",
+        range: { from: "2016-02-29", to: "2016-03-06" },
+        compare: "last-year",
+        groupBy: ["week"],
+      },
+      "2016-03-10",
+    ) as QueryResult;
+    expect(leapWeek.previousTotal).toBe(1500);
+    expect(leapWeek.groups).toEqual([
+      { key: "2016-02-29", label: "2016-02-29", value: 2000, previous: 1500 },
+    ]);
+
+    // Jan 31 folds into Feb 28 when comparing Feb with the previous month.
+    const febVsJan = analyze(
+      db,
+      {
+        kind: "query",
+        measure: "spending",
+        range: { from: "2026-02-01", to: "2026-02-28" },
+        compare: "previous-period",
+        groupBy: ["day"],
+      },
+      TODAY,
+    ) as QueryResult;
+    expect(febVsJan.previousTotal).toBe(3000);
+    expect(febVsJan.groups.reduce((n, g) => n + g.previous!, 0)).toBe(3000);
+
+    // Partial-month range (1 month) compared with a previous period spanning 2 months.
+    const partial = analyze(
+      db,
+      {
+        kind: "query",
+        measure: "average",
+        range: { from: "2026-03-05", to: "2026-03-20" },
+        compare: "previous-period",
+        groupBy: ["category"],
+      },
+      "2026-03-20",
+    ) as QueryResult;
+    const earlier = analyze(
+      db,
+      {
+        kind: "query",
+        measure: "average",
+        range: partial.previousRange!,
+        groupBy: ["category"],
+      },
+      "2026-03-20",
+    ) as QueryResult;
+    expect(partial.previousTotal).toBe(earlier.total);
+    expect(partial.groups[0]!.previous).toBe(earlier.groups[0]!.value);
+  });
+});
+
+test("cash flow omits orphan total on a net-zero group and balances negative income", () => {
+  withDb((db) => {
+    const { add, fun, pay, checking } = small(db);
+    add("2026-02-03", -5000, "Market");
+    add("2026-02-04", 5000, "Arcade", fun);
+    retype(db);
+    const zero = flow(db);
+    expect(zero.incomeCents).toBe(0);
+    expect(zero.spendingCents).toBe(0);
+    expect(zero.nodes.some((n) => n.kind === "total")).toBe(false);
+    balanced(zero);
+
+    // Negative income plus net refund still balances with a shortfall.
+    add("2026-02-05", -9000, "Clawback", pay, checking, "INCOME");
+    add("2026-02-06", 2000, "Arcade", fun);
+    retype(db);
+    const loss = flow(db);
+    expect(loss.incomeCents).toBe(-9000);
+    expect(loss.spendingCents).toBe(-2000);
+    expect(loss.leftCents).toBe(-7000);
+    balanced(loss);
+  });
+});
+
+test("unusual spending avoids false alerts on short history, blank merchants and bimodal medians", () => {
+  withDb((db) => {
+    const { add, one } = small(db);
+    // History only starts in Jan 2026; a monthly bill from Jan is not provably new.
+    const id = one(
+      "INSERT INTO recurrings(name,merchant,interval,amount_cents,decision) VALUES('Rent','Landlord','monthly',-150000,'confirmed')",
+    );
+    for (const day of ["2026-01-05", "2026-02-05", "2026-03-05"])
+      one(
+        "INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents,status,matched_transaction_id) VALUES(?,?,?,'matched',?)",
+        id,
+        day,
+        -150000,
+        add(day, -150000, "Landlord"),
+      );
+    // Blank merchants should never be pooled together.
+    for (const day of ["2026-01-10", "2026-01-11", "2026-01-12"])
+      add(day, -500, "   ");
+    add("2026-03-01", -12000, "   ");
+    // Bimodal even-length history ($10, $10, $100, $100 -> median $55): $100 is not 3x usual.
+    add("2026-01-02", -1000, "Store");
+    add("2026-01-08", -1000, "Store");
+    add("2026-01-15", -10000, "Store");
+    add("2026-01-22", -10000, "Store");
+    add("2026-03-02", -10000, "Store");
+    retype(db);
+
+    const { items } = analyze(db, { kind: "unusual" }, TODAY) as Unusual;
+    expect(items.filter((i) => i.rule === "new-recurring")).toEqual([]);
+    expect(items.filter((i) => i.rule === "large-charge")).toEqual([]);
+  });
+});
+
+test("explicit includeExcluded: false overrides an excluded filter", () => {
+  withDb((db) => {
+    const { add } = small(db);
+    const id = add("2026-02-10", -4000, "Market");
+    db.prepare("UPDATE transactions SET excluded=1 WHERE id=?").run(id);
+    retype(db);
+    expect(
+      query(db, { filters: { excluded: true }, includeExcluded: false }).total,
+    ).toBe(0);
+    expect(query(db, { filters: { excluded: true } }).total).toBe(4000);
+  });
+});

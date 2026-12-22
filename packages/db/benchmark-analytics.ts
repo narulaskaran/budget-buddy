@@ -140,7 +140,10 @@ try {
     time("merchant, top 10", query({ groupBy: ["merchant"], limit: 10 }));
     time("tag x month", query({ groupBy: ["tag", "month"] }));
     time("week", query({ groupBy: ["week"] }));
-    time("count by category", query({ measure: "count", groupBy: ["category"] }));
+    time(
+      "count by category",
+      query({ measure: "count", groupBy: ["category"] }),
+    );
     time("search", query({ filters: { search: "Busy Market" } }));
     time(
       "year against last year, by month",
@@ -150,7 +153,10 @@ try {
         groupBy: ["month"],
       }),
     );
-    time("3 months by category", query({ range: { last: 3, unit: "month" }, groupBy: ["category"] }));
+    time(
+      "3 months by category",
+      query({ range: { last: 3, unit: "month" }, groupBy: ["category"] }),
+    );
     time("cash flow, two years", { kind: "cash-flow", range: all });
     time("cash flow, this month", {
       kind: "cash-flow",

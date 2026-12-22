@@ -12,6 +12,7 @@ import {
 import { negate, total } from "../../domain/src/money.ts";
 import { completeMonths } from "./budgets.ts";
 import type { Db } from "./database.ts";
+import { loadBudgetFacts } from "./facts.ts";
 import {
   FilterError,
   filterSql,
@@ -21,14 +22,14 @@ import {
   type Filter,
 } from "./filters.ts";
 import {
-  categoryTotals,
   dailySpend,
   exact,
+  monthlyCategoryTotals,
   unansweredTotals,
 } from "./ledger.ts";
 import { billHistory, monthRecurring } from "./recurring.ts";
 import { reviewCount } from "./review.ts";
-import { summarizeWithPace } from "./summary.ts";
+import { firstDate, summarizeWithPace } from "./summary.ts";
 
 export const MEASURES = [
   "spending",
@@ -142,7 +143,7 @@ export type Overview = {
     name: string;
     dueDate: string;
     amountCents: number;
-    status: string;
+    status: "expected" | "overdue";
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
 };
@@ -223,7 +224,7 @@ function oneOf<T extends string>(
 
 function parseRange(value: unknown, today: string): DateRange {
   const raw = record(value, "range");
-  if ("last" in raw || "unit" in raw) {
+  if (raw.last !== undefined || raw.unit !== undefined) {
     known(raw, ["last", "unit"]);
     const unit = oneOf(raw.unit, UNITS, "range.unit");
     const last = raw.last as number;
@@ -288,11 +289,11 @@ function parseScope(
     range: parseRange(raw.range, today),
     date,
     filter: { ...filter, date },
-    // Asking for excluded rows by filter includes them.
+    // Asking for excluded rows by filter includes them unless opted out.
     includeExcluded:
-      raw.includeExcluded === true ||
-      filter.excluded === true ||
-      filter.notExcluded === false,
+      raw.includeExcluded === undefined
+        ? filter.excluded === true || filter.notExcluded === false
+        : raw.includeExcluded,
   };
 }
 
@@ -472,10 +473,11 @@ function scan(db: Db, query: Query) {
     if (!isPeriod(dimension)) return COLUMNS[dimension];
     let day = column;
     if (before) {
-      // The forward shift is bound once for each time the date is written.
-      day = `CASE WHEN ${column}<? THEN date(${column},?,'floor') ELSE ${column} END`;
+      // The forward shift is clamped into range so leap-day shifts never drop.
+      day = `CASE WHEN ${column}<? THEN min(?,max(?,date(${column},?,'floor'))) ELSE ${column} END`;
       const times = BUCKETS[dimension]("\0").split("\0").length - 1;
-      for (let n = 0; n < times; n++) params.push(range.from, before.forward);
+      for (let n = 0; n < times; n++)
+        params.push(range.from, range.to, range.from, before.forward);
     }
     return BUCKETS[dimension](day);
   });
@@ -599,6 +601,9 @@ function labels(db: Db, dimension: Dimension) {
 
 export function runQuery(db: Db, query: Query): QueryResult {
   const { measure, groupBy, range } = query;
+  const periods = groupBy.map((d) =>
+    isPeriod(d) ? periodsOf(d, range) : undefined,
+  );
   const before = query.compare ? comparedRange(query) : undefined;
   const cells = scan(db, query);
   const foreign = new Set(
@@ -614,9 +619,6 @@ export function runQuery(db: Db, query: Query): QueryResult {
   // The limit keeps the first keys of the first group that is not a date.
   const limited = groupBy.findIndex((d) => !isPeriod(d));
   const names = groupBy.map((d) => labels(db, d));
-  const periods = groupBy.map((d) =>
-    isPeriod(d) ? periodsOf(d, range) : undefined,
-  );
   let cellCount = 0;
   if (query.limit !== undefined) {
     const ranking = node();
@@ -660,13 +662,21 @@ export function runQuery(db: Db, query: Query): QueryResult {
       const at = parent.children.get(key) ?? empty;
       const here: Key[] = [...path, key];
       const count = measure === "average" ? months(groupBy, here, range) : 1;
+      const previousCount =
+        measure === "average" && before
+          ? months(
+              groupBy,
+              here,
+              groupBy.slice(0, depth + 1).some(isPeriod) ? range : before.range,
+            )
+          : 1;
       const group: Group = {
         key: key === OTHER ? null : key,
         label: name(key),
         value: valueOf(measure, at.now, count),
       };
       if (key === OTHER) group.other = true;
-      if (before) group.previous = valueOf(measure, at.was, count);
+      if (before) group.previous = valueOf(measure, at.was, previousCount);
       if (depth + 1 < groupBy.length)
         group.groups = ordered(at, depth + 1, here);
       return group;
@@ -719,7 +729,11 @@ export function runQuery(db: Db, query: Query): QueryResult {
   };
   if (before) {
     result.previousRange = before.range;
-    result.previousTotal = valueOf(measure, root.was, count);
+    result.previousTotal = valueOf(
+      measure,
+      root.was,
+      measure === "average" ? months([], [], before.range) : 1,
+    );
   }
   return result;
 }
@@ -815,7 +829,7 @@ export function cashFlow(db: Db, scope: Scope): CashFlow {
     link("shortfall", hub, negate(left));
   }
   const into = total(links.filter((l) => l.target === hub).map((l) => l.cents));
-  if (links.length) addNode(hub, "total", "Money in", null, into);
+  if (into > 0) addNode(hub, "total", "Money in", null, into);
 
   const column = scope.date === "budget" ? "l.budget_date" : "l.cash_date";
   const where = filterSql(scope.filter);
@@ -862,7 +876,7 @@ export function overview(db: Db, today: string): Overview {
       (c) =>
         (c.budgeted || c.rolloverInCents !== 0) &&
         c.netSpendCents > 0 &&
-        c.netSpendCents >= c.effectiveCents * 0.8,
+        c.netSpendCents * 5 >= c.effectiveCents * 4,
     )
     .map((c) => ({
       categoryId: c.categoryId,
@@ -902,7 +916,7 @@ export function overview(db: Db, today: string): Overview {
         name: o.name,
         dueDate: o.dueDate,
         amountCents: o.amountCents,
-        status: o.status,
+        status: o.status as "expected" | "overdue",
       })),
     net: {
       incomeCents: net.incomeCents,
@@ -938,6 +952,7 @@ function largeCharges(db: Db, today: string): UnusualItem[] {
   const recent: Charge[] = [];
   const history = new Map<string, number[]>();
   for (const c of charges) {
+    if (!c.merchant.trim()) continue;
     if (c.date >= since) {
       recent.push(c);
       continue;
@@ -948,11 +963,16 @@ function largeCharges(db: Db, today: string): UnusualItem[] {
   }
   const usual = new Map<string, number>();
   for (const [merchant, list] of history)
-    if (list.length >= 3)
+    if (list.length >= 3) {
+      list.sort((a, b) => a - b);
+      const mid = Math.floor(list.length / 2);
       usual.set(
         merchant,
-        list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)]!,
+        list.length % 2
+          ? list[mid]!
+          : Math.round((list[mid - 1]! + list[mid]!) / 2),
       );
+    }
   return recent.flatMap((c) => {
     const median = usual.get(c.merchant);
     if (
@@ -976,22 +996,38 @@ function largeCharges(db: Db, today: string): UnusualItem[] {
   });
 }
 
+const CYCLE_DAYS: Record<string, number> = {
+  weekly: 10,
+  biweekly: 18,
+  semimonthly: 20,
+  monthly: 35,
+  quarterly: 100,
+  yearly: 370,
+};
+
 function billChanges(db: Db, today: string): UnusualItem[] {
   const since = addDays(today, -89);
+  const historyStart = loadBudgetFacts(db).historyStartDate ?? firstDate(db);
   const items: UnusualItem[] = [];
   const none = { transactionId: null, categoryId: null };
   for (const bill of billHistory(db, today)) {
-    if (bill.first && bill.first.date >= since) {
+    const cycle = CYCLE_DAYS[bill.interval ?? "monthly"] ?? 35;
+    if (
+      bill.first &&
+      bill.first.date >= since &&
+      (!historyStart || bill.first.date > addDays(historyStart, cycle))
+    ) {
       const cents = negate(bill.first.amountCents);
-      items.push({
-        rule: "new-recurring",
-        why: `${bill.name} is a new recurring charge, first seen on ${bill.first.date} at ${dollars(cents)}.`,
-        date: bill.first.date,
-        amountCents: cents,
-        usualCents: null,
-        recurringId: bill.id,
-        ...none,
-      });
+      if (cents > 0)
+        items.push({
+          rule: "new-recurring",
+          why: `${bill.name} is a new recurring charge, first seen on ${bill.first.date} at ${dollars(cents)}.`,
+          date: bill.first.date,
+          amountCents: cents,
+          usualCents: null,
+          recurringId: bill.id,
+          ...none,
+        });
     }
     const change = bill.priceChange;
     if (
@@ -1001,15 +1037,16 @@ function billChanges(db: Db, today: string): UnusualItem[] {
     ) {
       const now = negate(change.newAmountCents);
       const old = negate(change.oldAmountCents);
-      items.push({
-        rule: "price-rise",
-        why: `${bill.name} went up from ${dollars(old)} to ${dollars(now)}.`,
-        date: change.date,
-        amountCents: now,
-        usualCents: old,
-        recurringId: bill.id,
-        ...none,
-      });
+      if (old > 0 && now > old)
+        items.push({
+          rule: "price-rise",
+          why: `${bill.name} went up from ${dollars(old)} to ${dollars(now)}.`,
+          date: change.date,
+          amountCents: now,
+          usualCents: old,
+          recurringId: bill.id,
+          ...none,
+        });
     }
   }
   return items;
@@ -1017,12 +1054,13 @@ function billChanges(db: Db, today: string): UnusualItem[] {
 
 function highCategories(db: Db, today: string): UnusualItem[] {
   const month = monthOf(today);
-  const before = completeMonths(db, month, today).map((m) =>
-    categoryTotals(db, m),
-  );
-  if (!before.length) return [];
+  const prior = completeMonths(db, month, today);
+  if (!prior.length) return [];
+  const byMonth = monthlyCategoryTotals(db, prior[0]!, month);
+  const before = prior.map((m) => byMonth.get(m) ?? new Map());
+  const current = byMonth.get(month) ?? new Map();
   const name = labels(db, "category");
-  return [...categoryTotals(db, month)].flatMap(([id, cents]) => {
+  return [...current].flatMap(([id, cents]) => {
     if (id === null) return [];
     const average = Math.floor(
       total(before.map((m) => m.get(id) ?? 0)) / before.length,

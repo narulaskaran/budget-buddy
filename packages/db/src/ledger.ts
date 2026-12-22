@@ -151,6 +151,34 @@ export function categoryTotals(
   return new Map(rows.map((r) => [r.category_id, exact(r.spent)]));
 }
 
+/** Net spend by budget month and category across an inclusive month range. */
+export function monthlyCategoryTotals(
+  db: Db,
+  fromMonth: string,
+  toMonth: string,
+): Map<string, Map<string | null, number>> {
+  const rows = db
+    .prepare(
+      `SELECT substr(budget_date,1,7) month, category_id, -sum(amount_cents) spent
+ FROM v_ledger_lines
+ WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?
+ GROUP BY month, category_id`,
+    )
+    .safeIntegers()
+    .all(`${fromMonth}-01`, `${toMonth}-31`) as {
+    month: string;
+    category_id: string | null;
+    spent: bigint;
+  }[];
+  const byMonth = new Map<string, Map<string | null, number>>();
+  for (const row of rows) {
+    let totals = byMonth.get(row.month);
+    if (!totals) byMonth.set(row.month, (totals = new Map()));
+    totals.set(row.category_id, exact(row.spent));
+  }
+  return byMonth;
+}
+
 /**
  * Transfers with no pair that nobody has explained: each once, at its bank
  * amount, both figures positive. Excluding the transaction answers it. Over all

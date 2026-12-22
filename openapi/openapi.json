@@ -141,6 +141,22 @@
           "foreignCurrencies"
         ]
       },
+      "AnalyticsResult": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AnalyticsQueryResult"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsCashFlow"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsOverview"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsUnusual"
+          }
+        ]
+      },
       "AnalyticsQueryResult": {
         "type": "object",
         "properties": {
@@ -489,7 +505,8 @@
                   "type": "integer"
                 },
                 "status": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": ["expected", "overdue"]
                 }
               },
               "required": [
@@ -3049,20 +3066,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AnalyticsQueryResult"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AnalyticsCashFlow"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AnalyticsOverview"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AnalyticsUnusual"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/AnalyticsResult"
                 }
               }
             }

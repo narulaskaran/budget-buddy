@@ -52,6 +52,14 @@ test("one route answers each kind as the engine does, and refuses the rest", asy
       { origin: "http://other.test" },
     );
     expect(elsewhere.status).toBe(403);
+    const noOrigin = await ctx.app.request("/api/v1/analytics", {
+      method: "POST",
+      headers: { host: "localhost", "content-type": "application/json" },
+      body: JSON.stringify({ kind: "overview" }),
+    });
+    expect(noOrigin.status).toBe(403);
+    const badHost = await post({ kind: "overview" }, { host: "evil.example" });
+    expect(badHost.status).toBe(403);
   } finally {
     ctx.close();
   }
