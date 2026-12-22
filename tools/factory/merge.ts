@@ -343,6 +343,9 @@ function findMergeCommit(
   return null;
 }
 
+/** Given as the verifier when the gates alone vouch for a change. */
+const UNREVIEWED = "none";
+
 export function runMerge(args: {
   repo: string;
   commit: string;
@@ -354,7 +357,7 @@ export function runMerge(args: {
   requireFullSha(args.commit);
   if (args.reviewed) requireFullSha(args.reviewed);
   const config = loadConfig(args.repo, args.configPath);
-  providerOf(args.verifier, config.providers);
+  if (args.verifier !== UNREVIEWED) providerOf(args.verifier, config.providers);
   const dir = factoryDir(args.repo);
   mkdirSync(dir, { recursive: true });
   const release = acquireLock(dir, "state");
@@ -401,7 +404,8 @@ export function runMerge(args: {
 
     const record = readRecord(args.repo, candidate);
     assertRecord(args.repo, record, config, args.item);
-    assertDifferentProviders(record.builder, args.verifier, config.providers);
+    if (args.verifier !== UNREVIEWED)
+      assertDifferentProviders(record.builder, args.verifier, config.providers);
 
     const main = resolveCommit(args.repo, "main");
     const reviewed = args.reviewed === candidate ? null : args.reviewed;
