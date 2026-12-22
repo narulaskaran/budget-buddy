@@ -84,6 +84,8 @@ export type RuleValues = {
   reviewed: boolean;
   tagIds: string[];
 };
+/** What a choice of the user's keeps a rule from setting. */
+export type Held = Cleared | "tags" | "split";
 export type RuleSample = {
   id: string;
   date: string;
@@ -91,11 +93,24 @@ export type RuleSample = {
   description: string;
   before: RuleValues;
   after: RuleValues;
+  /** Left alone, because the user has set these on the transaction. */
+  held: Held[];
+  /** Whether the previewed rule itself matches. True without a draft. */
+  matched: boolean;
 };
 export type RulePreview = {
   count: number;
   protectedCount: number;
+  /** Transactions the draft matches, changed or not. Null without a draft. */
+  matchCount: number | null;
+  /** How many of those would change; the rest of `count` is older rules'. */
+  matchChanged: number | null;
+  /** Matches where something the user set is left alone. */
+  matchHeld: number | null;
+  /** The draft's own matches first, and among those the ones that change. */
   sample: RuleSample[];
+  /** Matches with something held back, so that it can be explained. */
+  heldSample: RuleSample[];
   /** Send this back to apply exactly what was previewed. */
   token: string;
 };
@@ -104,6 +119,7 @@ export type Cleared =
   "category" | "merchant" | "notes" | "excluded" | "reviewed" | "type";
 
 const SAMPLE = 20;
+const HELD_SAMPLE = 5;
 const MAX_NAME = 200;
 
 // Stored rules.
@@ -507,38 +523,24 @@ type Plan = {
   addTags: string[];
   removeTags: Link[];
   liveTags: string[];
-  protected: boolean;
+  held: Held[];
+  /** Whether the watched rule matched. */
+  matched: boolean;
 };
 
 const chosen = (source: string) => source === "user" || source === "agent";
 
-/**
- * What differs between the stored rows and what `rules` want. Only rows that
- * would change, or that a choice of the user keeps from changing, are returned.
- * `only` limits it to values whose choice was just cleared.
- */
-function plan(
+/** What a rule's conditions read, and which of it a person has chosen. */
+function subjects(
   db: Db,
   rules: readonly Rule[],
-  ids: readonly string[] | null,
-  only?: ReadonlySet<Cleared>,
-  prefetched?: { rows: readonly Row[]; shared: RuleShared },
-): Plan[] {
-  const rows = prefetched ? prefetched.rows : loadRows(db, ids);
-  if (!rows.length) return [];
-  const evaluate = compileRules(rules);
-  const tagIds = prefetched ? rows.map((r) => r.id) : ids;
-  const tags = loadTags(db, tagIds);
+  accounts?: ReadonlyMap<string, Account>,
+) {
   const usesType = rules.some((r) =>
     conditionList(r.conditions).some((c) => c.field === "type"),
   );
-  const typeOf = usesType ? bankType(db, prefetched?.shared.accounts) : null;
-  const providerKeys =
-    prefetched?.shared.providerKeys ?? loadProviderCategories(db);
-  const wants = (name: Cleared) => !only || only.has(name);
-  const noTags: Tags = { live: [], removed: new Set() };
-  const plans: Plan[] = [];
-  for (const row of rows) {
+  const typeOf = usesType ? bankType(db, accounts) : null;
+  return (row: Row) => {
     const bankMerchant =
       row.merchantSource === "provider"
         ? row.merchant
@@ -547,25 +549,66 @@ function plan(
     const noteByUser =
       chosen(row.notesSource) ||
       (row.notesSource === "none" && row.notes !== null);
-    const outcome = evaluate({
-      description: row.description,
-      merchant: merchantByUser ? row.merchant : bankMerchant,
+    return {
+      bankMerchant,
       merchantByUser,
-      amountCents: row.amountCents,
-      accountId: row.accountId,
-      type: (row.userType as TransactionType | null) ?? typeOf?.(row) ?? null,
-      typeByUser: row.userType !== null,
-      note: noteByUser ? row.notes : null,
       noteByUser,
-    });
+      subject: {
+        description: row.description,
+        merchant: merchantByUser ? row.merchant : bankMerchant,
+        merchantByUser,
+        amountCents: row.amountCents,
+        accountId: row.accountId,
+        type: (row.userType as TransactionType | null) ?? typeOf?.(row) ?? null,
+        typeByUser: row.userType !== null,
+        note: noteByUser ? row.notes : null,
+        noteByUser,
+      },
+    };
+  };
+}
+
+/**
+ * What differs between the stored rows and what `rules` want. Only rows that
+ * would change, that a choice of the user keeps from changing, or that the rule
+ * `watch` matches are returned. `only` limits it to values whose choice was
+ * just cleared.
+ */
+function plan(
+  db: Db,
+  rules: readonly Rule[],
+  ids: readonly string[] | null,
+  only?: ReadonlySet<Cleared>,
+  watch?: string,
+  prefetched?: { rows: readonly Row[]; shared: RuleShared },
+): Plan[] {
+  const rows = prefetched ? prefetched.rows : loadRows(db, ids);
+  if (!rows.length) return [];
+  const evaluate = compileRules(rules);
+  const tags = loadTags(db, prefetched ? rows.map((r) => r.id) : ids);
+  const read = subjects(db, rules, prefetched?.shared.accounts);
+  const providerKeys =
+    prefetched?.shared.providerKeys ?? loadProviderCategories(db);
+  const wants = (name: Cleared) => !only || only.has(name);
+  const noTags: Tags = { live: [], removed: new Set() };
+  const plans: Plan[] = [];
+  for (const row of rows) {
+    const { subject, bankMerchant, merchantByUser, noteByUser } = read(row);
+    const outcome = evaluate(subject);
 
     const set: Plan["set"] = {};
-    let held = false;
+    const held: Held[] = [];
+    const hold = (what: Held, blocked: boolean) => {
+      if (blocked) held.push(what);
+    };
     // A user's split is their choice of categories.
     if (wants("category")) {
       const want = outcome.categoryId;
       if (chosen(row.categorySource) || row.split)
-        held ||= want !== undefined && want !== row.categoryId;
+        hold(
+          row.split ? "split" : "category",
+          want !== undefined && want !== row.categoryId,
+        );
       else if (want !== undefined) {
         if (want !== row.categoryId) {
           set.category_id = want;
@@ -583,7 +626,8 @@ function plan(
     }
     if (wants("merchant")) {
       const want = outcome.merchant;
-      if (merchantByUser) held ||= want !== undefined && want !== row.merchant;
+      if (merchantByUser)
+        hold("merchant", want !== undefined && want !== row.merchant);
       else if (want !== undefined) {
         if (want !== row.merchant) {
           set.merchant = want;
@@ -596,7 +640,7 @@ function plan(
     }
     if (wants("notes")) {
       const want = outcome.note;
-      if (noteByUser) held ||= want !== undefined && want !== row.notes;
+      if (noteByUser) hold("notes", want !== undefined && want !== row.notes);
       else if (want !== undefined) {
         if (want !== row.notes) {
           set.notes = want;
@@ -614,7 +658,7 @@ function plan(
       const want =
         outcome[field] === undefined ? undefined : Number(outcome[field]);
       if (chosen(source) || (source === "none" && value === 1))
-        held ||= want !== undefined && want !== value;
+        hold(field, want !== undefined && want !== value);
       else if (want !== undefined) {
         if (want !== value) {
           set[field] = want;
@@ -627,7 +671,10 @@ function plan(
     }
     if (wants("type")) {
       if (row.userType !== null)
-        held ||= outcome.type !== undefined && outcome.type !== row.userType;
+        hold(
+          "type",
+          outcome.type !== undefined && outcome.type !== row.userType,
+        );
       else if ((outcome.type ?? null) !== row.ruleType)
         set.rule_type = outcome.type ?? null;
     }
@@ -638,7 +685,7 @@ function plan(
     if (!only) {
       for (const tagId of outcome.tags) {
         if (own.live.some((link) => link.tagId === tagId)) continue;
-        if (own.removed.has(tagId)) held = true;
+        if (own.removed.has(tagId)) hold("tags", !held.includes("tags"));
         else addTags.push(tagId);
       }
       removeTags = own.live.filter(
@@ -646,14 +693,22 @@ function plan(
       );
     }
 
-    if (held || addTags.length || removeTags.length || Object.keys(set).length)
+    const matched = watch === undefined || outcome.matched.includes(watch);
+    if (
+      held.length ||
+      addTags.length ||
+      removeTags.length ||
+      Object.keys(set).length ||
+      (watch !== undefined && matched)
+    )
       plans.push({
         row,
         set,
         addTags,
         removeTags,
         liveTags: own.live.map((link) => link.tagId),
-        protected: held,
+        held,
+        matched,
       });
   }
   return plans;
@@ -810,7 +865,7 @@ export function applyRulesShared(
       .get(JSON.stringify(rows.map((r) => r.id)));
     if (!hasRuleTag) return { changed: 0, merchants: [] };
   }
-  const plans = plan(db, activeRules, null, undefined, {
+  const plans = plan(db, activeRules, null, undefined, undefined, {
     rows,
     shared,
   }).filter(changes);
@@ -847,7 +902,11 @@ export function applyRules(db: Db, transactionIds: readonly string[]) {
 
 /** The saved rules, with the draft in its place. */
 function withDraft(db: Db, rules: Loaded, draft: RuleDraft): Rule[] {
-  checkDefinition(db, draft.conditions, draft.actions);
+  // While it is being written a draft may do nothing yet: its matches show.
+  const actions = Object.keys(draft.actions).length
+    ? draft.actions
+    : { reviewed: true };
+  checkDefinition(db, draft.conditions, actions);
   const rule: Rule = {
     id: draft.id ?? "draft",
     conditions: draft.conditions,
@@ -872,6 +931,7 @@ function tokenFor(plans: readonly Plan[]) {
   const hash = createHash("sha256");
   for (const p of plans) {
     if (!changes(p)) {
+      if (!p.held.length) continue;
       hash.update("held " + p.row.id);
       continue;
     }
@@ -886,7 +946,7 @@ function tokenFor(plans: readonly Plan[]) {
         ]),
         p.addTags,
         p.removeTags.map((link) => link.id),
-        p.protected,
+        p.held.length > 0,
       ]),
     );
   }
@@ -958,6 +1018,8 @@ function sampleOf(p: Plan, typeAfter: string | null): RuleSample {
         "reviewed" in set ? Boolean(set.reviewed) : Boolean(before.reviewed),
       tagIds: [...p.liveTags.filter((id) => !removed.has(id)), ...p.addTags],
     },
+    held: p.held,
+    matched: p.matched,
   };
 }
 
@@ -968,22 +1030,77 @@ function sampleOf(p: Plan, typeAfter: string | null): RuleSample {
 export function previewRules(db: Db, draft?: RuleDraft): RulePreview {
   return write(db, () => {
     const rules = loadRules(db);
+    const watch = draft && (draft.id ?? "draft");
     const plans = plan(
       db,
       draft ? withDraft(db, rules, draft) : active(rules),
       null,
+      undefined,
+      watch,
     );
     const changed = plans.filter(changes);
-    const sample = changed.slice(0, SAMPLE);
-    const types = typesAfter(db, sample, changed);
+    const own = watch === undefined ? [] : plans.filter((p) => p.matched);
+    const ownChanged = own.filter(changes);
+    const sample = [
+      ...new Set([...ownChanged, ...own, ...changed].slice(0, SAMPLE * 3)),
+    ].slice(0, SAMPLE);
+    const held = plans.filter((p) => p.held.length);
+    const ownHeld = held.filter((p) => p.matched);
+    const heldSample = ownHeld.slice(0, HELD_SAMPLE);
+    const types = typesAfter(
+      db,
+      [...new Set([...sample, ...heldSample])],
+      changed,
+    );
+    const shown = (p: Plan) => sampleOf(p, types.get(p.row.id) ?? null);
     return {
       count: changed.length,
-      protectedCount: plans.filter((p) => p.protected).length,
-      sample: sample.map((p) => sampleOf(p, types.get(p.row.id) ?? null)),
+      protectedCount: held.length,
+      matchCount: watch === undefined ? null : own.length,
+      matchChanged: watch === undefined ? null : ownChanged.length,
+      matchHeld: watch === undefined ? null : ownHeld.length,
+      sample: sample.map(shown),
+      heldSample: heldSample.map(shown),
       token: tokenFor(plans),
     };
   });
 }
+
+/**
+ * How many transactions each rule matches, and on how many of those what it
+ * sets is what stands. A rule that is off counts nothing.
+ */
+export function countRules(db: Db) {
+  const rules = active(loadRules(db));
+  const counts = new Map(
+    rules.map((rule) => [rule.id, { matched: 0, applied: 0 }]),
+  );
+  if (!rules.length) return counts;
+  const actions = new Map(rules.map((rule) => [rule.id, rule.actions]));
+  const evaluate = compileRules(rules);
+  const read = subjects(db, rules);
+  const tags = loadTags(db, null);
+  for (const row of loadRows(db, null)) {
+    for (const id of evaluate(read(row).subject).matched) {
+      const count = counts.get(id)!;
+      count.matched++;
+      if (stands(row, tags.get(row.id), actions.get(id)!)) count.applied++;
+    }
+  }
+  return counts;
+}
+
+/** Whether any of what a rule sets is what the transaction shows. */
+const stands = (row: Row, tags: Tags | undefined, a: RuleActions) =>
+  (a.categoryId !== undefined &&
+    !row.split &&
+    row.categoryId === a.categoryId) ||
+  (a.merchant !== undefined && row.merchant === a.merchant) ||
+  (a.note !== undefined && row.notes === a.note) ||
+  (a.type !== undefined && row.type === a.type) ||
+  (a.excluded !== undefined && row.excluded === Number(a.excluded)) ||
+  (a.reviewed !== undefined && row.reviewed === Number(a.reviewed)) ||
+  !!a.tags?.some((id) => tags?.live.some((link) => link.tagId === id));
 
 /** Applies the saved rules to all history, as one batch that can be undone. */
 export function applyHistory(

@@ -2006,45 +2006,101 @@
           "protectedCount": {
             "type": "integer"
           },
+          "matchCount": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Transactions the draft matches, changed or not. Null without a draft."
+          },
+          "matchChanged": {
+            "type": "integer",
+            "nullable": true,
+            "description": "How many of the draft's matches would change."
+          },
+          "matchHeld": {
+            "type": "integer",
+            "nullable": true,
+            "description": "On how many of the draft's matches something the user set is left alone."
+          },
           "sample": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "date": {
-                  "type": "string"
-                },
-                "amountCents": {
-                  "type": "integer"
-                },
-                "description": {
-                  "type": "string"
-                },
-                "before": {
-                  "$ref": "#/components/schemas/RuleValues"
-                },
-                "after": {
-                  "$ref": "#/components/schemas/RuleValues"
-                }
-              },
-              "required": [
-                "id",
-                "date",
-                "amountCents",
-                "description",
-                "before",
-                "after"
-              ]
+              "$ref": "#/components/schemas/RuleSample"
+            }
+          },
+          "heldSample": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleSample"
             }
           },
           "token": {
             "type": "string"
           }
         },
-        "required": ["count", "protectedCount", "sample", "token"]
+        "required": [
+          "count",
+          "protectedCount",
+          "matchCount",
+          "matchChanged",
+          "matchHeld",
+          "sample",
+          "heldSample",
+          "token"
+        ]
+      },
+      "RuleSample": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "before": {
+            "$ref": "#/components/schemas/RuleValues"
+          },
+          "after": {
+            "$ref": "#/components/schemas/RuleValues"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "category",
+                "merchant",
+                "notes",
+                "excluded",
+                "reviewed",
+                "type",
+                "tags",
+                "split"
+              ]
+            },
+            "description": "What the rule leaves alone because the user has set it on this transaction."
+          },
+          "matched": {
+            "type": "boolean",
+            "description": "Whether the previewed rule itself matches it."
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "amountCents",
+          "description",
+          "before",
+          "after",
+          "held",
+          "matched"
+        ]
       },
       "RuleValues": {
         "type": "object",
@@ -6898,6 +6954,43 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules/counts": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "For each rule that is on: how many transactions match it, and on how many what it sets is what stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "matched": {
+                            "type": "integer"
+                          },
+                          "applied": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": ["id", "matched", "applied"]
+                      }
+                    }
+                  },
+                  "required": ["items"]
                 }
               }
             }
