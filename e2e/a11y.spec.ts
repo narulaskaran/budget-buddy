@@ -7,6 +7,7 @@ import {
   open,
   sample,
   test,
+  waitForTransitions,
 } from "./support/app.ts";
 
 /**
@@ -16,7 +17,7 @@ import {
  */
 async function clean(page: Page, overlay = false) {
   // Let entrance transitions finish, or contrast is measured half faded.
-  await page.waitForTimeout(400);
+  await waitForTransitions(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations
@@ -33,11 +34,26 @@ async function clean(page: Page, overlay = false) {
   ).toEqual([]);
 }
 
+const simplePages = everyPage.filter((p) => p !== gallery && p !== sample);
+const pageBatches = [
+  simplePages.slice(0, Math.ceil(simplePages.length / 2)),
+  simplePages.slice(Math.ceil(simplePages.length / 2)),
+];
+
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`axe, ${scheme}`, () => {
     test.use({ colorScheme: scheme });
 
-    for (const path of everyPage) {
+    for (const [index, batch] of pageBatches.entries()) {
+      test(`screens batch ${index + 1}`, async ({ page }) => {
+        for (const path of batch) {
+          await open(page, path);
+          await clean(page);
+        }
+      });
+    }
+
+    for (const path of [gallery, sample]) {
       test(path, async ({ page }) => {
         await open(page, path);
         await clean(page);
@@ -57,6 +73,7 @@ for (const scheme of ["light", "dark"] as const) {
     });
 
     test("open overlays", async ({ page }) => {
+      test.setTimeout(60_000);
       await open(page, gallery);
       for (const name of [
         "Open drawer",

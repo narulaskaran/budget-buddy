@@ -14,16 +14,39 @@ export interface ViewLine extends LedgerLine {
   transactionExcluded: boolean;
 }
 
-const FLAGS = [
-  "pending",
-  "excluded",
-  "recurring",
-  "needsReview",
-  "unanswered",
-  "foreign",
-  "countsAsSpending",
-  "transactionExcluded",
-] as const;
+type Stmt = ReturnType<Db["prepare"]> & {
+  all(...params: unknown[]): unknown[];
+  get(...params: unknown[]): unknown;
+};
+
+const ledgerAllCache = new WeakMap<Db, Stmt>();
+const ledgerMonthCache = new WeakMap<Db, Stmt>();
+const monthTotalsCache = new WeakMap<Db, Stmt>();
+const categoryTotalsCache = new WeakMap<Db, Stmt>();
+const unansweredCache = new WeakMap<Db, Stmt>();
+
+function cachedStmt(
+  cache: WeakMap<Db, Stmt>,
+  db: Db,
+  sql: string,
+  safeInts = false,
+): Stmt {
+  let stmt = cache.get(db);
+  if (!stmt) {
+    stmt = db.prepare(sql) as Stmt;
+    if (safeInts) stmt.safeIntegers();
+    cache.set(db, stmt);
+  }
+  return stmt;
+}
+
+const LEDGER_SELECT = `SELECT transaction_id transactionId, split_id splitId,
+ account_id accountId, category_id categoryId, group_id groupId, type,
+ merchant, amount_cents amountCents, budget_date budgetDate,
+ cash_date cashDate, pending, excluded, recurring, needs_review needsReview,
+ unanswered, is_foreign "foreign", counts_as_spending countsAsSpending,
+ bank_amount_cents bankAmountCents, transaction_excluded transactionExcluded
+ FROM v_ledger_lines`;
 
 // Date text compares as dates, so day 31 covers every month.
 const monthRange = (month: string): [string, string] => [
@@ -33,19 +56,30 @@ const monthRange = (month: string): [string, string] => [
 
 /** All lines, or one budget month's, in the domain's order. */
 export function ledgerRows(db: Db, month?: string): ViewLine[] {
-  const rows = db
-    .prepare(
-      `SELECT transaction_id transactionId, split_id splitId,
- account_id accountId, category_id categoryId, group_id groupId, type,
- merchant, amount_cents amountCents, budget_date budgetDate,
- cash_date cashDate, pending, excluded, recurring, needs_review needsReview,
- unanswered, is_foreign "foreign", counts_as_spending countsAsSpending,
- bank_amount_cents bankAmountCents, transaction_excluded transactionExcluded
- FROM v_ledger_lines ${month === undefined ? "" : "WHERE budget_date BETWEEN ? AND ?"}
- ORDER BY budget_date, transaction_id, split_id`,
-    )
-    .all(...(month === undefined ? [] : monthRange(month))) as ViewLine[];
-  for (const row of rows) for (const f of FLAGS) row[f] = Boolean(row[f]);
+  const rows = (
+    month === undefined
+      ? cachedStmt(
+          ledgerAllCache,
+          db,
+          `${LEDGER_SELECT} ORDER BY budget_date, transaction_id, split_id`,
+        ).all()
+      : cachedStmt(
+          ledgerMonthCache,
+          db,
+          `${LEDGER_SELECT} WHERE budget_date BETWEEN ? AND ? ORDER BY budget_date, transaction_id, split_id`,
+        ).all(...monthRange(month))
+  ) as ViewLine[];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    row.pending = Boolean(row.pending);
+    row.excluded = Boolean(row.excluded);
+    row.recurring = Boolean(row.recurring);
+    row.needsReview = Boolean(row.needsReview);
+    row.unanswered = Boolean(row.unanswered);
+    row.foreign = Boolean(row.foreign);
+    row.countsAsSpending = Boolean(row.countsAsSpending);
+    row.transactionExcluded = Boolean(row.transactionExcluded);
+  }
   return rows;
 }
 
@@ -66,17 +100,17 @@ export interface MonthTotals {
 }
 
 export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
-  const row = db
-    .prepare(
-      `SELECT -sum(amount_cents) net,
+  const row = cachedStmt(
+    monthTotalsCache,
+    db,
+    `SELECT -sum(amount_cents) net,
  -sum(amount_cents) FILTER (WHERE recurring=0) other,
  -sum(amount_cents) FILTER (WHERE recurring=1) paid,
  -sum(amount_cents) FILTER (WHERE recurring=0 AND budget_date<=?) sofar
  FROM v_ledger_lines
  WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?`,
-    )
-    .safeIntegers()
-    .get(asOf, ...monthRange(month)) as Record<string, bigint | null>;
+    true,
+  ).get(asOf, ...monthRange(month)) as Record<string, bigint | null>;
   return {
     netSpendCents: exact(row.net),
     nonRecurringSpendCents: exact(row.other),
@@ -90,14 +124,14 @@ export function categoryTotals(
   db: Db,
   month: string,
 ): Map<string | null, number> {
-  const rows = db
-    .prepare(
-      `SELECT category_id, -sum(amount_cents) spent FROM v_ledger_lines
+  const rows = cachedStmt(
+    categoryTotalsCache,
+    db,
+    `SELECT category_id, -sum(amount_cents) spent FROM v_ledger_lines
  WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?
  GROUP BY category_id`,
-    )
-    .safeIntegers()
-    .all(...monthRange(month)) as {
+    true,
+  ).all(...monthRange(month)) as {
     category_id: string | null;
     spent: bigint;
   }[];
@@ -112,17 +146,17 @@ export function unansweredTotals(db: Db): {
   outCents: number;
   inCents: number;
 } {
-  const row = db
-    .prepare(
-      `SELECT -sum(cents) FILTER (WHERE cents<0) outgoing,
+  const row = cachedStmt(
+    unansweredCache,
+    db,
+    `SELECT -sum(cents) FILTER (WHERE cents<0) outgoing,
  sum(cents) FILTER (WHERE cents>0) incoming
  FROM (SELECT DISTINCT transaction_id, bank_amount_cents cents
  FROM v_ledger_lines
  WHERE transaction_id IN
   (SELECT id FROM transactions WHERE type_reason='unpaired-transfer')
  AND transaction_excluded=0 AND is_foreign=0)`,
-    )
-    .safeIntegers()
-    .get() as Record<string, bigint | null>;
+    true,
+  ).get() as Record<string, bigint | null>;
   return { outCents: exact(row.outgoing), inCents: exact(row.incoming) };
 }

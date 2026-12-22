@@ -160,13 +160,30 @@ test("broken migration and SIGKILL preserve original bytes, newer schema refused
       "--input-type=module",
       "-e",
       `
- import {start,migrations} from './src/storage.ts'
- start(${JSON.stringify(p)},[...migrations(),{name:'interrupt',sql:"CREATE TABLE interrupted AS SELECT randomblob(1000000); WITH RECURSIVE tally(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM tally) SELECT sum(n) FROM tally;"}])
+ import { once } from 'node:events';
+ import { Worker } from 'node:worker_threads';
+ import { start, migrations } from './src/storage.ts';
+ const p = ${JSON.stringify(p)};
+ const parentPid = ${process.pid};
+ const watchdog = new Worker(\`
+   import { existsSync, statSync } from 'node:fs';
+   const wal = \${JSON.stringify(p.file + '.stage-wal')};
+   const parentPid = \${parentPid};
+   const deadline = Date.now() + 5000;
+   setInterval(() => {
+     let parentDead = false;
+     try { process.kill(parentPid, 0); } catch (e) { parentDead = e && e.code === 'ESRCH'; }
+     const staged = existsSync(wal) && statSync(wal).size > 0;
+     if (staged || parentDead || Date.now() >= deadline) process.kill(process.pid, 'SIGKILL');
+   }, 10);
+ \`, { eval: true });
+ await once(watchdog, 'online');
+ start(p, [...migrations(), { name: 'interrupt', sql: "PRAGMA cache_size=1; CREATE TABLE interrupted AS SELECT randomblob(1000000); WITH RECURSIVE tally(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM tally WHERE n < 50000000) SELECT sum(n) FROM tally;" }]);
  `,
     ],
     {
       cwd: join(import.meta.dirname, ".."),
-      timeout: 750,
+      timeout: 15_000,
       killSignal: "SIGKILL",
     },
   );
@@ -179,7 +196,7 @@ test("broken migration and SIGKILL preserve original bytes, newer schema refused
   } finally {
     again.close();
   }
-});
+}, 20_000);
 test("restore preserves uncheckpointed WAL in the aside and drops it from the restored database", () => {
   const p = paths(),
     s = start(p),
@@ -197,7 +214,11 @@ test("restore preserves uncheckpointed WAL in the aside and drops it from the re
  process.kill(process.pid,'SIGKILL')
  `,
     ],
-    { cwd: join(import.meta.dirname, "..") },
+    {
+      cwd: join(import.meta.dirname, ".."),
+      timeout: 15_000,
+      killSignal: "SIGKILL",
+    },
   );
   expect(child.signal).toBe("SIGKILL");
   expect(statSync(p.file + "-wal").size).toBeGreaterThan(0);
@@ -461,7 +482,11 @@ test("killed initial migration leaves no backup blocking retry", () => {
  start(${JSON.stringify(p)},[...migrations(),{name:"kill",get sql(){process.kill(process.pid,"SIGKILL");return ""}}])
  `,
     ],
-    { cwd: join(import.meta.dirname, "..") },
+    {
+      cwd: join(import.meta.dirname, ".."),
+      timeout: 15_000,
+      killSignal: "SIGKILL",
+    },
   );
   expect(child.signal).toBe("SIGKILL");
   expect(existsSync(p.file)).toBe(false);
@@ -529,6 +554,8 @@ test("retention uses local days across UTC midnight", () => {
     {
       cwd: join(import.meta.dirname, ".."),
       env: { ...process.env, TZ: "America/New_York" },
+      timeout: 15_000,
+      killSignal: "SIGKILL",
     },
   );
   expect(child.status).toBe(0);

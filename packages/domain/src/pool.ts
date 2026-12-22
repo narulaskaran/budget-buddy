@@ -3,9 +3,9 @@
 
 export class Pool<T> {
   readonly items: readonly T[];
-  private readonly days: number[];
+  private readonly days: Int32Array;
   private readonly size: number;
-  private readonly max: number[];
+  private readonly max: Float64Array;
 
   /** `items` must be in ascending day order. */
   constructor(
@@ -14,12 +14,24 @@ export class Pool<T> {
     left: (item: T) => number,
   ) {
     this.items = items;
-    this.days = items.map(day);
+    const n = items.length;
+    const days = new Int32Array(n);
     let size = 1;
-    while (size < items.length) size *= 2;
+    while (size < n) size *= 2;
     this.size = size;
-    this.max = Array.from({ length: 2 * size }, () => 0);
-    items.forEach((item, i) => this.set(i, left(item)));
+    const max = new Float64Array(2 * size);
+    for (let i = 0; i < n; i++) {
+      const item = items[i]!;
+      days[i] = day(item);
+      max[size + i] = left(item);
+    }
+    for (let i = size - 1; i > 0; i--) {
+      const l = max[2 * i]!;
+      const r = max[2 * i + 1]!;
+      max[i] = l > r ? l : r;
+    }
+    this.days = days;
+    this.max = max;
   }
 
   set(index: number, left: number): void {

@@ -1,32 +1,82 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import SQLite from "better-sqlite3";
+import { randomUUIDv7 } from "node:crypto";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
+import { makeTempDir } from "../../../tools/temp-run.ts";
+import { open, type Db } from "../src/database.ts";
 import { start } from "../src/storage.ts";
-import type { Db } from "../src/database.ts";
+
 const cleanup: (() => void)[] = [];
 afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
 });
+
 export function paths() {
-  const dir = mkdtempSync(join(tmpdir(), "buddy-"));
+  const dir = makeTempDir("buddy-");
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   return { file: join(dir, "example.db"), backups: join(dir, "backups") };
 }
+
+let template: { fileBytes: Buffer; memBytes: Buffer; key: Buffer } | undefined;
+
+function getTemplate() {
+  if (template) return template;
+  const dir = makeTempDir("buddy-tpl-");
+  try {
+    const file = join(dir, "example.db");
+    const store = start({ file, backups: join(dir, "backups") });
+    let memBytes: Buffer;
+    let key: Buffer;
+    try {
+      store.db.pragma("journal_mode=DELETE");
+      memBytes = store.db.serialize();
+      key = Buffer.from(store.key);
+    } finally {
+      store.close();
+    }
+    template = {
+      fileBytes: readFileSync(file),
+      memBytes,
+      key,
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return template;
+}
+
+/** Real file-backed WAL database cloned from the migrated template. */
 export function setup() {
-  const store = start(paths());
+  const tpl = getTemplate();
+  const p = paths();
+  writeFileSync(p.file, tpl.fileBytes);
+  const db = open(p.file);
+  const store = {
+    db,
+    key: Buffer.from(tpl.key),
+    close() {
+      db.close();
+    },
+  };
   cleanup.push(() => store.close());
   return store;
 }
-/** A database closed and removed as soon as `fn` returns, for loops of them. */
+
+/** Fast in-memory database cloned from the migrated template, closed as soon as `fn` returns. */
 export function withDb(fn: (db: Db) => void) {
-  const mark = cleanup.length;
+  const { memBytes } = getTemplate();
+  const db = new SQLite(memBytes);
+  db.function("uuid7", () => randomUUIDv7());
+  db.pragma("foreign_keys=ON");
+  db.pragma("recursive_triggers=ON");
   try {
-    fn(setup().db);
+    fn(db);
   } finally {
-    while (cleanup.length > mark) cleanup.pop()!();
+    db.close();
   }
 }
+
 export function seed(db: Db) {
   const account = db
     .prepare("INSERT INTO accounts(kind) VALUES ('checking') RETURNING id")

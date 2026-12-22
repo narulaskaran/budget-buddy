@@ -26,8 +26,8 @@ test("signs are spoken as words, for every kind of amount", async ({
   `);
 });
 
-for (const path of everyPage) {
-  test(`no bare emoji or unspoken amount on ${path}`, async ({ page }) => {
+test("no bare emoji or unspoken amount on any page", async ({ page }) => {
+  for (const path of everyPage) {
     await open(page, path);
     const found = await page.evaluate(() => {
       const bare: string[] = [];
@@ -50,6 +50,6 @@ for (const path of everyPage) {
         .map((el) => el.textContent);
       return { bare, unspoken };
     });
-    expect(found).toEqual({ bare: [], unspoken: [] });
-  });
-}
+    expect(found, path).toEqual({ bare: [], unspoken: [] });
+  }
+});

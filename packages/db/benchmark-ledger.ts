@@ -2,9 +2,9 @@
 // From the repository root with Node 24:
 //   node packages/db/benchmark-ledger.ts [friendly|busy|equal] [--plans]
 import { randomUUIDv7 } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { makeTempDir } from "../../tools/temp-run.ts";
 import { write, type Db } from "./src/database.ts";
 import {
   categoryTotals,
@@ -205,7 +205,7 @@ function plans(db: Db, label: string, fn: (spy: Db) => unknown) {
 
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 for (const shape of wanted.length ? (wanted as Shape[]) : shapes) {
-  const dir = mkdtempSync(join(tmpdir(), "ledger-timing-"));
+  const dir = makeTempDir("ledger-timing-");
   const store = start({ file: join(dir, "t.db"), backups: join(dir, "b") });
   try {
     const { db } = store;

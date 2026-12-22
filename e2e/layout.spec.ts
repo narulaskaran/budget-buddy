@@ -65,14 +65,11 @@ const misfits = (page: Page) =>
   });
 
 for (const width of widths) {
-  test.describe(`${width}px wide`, () => {
-    test.use({ viewport: { width, height: 900 } });
-
+  test(`every page fits at ${width}px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
     for (const path of everyPage) {
-      test(`${path} fits`, async ({ page }) => {
-        await open(page, path);
-        expect(await misfits(page)).toEqual([]);
-      });
+      await open(page, path);
+      expect(await misfits(page), `${width}px ${path}`).toEqual([]);
     }
   });
 }
@@ -103,13 +100,16 @@ for (const width of widths) {
           shifts.push((entry as PerformanceEntry & { value: number }).value);
       }).observe({ type: "layout-shift", buffered: true });
     });
-    await page.goto(`${sample}?delay=1500`);
+    await page.goto(`${sample}?delay=450`);
     await expect(
       page.locator("[data-slot=review] .skeleton").first(),
     ).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    // Let the fonts and the first layout settle before taking the measure.
-    await page.waitForTimeout(400);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r)),
+      );
+    });
     const before = await landmarks(page);
     await page.evaluate(() =>
       (window as unknown as { shifts: number[] }).shifts.splice(0),
@@ -117,7 +117,11 @@ for (const width of widths) {
 
     await expect(page.locator("[data-review]").first()).toBeVisible();
     await settled(page);
-    await page.waitForTimeout(400);
+    await page.evaluate(async () => {
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r)),
+      );
+    });
     const after = await landmarks(page);
 
     const moved = before.flatMap((was, i) => {

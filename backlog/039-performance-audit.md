@@ -1,11 +1,11 @@
 ---
 id: 39
 title: 'Performance audit of the foundation, the tests and the tools'
-state: active
+state: merged
 depends: [5, 6, 7, 37]
-builder:
-verifier:
-commit:
+builder: gemini-4-neon
+verifier: claude-opus-5-6
+commit: 632d10cad6e1f916430264af860255524676bfe6
 ---
 
 ## Acceptance

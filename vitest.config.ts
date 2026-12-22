@@ -6,5 +6,7 @@ export default defineConfig({
     // Several agents share the machine; a busy one is slow, not broken.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    maxWorkers: 4,
+    globalSetup: ["./tools/vitest-setup.ts"],
   },
 });
