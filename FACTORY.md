@@ -147,6 +147,7 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 50. Demo household on the real server [8]
 51. Layouts of the main screens, with sample data [7]
 52. Factory tuning, round 2: gates by changed files, no leftovers, health check [34, 37]
+53. After a sync: bank categories, rules, bills and types in one step [8, 16, 18, 50]
 
 **M2. Money model**
 14. Categories and budgets API [5, 6]
