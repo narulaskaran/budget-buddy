@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { expect, test } from "vitest";
-import { parseFilter } from "../src/filters.ts";
+import { parseFilter, type Filter } from "../src/filters.ts";
 import { undo } from "../src/audit.ts";
 import {
   applyBulk,
@@ -12,6 +13,8 @@ import {
 } from "../src/transactions.ts";
 import { createRule, getRule, updateRule } from "../src/rules.ts";
 import { retype } from "../src/typing.ts";
+import { ledgerRows } from "../src/ledger.ts";
+import { bigLedger } from "./big-ledger.ts";
 import { setup } from "./helpers.ts";
 
 function ledger() {
@@ -193,4 +196,59 @@ test("a rule that was renamed and named back can be undone", () => {
   undo(db, user, renamed);
   expect(undo(db, user, made.batch).skipped).toEqual([]);
   expect(() => getRule(db, made.id)).toThrow();
+});
+
+test("totals by category and group are those of the lines themselves", () => {
+  const { db } = setup();
+  bigLedger(db, 6000);
+  const lines = ledgerRows(db);
+  // The cases the category lookup could miss: refunds that take their
+  // purchase's category, and split rows.
+  assert.ok(
+    db
+      .prepare(
+        "SELECT 1 FROM transactions WHERE inherits_category=1 AND inherited_category_id IS NOT NULL AND category_id IS NOT inherited_category_id",
+      )
+      .get(),
+  );
+  assert.ok(lines.some((l) => l.splitId));
+  const check = (filter: Filter, wanted: typeof lines) =>
+    assert.deepEqual(
+      transactionTotals(db, filter),
+      {
+        count: new Set(wanted.map((l) => l.transactionId)).size,
+        foreignCount: new Set(
+          wanted.filter((l) => l.foreign).map((l) => l.transactionId),
+        ).size,
+        moneyInCents: sum(wanted, (l) => !l.foreign && l.amountCents > 0),
+        moneyOutCents: 0 - sum(wanted, (l) => !l.foreign && l.amountCents < 0),
+        netCents: sum(wanted, (l) => !l.foreign),
+        netSpendCents: 0 - sum(wanted, (l) => l.countsAsSpending),
+      },
+      JSON.stringify(filter),
+    );
+  const sum = (from: typeof lines, which: (l: (typeof lines)[0]) => boolean) =>
+    from.filter(which).reduce((n, l) => n + l.amountCents, 0);
+  const categories = [...new Set(lines.map((l) => l.categoryId))];
+  for (const id of categories) {
+    check(
+      { categories: [id] },
+      lines.filter((l) => l.categoryId === id),
+    );
+    if (id)
+      check(
+        { categories: [id, null] },
+        lines.filter((l) => l.categoryId === id || !l.categoryId),
+      );
+  }
+  for (const id of new Set(lines.map((l) => l.groupId)))
+    if (id) {
+      const inGroup = lines.filter((l) => l.groupId === id);
+      check({ groups: [id] }, inGroup);
+      const one = inGroup[0]!.categoryId!;
+      check(
+        { groups: [id], categories: [one] },
+        inGroup.filter((l) => l.categoryId === one),
+      );
+    }
 });

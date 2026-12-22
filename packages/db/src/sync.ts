@@ -883,19 +883,13 @@ function insertTransaction(
   };
 }
 
+/** The one writer allowed to change a description: the bank changed it. */
 function withDescriptionUpdate<T>(db: Db, fn: () => T): T {
-  const triggerSql = db
-    .prepare(
-      "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='original_description'",
-    )
-    .pluck()
-    .get() as string | undefined;
-  if (!triggerSql) return fn();
-  db.exec("DROP TRIGGER original_description");
+  cached(db, "UPDATE sync_clock SET bank=1").run();
   try {
     return fn();
   } finally {
-    db.exec(triggerSql);
+    cached(db, "UPDATE sync_clock SET bank=0").run();
   }
 }
 

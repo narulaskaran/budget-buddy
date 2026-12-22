@@ -358,6 +358,7 @@ export function filterSql(filter: Filter, alias = "l"): FilterSql {
   categoryList(filter.categories, false);
   categoryList(filter.notCategories, true);
   inList(filter.groups, col("group_id"), false);
+  filedUnder();
   inList(filter.notGroups, col("group_id"), true);
   tagList(filter.tags, false);
   tagList(filter.notTags, true);
@@ -473,6 +474,28 @@ export function filterSql(filter: Filter, alias = "l"): FilterSql {
         "))",
     );
     params.push(...ids);
+  }
+
+  /**
+   * The rows filed under the wanted categories, by index. The lines are still
+   * checked one by one; this only spares reading everything else.
+   */
+  function filedUnder() {
+    const ids = filter.categories ?? [];
+    const groups = filter.groups ?? [];
+    if (ids.includes(null) || !(ids.length || groups.length)) return;
+    const wanted = ids.length
+      ? "(" + ids.map(() => "?").join(",") + ")"
+      : "(SELECT id FROM categories WHERE group_id IN (" +
+        groups.map(() => "?").join(",") +
+        "))";
+    clauses.push(
+      `${col("transaction_id")} IN (SELECT id FROM transactions WHERE category_id IN ${wanted}
+ UNION ALL SELECT id FROM transactions WHERE inherits_category=1 AND inherited_category_id IN ${wanted}
+ UNION ALL SELECT transaction_id FROM transaction_splits WHERE category_id IN ${wanted})`,
+    );
+    const values = ids.length ? (ids as string[]) : groups;
+    params.push(...values, ...values, ...values);
   }
 
   function tagList(values: string[] | undefined, negate: boolean) {

@@ -41,6 +41,7 @@ const LEFT_OUT: Record<string, string[] | "all"> = {
     "inheritedCategoryId",
     "inheritedExcluded",
     "pairCandidate",
+    "hasSplits",
   ],
   transaction_splits: ["flagged"],
   transaction_tags: ["tagSource"],

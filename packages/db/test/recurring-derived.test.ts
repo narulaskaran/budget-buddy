@@ -15,6 +15,7 @@ import { matchesDomain } from "./ledger-helpers.ts";
 import { migrations, start } from "../src/storage.ts";
 import {
   addFromTransaction,
+  billHistory,
   confirmRecurring,
   detectAfterSync,
   detectAll,
@@ -695,4 +696,15 @@ test("upgrading past migration 0007 retypes already-matched pay back to income",
   } finally {
     upgraded.close();
   }
+});
+
+test("a charge the bank took back is not a bill's first or a price change", () => {
+  const { db, add } = store();
+  const ids = monthly("Film Streaming", -15_99, 4, 5).map(add);
+  detectAll(db, "2026-05-10");
+  const first = () => billHistory(db, "2026-05-10")[0]!.first!.date;
+  assert.equal(first(), "2026-01-04");
+  db.prepare("UPDATE transactions SET deleted_at='x' WHERE id=?").run(ids[0]);
+  db.prepare("UPDATE transactions SET voided=1 WHERE id=?").run(ids[1]);
+  assert.equal(first(), "2026-03-04");
 });

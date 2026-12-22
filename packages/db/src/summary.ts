@@ -14,7 +14,7 @@ import { total } from "../../domain/src/money.ts";
 import { byId, compare } from "../../domain/src/order.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
-import { categoryTotals, monthTotals, unansweredTotals } from "./ledger.ts";
+import { monthTotals, unansweredTotals } from "./ledger.ts";
 
 const dayOfMonth = (date: string) => Number(date.slice(8, 10));
 const lineCache = new WeakMap<
@@ -220,10 +220,13 @@ function readSummary(
   const count = averageMonths.length;
   const average = count ? Math.floor(compared / count) : null;
   const unanswered = unansweredTotals(db);
-  const byCategory = categoryTotals(db, month);
-  const unbudgeted = [...byCategory.entries()]
-    .filter(([id]) => id === null || !budgeted.has(id))
-    .map(([, spent]) => spent);
+  const unbudgeted = lines
+    .filter(
+      (line) =>
+        line.budgetDate.startsWith(month) &&
+        (line.categoryId === null || !budgeted.has(line.categoryId)),
+    )
+    .map((line) => -line.amountCents);
 
   const paceBase =
     budget === null

@@ -271,6 +271,7 @@ function paidAmounts(db: Db, billId: string) {
        FROM recurring_occurrences o
        JOIN transactions t ON t.id = o.matched_transaction_id
        WHERE o.recurring_id=? AND o.deleted_at IS NULL AND o.amount_cents<0
+         AND t.deleted_at IS NULL AND t.voided=0
        ORDER BY t.date, t.id`,
     )
     .all(billId) as { date: string; amountCents: number }[];
@@ -404,7 +405,9 @@ function liveTx(db: Db, id: string | null): RecurringTx | null {
   if (!id) return null;
   const row = db
     .prepare(
-      `${TX_SELECT} WHERE (t.id=@id OR (t.pending_transaction_id=@id AND t.pending=0))
+      `${TX_SELECT} WHERE t.id IN (SELECT @id UNION ALL
+        SELECT id FROM transactions WHERE pending_transaction_id=@id AND pending=0
+         AND deleted_at IS NULL AND voided=0)
        AND t.deleted_at IS NULL AND t.voided=0
        ORDER BY t.pending_transaction_id IS NOT @id LIMIT 1`,
     )
@@ -1323,7 +1326,7 @@ export function monthRecurring(db: Db, month: string, today: string) {
       `SELECT o.*, r.name FROM recurring_occurrences o
        JOIN recurrings r ON r.id = o.recurring_id
        WHERE o.deleted_at IS NULL AND r.deleted_at IS NULL AND r.decision='confirmed'
-       AND o.due_date BETWEEN ? AND ?`,
+       AND o.due_date BETWEEN ? AND ? ORDER BY o.due_date, r.name, o.id`,
     )
     .all(`${previous}-01`, `${month}-31`) as (StoredOcc & { name: string })[];
   type Item = OccurrenceRow & {
