@@ -102,9 +102,12 @@ export function fieldText(cents: number): string {
   return `${dollars}.${fraction}`;
 }
 
-/** "1,234.5" to 123450 cents, without floating point. Null when not money. */
+/** "1,234.5" or "$1,234.5" to 123450 cents, without floating point. Null when
+ * not money. */
 export function parseCents(text: string): number | null {
-  const match = /^(\d{1,3}(?:,\d{3})*|\d+)?(?:\.(\d{0,2}))?$/.exec(text.trim());
+  const match = /^\$?\s*(\d{1,3}(?:,\d{3})*|\d+)?(?:\.(\d{0,2}))?$/.exec(
+    text.trim(),
+  );
   if (!match || (match[1] === undefined && !match[2])) return null;
   const cents =
     Number((match[1] ?? "0").replaceAll(",", "")) * 100 +

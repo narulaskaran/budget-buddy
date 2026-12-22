@@ -187,6 +187,51 @@ test("a budget changes for this month only or from now on, with Undo", async ({
   await expect.poll(() => amounts(line(page, id))).toContain(45050);
 });
 
+test("a first plan skips blanked suggestions, takes a dollar sign and says what it can't read", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo({
+    seed: (db) =>
+      db.exec("DELETE FROM budget_overrides; DELETE FROM budget_baselines"),
+  });
+  const { id } = await figures(request, url);
+  await page.goto(url + "/budgets");
+  const offer = page.getByRole("button", { name: "Review suggested budgets" });
+  await offer.click();
+  const apply = drawer(page).getByRole("button", { name: "Apply budgets" });
+  await drawer(page).getByLabel("Groceries").fill("");
+  await expect(apply).toBeEnabled();
+  await drawer(page).getByLabel("Restaurants").fill("abc");
+  await expect(drawer(page)).toContainText("Enter an amount like");
+  await expect(apply).toBeDisabled();
+  await drawer(page).getByLabel("Restaurants").fill("$1,250");
+  await apply.click();
+  await expect(apply).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        (await figures(request, url)).item("Restaurants").baselineCents,
+    )
+    .toBe(125000);
+  expect((await figures(request, url)).item("Groceries").budgeted).toBe(false);
+
+  // The one left out gets its budget with the keyboard alone.
+  await page.locator(`[data-unbudgeted="${id("Groceries")}"] button`).click();
+  const amount = page.getByLabel("Monthly budget");
+  await amount.press("Enter");
+  await expect(amount).toBeVisible();
+  await amount.fill("$325");
+  await amount.press("Enter");
+  await expect(amount).toHaveCount(0);
+  await expect
+    .poll(
+      async () => (await figures(request, url)).item("Groceries").budgetCents,
+    )
+    .toBe(32500);
+});
+
 test("merging shows what will move, and Undo brings it back", async ({
   demo,
   page,

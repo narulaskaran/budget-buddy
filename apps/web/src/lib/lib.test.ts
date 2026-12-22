@@ -87,6 +87,7 @@ describe("money", () => {
     expect(parseCents("19.99")).toBe(1999);
     expect(parseCents("1,234.5")).toBe(123450);
     expect(parseCents(".5")).toBe(50);
+    expect(parseCents("$1,234.5")).toBe(123450);
     for (const bad of ["", ".", "-1", "1.234", "12,34", "abc"])
       expect(parseCents(bad)).toBeNull();
   });
