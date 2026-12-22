@@ -7,23 +7,23 @@
 :root {
   color-scheme: light;
 
-  --bg: #f5f1ea;
-  --surface: #fffdf9;
-  --sunken: #ede8df;
-  --skeleton: #ede8df;
-  --raised: #fffdf9;
-  --hover: #f4efe6;
-  --ink: #14203a;
-  --ink-2: #47536c;
-  --ink-3: #5f687d;
-  --line: #e4ded2;
-  --line-strong: #d3ccbd;
-  --control: #868071;
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --sunken: #ebeef6;
+  --skeleton: #e9edf5;
+  --raised: #ffffff;
+  --hover: #f1f4fa;
+  --ink: #101c3a;
+  --ink-2: #404d6b;
+  --ink-3: #5a6684;
+  --line: #dfe4ee;
+  --line-strong: #c9d1e2;
+  --control: #7d88a3;
   --accent: #eca63a;
   --accent-hover: #e39a28;
   --on-accent: #17213a;
   --accent-ink: #855000;
-  --accent-wash: #fbeed3;
+  --accent-wash: #fdf0d3;
   --good: #0b6e54;
   --good-wash: #ddf0e8;
   --warn: #9a430a;
@@ -42,11 +42,11 @@
   --chart-6: #517d15;
   --chart-7: #7850c6;
   --chart-8: #c23933;
-  --chart-other: #8a8478;
-  --chart-grid: #e9e4da;
+  --chart-other: #848a99;
+  --chart-grid: #e8ecf4;
 
   --shadow-panel:
-    0 1px 2px rgb(52 40 18 / 0.05), 0 8px 24px -16px rgb(52 40 18 / 0.16);
+    0 1px 2px rgb(20 32 66 / 0.06), 0 8px 24px -16px rgb(20 32 66 / 0.18);
   --shadow-raised:
     0 2px 6px rgb(20 32 58 / 0.08), 0 16px 40px -12px rgb(20 32 58 / 0.22);
   --shadow-modal: 0 32px 80px -16px rgb(20 32 58 / 0.38);

@@ -2,7 +2,7 @@
 // nothing to flash.
 import { test, expect, open } from "./support/app.ts";
 
-const paper = { light: "rgb(245, 241, 234)", dark: "rgb(9, 15, 31)" };
+const paper = { light: "rgb(244, 246, 251)", dark: "rgb(9, 15, 31)" };
 
 const cases = [
   { system: "light", stored: null, shows: "light" },

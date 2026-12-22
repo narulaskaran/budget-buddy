@@ -53,7 +53,11 @@ for (const theme of ["light", "dark"] as const) {
         );
       }, names);
       token = (name) => {
-        const value = values[name] ?? "";
+        // The build shortens #ffffff to #fff.
+        const value = (values[name] ?? "").replace(
+          /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i,
+          "#$1$1$2$2$3$3",
+        );
         expect(value, `--${name}`).toMatch(/^#[0-9a-f]{6}$/i);
         return value;
       };

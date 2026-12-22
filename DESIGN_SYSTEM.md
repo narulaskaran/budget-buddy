@@ -8,7 +8,7 @@ A well-kept paper ledger that happens to be quick: **calm, exact, warm, a little
 
 - **One answer first.** Each screen has one thing that is plainly biggest. Everything else supports it.
 - **Money is the typography.** Large serif figures carry the personality, so chrome stays quiet: no decorative icons, gradients, glass or KPI tile walls.
-- **Ink and paper, then night.** Light is warm paper with navy ink. Dark is a deep navy room with lit surfaces, designed separately, not inverted.
+- **Ink and paper, then night.** Light is the daytime version: cool, near-white, white panels and navy ink. Dark is a deep navy room with lit surfaces, designed separately, not inverted.
 - **One warm spark.** Marigold marks the thing you can do next and where "today" is. Nothing else.
 - **Kind, never cute.** Playfulness lives in small moments (a tick that draws itself, an italic aside), not in mascots or confetti.
 
@@ -20,15 +20,15 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 
 | Token                                | Light                         | Dark                          | Use                               |
 | ------------------------------------ | ----------------------------- | ----------------------------- | --------------------------------- |
-| `bg`                                 | `#f5f1ea`                     | `#090f1f`                     | page                              |
-| `surface`                            | `#fffdf9`                     | `#111a31`                     | panels, list, nav                 |
-| `sunken`                             | `#ede8df`                     | `#0c1327`                     | wells, tracks, segmented controls |
-| `raised`                             | `#fffdf9`                     | `#19233f`                     | popovers, dialogs, hover          |
-| `ink` / `ink-2` / `ink-3`            | `#14203a` `#47536c` `#5f687d` | `#ecf0f9` `#b4bed5` `#929dba` | text, secondary, quiet            |
-| `line`                               | `#e4ded2`                     | `#232e4c`                     | hairlines                         |
-| `control`                            | `#868071`                     | `#5f6e96`                     | input and checkbox borders (3:1)  |
+| `bg`                                 | `#f4f6fb`                     | `#090f1f`                     | page                              |
+| `surface`                            | `#ffffff`                     | `#111a31`                     | panels, list, nav                 |
+| `sunken`                             | `#ebeef6`                     | `#0c1327`                     | wells, tracks, segmented controls |
+| `raised`                             | `#ffffff`                     | `#19233f`                     | popovers, dialogs, hover          |
+| `ink` / `ink-2` / `ink-3`            | `#101c3a` `#404d6b` `#5a6684` | `#ecf0f9` `#b4bed5` `#929dba` | text, secondary, quiet            |
+| `line`                               | `#dfe4ee`                     | `#232e4c`                     | hairlines                         |
+| `control`                            | `#7d88a3`                     | `#5f6e96`                     | input and checkbox borders (3:1)  |
 | `accent` + `on-accent`               | `#eca63a` `#17213a`           | `#f2b450` `#131c33`           | primary button, today marker      |
-| `accent-ink`, `accent-wash`          | `#855000` `#fbeed3`           | `#f6c675` `#2d2619`           | marigold text, selected state     |
+| `accent-ink`, `accent-wash`          | `#855000` `#fdf0d3`           | `#f6c675` `#2d2619`           | marigold text, selected state     |
 | `good` / `warn` / `over` (+ `-wash`) | jade, burnt orange, rose      | brighter steps                | status only                       |
 | `info`, `focus`                      | blue                          | pale blue                     | links, focus ring                 |
 
@@ -133,7 +133,7 @@ A reviewer looks at dark, light and phone screenshots. Any **fail** blocks the s
 | 3   | Money is tabular, aligned on the right in columns, written per §6                                                         | Digits jitter, mixed cents, colour alone shows direction           |
 | 4   | Spacing on the 4 px grid; related things closer than unrelated; nothing within 12 px of a panel edge                      | Uneven gaps, crowding, labels floating between two groups          |
 | 5   | Dark shows three surface levels and marigold stays a spark                                                                | Flat navy slab, black, glow effects, or orange everywhere          |
-| 6   | Light has crisp ink, visible hairlines, panels separate from paper                                                        | Washed out, grey-on-grey                                           |
+| 6   | Light has crisp ink, visible hairlines, panels separate from the page                                                     | Washed out, grey-on-grey                                           |
 | 7   | Phone: no sideways scroll at 360, the answer is visible without scrolling, 44 px targets, bottom bar never covers content | A squeezed desktop                                                 |
 | 8   | Long names wrap once or end in an ellipsis; amounts are whole; no truncated navigation                                    | Cut or wrapped amounts, two-line buttons                           |
 | 9   | Charts readable at 360, directly labelled, palette in order, table twin                                                   | Legend hunting, overlapping labels, tiny text                      |

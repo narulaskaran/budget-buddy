@@ -23,7 +23,7 @@ function apply(choice: ThemeChoice) {
   root.dataset.theme = dark ? "dark" : "light";
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", dark ? "#090f1f" : "#f5f1ea");
+    ?.setAttribute("content", dark ? "#090f1f" : "#f4f6fb");
   for (const listener of listeners) listener();
 }
 
