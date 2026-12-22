@@ -1,7 +1,7 @@
 ---
 id: 11
 title: 'Transactions API'
-state: ready
+state: active
 depends: [5, 6, 35]
 builder:
 verifier:

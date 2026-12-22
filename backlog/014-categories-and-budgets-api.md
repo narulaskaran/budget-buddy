@@ -1,7 +1,7 @@
 ---
 id: 14
 title: 'Categories and budgets API'
-state: ready
+state: active
 depends: [5, 6]
 builder:
 verifier:
