@@ -27,6 +27,7 @@ export function FreeToSpend({
   daysLeft,
 }: FreeToSpendProps) {
   const over = freeCents < 0;
+  const done = daysLeft === 0;
   const perDay = Math.floor(Math.max(0, freeCents) / Math.max(1, daysLeft));
   const sum = [
     { sign: "", cents: budgetCents, label: "budgeted" },
@@ -36,7 +37,8 @@ export function FreeToSpend({
   return (
     <div>
       <p className="text-body font-medium text-ink-2">
-        {over ? "Over for" : "Free to spend in"} {monthName(month)}
+        {over ? "Over for" : done ? "Left over in" : "Free to spend in"}{" "}
+        {monthName(month)}
       </p>
       <p className="mt-3 -ml-0.5">
         <MoneyAmount
@@ -46,7 +48,9 @@ export function FreeToSpend({
         />
       </p>
       <p className="-mt-1.5 text-body text-ink-2">
-        {over ? (
+        {done ? (
+          "The month is over."
+        ) : over ? (
           "Spending from here comes out of next month’s room."
         ) : (
           <>

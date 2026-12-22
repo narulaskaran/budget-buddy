@@ -10,6 +10,8 @@ export interface BudgetNumbers {
   budgetCents: number | null;
   /** Carried in from last month; negative when last month overspent. */
   rolloverCents?: number;
+  /** The server's own figure; without it, worked out from the two above. */
+  leftCents?: number;
   /** Today's day of the month and its length, for the "today" tick. */
   day: number;
   daysInMonth: number;
@@ -20,7 +22,7 @@ export function budgetStatus(n: BudgetNumbers) {
     n.budgetCents === null ? null : n.budgetCents + (n.rolloverCents ?? 0);
   if (effective === null)
     return { status: "unbudgeted" as const, effective, left: null };
-  const left = effective - n.spentCents;
+  const left = n.leftCents ?? effective - n.spentCents;
   const status: BudgetStatus =
     left < 0
       ? "over"

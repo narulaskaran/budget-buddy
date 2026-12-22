@@ -1,19 +1,25 @@
-import { Organise, type Change } from "./organise";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Organise, type Change } from "./organise";
+import type { Group } from "./data";
 import {
   FreeToSpend,
   FreeToSpendSkeleton,
   type FreeToSpendProps,
 } from "@/components/free-to-spend";
 import { BudgetBar, BudgetBarSkeleton } from "@/components/budget-bar";
+import { CategoryMark } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
 import { Panel, Section } from "@/components/ui/panel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
-import { MoneyField, Switch, Select } from "@/components/ui/field";
+import { EmptyState } from "@/components/ui/states";
+import { MoneyField, Switch } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/shell/page-header";
-import { monthAndYear } from "@/lib/date";
-import type { BudgetNumbers } from "@/lib/budget";
+import { monthAndYear, monthName } from "@/lib/date";
+import { addMonths } from "@/lib/months";
 import type { Category } from "@/types";
 import {
   Content,
@@ -24,44 +30,84 @@ import {
   stack,
   Figure,
 } from "../shared";
-type Line = BudgetNumbers & {
+
+export type Line = {
   category: Category;
+  budgeted: boolean;
+  /** This month's budget before rollover. */
+  budgetCents: number;
+  rolloverCents: number;
+  effectiveCents: number;
+  spentCents: number;
+  leftCents: number;
+  source: "this-month" | "from-now-on" | null;
+  /** What next month starts from, or null with no budget then. */
+  nextMonthCents: number | null;
+  nextChangeMonth: string | null;
   carry: boolean;
-  suggestion?: number;
+  day: number;
+  daysInMonth: number;
 };
-type Group = {
+
+export type GroupLines = {
   id: string;
   name: string;
+  excluded: boolean;
+  /** Spent in the budgeted categories, to set against `limit`. */
+  budgetedSpent: number;
   spent: number;
   limit: number;
   items: Line[];
 };
+
+export type Suggestion = { category: Category; cents: number };
+
+export type Save = {
+  id: string;
+  amountCents?: number;
+  scope?: "this-month" | "from-now-on";
+  rollover?: "on" | "off" | "reset";
+};
+
 export type BudgetProps = Status & {
-  summary: FreeToSpendProps;
-  groups: Group[];
-  average: number;
+  month: string;
+  /** Null when no budget applies: budgeting off, or nothing budgeted. */
+  summary: FreeToSpendProps | null;
+  /** Everything spent this month, bills included. */
+  totalCents: number;
+  groups: GroupLines[];
+  uncategorisedCents: number;
+  /** Any budget ever set. Before that the screen offers some. */
+  planned: boolean;
+  suggestions: Suggestion[];
+  average: number | null;
+  averagePace: number | null;
   actual: number;
+  /** Every group and category, excluded ones included. */
+  catalog: Group[];
   enabled: boolean;
   onEnable: (v: boolean) => void;
   onMonth: (step: number) => void;
   onManage: (change: Change) => void;
-  onSave: (
-    id: string,
-    amount: number,
-    scope: string,
-    carry: boolean,
-    reset: boolean,
-  ) => void;
+  onSave: (save: Save) => void;
   onStart: (amounts: Record<string, number>) => void;
 };
+
+const shown = (line: Line, enabled: boolean) =>
+  enabled ? line.budgeted : line.spentCents !== 0;
+
 export function Budgets(p: BudgetProps) {
   const [organise, manage] = useState<string>();
   const [start, begin] = useState(false);
-  const suggestions = p.groups
-    .flatMap((g) => g.items)
-    .filter((i) => i.suggestion !== undefined || i.budgetCents !== null);
-  const [amounts, adjust] = useState<Record<string, number | null>>({});
-  const [line, open] = useState<Line>();
+  const [editing, open] = useState<string>();
+  const lines = p.groups.flatMap((g) => g.items);
+  const line = lines.find((i) => i.category.id === editing);
+  const unbudgeted = lines.filter((i) => !i.budgeted && i.spentCents !== 0);
+  const first = !p.planned && p.enabled;
+  const offer = p.suggestions.length > 0;
+  const groups = p.groups.filter((g) =>
+    g.items.some((i) => shown(i, p.enabled)),
+  );
   return (
     <>
       <PageHeader
@@ -75,7 +121,9 @@ export function Budgets(p: BudgetProps) {
             >
               ←
             </Button>
-            {monthAndYear(p.summary.month)}
+            <span className="min-w-32 text-center font-medium" role="status">
+              {p.month ? monthAndYear(p.month) : ""}
+            </span>
             <Button
               size="sm"
               aria-label="Next month"
@@ -86,31 +134,52 @@ export function Budgets(p: BudgetProps) {
           </div>
         }
       />
-      <Content
-        {...p}
-        loading={
-          <div className={stack}>
-            <FreeToSpendSkeleton />
-            {[1, 2, 3].map((i) => (
-              <BudgetBarSkeleton key={i} />
-            ))}
-          </div>
-        }
-        empty="Give your spending a plan"
-        action={
-          <Button variant="primary" onClick={() => begin(true)}>
-            Review suggested budgets
-          </Button>
-        }
-      >
+      <Content {...p} loading={<Loading />} empty="Give your spending a plan">
         <div className="grid items-start gap-8 lg:grid-cols-[2fr_3fr]">
-          <div className={stack}>
-            {p.enabled ? (
-              <FreeToSpend {...p.summary} />
-            ) : (
+          <div className={`${stack} lg:sticky lg:top-8`}>
+            {first ? (
+              <Panel className="px-4 py-6 md:px-6">
+                <EmptyState
+                  title="Give your spending a plan"
+                  actions={
+                    offer ? (
+                      <Button variant="primary" onClick={() => begin(true)}>
+                        Review suggested budgets
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {offer
+                    ? "We can suggest amounts from your last months. Change any of them; nothing is set until you apply."
+                    : "Give a category a budget and we’ll pace it for you."}
+                </EmptyState>
+              </Panel>
+            ) : !p.enabled || !p.summary ? (
               <>
                 <Figure label="Spent this month" cents={p.actual} />
                 <Figure label="Monthly average" cents={p.average} />
+                <p className={meta}>
+                  {p.average === null ? (
+                    "There isn’t a full month of history to compare with yet."
+                  ) : (
+                    <>
+                      By this point in the month you’d usually have spent{" "}
+                      <MoneyAmount cents={p.averagePace} />. Bills aren’t
+                      counted here.
+                    </>
+                  )}
+                </p>
+              </>
+            ) : (
+              <>
+                <FreeToSpend {...p.summary} />
+                {/* Without bills, the sum above already says it. */}
+                {p.summary.billsCents !== 0 && (
+                  <p className={meta} data-total="">
+                    <MoneyAmount cents={p.totalCents} display="auto" /> spent in{" "}
+                    {monthName(p.month)}, bills included.
+                  </p>
+                )}
               </>
             )}
             <Switch
@@ -119,30 +188,84 @@ export function Budgets(p: BudgetProps) {
               checked={p.enabled}
               onChange={p.onEnable}
             />
-            <Button onClick={() => manage(p.groups[0]?.id ?? "")}>
+            <Button
+              onClick={() => manage(groups[0]?.id ?? p.catalog[0]?.id ?? "")}
+            >
               Organise groups & categories
             </Button>
           </div>
           <div className="grid min-w-0 gap-8">
-            {p.groups.map((g) => (
+            {p.enabled &&
+              (unbudgeted.length > 0 || p.uncategorisedCents !== 0) && (
+                <Section title="Without a budget">
+                  <Panel className={list}>
+                    {unbudgeted.map((item) => (
+                      <div
+                        key={item.category.id}
+                        data-unbudgeted={item.category.id}
+                        className="flex min-h-15 items-center gap-2.5 py-2"
+                      >
+                        <CategoryMark category={item.category} size="sm" />
+                        <span className="line-clamp-2 min-w-0 flex-1 font-medium break-words">
+                          {item.category.name}
+                        </span>
+                        <MoneyAmount
+                          cents={item.spentCents}
+                          className="font-semibold"
+                        />
+                        <Button
+                          size="sm"
+                          aria-label={`Set a budget for ${item.category.name}`}
+                          onClick={() => open(item.category.id)}
+                        >
+                          Set budget
+                        </Button>
+                      </div>
+                    ))}
+                    {p.uncategorisedCents !== 0 && (
+                      <div className="flex min-h-15 items-center gap-2.5 py-2">
+                        <CategoryMark category={null} size="sm" />
+                        <span className="min-w-0 flex-1 font-medium">
+                          Uncategorised
+                        </span>
+                        <MoneyAmount
+                          cents={p.uncategorisedCents}
+                          className="font-semibold"
+                        />
+                        <Link
+                          to="/transactions"
+                          className={buttonClass({ size: "sm" })}
+                        >
+                          Sort
+                        </Link>
+                      </div>
+                    )}
+                  </Panel>
+                </Section>
+              )}
+            {groups.map((g) => (
               <Section
                 key={g.id}
                 title={g.name}
                 aside={
-                  <>
-                    <MoneyAmount cents={g.spent} />
-                    {p.enabled && g.limit > 0 && (
+                  <span data-group={g.id}>
+                    <MoneyAmount
+                      cents={p.enabled ? g.budgetedSpent : g.spent}
+                      display="auto"
+                    />
+                    {p.enabled && (
                       <>
                         {" "}
-                        of <MoneyAmount cents={g.limit} />
+                        of <MoneyAmount cents={g.limit} display="auto" />
                       </>
                     )}
-                  </>
+                  </span>
                 }
                 action={
                   <Button
                     variant="quiet"
                     size="sm"
+                    aria-label={`Manage ${g.name}`}
                     onClick={() => manage(g.id)}
                   >
                     Manage
@@ -150,23 +273,30 @@ export function Budgets(p: BudgetProps) {
                 }
               >
                 <Panel className={list}>
-                  {g.items.map((item) => (
-                    <button
-                      disabled={!p.enabled}
-                      key={item.category.id}
-                      className="block w-full rounded-control py-4 text-left enabled:hover:bg-hover"
-                      onClick={() => open(item)}
-                    >
-                      {p.enabled ? (
-                        <BudgetBar {...item} />
-                      ) : (
-                        <span className={row}>
-                          {item.category.name}
-                          <MoneyAmount cents={item.spentCents} />
-                        </span>
-                      )}
-                    </button>
-                  ))}
+                  {g.items
+                    .filter((i) => shown(i, p.enabled))
+                    .map((item) => (
+                      <button
+                        type="button"
+                        disabled={!p.enabled}
+                        key={item.category.id}
+                        data-line={item.category.id}
+                        className="block w-full py-4 text-left enabled:cursor-pointer enabled:hover:bg-hover"
+                        onClick={() => open(item.category.id)}
+                      >
+                        {p.enabled ? (
+                          <BudgetBar {...item} />
+                        ) : (
+                          <span className="flex items-center gap-2.5">
+                            <CategoryMark category={item.category} size="sm" />
+                            <span className="min-w-0 flex-1 font-medium break-words">
+                              {item.category.name}
+                            </span>
+                            <MoneyAmount cents={item.spentCents} />
+                          </span>
+                        )}
+                      </button>
+                    ))}
                 </Panel>
               </Section>
             ))}
@@ -182,51 +312,29 @@ export function Budgets(p: BudgetProps) {
       >
         {organise !== undefined && (
           <Organise
-            groups={p.groups}
+            groups={p.catalog}
+            lines={lines}
             initial={organise}
-            apply={(c) => {
-              p.onManage(c);
+            apply={p.onManage}
+            close={() => manage(undefined)}
+            budget={(id) => {
               manage(undefined);
+              open(id);
             }}
           />
         )}
       </Drawer>
       <Drawer title="Suggested budgets" open={start} onOpenChange={begin}>
-        <div className={stack}>
-          {suggestions.map((i) => (
-            <MoneyField
-              key={i.category.id}
-              label={i.category.name}
-              defaultCents={
-                amounts[i.category.id] ??
-                i.suggestion ??
-                i.budgetCents ??
-                undefined
-              }
-              onCents={(n) => adjust({ ...amounts, [i.category.id]: n })}
-            />
-          ))}
-          <Button
-            variant="primary"
-            disabled={suggestions.some((i) => amounts[i.category.id] === null)}
-            onClick={() => {
-              p.onStart(
-                Object.fromEntries(
-                  suggestions.map((i) => [
-                    i.category.id,
-                    amounts[i.category.id] ??
-                      i.suggestion ??
-                      i.budgetCents ??
-                      0,
-                  ]),
-                ),
-              );
+        {start && (
+          <Suggest
+            month={p.month}
+            suggestions={p.suggestions}
+            apply={(amounts) => {
+              p.onStart(amounts);
               begin(false);
             }}
-          >
-            Apply budgets
-          </Button>
-        </div>
+          />
+        )}
       </Drawer>
       <Drawer
         title={line?.category.name ?? "Edit budget"}
@@ -237,9 +345,10 @@ export function Budgets(p: BudgetProps) {
       >
         {line && (
           <Edit
+            month={p.month}
             line={line}
-            save={(...args) => {
-              p.onSave(...args);
+            save={(s) => {
+              p.onSave(s);
               open(undefined);
             }}
           />
@@ -248,47 +357,214 @@ export function Budgets(p: BudgetProps) {
     </>
   );
 }
-function Edit({ line, save }: { line: Line; save: BudgetProps["onSave"] }) {
-  const [amount, set] = useState<number | null>(
-    line.budgetCents ?? line.suggestion ?? null,
+
+function Loading() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      className="grid items-start gap-8 lg:grid-cols-[2fr_3fr]"
+    >
+      <div className={stack}>
+        <FreeToSpendSkeleton />
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-11" />
+        <Skeleton className="h-11" />
+      </div>
+      <div className="grid gap-8">
+        {[1, 2].map((group) => (
+          <div key={group} className="grid gap-3">
+            <Skeleton className="h-6 w-40" />
+            <Panel className={list}>
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="py-4">
+                  <BudgetBarSkeleton />
+                </div>
+              ))}
+            </Panel>
+          </div>
+        ))}
+      </div>
+    </div>
   );
-  const [scope, choose] = useState("This month only");
+}
+
+function Suggest({
+  month,
+  suggestions,
+  apply,
+}: {
+  month: string;
+  suggestions: Suggestion[];
+  apply: (amounts: Record<string, number>) => void;
+}) {
+  const [amounts, adjust] = useState<Record<string, number | null>>({});
+  const of = (s: Suggestion) =>
+    amounts[s.category.id] === undefined ? s.cents : amounts[s.category.id];
+  return (
+    <div className={stack}>
+      <p className={meta}>
+        Averages of your recent months. Each becomes the monthly amount from{" "}
+        {monthName(month)} on.
+      </p>
+      {suggestions.map((s) => (
+        <MoneyField
+          key={s.category.id}
+          label={s.category.name}
+          defaultCents={s.cents}
+          onCents={(n) => adjust((all) => ({ ...all, [s.category.id]: n }))}
+        />
+      ))}
+      <Button
+        variant="primary"
+        disabled={suggestions.some((s) => of(s) === null)}
+        onClick={() =>
+          apply(
+            Object.fromEntries(
+              suggestions.map((s) => [s.category.id, of(s) ?? 0]),
+            ),
+          )
+        }
+      >
+        Apply budgets
+      </Button>
+    </div>
+  );
+}
+
+function Edit({
+  month,
+  line,
+  save,
+}: {
+  month: string;
+  line: Line;
+  save: (s: Save) => void;
+}) {
+  const [amount, set] = useState<number | null>(
+    line.budgeted ? line.budgetCents : null,
+  );
+  const [scope, choose] = useState<"this-month" | "from-now-on">("this-month");
   const [carry, toggle] = useState(line.carry);
   const [reset, clear] = useState(false);
+  const changed =
+    amount !== null &&
+    (!line.budgeted || amount !== line.budgetCents || scope === "from-now-on");
+  const rollover =
+    carry !== line.carry
+      ? carry
+        ? ("on" as const)
+        : ("off" as const)
+      : reset
+        ? ("reset" as const)
+        : undefined;
+  const following = monthName(addMonths(month, 1));
+  const before = monthName(addMonths(month, -1));
   return (
     <div className={stack}>
       <MoneyField
         label="Monthly budget"
-        defaultCents={amount ?? undefined}
+        defaultCents={line.budgeted ? line.budgetCents : undefined}
         onCents={set}
       />
-      <Select
-        label="Apply to"
-        value={scope}
-        options={["This month only", "From now on"].map((value) => ({
-          value,
-          label: value,
-        }))}
-        onChange={choose}
-      />
-      <p className={meta}>
-        {scope === "This month only"
-          ? "Next month keeps its existing amount."
-          : "This becomes the new monthly amount."}
-      </p>
-      <Switch label="Roll over what’s left" checked={carry} onChange={toggle} />
-      <div className={row}>
-        From last month{" "}
-        <MoneyAmount cents={reset ? 0 : (line.rolloverCents ?? 0)} />
-        <Button size="sm" onClick={() => clear(!reset)}>
-          {reset ? "Undo reset" : "Reset"}
-        </Button>
+      <div className="grid gap-2">
+        <SegmentedControl
+          label="Apply to"
+          value={scope}
+          onChange={choose}
+          options={[
+            { value: "this-month", label: "This month only" },
+            { value: "from-now-on", label: "From now on" },
+          ]}
+        />
+        <p className={meta} data-scope-hint="">
+          {scope === "this-month" ? (
+            <>
+              Only {monthName(month)} changes. {following}{" "}
+              {line.nextMonthCents === null ? (
+                "has no budget."
+              ) : (
+                <>
+                  stays at <MoneyAmount cents={line.nextMonthCents} />.
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {line.source === "this-month" ? (
+                <>
+                  {monthName(month)} keeps its own{" "}
+                  <MoneyAmount cents={line.budgetCents} />. The new amount
+                  starts in {following}.
+                </>
+              ) : (
+                `${monthName(month)} and every month after use this amount.`
+              )}
+              {line.nextChangeMonth &&
+                ` From ${monthAndYear(line.nextChangeMonth)}, the amount already set for then applies.`}
+            </>
+          )}
+        </p>
       </div>
+      <Switch
+        label="Roll over what’s left"
+        hint="Unspent money moves to next month. So does overspending."
+        checked={carry}
+        onChange={(v) => {
+          toggle(v);
+          clear(false);
+        }}
+      />
+      <dl
+        aria-label="Where this month’s amount comes from"
+        className="grid gap-1.5 border-y border-line py-3 text-small"
+      >
+        <div className={row}>
+          <dt>
+            {line.source === "this-month"
+              ? `Set for ${monthName(month)} only`
+              : "Monthly budget"}
+          </dt>
+          <dd>
+            <MoneyAmount cents={line.budgetCents} />
+          </dd>
+        </div>
+        {line.carry && (
+          <div className={row}>
+            <dt>Rolled over from {before}</dt>
+            <dd>
+              <MoneyAmount cents={line.rolloverCents} kind="delta" />
+            </dd>
+          </div>
+        )}
+        <div className={`${row} font-semibold`}>
+          <dt>Available in {monthName(month)}</dt>
+          <dd>
+            <MoneyAmount cents={line.effectiveCents} />
+          </dd>
+        </div>
+      </dl>
+      {line.carry && carry && line.rolloverCents !== 0 && (
+        <div className={row}>
+          <span className={meta}>
+            {reset
+              ? "Saving drops what was carried over."
+              : "Start again without the carried amount?"}
+          </span>
+          <Button size="sm" onClick={() => clear(!reset)}>
+            {reset ? "Keep it" : "Reset rollover"}
+          </Button>
+        </div>
+      )}
       <Button
         variant="primary"
-        disabled={amount === null}
+        disabled={!changed && !rollover}
         onClick={() =>
-          amount !== null && save(line.category.id, amount, scope, carry, reset)
+          save({
+            id: line.category.id,
+            ...(changed ? { amountCents: amount, scope } : {}),
+            rollover,
+          })
         }
       >
         Save budget

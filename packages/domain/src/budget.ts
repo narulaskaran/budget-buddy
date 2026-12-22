@@ -92,6 +92,8 @@ export interface MonthSummary {
   /** D of N: today's day in the current month, N for past months, 0 for future ones. */
   day: number;
   daysInMonth: number;
+  /** Days still to spend in, today included; 0 once the month is over. */
+  daysLeft: number;
   mode: "budget" | "no-budget";
   netSpendCents: number;
   /** S: non-recurring net spend. */
@@ -102,6 +104,8 @@ export interface MonthSummary {
   recurringPaidCents: number;
   /** Rr: still expected, less expected credits. */
   recurringExpectedCents: number;
+  /** Rp + Rr: with S, what comes out of B to leave what is free. */
+  billsCents: number;
   /** B. Null in no-budget mode, as are the next two. */
   budgetCents: number | null;
   freeToSpendCents: number | null;
@@ -125,6 +129,12 @@ export interface MonthSummary {
  */
 export const paced = (cents: number, day: number, days: number): number =>
   Number((BigInt(Math.max(0, cents)) * BigInt(day)) / BigInt(days));
+
+export const daysLeft = (month: string, asOf: string): number => {
+  const current = monthOf(asOf);
+  if (month < current) return 0;
+  return daysInMonth(month) - (month === current ? dayOfMonth(asOf) - 1 : 0);
+};
 
 export function monthSummary(
   facts: Facts,
@@ -222,6 +232,7 @@ export function monthSummary(
     month,
     day,
     daysInMonth: days,
+    daysLeft: daysLeft(month, asOf),
     mode,
     netSpendCents: net,
     nonRecurringSpendCents: nonRecurring,
@@ -230,6 +241,7 @@ export function monthSummary(
     ),
     recurringPaidCents: recurringPaid,
     recurringExpectedCents: recurringExpected,
+    billsCents: total([recurringPaid, recurringExpected]),
     budgetCents: budget,
     freeToSpendCents:
       budget === null

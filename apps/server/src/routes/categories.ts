@@ -6,12 +6,15 @@ import {
   listCategoryGroups,
 } from "@budget-buddy/db/categories";
 import {
+  categoryUsage,
   createCategory,
   createGroup,
   deleteCategory,
   deleteGroup,
   mergeCategories,
   mergeGroups,
+  reorderCategories,
+  reorderGroups,
   updateCategory,
   updateGroup,
 } from "@budget-buddy/db/catalog";
@@ -29,6 +32,8 @@ const CategorySchema = z
     position: z.number().int(),
     excluded: z.boolean(),
     rolloverStartMonth: z.string().nullable(),
+    /** Set on writes, for Undo. */
+    batch: z.string().nullable().optional(),
   })
   .openapi("Category");
 
@@ -41,8 +46,15 @@ const CategoryGroupSchema = z
     position: z.number().int(),
     excluded: z.boolean(),
     categories: z.array(CategorySchema),
+    batch: z.string().nullable().optional(),
   })
   .openapi("CategoryGroup");
+
+const Deleted = z.object({
+  id: z.string(),
+  deleted: z.boolean(),
+  batch: z.string().nullable().optional(),
+});
 
 const IdParam = z.object({ id: z.string().min(1) });
 
@@ -152,7 +164,7 @@ const deleteGroupRoute = createRoute({
       description: "Deleted group",
       content: {
         "application/json": {
-          schema: z.object({ id: z.string(), deleted: z.boolean() }),
+          schema: Deleted,
         },
       },
     },
@@ -229,10 +241,7 @@ const deleteCategoryRoute = createRoute({
       description: "Deleted category",
       content: {
         "application/json": {
-          schema: z.union([
-            CategorySchema,
-            z.object({ id: z.string(), deleted: z.boolean() }),
-          ]),
+          schema: z.union([CategorySchema, Deleted]),
         },
       },
     },
@@ -267,6 +276,70 @@ const getGroupRoute = createRoute({
   },
 });
 
+const Ids = z.array(z.string().min(1));
+const Reordered = {
+  200: {
+    description: "New order",
+    content: {
+      "application/json": {
+        schema: z.object({ batch: z.string().nullable() }),
+      },
+    },
+  },
+  400: error,
+  404: missing,
+};
+
+const reorderGroupsRoute = createRoute({
+  method: "put",
+  path: "/api/v1/category-groups/order",
+  request: {
+    body: {
+      content: { "application/json": { schema: z.object({ ids: Ids }) } },
+    },
+  },
+  responses: Reordered,
+});
+
+const reorderCategoriesRoute = createRoute({
+  method: "put",
+  path: "/api/v1/category-groups/{id}/order",
+  request: {
+    params: IdParam,
+    body: {
+      content: { "application/json": { schema: z.object({ ids: Ids }) } },
+    },
+  },
+  responses: Reordered,
+});
+
+const usageRoute = createRoute({
+  method: "get",
+  path: "/api/v1/categories/{id}/usage",
+  request: {
+    params: IdParam,
+    query: z.object({ intoId: z.string().min(1).optional() }),
+  },
+  responses: {
+    200: {
+      description: "What merging or deleting would move",
+      content: {
+        "application/json": {
+          schema: z.object({
+            inUse: z.boolean(),
+            transactions: z.number().int(),
+            recurrings: z.number().int(),
+            rules: z.number().int(),
+            restartsRollover: z.boolean(),
+          }),
+        },
+      },
+    },
+    400: error,
+    404: missing,
+  },
+});
+
 export function registerCategories(
   app: OpenAPIHono<{ Bindings: HttpBindings }>,
   deps: AppDeps,
@@ -283,6 +356,37 @@ export function registerCategories(
       200,
     );
   });
+  app.openapi(reorderGroupsRoute, (c) =>
+    c.json(
+      fromCatalog(() => reorderGroups(deps.db, c.req.valid("json").ids)),
+      200,
+    ),
+  );
+  app.openapi(reorderCategoriesRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        reorderCategories(
+          deps.db,
+          c.req.valid("param").id,
+          c.req.valid("json").ids,
+        ),
+      ),
+      200,
+    ),
+  );
+  app.openapi(usageRoute, (c) =>
+    c.json(
+      fromCatalog(() =>
+        categoryUsage(
+          deps.db,
+          c.req.valid("param").id,
+          c.req.valid("query").intoId,
+          deps.today(),
+        ),
+      ),
+      200,
+    ),
+  );
   app.openapi(getGroupRoute, (c) => {
     const { id } = c.req.valid("param");
     const group = getCategoryGroup(deps.db, id);
