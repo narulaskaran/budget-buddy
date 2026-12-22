@@ -341,9 +341,12 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
   OR (o.entity='transaction_splits' AND o.row_id IN (SELECT id FROM transaction_splits WHERE transaction_id<>@id))
  )) AS shared
  FROM audit_log a JOIN audit_batches b ON b.id=a.batch_id
- WHERE (a.entity='transactions' AND a.row_id=@id)
+ -- Who set a value is logged beside it, for Undo; only the values are news.
+ WHERE a.field NOT IN (SELECT value FROM json_each('["category_source","merchant_source","notes_source","excluded_source","reviewed_source","tag_source"]'))
+ AND a.before IS NOT a.after
+ AND ((a.entity='transactions' AND a.row_id=@id)
  OR (a.entity='transaction_splits' AND a.row_id IN (SELECT id FROM transaction_splits WHERE transaction_id=@id))
- OR (a.entity='transaction_tags' AND a.row_id IN (SELECT id FROM transaction_tags WHERE transaction_id=@id))
+ OR (a.entity='transaction_tags' AND a.row_id IN (SELECT id FROM transaction_tags WHERE transaction_id=@id)))
  ORDER BY a.rowid`,
       )
       .all({ id }) as (Omit<TransactionDetail["history"][number], "shared"> & {
