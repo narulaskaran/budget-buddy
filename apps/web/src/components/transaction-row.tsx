@@ -49,6 +49,9 @@ function tags(txn: Txn): ReactNode[] {
         Recurring
       </Tag>
     ),
+    txn.spreadMonths ? (
+      <Tag key="spread">Spread · {txn.spreadMonths} mo</Tag>
+    ) : null,
     txn.splits && (
       <Tag key="split" icon={<SplitIcon {...tagIcon} />}>
         Split {txn.splits.length} ways

@@ -21,6 +21,7 @@ export function TransactionList({
   txns,
   today,
   selectedId,
+  action,
   onSelect,
   headingLevel = 2,
   empty = null,
@@ -28,6 +29,7 @@ export function TransactionList({
   txns: Txn[];
   today: string;
   selectedId?: string;
+  action?: (txn: Txn) => ReactNode;
   onSelect?: (txn: Txn) => void;
   headingLevel?: 2 | 3;
   /** Shown in place of the list when there is nothing in it. */
@@ -61,6 +63,7 @@ export function TransactionList({
                     txn={txn}
                     onSelect={onSelect}
                     selected={txn.id === selectedId}
+                    action={action?.(txn)}
                   />
                 </li>
               ))}
