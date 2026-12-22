@@ -52,6 +52,10 @@ const enums: Record<string, string[]> = {
     "default",
   ],
   actor: ["user", "rule", "agent", "sync"],
+  notes_source: ["user", "rule", "agent", "none"],
+  excluded_source: ["user", "rule", "agent", "none"],
+  reviewed_source: ["user", "rule", "agent", "none"],
+  tag_source: ["user", "rule", "agent", "removed"],
   scope: ["read", "suggest", "write"],
 };
 const flag = (name: string) =>
@@ -388,6 +392,12 @@ export const transactions = sqliteTable(
     flags: text(),
     // Results of typing, written only by typing.ts.
     typeReason: text("type_reason"),
+    // Who set the note and the two flags, so rules never undo a choice.
+    notesSource: text("notes_source").notNull().default("none"),
+    excludedSource: text("excluded_source").notNull().default("none"),
+    reviewedSource: text("reviewed_source").notNull().default("none"),
+    // The bank's merchant name, kept when another name replaces it.
+    bankMerchant: text("bank_merchant"),
     inheritsCategory: flag("inherits_category"),
     inheritedCategoryId: text("inherited_category_id"),
     inheritedExcluded: flag("inherited_excluded"),
@@ -469,12 +479,16 @@ export const transactionTags = sqliteTable(
     ...sync(),
     transactionId: tx().notNull(),
     tagId: ref("tag_id", () => tags.id).notNull(),
+    tagSource: text("tag_source").notNull().default("user"),
   },
   (t) => [
     ...constraints(t),
     uniqueIndex("tagged")
       .on(t.transactionId, t.tagId)
       .where(sql`deleted_at is null`),
+    index("tag_removed")
+      .on(t.transactionId)
+      .where(sql`tag_source='removed'`),
   ],
 );
 export const recurrings = table("recurrings", {
@@ -517,6 +531,8 @@ export const rules = table("rules", {
   conditions: text().notNull(),
   actions: text().notNull(),
   stop: flag("stop"),
+  enabled: integer({ mode: "boolean" }).notNull().default(true),
+  offReason: text("off_reason"),
 });
 export const suggestions = table("ai_suggestions", {
   ...sync(),

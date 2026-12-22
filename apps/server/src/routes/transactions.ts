@@ -97,8 +97,8 @@ const PatchBody = z
     notes: z.string().nullable().optional(),
     tags: z.array(z.string()).optional(),
     type: z.enum(["regular", "income", "transfer"]).nullable().optional(),
-    excluded: z.boolean().optional(),
-    reviewed: z.boolean().optional(),
+    excluded: z.boolean().nullable().optional(),
+    reviewed: z.boolean().nullable().optional(),
     spreadMonths: z
       .union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)])
       .optional(),

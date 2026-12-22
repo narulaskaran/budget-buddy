@@ -3,6 +3,7 @@
 import { randomUUIDv7 } from "node:crypto";
 import { splitError, type Split } from "@budget-buddy/domain";
 import { edit, undo, type Actor } from "./audit.ts";
+import { ruleChanges, type Cleared } from "./rules.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
@@ -354,8 +355,9 @@ export type TransactionPatch = {
   notes?: string | null;
   tags?: string[];
   type?: "regular" | "income" | "transfer" | null;
-  excluded?: boolean;
-  reviewed?: boolean;
+  /** Null withdraws the choice, leaving it to the rules. */
+  excluded?: boolean | null;
+  reviewed?: boolean | null;
   spreadMonths?: 1 | 3 | 6 | 12;
 };
 
@@ -371,7 +373,7 @@ export function patchTransaction(
   const current = loadTx(db, id);
   const changes = changesFor(db, current, patch);
   if (!changes.length) return { id, batch: null };
-  const batch = edit(db, actor, changes);
+  const batch = edit(db, actor, changes, restored(db, [id], patch));
   return { id, batch };
 }
 
@@ -403,7 +405,7 @@ export function applyBulk(
       );
     const changes = ids.flatMap((id) => changesFor(db, loadTx(db, id), patch));
     if (!changes.length) return { count: ids.length, batch: null };
-    const batch = edit(db, actor, changes);
+    const batch = edit(db, actor, changes, restored(db, ids, patch));
     return { count: ids.length, batch };
   });
 }
@@ -480,6 +482,7 @@ type TxRow = {
   categoryId: string | null;
   categorySource: string;
   merchantSource: string;
+  bankMerchant: string | null;
   userType: string | null;
   excluded: number;
   reviewed: number;
@@ -493,7 +496,8 @@ function loadTx(db: Db, id: string): TxRow {
     .prepare(
       `SELECT id, amount_cents AS amountCents, merchant, description, notes,
  category_id AS categoryId, category_source AS categorySource,
- merchant_source AS merchantSource, user_type AS userType, excluded, reviewed,
+ merchant_source AS merchantSource, bank_merchant AS bankMerchant,
+ user_type AS userType, excluded, reviewed,
  spread_months AS spreadMonths, plaid_primary AS plaidPrimary,
  plaid_detailed AS plaidDetailed
  FROM transactions t WHERE t.id=? AND ${VISIBLE}`,
@@ -526,7 +530,12 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
   }
   if ("merchant" in patch) {
     if (patch.merchant === null) {
-      set("merchant", current.description || current.merchant);
+      set(
+        "merchant",
+        current.merchantSource === "provider"
+          ? current.merchant
+          : (current.bankMerchant ?? (current.description || current.merchant)),
+      );
       set("merchant_source", "provider");
     } else if (patch.merchant !== undefined) {
       const name = patch.merchant.trim();
@@ -545,8 +554,12 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
       set("user_type", patch.type);
     }
   }
-  if (patch.excluded !== undefined) set("excluded", patch.excluded ? 1 : 0);
-  if (patch.reviewed !== undefined) set("reviewed", patch.reviewed ? 1 : 0);
+  for (const field of ["excluded", "reviewed"] as const) {
+    const value = patch[field];
+    if (value === undefined) continue;
+    set(field, value ? 1 : 0);
+    if (value === null) set(field + "_source", "none");
+  }
   if (patch.spreadMonths !== undefined) {
     if (![1, 3, 6, 12].includes(patch.spreadMonths))
       throw new TransactionError(
@@ -583,6 +596,23 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
         });
   }
   return changes;
+}
+
+/** Once a choice is cleared, the rules' result for it comes back. */
+function restored(db: Db, ids: string[], patch: TransactionPatch) {
+  const names = {
+    categoryId: "category",
+    merchant: "merchant",
+    notes: "notes",
+    type: "type",
+    excluded: "excluded",
+    reviewed: "reviewed",
+  } as const;
+  const cleared: Cleared[] = [];
+  for (const [key, name] of Object.entries(names))
+    if (patch[key as keyof typeof names] === null) cleared.push(name);
+  if (!cleared.length) return undefined;
+  return () => ruleChanges(db, ids, cleared);
 }
 
 function resolveIds(

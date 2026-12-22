@@ -212,6 +212,67 @@ export type RecurringOccurrence = {
   credit: boolean;
 };
 
+export type Rule = {
+  id: string;
+  name: string;
+  priority: number;
+  conditions: RuleConditions;
+  actions: RuleActions;
+  stop: boolean;
+  enabled: boolean;
+  offReason: string | null;
+};
+
+export type RuleConditions = unknown;
+
+export type RuleCondition = {
+  field:
+    | "description"
+    | "merchant"
+    | "amount"
+    | "direction"
+    | "account"
+    | "type"
+    | "note";
+  op: "eq" | "contains" | "startsWith" | "matches" | "between";
+  value: unknown;
+  not?: boolean;
+};
+
+export type RuleActions = {
+  categoryId?: string;
+  type?: "regular" | "income" | "transfer";
+  merchant?: string;
+  tags?: string[];
+  note?: string;
+  excluded?: boolean;
+  reviewed?: boolean;
+};
+
+export type RulePreview = {
+  count: number;
+  protectedCount: number;
+  sample: {
+    id: string;
+    date: string;
+    amountCents: number;
+    description: string;
+    before: RuleValues;
+    after: RuleValues;
+  }[];
+  token: string;
+};
+
+export type RuleValues = {
+  merchant: string;
+  categoryId: string | null;
+  type: string | null;
+  note: string | null;
+  excluded: boolean;
+  reviewed: boolean;
+  tagIds: string[];
+};
+
 export type Status = {
   version: string;
   dataMode: string;
@@ -2160,6 +2221,307 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/rules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: { cursor?: string; limit?: number };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { items: Rule[]; nextCursor: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            name: string;
+            conditions: RuleConditions;
+            actions: RuleActions;
+            stop?: boolean;
+            enabled?: boolean;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string; batch: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/rules/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Rule;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string; batch: string };
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            name?: string;
+            conditions?: RuleConditions;
+            actions?: RuleActions;
+            stop?: boolean;
+            enabled?: boolean;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string; batch: string | null };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/api/v1/rules/order": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { ids: string[] } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { batch: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/rules/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            rule?: {
+              name?: string;
+              conditions: RuleConditions;
+              actions: RuleActions;
+              stop?: boolean;
+              enabled?: boolean;
+              id?: string;
+            };
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": RulePreview;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/rules/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: { content: { "application/json": { token: string } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { count: number; batch: string | null };
+          };
+        };
+        409: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/status": {
     parameters: {
       query?: never;
@@ -2542,8 +2904,8 @@ export interface paths {
             notes?: string | null;
             tags?: string[];
             type?: "regular" | "income" | "transfer" | null | null;
-            excluded?: boolean;
-            reviewed?: boolean;
+            excluded?: boolean | null;
+            reviewed?: boolean | null;
             spreadMonths?: unknown;
             ids?: string[];
             filters?: unknown | null;
@@ -2628,8 +2990,8 @@ export interface paths {
             notes?: string | null;
             tags?: string[];
             type?: "regular" | "income" | "transfer" | null | null;
-            excluded?: boolean;
-            reviewed?: boolean;
+            excluded?: boolean | null;
+            reviewed?: boolean | null;
             spreadMonths?: unknown;
           };
         };

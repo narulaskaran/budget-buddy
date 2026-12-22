@@ -35,6 +35,26 @@ const derived = new Set([
   "transactions.pair_candidate",
   "transfer_pairs.derived",
 ]);
+// A large batch runs the same few statements many thousands of times. Preparing
+// each one afresh holds gigabytes until the loop ends.
+const statements = new WeakMap<Db, Map<string, ReturnType<Db["prepare"]>>>();
+function cached(db: Db, sql: string) {
+  let known = statements.get(db);
+  if (!known) statements.set(db, (known = new Map()));
+  let statement = known.get(sql);
+  if (!statement) known.set(sql, (statement = db.prepare(sql)));
+  return statement;
+}
+/**
+ * Keeps the bank's merchant name. Call it before writing another name or source
+ * over a row the bank still names.
+ */
+export function keepBankMerchant(db: Db, id: string) {
+  cached(
+    db,
+    "UPDATE transactions SET bank_merchant=merchant WHERE id=? AND merchant_source='provider'",
+  ).run(id);
+}
 function read(db: Db, { entity, rowId, field }: Omit<Change, "value">) {
   if (
     derived.has(entity + "." + field) ||
@@ -45,8 +65,7 @@ function read(db: Db, { entity, rowId, field }: Omit<Change, "value">) {
     ["id", "sync_seq"].includes(field)
   )
     throw Error("Unknown audit field");
-  const value = db
-    .prepare(`SELECT "${field}" FROM "${entity}" WHERE id=?`)
+  const value = cached(db, `SELECT "${field}" FROM "${entity}" WHERE id=?`)
     .pluck()
     .get(rowId);
 
@@ -54,13 +73,13 @@ function read(db: Db, { entity, rowId, field }: Omit<Change, "value">) {
 }
 import { replaceSplits, splitState } from "./split-store.ts";
 import type { Split } from "@budget-buddy/domain";
-type Creation = {
+export type Creation = {
   entity: string;
   rowId: string;
   create: Record<string, Change["value"]>;
 };
 type Parts = { entity: "transactions"; rowId: string; parts: Split[] };
-type Mutation = Change | Creation | Parts;
+export type Mutation = Change | Creation | Parts;
 // A stored value and who set it are one fact. Undo keeps or reverts both.
 const paired: Record<string, Record<string, string>> = {
   transactions: {
@@ -68,7 +87,14 @@ const paired: Record<string, Record<string, string>> = {
     category_source: "category_id",
     merchant: "merchant_source",
     merchant_source: "merchant",
+    notes: "notes_source",
+    notes_source: "notes",
+    excluded: "excluded_source",
+    excluded_source: "excluded",
+    reviewed: "reviewed_source",
+    reviewed_source: "reviewed",
   },
+  transaction_tags: { deleted_at: "tag_source", tag_source: "deleted_at" },
 };
 function pairOf(entity: string, field: string) {
   return paired[entity]?.[field];
@@ -91,11 +117,75 @@ const creatable = new Set([
   "recurrings",
   "recurring_occurrences",
 ]);
-export function edit(db: Db, who: Actor, changes: Mutation[]) {
-  return apply(db, who, changes);
+/** Columns that say who set a transaction's value, filled in by `edit`. */
+const SOURCED = new Map([
+  ["notes", "notes_source"],
+  ["excluded", "excluded_source"],
+  ["reviewed", "reviewed_source"],
+]);
+const SOURCE_OF = new Map(
+  [...SOURCED]
+    .map(([value, source]) => [source, value] as const)
+    .concat([["tag_source", "deleted_at"]]),
+);
+/**
+ * Adds, to each change, who made it, so that rules can tell a choice from a
+ * value nobody picked. Clearing a note is withdrawing the choice. A caller that
+ * names the source itself is left alone.
+ */
+function withSources(who: Actor, changes: Mutation[]): Mutation[] {
+  if (who.actor === "sync") return changes;
+  const named = new Set(
+    changes.flatMap((c) => ("field" in c ? [c.rowId + c.field] : [])),
+  );
+  return changes.flatMap((change): Mutation[] => {
+    if ("create" in change)
+      return change.entity === "transaction_tags" && who.actor !== "user"
+        ? [
+            {
+              ...change,
+              create: { tag_source: who.actor, ...change.create },
+            },
+          ]
+        : [change];
+    if (!("field" in change)) return [change];
+    const { entity, rowId, field, value } = change;
+    let source: string | undefined;
+    let by: string = who.actor;
+    if (entity === "transactions") {
+      source = SOURCED.get(field);
+      if (field === "notes" && value === null) by = "none";
+    } else if (entity === "transaction_tags" && field === "deleted_at") {
+      // A tag a person took off stays off.
+      if (value !== null && who.actor !== "rule") {
+        source = "tag_source";
+        by = "removed";
+      }
+    }
+    if (!source || named.has(rowId + source)) return [change];
+    return [change, { entity, rowId, field: source, value: by }];
+  });
+}
+/**
+ * `then` runs after the changes and adds more to the same batch, so that one
+ * undo takes back both. What it returns says for itself who set each value.
+ */
+export function edit(
+  db: Db,
+  who: Actor,
+  changes: Mutation[],
+  then?: () => Mutation[],
+) {
+  return apply(db, who, withSources(who, changes), undefined, then);
 }
 type Skip = { entity: string; rowId: string; field: string; reason: string };
-function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
+function apply(
+  db: Db,
+  who: Actor,
+  changes: Mutation[],
+  skipped?: Skip[],
+  then?: () => Mutation[],
+) {
   return write(db, () => {
     const batch = randomUUIDv7();
     db.prepare(
@@ -105,6 +195,7 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
       "INSERT INTO audit_log(batch_id,actor,entity,row_id,field,before,after) VALUES(?,?,?,?,?,?,?)",
     );
     const creations: Creation[] = [];
+    const bankNameKept = new Set<string>();
     function applyOne(change: Mutation) {
       const { entity, rowId } = change;
       function record(field: string, before: unknown, after: unknown) {
@@ -131,12 +222,13 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
         )
           throw Error("Unknown creation field");
         const names = ["id", ...fields];
-        db.prepare(
+        cached(
+          db,
           `INSERT INTO "${entity}" (${names.map((n) => '"' + n + '"')}) VALUES(${names.map(() => "?")})`,
-        ).run(rowId, ...Object.values(change.create));
-        const row = db
-          .prepare(`SELECT * FROM "${entity}" WHERE id=?`)
-          .get(rowId) as Record<string, unknown>;
+        ).run([rowId, ...Object.values(change.create)]);
+        const row = cached(db, `SELECT * FROM "${entity}" WHERE id=?`).get(
+          rowId,
+        ) as Record<string, unknown>;
         for (const field of fields) record(field, null, row[field]);
         creations.push(change);
       } else if ("parts" in change) {
@@ -156,9 +248,16 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
           ? read(db, { entity, rowId, field: mate })
           : undefined;
         if (before === change.value) return;
-        db.prepare(`UPDATE "${entity}" SET "${change.field}"=? WHERE id=?`).run(
-          change.value,
-          rowId,
+        if (
+          entity === "transactions" &&
+          ["merchant", "merchant_source"].includes(change.field) &&
+          !bankNameKept.has(rowId)
+        ) {
+          keepBankMerchant(db, rowId);
+          bankNameKept.add(rowId);
+        }
+        cached(db, `UPDATE "${entity}" SET "${change.field}"=? WHERE id=?`).run(
+          [change.value, rowId],
         );
         record(change.field, before, read(db, change));
         if (mate) {
@@ -177,15 +276,30 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
         }
       }
     }
-    for (const change of changes) {
+    for (let i = 0; i < changes.length; i++) {
+      const change = changes[i]!;
       if (!skipped) {
         applyOne(change);
         continue;
       }
-      // Undo gets a savepoint per field or complete split set. Only conflicts
+      // A value and who set it are next to each other, and go or stay together.
+      const together = [change];
+      const next = changes[i + 1];
+      if (
+        next &&
+        "field" in change &&
+        "field" in next &&
+        next.entity === change.entity &&
+        next.rowId === change.rowId &&
+        pairOf(change.entity, change.field) === next.field
+      ) {
+        together.push(next);
+        i++;
+      }
+      // Undo gets a savepoint per such group or complete split set. Only conflicts
       // with existing data may be skipped. Storage failures abort the batch.
       try {
-        write(db, () => applyOne(change));
+        write(db, () => together.forEach(applyOne));
       } catch (error) {
         if (!(
           error instanceof Error &&
@@ -193,18 +307,19 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
           String(error.code).startsWith("SQLITE_CONSTRAINT_")
         ))
           throw error;
-        skipped.push({
-          entity: change.entity,
-          rowId: change.rowId,
-          field: "field" in change ? change.field : "$splits",
-          reason: "conflict with current data",
-        });
+        for (const { entity, rowId, ...rest } of together)
+          skipped.push({
+            entity,
+            rowId,
+            field: "field" in rest ? rest.field : "$splits",
+            reason: "conflict with current data",
+          });
       }
     }
+    for (const change of then?.() ?? []) applyOne(change);
     // Capture each creation after all edits in this batch, in creation order.
     for (const { entity, rowId } of creations) {
-      const seq = db
-        .prepare(`SELECT sync_seq FROM "${entity}" WHERE id=?`)
+      const seq = cached(db, `SELECT sync_seq FROM "${entity}" WHERE id=?`)
         .pluck()
         .get(rowId);
       log.run(
@@ -263,6 +378,11 @@ export function undo(
     );
     const skipped: Skip[] = [];
     const changes: Mutation[] = [];
+    const newest = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const key = JSON.stringify([row.entity, row.rowId, row.field]);
+      if (!newest.has(key)) newest.set(key, row);
+    }
     const removingLinks = new Set<string>();
     const removedBills = new Set<string>();
     const seen = new Map<string, Mutation | null>();
@@ -291,8 +411,7 @@ export function undo(
       let change: Mutation;
       if (field === "$created") {
         if (!creatable.has(entity)) throw Error("Unknown creation");
-        const seq = db
-          .prepare(`SELECT sync_seq FROM "${entity}" WHERE id=?`)
+        const seq = cached(db, `SELECT sync_seq FROM "${entity}" WHERE id=?`)
           .pluck()
           .get(rowId);
         // Detection keeps writing to bills; only a later edit is in the way.
@@ -351,7 +470,14 @@ export function undo(
         change = { entity: "transactions", rowId, parts };
       } else {
         const current = read(db, row);
-        if (JSON.stringify(current) !== row.after) {
+        // A value and who set it go back together or not at all.
+        const other = mate
+          ? newest.get(JSON.stringify([entity, rowId, mate]))
+          : undefined;
+        if (
+          JSON.stringify(current) !== row.after ||
+          (other && JSON.stringify(read(db, other)) !== other.after)
+        ) {
           skip(current === undefined ? "missing row" : "current value changed");
           continue;
         }
@@ -362,12 +488,7 @@ export function undo(
       if (mate && "value" in change) {
         const mateKey = JSON.stringify([entity, rowId, mate]);
         if (!seen.has(mateKey)) {
-          const mateRow = rows.find(
-            (item) =>
-              item.entity === entity &&
-              item.rowId === rowId &&
-              item.field === mate,
-          );
+          const mateRow = newest.get(mateKey);
           if (mateRow) {
             const mateChange = {
               entity,
@@ -384,8 +505,16 @@ export function undo(
     for (const change of changes)
       if ("value" in change && change.field === "matched_transaction_id")
         if (typeof change.value === "string") releaseMatch(db, change.value);
-    const undone = apply(db, who, changes, skipped);
+    const inverse = apply(db, who, changes, skipped);
     afterUndo(db, changes, removedBills, today);
-    return { batch: undone, skipped };
+    // Who set a value is not news when the value itself is already listed.
+    const listed = new Set(skipped.map((s) => s.entity + s.rowId + s.field));
+    return {
+      batch: inverse,
+      skipped: skipped.filter((s) => {
+        const value = SOURCE_OF.get(s.field);
+        return !value || !listed.has(s.entity + s.rowId + value);
+      }),
+    };
   });
 }

@@ -827,6 +827,7 @@ function copyEdits(db: Db, from: StoredTx, into: StoredTx) {
     `UPDATE transactions SET
       notes=?, excluded=?, reviewed=?, spread_months=?, user_type=?, rule_type=?,
       pending_transaction_id=?,
+      bank_merchant=CASE WHEN ? THEN merchant ELSE bank_merchant END,
       category_id=CASE WHEN ? THEN ? ELSE category_id END,
       category_source=CASE WHEN ? THEN ? ELSE category_source END,
       merchant=CASE WHEN ? THEN ? ELSE merchant END,
@@ -840,6 +841,7 @@ function copyEdits(db: Db, from: StoredTx, into: StoredTx) {
     from.userType,
     from.ruleType,
     from.txId,
+    Number(KEEP_SOURCES.has(from.merchantSource)),
     Number(KEEP_SOURCES.has(from.categorySource)),
     from.categoryId,
     Number(KEEP_SOURCES.has(from.categorySource)),
