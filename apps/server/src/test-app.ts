@@ -4,6 +4,7 @@ import { afterEach } from "vitest";
 import { start } from "@budget-buddy/db/storage";
 import { makeTempDir } from "../../../tools/temp-run.ts";
 import { createApp, type AppDeps } from "./app.ts";
+import { backupService } from "./backups.ts";
 
 const pendingClose: (() => void)[] = [];
 afterEach(() => {
@@ -58,6 +59,7 @@ export function withApp(
   const logs: string[] = [];
   const app = createApp({
     db: store.db,
+    backups: backupService(store),
     today: () => "2026-03-10",
     allowedHosts: ["budget.test"],
     version: "0.0.0",
@@ -71,6 +73,7 @@ export function withApp(
   return {
     app,
     db: store.db,
+    key: store.key,
     logs,
     dir,
     close,

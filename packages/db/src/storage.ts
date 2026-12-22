@@ -1,6 +1,8 @@
 import { basename, dirname, join } from "node:path";
 import { randomUUIDv7 } from "node:crypto";
+import { Worker } from "node:worker_threads";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -9,12 +11,21 @@ import {
   renameSync,
   statSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { open, type Db, durable } from "./database.ts";
 import { loadKey, verifyKey, digest } from "./secrets.ts";
 import { retype } from "./typing.ts";
 import { seedStarterCategories } from "./starter.ts";
 import { clearStage, flush } from "./files.ts";
+import {
+  describeFailure,
+  hasToday,
+  overview,
+  readCopies,
+  retention,
+  type Attempt,
+} from "./backups.ts";
 
 export type Paths = { file: string; backups: string; secret?: string };
 export function migrations(dir = join(import.meta.dirname, "../migrations")) {
@@ -52,54 +63,22 @@ function version(db: Db, count: number) {
 }
 function publish(temp: string, destination: string) {
   flush(temp);
-  using(temp, inspect);
-  flush(temp);
+  // Nothing is written, so the copy stays one plain file that opens anywhere.
+  // Not opened read only: SQLite then passes over broken CHECK constraints.
+  const copy = open(temp, false, false);
+  try {
+    inspect(copy);
+  } finally {
+    copy.close();
+  }
+  chmodSync(temp, 0o600);
   renameSync(temp, destination);
   flush(dirname(destination));
 }
-const dailyName = /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/;
 const folderFor = (paths: Paths) => join(paths.backups, basename(paths.file));
-// File names sort by UTC instant, but retention follows the server's TZ.
-function localDay(date: Date) {
-  return (
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
-  );
-}
-function backupDay(file: string) {
-  return localDay(
-    new Date(
-      file.slice(0, 13) +
-        ":" +
-        file.slice(14, 16) +
-        ":" +
-        file.slice(17, 19) +
-        "Z",
-    ),
-  );
-}
-function retain(folder: string, published: string) {
-  const files = readdirSync(folder).sort().reverse();
-  const days = new Set<number>(),
-    weeks = new Set<number>();
-  let upgrades = 0;
-  for (const file of files) {
-    if (file.startsWith("pre-migration-") && dailyName.test(file.slice(14))) {
-      if (++upgrades > 3 && file !== published) unlinkSync(join(folder, file));
-      continue;
-    }
-    if (!dailyName.test(file)) continue;
-    const day = backupDay(file),
-      week = Math.floor((day + 3) / 7);
-    if (!days.has(day)) {
-      days.add(day);
-      if (days.size <= 7) continue;
-      if (weeks.size < 4 && !weeks.has(week)) {
-        weeks.add(week);
-        continue;
-      }
-    }
+function retain(folder: string, published: string, now: Date) {
+  for (const file of retention(readCopies(folder), now).remove)
     if (file !== published) unlinkSync(join(folder, file));
-  }
 }
 function failure(path: string, error: unknown) {
   const cause = error instanceof Error ? error.message : String(error);
@@ -129,7 +108,7 @@ export function backup(
   const dest = join(folder, name),
     temp = dest + ".tmp";
   try {
-    mkdirSync(folder, { recursive: true });
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
     // Serialize cleanup and publication across the server and CLI.
     return using(folder + ".lock", (lock) => {
       lock.exec("BEGIN IMMEDIATE");
@@ -138,7 +117,7 @@ export function backup(
       try {
         db.prepare("VACUUM INTO ?").run(temp);
         publish(temp, dest);
-        retain(folder, name);
+        retain(folder, name, now);
         return dest;
       } finally {
         clearStage(temp);
@@ -148,32 +127,68 @@ export function backup(
     throw failure(folder, error);
   }
 }
-export function dailyBackup(db: Db, paths: Paths, now = new Date()) {
-  const folder = folderFor(paths);
-  if (existsSync(folder)) {
-    for (const file of readdirSync(folder)) {
-      if (!dailyName.test(file) || backupDay(file) !== localDay(now)) continue;
-      const path = join(folder, file);
-      try {
-        if (
-          statSync(path).size &&
-          using(path, (copy) => {
-            inspect(copy);
-            return (
-              copy.pragma("user_version", { simple: true }) ===
-                db.pragma("user_version", { simple: true }) &&
-              copy.prepare("SELECT digest FROM key_check").pluck().get() ===
-                db.prepare("SELECT digest FROM key_check").pluck().get()
-            );
-          })
-        )
-          return;
-      } catch {
-        // An unreadable or damaged copy cannot satisfy today's scheduled backup.
-      }
+function backupInWorker(paths: Paths, now: Date) {
+  return new Promise<string>((resolve, reject) => {
+    const worker = new Worker(new URL("./backup-worker.ts", import.meta.url), {
+      // Not the parent's flags: some, such as --input-type, stop a file worker.
+      execArgv: [],
+      // The worker copies the file; it has no use for the key.
+      workerData: {
+        paths: { file: paths.file, backups: paths.backups },
+        now: now.getTime(),
+      },
+    });
+    let result: { file?: string; message?: string; why?: string } = {
+      message: "Backup worker stopped",
+    };
+    worker.once("message", (sent: typeof result) => (result = sent));
+    worker.once("error", reject);
+    // Settled only once the worker has let go of the database.
+    worker.once("exit", () => {
+      if (result.file) resolve(result.file);
+      else reject(Object.assign(Error(result.message), { why: result.why }));
+    });
+  });
+}
+// Kept beside the database: the backup folder may be the thing that's broken.
+function attempts(paths: Paths) {
+  const file = join(dirname(paths.file), "backup-status.json");
+  let last: Attempt | null = null;
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    if (typeof saved?.ok === "boolean" && typeof saved.at === "string")
+      last = {
+        ok: saved.ok,
+        at: saved.at,
+        message: typeof saved.message === "string" ? saved.message : null,
+      };
+  } catch {
+    // No record yet, or an unreadable one. The copies themselves still show.
+  }
+  function record(ok: boolean, at: Date, message: string | null) {
+    last = { ok, at: at.toISOString(), message };
+    try {
+      writeFileSync(file + ".tmp", JSON.stringify(last), { mode: 0o600 });
+      renameSync(file + ".tmp", file);
+    } catch {
+      // A full disk. The result is still held until the server stops.
     }
   }
-  return backup(db, paths, now);
+  return {
+    last: () => last,
+    /** Runs a backup and remembers how it went. */
+    async of<T>(now: Date, run: () => Promise<T>): Promise<T> {
+      try {
+        const result = await run();
+        record(true, now, null);
+        return result;
+      } catch (error) {
+        const why = (error as { why?: string }).why;
+        record(false, now, why ?? describeFailure(error));
+        throw error;
+      }
+    },
+  };
 }
 // Separate SQLite lock survives database replacement and is released by the OS
 // on a crash, including SIGKILL inside a migration.
@@ -231,7 +246,9 @@ function install(stage: string, file: string, savedAside = false) {
   renameSync(stage, file);
   flush(dirname(file));
 }
-function migrate(
+/** Brings the database up to `steps`, atomically. Run it only under the lock,
+ * or, as the upgrade rehearsal does, on a database nothing else can reach. */
+export function migrate(
   paths: Paths,
   key: Buffer,
   steps: ReturnType<typeof migrations>,
@@ -329,13 +346,30 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
       db.close();
       throw error;
     }
-    const save = () => backup(db, paths);
+    const status = attempts(paths);
+    // One copy at a time. One asked for meanwhile runs afterwards, so it holds
+    // whatever was written before it was asked for.
+    let queue: Promise<unknown> = Promise.resolve();
+    const queued = <T>(job: () => Promise<T>) => {
+      const next = queue.then(job);
+      queue = next.catch(() => {});
+      return next;
+    };
+    const copy = (now: Date) =>
+      status.of(now, () => backupInWorker(paths, now));
     return {
       db,
       key,
-      daily: () => dailyBackup(db, paths),
-      backup: save,
-      afterBankLinked: save,
+      /** Today's copy, if there isn't one yet. */
+      daily: (now = new Date()) =>
+        queued(async () =>
+          hasToday(folderFor(paths), now) ? undefined : copy(now),
+        ),
+      backup: (now = new Date()) => queued(() => copy(now)),
+      /** Resolves when no copy is being made. */
+      idle: () => queue.then(() => {}),
+      backups: (now = new Date()) =>
+        overview(folderFor(paths), status.last(), now),
       close() {
         db.close();
         lock.close();
@@ -356,7 +390,9 @@ export function restore(paths: Paths, source: string) {
     copySnapshot(source, stage);
     using(stage, (db) => {
       inspect(db);
-      version(db, migrations().length);
+      // An emptied file is a sound database with nothing in it.
+      if (!version(db, migrations().length))
+        throw Error("Database integrity check failed: the file holds nothing");
       verifyKey(db, key);
       durable(db, () => {
         db.exec("UPDATE settings SET epoch=uuid7()");
@@ -373,7 +409,19 @@ export function restore(paths: Paths, source: string) {
     install(stage, paths.file, !!aside);
     return aside;
   } catch (error) {
-    throw failure(paths.file + " from " + source, error);
+    const damaged =
+      error instanceof Error &&
+      /integrity|malformed|not a database/i.test(error.message);
+    throw failure(
+      paths.file + " from " + source,
+      damaged
+        ? Error(
+            "This backup is damaged and was not restored. Your database is unchanged; choose another backup. " +
+              (error as Error).message,
+            { cause: error },
+          )
+        : error,
+    );
   } finally {
     clearStage(stage);
     lock.close();

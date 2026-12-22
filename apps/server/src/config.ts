@@ -92,11 +92,11 @@ export function bindWarning(bindAddress: string | undefined) {
 // Check every hour so a restart or daylight saving change cannot skip a day.
 export function daily(save: () => unknown) {
   let day = "";
-  return (date = new Date()) => {
+  return async (date = new Date()) => {
     const today = date.toDateString();
     if (day !== today) {
       try {
-        save();
+        await save();
         day = today;
       } catch (error) {
         console.error(

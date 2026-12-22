@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { start } from "@budget-buddy/db/storage";
 import { createApp, type App } from "./app.ts";
+import { backupService } from "./backups.ts";
 import { calendarToday, daily, type config } from "./config.ts";
 import { openDemo } from "./demo.ts";
 import { ApiError } from "./errors.ts";
@@ -32,10 +33,12 @@ export async function createServer(settings: ReturnType<typeof config>) {
     const opened = demo ? await openDemo(demoDir, today) : openReal();
     const { store, sync } = opened;
     const save = demo ? undefined : daily(opened.store.daily);
-    save?.();
-    const timer = save && setInterval(save, 3600000);
+    void save?.();
+    const timer = save && setInterval(() => void save(), 3600000);
     const app = createApp({
       db: store.db,
+      // Demo data is made up again each time, so it has no backups.
+      backups: demo ? undefined : backupService(store),
       today,
       allowedHosts: settings.allowedHosts,
       appOrigin: settings.appOrigin,
@@ -60,6 +63,8 @@ export async function createServer(settings: ReturnType<typeof config>) {
       async close() {
         clearInterval(timer);
         await sync.stop();
+        // A copy being made is finished first.
+        await store.idle();
         store.close();
       },
     };

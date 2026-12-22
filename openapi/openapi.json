@@ -211,6 +211,70 @@
           "rolloverStartMonth"
         ]
       },
+      "Backups": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupCopy"
+            }
+          },
+          "lastAttempt": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "at": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": ["ok", "at", "message"]
+          },
+          "warning": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["failed", "missing", "old", null]
+          }
+        },
+        "required": ["folder", "items", "lastAttempt", "warning"]
+      },
+      "BackupCopy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "File name in the backup folder"
+          },
+          "at": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "upgrade": {
+            "type": "boolean",
+            "description": "Made before a migration"
+          },
+          "damaged": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "string",
+            "enum": ["daily", "weekly", "upgrade", "extra"]
+          }
+        },
+        "required": ["name", "at", "sizeBytes", "upgrade", "damaged", "kept"]
+      },
       "CategoryGroup": {
         "type": "object",
         "properties": {
@@ -2170,6 +2234,66 @@
           },
           "400": {
             "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Backups, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backups"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Backed up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backups"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The backup failed. Nothing was changed.",
             "content": {
               "application/json": {
                 "schema": {

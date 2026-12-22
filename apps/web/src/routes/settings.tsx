@@ -1,3 +1,4 @@
+import { BackupsSection } from "@/components/backups";
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Kbd } from "@/components/ui/kbd";
@@ -12,6 +13,9 @@ export function SettingsScreen() {
     <>
       <PageHeader title="Settings" aside="Make it yours." />
       <div className="flex max-w-2xl flex-col gap-8">
+        <Section title="Backups" aside="A copy every day, on your own server.">
+          <BackupsSection />
+        </Section>
         <Section title="Appearance">
           <Panel className="flex flex-col gap-3 p-4 md:p-6">
             <SegmentedControl
@@ -35,11 +39,11 @@ export function SettingsScreen() {
             </p>
           </Panel>
         </Section>
-        <Section title="Your data">
+        <Section title="Keys and exports">
           <Panel>
             <EmptyState headingLevel={3} title="Nothing to manage yet">
-              Bank keys, backups, exports and access for agents will be managed
-              here. Your data stays on your own server.
+              Bank keys, exports and access for agents will be managed here.
+              Your data stays on your own server.
             </EmptyState>
           </Panel>
         </Section>

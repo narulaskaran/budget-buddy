@@ -37,7 +37,7 @@ By default the app creates `/data/secret.key` with owner-only access. To supply 
 
 ## Back up and restore
 
-The app checks for today's backup at startup and saves one if missing. It keeps the newest copy from each of seven days, four older weekly copies and separate copies of the original database from the last three upgrades. The bank tokens are encrypted. Protect backups because other financial data is readable.
+The app checks for today's backup at startup and every hour, and saves one if missing. Settings lists the copies, with a button to make one now. It keeps the newest copy from each of seven days, four older weekly copies and separate copies of the original database from the last three upgrades. The bank tokens are encrypted. Protect backups because other financial data is readable.
 
 To take a backup and copy it off the host, set `BACKUP_DEST` to a writable directory on a mounted external drive. This writes a new file owned by your host user with owner-only permissions. Use a new destination directory each time.
 

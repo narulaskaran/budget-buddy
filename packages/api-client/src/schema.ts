@@ -49,6 +49,22 @@ export type CategoryBudget = {
   rolloverStartMonth: string | null;
 };
 
+export type Backups = {
+  folder: string;
+  items: BackupCopy[];
+  lastAttempt: { ok: boolean; at: string; message: string | null } | null;
+  warning: "failed" | "missing" | "old" | null | null;
+};
+
+export type BackupCopy = {
+  name: string;
+  at: string;
+  sizeBytes: number;
+  upgrade: boolean;
+  damaged: boolean;
+  kept: "daily" | "weekly" | "upgrade" | "extra";
+};
+
 export type CategoryGroup = {
   id: string;
   name: string;
@@ -862,6 +878,72 @@ export interface paths {
         };
       };
     };
+    trace?: never;
+  };
+  "/api/v1/backups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Backups;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Backups;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        500: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/category-groups": {

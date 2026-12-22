@@ -146,6 +146,8 @@ Look here first; then the gallery. Paths start at `@/`.
 | A few visible choices           | `SegmentedControl`                                        | `components/ui/segmented-control`          | `label`, `value`, `options`                                                    |
 | Done, with Undo                 | `notify`                                                  | `components/ui/toast`                      | `title`, `undo`, `description`                                                 |
 | Nothing yet; something failed   | `EmptyState`, `ErrorState`                                | `components/ui/states`                     | `title`, `actions`, `onRetry`                                                  |
+| Backups in Settings             | `BackupsView`, `BackupsSection`                           | `components/backups`                       | `data`, `now`, `running`; the section fetches its own                          |
+| Backups have stopped            | `BackupWarning`, `useBackupWarning`                       | `components/backup-warning`                | `trouble`, `linkToSettings`; the hook is null while all is well                |
 | Loading                         | `Skeleton`, and each component's `…Skeleton`              | `components/ui/skeleton`                   | same size as what replaces it                                                  |
 | Code loaded on demand           | `lazyPart`                                                | `components/ui/lazy-part`                  | `loading`, `failed`, `onFail`                                                  |
 

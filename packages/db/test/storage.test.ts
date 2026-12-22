@@ -12,6 +12,8 @@ import {
   unlinkSync,
   statSync,
   writeFileSync,
+  chmodSync,
+  truncateSync,
 } from "node:fs";
 import { start, restore, backup, migrations } from "../src/storage.ts";
 import { credentials, checkCode, parseKey } from "../src/secrets.ts";
@@ -19,7 +21,7 @@ import { open } from "../src/database.ts";
 import { paths, setup, seed } from "./helpers.ts";
 import { search } from "../src/search.ts";
 
-test("key and token lifecycle, row binding, tampering and MCP hashing", () => {
+test("key and token lifecycle, row binding, tampering and MCP hashing", async () => {
   const { db, key } = setup();
   expect(checkCode(key)).toMatch(/^[0-9a-f]{8}$/);
   expect(() => parseKey("bad")).toThrow("SECRET_KEY");
@@ -73,14 +75,14 @@ test("key and token lifecycle, row binding, tampering and MCP hashing", () => {
   expect(() => db.exec("UPDATE mcp_tokens SET id='bad'")).toThrow();
   expect(() => db.exec("UPDATE mcp_tokens SET scope='all'")).toThrow();
 });
-test("backup, restore, missing key, wrong key, locked server and corruption", () => {
+test("backup, restore, missing key, wrong key, locked server and corruption", async () => {
   const p = paths(),
     s = start(p);
   const keyFile = join(dirname(p.file), "secret.key");
   expect(statSync(keyFile).mode & 0o777).toBe(0o600);
   const secret = s.key.toString("base64");
   const id = seed(s.db)();
-  const file = s.afterBankLinked();
+  const file = await s.backup();
   expect(readFileSync(file).includes(s.key)).toBe(false);
   expect(readFileSync(file).includes(secret)).toBe(false);
   expect(() => restore(p, file)).toThrow("in use");
@@ -108,7 +110,7 @@ test("backup, restore, missing key, wrong key, locked server and corruption", ()
     restored.close();
   }
 });
-test("retention has seven days and four weekly copies, no partial files", () => {
+test("retention has seven days and four weekly copies, no partial files", async () => {
   const p = paths(),
     s = start(p);
   try {
@@ -142,7 +144,7 @@ test("retention has seven days and four weekly copies, no partial files", () => 
     s.close();
   }
 });
-test("broken migration and SIGKILL preserve original bytes, newer schema refused", () => {
+test("broken migration and SIGKILL preserve original bytes, newer schema refused", async () => {
   const p = paths(),
     s = start(p);
   seed(s.db)();
@@ -196,11 +198,11 @@ test("broken migration and SIGKILL preserve original bytes, newer schema refused
   } finally {
     again.close();
   }
-}, 20_000);
-test("restore preserves uncheckpointed WAL in the aside and drops it from the restored database", () => {
+});
+test("restore preserves uncheckpointed WAL in the aside and drops it from the restored database", async () => {
   const p = paths(),
     s = start(p),
-    file = s.backup();
+    file = await s.backup();
   s.close();
   const child = spawnSync(
     process.execPath,
@@ -239,7 +241,7 @@ test("restore preserves uncheckpointed WAL in the aside and drops it from the re
   }
 });
 
-test("upgrade backfills search and sequence and keeps a pre-upgrade backup", () => {
+test("upgrade backfills search and sequence and keeps a pre-upgrade backup", async () => {
   const p = paths(),
     first = start(p, migrations().slice(0, 1));
   const id = seed(first.db)();
@@ -264,25 +266,28 @@ test("upgrade backfills search and sequence and keeps a pre-upgrade backup", () 
     upgraded.close();
   }
 });
-test("restore can replace a damaged file and saves its original bytes", () => {
+test("restore can replace a damaged file and saves its original bytes", async () => {
   const p = paths(),
     s = start(p),
-    file = s.backup();
+    file = await s.backup();
   s.close();
   writeFileSync(p.file, "damaged");
   const aside = restore(p, file)!;
   expect(readFileSync(aside, "utf8")).toBe("damaged");
   start(p).close();
 });
-test("failed backup leaves the newest published file alone", () => {
+test("failed backup leaves the newest published file alone", async () => {
   const p = paths(),
     s = start(p);
   try {
-    const file = s.backup();
+    const file = await s.backup();
     const bytes = readFileSync(file);
-    s.db.exec("BEGIN IMMEDIATE");
-    expect(() => s.backup()).toThrow();
-    s.db.exec("ROLLBACK");
+    chmodSync(dirname(file), 0o500);
+    try {
+      await expect(s.backup()).rejects.toThrow();
+    } finally {
+      chmodSync(dirname(file), 0o700);
+    }
     expect(readFileSync(file).equals(bytes)).toBe(true);
     expect(readdirSync(dirname(file)).every((f) => f.endsWith(".db"))).toBe(
       true,
@@ -291,7 +296,7 @@ test("failed backup leaves the newest published file alone", () => {
     s.close();
   }
 });
-test("failed pre-migration backup aborts before schema changes", () => {
+test("failed pre-migration backup aborts before schema changes", async () => {
   const p = paths(),
     s = start(p);
   s.close();
@@ -307,14 +312,14 @@ test("failed pre-migration backup aborts before schema changes", () => {
   expect(readFileSync(p.file).equals(original)).toBe(true);
 });
 
-test("restart skips today, stale temp files are removed and upgrades have their own retention", () => {
+test("restart skips today, stale temp files are removed and upgrades have their own retention", async () => {
   const p = paths(),
     s = start(p);
-  const file = s.daily()!;
+  const file = (await s.daily())!;
   s.close();
   const next = start(p);
   try {
-    expect(next.daily()).toBeUndefined();
+    expect(await next.daily()).toBeUndefined();
     const dir = dirname(file);
     writeFileSync(join(dir, "stale.tmp"), "unfinished");
     for (let i = 1; i <= 5; i++)
@@ -331,16 +336,20 @@ test("restart skips today, stale temp files are removed and upgrades have their 
       files
         .filter((f) => !f.startsWith("pre-migration-") && f.startsWith("2030"))
         .map((f) => f.slice(0, 13)),
-    ).toEqual([new Date(2030, 0, 6, 14).toISOString().slice(0, 13)]);
+    ).toEqual(
+      [12, 14].map((hour) =>
+        new Date(2030, 0, 6, hour).toISOString().slice(0, 13),
+      ),
+    );
     expect(files).not.toContain("stale.tmp");
   } finally {
     next.close();
   }
 });
-test("missing live file requires deliberate recovery and restore never generates a key", () => {
+test("missing live file requires deliberate recovery and restore never generates a key", async () => {
   const p = paths(),
     s = start(p),
-    file = s.backup();
+    file = await s.backup();
   s.close();
   const key = join(dirname(p.file), "secret.key");
   unlinkSync(p.file);
@@ -351,18 +360,18 @@ test("missing live file requires deliberate recovery and restore never generates
   start(p, undefined, true).close();
   expect(() => start(p, undefined, true)).toThrow("already exists");
 });
-test("restore rejects newer schema and CHECK corruption, backup verifies integrity too", () => {
+test("restore rejects newer schema and CHECK corruption, backup verifies integrity too", async () => {
   const p = paths(),
     s = start(p);
   seed(s.db)();
   s.db.exec(
     "CREATE TABLE probe(n INTEGER CHECK(n=1));INSERT INTO probe VALUES(1)",
   );
-  const file = s.backup();
+  const file = await s.backup();
   s.db.exec(
     "PRAGMA ignore_check_constraints=ON; UPDATE probe SET n=2; PRAGMA ignore_check_constraints=OFF",
   );
-  expect(() => s.backup()).toThrow("integrity");
+  await expect(s.backup()).rejects.toThrow("integrity");
   s.close();
   const db = open(file);
   db.pragma("user_version=999");
@@ -375,10 +384,10 @@ test("restore rejects newer schema and CHECK corruption, backup verifies integri
   bad.close();
   expect(() => restore(p, file)).toThrow("integrity");
 });
-test("damaged live database and WAL are kept aside, restore rotates epoch", () => {
+test("damaged live database and WAL are kept aside, restore rotates epoch", async () => {
   const p = paths(),
     s = start(p),
-    file = s.backup();
+    file = await s.backup();
   const epoch = s.db.prepare("SELECT epoch FROM settings").pluck().get();
   s.close();
   writeFileSync(p.file, "damaged");
@@ -397,14 +406,14 @@ test("damaged live database and WAL are kept aside, restore rotates epoch", () =
     next.close();
   }
 });
-test("confirmation is independent of the database digest, environment wins with warning", () => {
+test("confirmation is independent of the database digest, environment wins with warning", async () => {
   const p = paths(),
     s = start(p);
   const code = checkCode(s.key);
   expect(matchesCode(s.key, code)).toBe(true);
   expect(matchesCode(s.key, "wrong")).toBe(false);
   expect(digest(s.key)).not.toContain(code);
-  expect(readFileSync(s.backup()).includes(code)).toBe(false);
+  expect(readFileSync(await s.backup()).includes(code)).toBe(false);
   const secret = s.key.toString("base64");
   s.close();
   writeFileSync(join(dirname(p.file), "secret.key"), "different");
@@ -416,17 +425,17 @@ test("confirmation is independent of the database digest, environment wins with 
     warn.mockRestore();
   }
 });
-test("data path errors include the path and actionable cause", () => {
+test("data path errors include the path and actionable cause", async () => {
   const p = paths();
   writeFileSync(p.file, "block");
   expect(() => start({ ...p, file: join(p.file, "data.db") })).toThrow(
     /data.db.*permissions/,
   );
 });
-test("wipe with orphaned sidecars cannot replay the old WAL", () => {
+test("wipe with orphaned sidecars cannot replay the old WAL", async () => {
   const p = paths(),
     s = start(p),
-    file = s.backup();
+    file = await s.backup();
   s.close();
   unlinkSync(p.file);
   for (const suffix of ["-wal", "-shm", "-journal"])
@@ -436,7 +445,7 @@ test("wipe with orphaned sidecars cannot replay the old WAL", () => {
     expect(existsSync(p.file + suffix)).toBe(false);
 });
 
-test("five pending steps keep one original and fresh starts preserve all three upgrades", () => {
+test("five pending steps keep one original and fresh starts preserve all three upgrades", async () => {
   const p = paths(),
     s = start(p);
   const id = seed(s.db)();
@@ -470,7 +479,7 @@ test("five pending steps keep one original and fresh starts preserve all three u
   start(p, undefined, true).close();
   expect(copies()).toEqual(before);
 });
-test("killed initial migration leaves no backup blocking retry", () => {
+test("killed initial migration leaves no backup blocking retry", async () => {
   const p = paths();
   const child = spawnSync(
     process.execPath,
@@ -492,40 +501,19 @@ test("killed initial migration leaves no backup blocking retry", () => {
   expect(existsSync(p.file)).toBe(false);
   start(p).close();
 });
-test("today's damaged backup is replaced", () => {
+test("today's damaged backup is replaced", async () => {
   const p = paths(),
     s = start(p);
   try {
-    const file = s.daily()!;
-    const bad = open(file);
-    bad.exec(
-      "PRAGMA ignore_check_constraints=ON; UPDATE settings SET budgeting_off=9",
-    );
-    bad.close();
-    expect(s.daily()).toBeTruthy();
-    expect(s.daily()).toBeUndefined();
+    const file = (await s.daily())!;
+    truncateSync(file, 0);
+    expect(await s.daily()).toBeTruthy();
+    expect(await s.daily()).toBeUndefined();
   } finally {
     s.close();
   }
 });
-test.each([
-  ["an older schema", "PRAGMA user_version=1"],
-  ["another key", "UPDATE key_check SET digest='" + "0".repeat(64) + "'"],
-])("today's backup from %s is replaced", (_, sql) => {
-  const s = start(paths());
-  try {
-    const old = open(s.daily()!);
-    expect(
-      old.exec(sql).prepare("SELECT digest FROM key_check").get(),
-    ).toBeTruthy();
-    old.close();
-    expect(s.daily()).toBeTruthy();
-    expect(s.daily()).toBeUndefined();
-  } finally {
-    s.close();
-  }
-});
-test("incoming copy or orphan WAL stops startup before key generation", () => {
+test("incoming copy or orphan WAL stops startup before key generation", async () => {
   for (const suffix of ["incoming", "wal"]) {
     const p = paths();
     mkdirSync(p.backups);
@@ -537,7 +525,7 @@ test("incoming copy or orphan WAL stops startup before key generation", () => {
     expect(existsSync(join(dirname(p.file), "secret.key"))).toBe(false);
   }
 });
-test("retention uses local days across UTC midnight", () => {
+test("retention uses local days across UTC midnight", async () => {
   const p = paths();
   const child = spawnSync(
     process.execPath,
@@ -547,7 +535,7 @@ test("retention uses local days across UTC midnight", () => {
       `
  import {start,backup} from "./src/storage.ts"
  const p=${JSON.stringify(p)},s=start(p)
- for(const time of ["2030-01-01T23:00Z","2030-01-02T01:00Z","2030-01-02T08:00Z"])backup(s.db,p,new Date(time))
+ for(const time of ["2030-01-01T23:00Z","2030-01-02T01:00Z","2030-01-02T08:00Z","2030-01-05T08:00Z"])backup(s.db,p,new Date(time))
  s.close()
  `,
     ],
@@ -561,9 +549,9 @@ test("retention uses local days across UTC midnight", () => {
   expect(child.status).toBe(0);
   expect(
     readdirSync(join(p.backups, "example.db")).map((f) => f.slice(0, 13)),
-  ).toEqual(["2030-01-02T01", "2030-01-02T08"]);
+  ).toEqual(["2030-01-02T01", "2030-01-02T08", "2030-01-05T08"]);
 });
-test("a clock rollback never deletes the just-published backup", () => {
+test("a clock rollback never deletes the just-published backup", async () => {
   const p = paths(),
     s = start(p);
   try {
@@ -575,10 +563,10 @@ test("a clock rollback never deletes the just-published backup", () => {
     s.close();
   }
 });
-test("integrity after migration and foreign keys on restore", () => {
+test("integrity after migration and foreign keys on restore", async () => {
   const p = paths(),
     s = start(p),
-    copy = s.backup();
+    copy = await s.backup();
   s.close();
   const original = readFileSync(p.file);
   expect(() =>

@@ -3,7 +3,14 @@ import { queryOptions } from "@tanstack/react-query";
 import type { paths, Error as ApiErrorBody } from "./schema.ts";
 
 export type { paths } from "./schema.ts";
-export type { Account, CategoryGroup, Page, Status } from "./schema.ts";
+export type {
+  Account,
+  BackupCopy,
+  Backups,
+  CategoryGroup,
+  Page,
+  Status,
+} from "./schema.ts";
 export type { Error as ApiErrorBody } from "./schema.ts";
 
 export class ApiError extends Error {

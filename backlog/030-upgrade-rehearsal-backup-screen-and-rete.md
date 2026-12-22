@@ -1,11 +1,11 @@
 ---
 id: 30
 title: 'Upgrade rehearsal, backup screen and retention'
-state: active
+state: merged
 depends: [4, 6, 7]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-6
+verifier: gemini-4-neon
+commit: e35d40c63d65d63a9cfd6c1989d45975c9258f18
 ---
 
 ## Acceptance

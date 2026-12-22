@@ -16,6 +16,7 @@
     "./database": "./src/database.ts",
     "./secrets": "./src/secrets.ts",
     "./storage": "./src/storage.ts",
+    "./backups": "./src/backups.ts",
     "./audit": "./src/audit.ts",
     "./search": "./src/search.ts",
     "./splits": "./src/splits.ts",
