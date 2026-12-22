@@ -421,9 +421,21 @@ export function OverviewView({
                   )}
                 </>
               ) : (
-                <div className="pb-11 md:pb-8">
-                  <Skeleton className="h-56 rounded-control" />
-                </div>
+                <>
+                  <div className="pb-11 md:pb-8">
+                    <Skeleton className="h-56 rounded-control" />
+                  </div>
+                  {/* Room for the projection, wrapping where it will. */}
+                  <p aria-hidden className="invisible mt-1 text-small">
+                    {projectionWords(
+                      {
+                        totalCents: 200000,
+                        months: ["2026-01", "2026-03"],
+                      },
+                      "2026-03-31",
+                    )}
+                  </p>
+                </>
               )}
             </div>
           </section>
