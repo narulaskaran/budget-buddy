@@ -145,6 +145,7 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 13. Detail drawer, splits, spreading [12]
 
 50. Demo household on the real server [8]
+51. Layouts of the main screens, with sample data [7]
 
 **M2. Money model**
 14. Categories and budgets API [5, 6]
