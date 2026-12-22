@@ -30,6 +30,177 @@ export type AccountNotice = {
   foreignCurrencies: boolean;
 };
 
+export type AnalyticsQueryResult = {
+  kind: "query";
+  measure: "spending" | "income" | "net" | "count" | "average";
+  date: "cash" | "budget";
+  range: { from: string; to: string };
+  previousRange?: { from: string; to: string };
+  groupBy:
+    | "category"
+    | "group"
+    | "merchant"
+    | "account"
+    | "tag"
+    | "type"
+    | "day"
+    | "week"
+    | "month"
+    | "year"[];
+  total: number;
+  previousTotal?: number;
+  groups: AnalyticsGroup[];
+  rowsCountTwice: boolean;
+  foreignCount: number;
+};
+
+export type AnalyticsGroup = {
+  key: string | null;
+  label: string;
+  other?: true;
+  value: number;
+  previous?: number;
+  groups?: AnalyticsSubgroup[];
+};
+
+export type AnalyticsSubgroup = {
+  key: string | null;
+  label: string;
+  other?: true;
+  value: number;
+  previous?: number;
+};
+
+export type AnalyticsCashFlow = {
+  kind: "cash-flow";
+  date: "cash" | "budget";
+  range: { from: string; to: string };
+  incomeCents: number;
+  spendingCents: number;
+  leftCents: number;
+  nodes: {
+    id: string;
+    kind: "income" | "total" | "group" | "category" | "left" | "shortfall";
+    label: string;
+    key: string | null;
+    cents: number;
+  }[];
+  links: { source: string; target: string; cents: number }[];
+  unpaired: { outCents: number; inCents: number };
+  foreignCount: number;
+};
+
+export type AnalyticsOverview = {
+  kind: "overview";
+  today: string;
+  summary: MonthSummary;
+  pace: {
+    day: number;
+    spentCents: number | null;
+    ceilingCents: number | null;
+  }[];
+  reviewCount: number;
+  budgets: {
+    categoryId: string;
+    name: string;
+    effectiveCents: number;
+    netSpendCents: number;
+    remainingCents: number;
+  }[];
+  bills: {
+    id: string;
+    recurringId: string;
+    name: string;
+    dueDate: string;
+    amountCents: number;
+    status: string;
+  }[];
+  net: { incomeCents: number; spendingCents: number; netCents: number };
+};
+
+export type MonthSummary = {
+  month: string;
+  day: number;
+  daysInMonth: number;
+  mode: "budget" | "no-budget";
+  netSpendCents: number;
+  nonRecurringSpendCents: number;
+  spentToDateCents: number;
+  recurringPaidCents: number;
+  recurringExpectedCents: number;
+  budgetCents: number | null;
+  freeToSpendCents: number | null;
+  paceCeilingCents: number | null;
+  unbudgetedSpendCents: number;
+  unansweredOutCents: number;
+  unansweredInCents: number;
+  categories: {
+    categoryId: string;
+    budgeted: boolean;
+    budgetCents: number;
+    rolloverInCents: number;
+    effectiveCents: number;
+    netSpendCents: number;
+  }[];
+  averageCents: number | null;
+  averagePaceCents: number | null;
+  averageMonths: string[];
+  foreignAccountIds: string[];
+};
+
+export type AnalyticsUnusual = {
+  kind: "unusual";
+  items: {
+    rule: "large-charge" | "new-recurring" | "price-rise" | "category-high";
+    why: string;
+    date: string;
+    amountCents: number;
+    usualCents: number | null;
+    transactionId: string | null;
+    recurringId: string | null;
+    categoryId: string | null;
+  }[];
+};
+
+export type AnalyticsRequest = unknown;
+
+export type AnalyticsQuery = {
+  kind: "query";
+  measure: "spending" | "income" | "net" | "count" | "average";
+  range: AnalyticsRange;
+  date?: "cash" | "budget";
+  filters?: unknown;
+  includeExcluded?: boolean;
+  groupBy?:
+    | "category"
+    | "group"
+    | "merchant"
+    | "account"
+    | "tag"
+    | "type"
+    | "day"
+    | "week"
+    | "month"
+    | "year"[];
+  compare?: "previous-period" | "last-year";
+  sort?: "value-desc" | "value-asc" | "label";
+  limit?: number;
+};
+
+export type AnalyticsRange = unknown;
+
+export type AnalyticsCashFlowRequest = {
+  kind: "cash-flow";
+  range: AnalyticsRange;
+  date?: "cash" | "budget";
+  filters?: unknown;
+  includeExcluded?: boolean;
+};
+
+export type AnalyticsOverviewRequest = { kind: "overview" };
+
+export type AnalyticsUnusualRequest = { kind: "unusual" };
+
 export type Budgets = {
   month: string;
   budgetingOff: boolean;
@@ -163,36 +334,6 @@ export type InvestmentTransaction = {
   action: string | null;
   securityName: string | null;
   ticker: string | null;
-};
-
-export type MonthSummary = {
-  month: string;
-  day: number;
-  daysInMonth: number;
-  mode: "budget" | "no-budget";
-  netSpendCents: number;
-  nonRecurringSpendCents: number;
-  spentToDateCents: number;
-  recurringPaidCents: number;
-  recurringExpectedCents: number;
-  budgetCents: number | null;
-  freeToSpendCents: number | null;
-  paceCeilingCents: number | null;
-  unbudgetedSpendCents: number;
-  unansweredOutCents: number;
-  unansweredInCents: number;
-  categories: {
-    categoryId: string;
-    budgeted: boolean;
-    budgetCents: number;
-    rolloverInCents: number;
-    effectiveCents: number;
-    netSpendCents: number;
-  }[];
-  averageCents: number | null;
-  averagePaceCents: number | null;
-  averageMonths: string[];
-  foreignAccountIds: string[];
 };
 
 export type NetWorth = {
@@ -741,6 +882,44 @@ export interface paths {
       };
     };
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: { content: { "application/json": AnalyticsRequest } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": unknown;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;

@@ -1200,9 +1200,10 @@ export function monthRecurring(db: Db, month: string, today: string) {
     .prepare(
       `SELECT o.*, r.name FROM recurring_occurrences o
        JOIN recurrings r ON r.id = o.recurring_id
-       WHERE o.deleted_at IS NULL AND r.deleted_at IS NULL AND r.decision='confirmed'`,
+       WHERE o.deleted_at IS NULL AND r.deleted_at IS NULL AND r.decision='confirmed'
+       AND o.due_date BETWEEN ? AND ?`,
     )
-    .all() as (StoredOcc & { name: string })[];
+    .all(`${previous}-01`, `${month}-31`) as (StoredOcc & { name: string })[];
   type Item = OccurrenceRow & {
     name: string;
     paidCents: number | null;
@@ -1249,6 +1250,25 @@ export function monthRecurring(db: Db, month: string, today: string) {
     stillToComeCents,
     yearly: yearlyTotals(db, today),
   };
+}
+
+/** Confirmed bills still running, with their first charge and any price change. */
+export function billHistory(db: Db, today: string) {
+  return bills(db)
+    .filter(
+      (b) =>
+        !b.deleted_at &&
+        b.decision === "confirmed" &&
+        (b.amount_cents ?? 0) < 0 &&
+        !endedOf(db, b, today),
+    )
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      merchant: b.merchant,
+      first: paidAmounts(db, b.id)[0] ?? null,
+      priceChange: priceChangeFor(db, b),
+    }));
 }
 
 export function yearlyTotals(db: Db, today = "9999-12-31") {

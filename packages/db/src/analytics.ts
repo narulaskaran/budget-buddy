@@ -1,0 +1,1065 @@
+// The analytics engine: one validated request, answered from v_ledger_lines.
+// Overview, cash flow, saved views, dashboards, exports and MCP all ask here,
+// so that no surface adds up money a second time.
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  daysInMonth,
+  monthOf,
+  type MonthSummary,
+} from "@budget-buddy/domain";
+import { negate, total } from "../../domain/src/money.ts";
+import { completeMonths } from "./budgets.ts";
+import type { Db } from "./database.ts";
+import {
+  FilterError,
+  filterSql,
+  isCalendarDate,
+  parseFilter,
+  type DateBasis,
+  type Filter,
+} from "./filters.ts";
+import {
+  categoryTotals,
+  dailySpend,
+  exact,
+  unansweredTotals,
+} from "./ledger.ts";
+import { billHistory, monthRecurring } from "./recurring.ts";
+import { reviewCount } from "./review.ts";
+import { summarizeWithPace } from "./summary.ts";
+
+export const MEASURES = [
+  "spending",
+  "income",
+  "net",
+  "count",
+  "average",
+] as const;
+const PERIODS = ["day", "week", "month", "year"] as const;
+export const DIMENSIONS = [
+  "category",
+  "group",
+  "merchant",
+  "account",
+  "tag",
+  "type",
+  ...PERIODS,
+] as const;
+export const COMPARISONS = ["previous-period", "last-year"] as const;
+export const SORTS = ["value-desc", "value-asc", "label"] as const;
+export const UNITS = PERIODS;
+
+export type Measure = (typeof MEASURES)[number];
+export type Dimension = (typeof DIMENSIONS)[number];
+type Period = (typeof PERIODS)[number];
+export type DateRange = { from: string; to: string };
+/** Fixed dates, or the last n calendar units up to and including today's. */
+export type RangeInput = DateRange | { last: number; unit: Period };
+
+type Scope = {
+  range: DateRange;
+  date: DateBasis;
+  filter: Filter;
+  includeExcluded: boolean;
+};
+export type Query = Scope & {
+  measure: Measure;
+  groupBy: Dimension[];
+  compare?: (typeof COMPARISONS)[number];
+  sort: (typeof SORTS)[number];
+  limit?: number;
+};
+
+export type Group = {
+  /** An id, a merchant, a type or a period's first day, month or year. */
+  key: string | null;
+  label: string;
+  /** Everything past the limit, together. */
+  other?: true;
+  value: number;
+  previous?: number;
+  groups?: Group[];
+};
+
+export type QueryResult = {
+  kind: "query";
+  measure: Measure;
+  date: DateBasis;
+  range: DateRange;
+  previousRange?: DateRange;
+  groupBy: Dimension[];
+  total: number;
+  previousTotal?: number;
+  groups: Group[];
+  /** A transaction with two tags is in both, so groups can pass the total. */
+  rowsCountTwice: boolean;
+  foreignCount: number;
+};
+
+export type FlowNode = {
+  id: string;
+  kind: "income" | "total" | "group" | "category" | "left" | "shortfall";
+  label: string;
+  key: string | null;
+  cents: number;
+};
+export type FlowLink = { source: string; target: string; cents: number };
+export type CashFlow = {
+  kind: "cash-flow";
+  date: DateBasis;
+  range: DateRange;
+  incomeCents: number;
+  spendingCents: number;
+  leftCents: number;
+  nodes: FlowNode[];
+  links: FlowLink[];
+  unpaired: { outCents: number; inCents: number };
+  foreignCount: number;
+};
+
+export type Overview = {
+  kind: "overview";
+  today: string;
+  summary: MonthSummary;
+  pace: {
+    day: number;
+    spentCents: number | null;
+    ceilingCents: number | null;
+  }[];
+  reviewCount: number;
+  budgets: {
+    categoryId: string;
+    name: string;
+    effectiveCents: number;
+    netSpendCents: number;
+    remainingCents: number;
+  }[];
+  bills: {
+    id: string;
+    recurringId: string;
+    name: string;
+    dueDate: string;
+    amountCents: number;
+    status: string;
+  }[];
+  net: { incomeCents: number; spendingCents: number; netCents: number };
+};
+
+export type UnusualItem = {
+  rule: "large-charge" | "new-recurring" | "price-rise" | "category-high";
+  why: string;
+  date: string;
+  amountCents: number;
+  usualCents: number | null;
+  transactionId: string | null;
+  recurringId: string | null;
+  categoryId: string | null;
+};
+export type Unusual = { kind: "unusual"; items: UnusualItem[] };
+
+export type AnalyticsResult = QueryResult | CashFlow | Overview | Unusual;
+
+/** Parses one request and answers it from a single snapshot. */
+export function analyze(
+  db: Db,
+  input: unknown,
+  today: string,
+): AnalyticsResult {
+  const raw = record(input, "request");
+  const read = <T>(fn: () => T) => db.transaction(fn)();
+  switch (raw.kind) {
+    case "query": {
+      const query = parseQuery(raw, today);
+      return read(() => runQuery(db, query));
+    }
+    case "cash-flow": {
+      known(raw, ["kind", "range", "date", "filters", "includeExcluded"]);
+      const scope = parseScope(raw, today, "cash");
+      return read(() => cashFlow(db, scope));
+    }
+    case "overview":
+      known(raw, ["kind"]);
+      return read(() => overview(db, today));
+    case "unusual":
+      known(raw, ["kind"]);
+      return read(() => unusual(db, today));
+    default:
+      throw new FilterError(
+        "kind",
+        "Enter query, cash-flow, overview or unusual.",
+      );
+  }
+}
+
+// ---- Validation
+
+const MAX_LAST = { day: 3660, week: 520, month: 600, year: 50 };
+const MAX_PERIODS = 5000;
+const MAX_CELLS = 50_000;
+
+function record(value: unknown, field: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new FilterError(field, "Enter a valid request.");
+  return value as Record<string, unknown>;
+}
+
+function known(raw: Record<string, unknown>, names: readonly string[]) {
+  for (const key of Object.keys(raw))
+    if (!names.includes(key) && raw[key] !== undefined)
+      throw new FilterError(key, "Unknown field.");
+}
+
+function oneOf<T extends string>(
+  value: unknown,
+  list: readonly T[],
+  field: string,
+): T {
+  if (!list.includes(value as T))
+    throw new FilterError(field, `Enter one of: ${list.join(", ")}.`);
+  return value as T;
+}
+
+function parseRange(value: unknown, today: string): DateRange {
+  const raw = record(value, "range");
+  if ("last" in raw || "unit" in raw) {
+    known(raw, ["last", "unit"]);
+    const unit = oneOf(raw.unit, UNITS, "range.unit");
+    const last = raw.last as number;
+    if (!Number.isInteger(last) || last < 1 || last > MAX_LAST[unit])
+      throw new FilterError(
+        "range.last",
+        `Enter a whole number from 1 to ${MAX_LAST[unit]}.`,
+      );
+    if (unit === "day") return { from: addDays(today, 1 - last), to: today };
+    if (unit === "week") {
+      const monday = weekOf(today);
+      return { from: addDays(monday, 7 - 7 * last), to: addDays(monday, 6) };
+    }
+    const month = monthOf(today);
+    if (unit === "month")
+      return {
+        from: `${addMonths(month, 1 - last)}-01`,
+        to: monthEnd(month),
+      };
+    const year = Number(today.slice(0, 4));
+    return { from: `${year - last + 1}-01-01`, to: `${year}-12-31` };
+  }
+  known(raw, ["from", "to"]);
+  const day = (name: "from" | "to") => {
+    const text = raw[name];
+    if (
+      typeof text !== "string" ||
+      !isCalendarDate(text) ||
+      text < "1900-01-01" ||
+      text > "2999-12-31"
+    )
+      throw new FilterError(`range.${name}`, "Enter a real calendar date.");
+    return text;
+  };
+  const range = { from: day("from"), to: day("to") };
+  if (range.from > range.to)
+    throw new FilterError(
+      "range.from",
+      "The start date must be on or before the end.",
+    );
+  return range;
+}
+
+function parseScope(
+  raw: Record<string, unknown>,
+  today: string,
+  basis: DateBasis,
+): Scope {
+  const filter = parseFilter(raw.filters);
+  if (filter.from !== undefined || filter.to !== undefined || filter.date)
+    throw new FilterError("filters", "Use range and date, not from, to.");
+  const date =
+    raw.date === undefined
+      ? basis
+      : oneOf(raw.date, ["cash", "budget"], "date");
+  if (
+    raw.includeExcluded !== undefined &&
+    typeof raw.includeExcluded !== "boolean"
+  )
+    throw new FilterError("includeExcluded", "Enter true or false.");
+  return {
+    range: parseRange(raw.range, today),
+    date,
+    filter: { ...filter, date },
+    // Asking for excluded rows by filter includes them.
+    includeExcluded:
+      raw.includeExcluded === true ||
+      filter.excluded === true ||
+      filter.notExcluded === false,
+  };
+}
+
+export function parseQuery(input: unknown, today: string): Query {
+  const raw = record(input, "request");
+  known(raw, [
+    "kind",
+    "measure",
+    "range",
+    "date",
+    "filters",
+    "groupBy",
+    "compare",
+    "sort",
+    "limit",
+    "includeExcluded",
+  ]);
+  const measure = oneOf(raw.measure, MEASURES, "measure");
+  const list = raw.groupBy ?? [];
+  if (!Array.isArray(list) || list.length > 2)
+    throw new FilterError("groupBy", "Group by at most two things.");
+  const groupBy = list.map((d) => oneOf(d, DIMENSIONS, "groupBy"));
+  if (groupBy.length === 2 && groupBy[0] === groupBy[1])
+    throw new FilterError("groupBy", "Group by two different things.");
+  if (
+    measure === "average" &&
+    (groupBy.includes("day") || groupBy.includes("week"))
+  )
+    throw new FilterError("groupBy", "A monthly average needs whole months.");
+  const scope = parseScope(raw, today, "budget");
+  if (measure === "average") {
+    // Months that have not started would drag the average down.
+    const end = monthEnd(monthOf(today));
+    if (scope.range.from > end)
+      throw new FilterError("range.from", "That range has not started.");
+    if (scope.range.to > end) scope.range = { ...scope.range, to: end };
+  }
+  const compare =
+    raw.compare === undefined
+      ? undefined
+      : oneOf(raw.compare, COMPARISONS, "compare");
+  if (
+    compare === "last-year" &&
+    scope.range.to >= shift(scope.range.from, { months: 12 })
+  )
+    throw new FilterError(
+      "compare",
+      "Compare with last year needs a range of a year or less.",
+    );
+  const limit = raw.limit as number | undefined;
+  if (limit !== undefined) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
+      throw new FilterError("limit", "Enter a whole number from 1 to 1000.");
+    if (!groupBy.some((d) => !isPeriod(d)))
+      throw new FilterError("limit", "A limit needs a group that is no date.");
+  }
+  return {
+    ...scope,
+    measure,
+    groupBy,
+    compare,
+    sort:
+      raw.sort === undefined ? "value-desc" : oneOf(raw.sort, SORTS, "sort"),
+    limit,
+  };
+}
+
+// ---- Dates
+
+const isPeriod = (d: Dimension): d is Period =>
+  (PERIODS as readonly string[]).includes(d);
+const monthEnd = (month: string) => `${month}-${daysInMonth(month)}`;
+const weekOf = (date: string) =>
+  addDays(date, -(((daysBetween("2001-01-01", date) % 7) + 7) % 7));
+
+type Shift = { months: number } | { days: number };
+
+/** The date moved on, keeping to the end of a shorter month. */
+function shift(date: string, by: Shift): string {
+  if ("days" in by) return addDays(date, by.days);
+  const month = addMonths(date.slice(0, 7), by.months);
+  const day = Math.min(Number(date.slice(8)), daysInMonth(month));
+  return `${month}-${String(day).padStart(2, "0")}`;
+}
+
+function comparedRange(query: Query) {
+  const { from, to } = query.range;
+  const whole = from.endsWith("-01") && to === monthEnd(to.slice(0, 7));
+  const by: Shift =
+    query.compare === "last-year"
+      ? { months: -12 }
+      : whole
+        ? {
+            months: -(
+              (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+              Number(to.slice(5, 7)) -
+              Number(from.slice(5, 7)) +
+              1
+            ),
+          }
+        : { days: -(daysBetween(from, to) + 1) };
+  const range = {
+    from: shift(from, by),
+    to: whole ? monthEnd(shift(to, by).slice(0, 7)) : shift(to, by),
+  };
+  // What moves a date of that range onto the current one.
+  const forward = "days" in by ? `+${-by.days} days` : `+${-by.months} months`;
+  return { range, forward };
+}
+
+function periodsOf(period: Period, { from, to }: DateRange): string[] {
+  const keys: string[] = [];
+  const push = (key: string) => {
+    if (keys.push(key) > MAX_PERIODS)
+      throw new FilterError(
+        "groupBy",
+        "That makes too many periods. Choose a longer period.",
+      );
+  };
+  if (period === "day") for (let d = from; d <= to; d = addDays(d, 1)) push(d);
+  else if (period === "week")
+    for (let d = weekOf(from); d <= to; d = addDays(d, 7)) push(d);
+  else if (period === "month")
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = addMonths(m, 1))
+      push(m);
+  else
+    for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++)
+      push(String(y));
+  return keys;
+}
+
+// ---- The ledger scan
+
+/** The only column names a request can reach, by dimension. */
+const COLUMNS: Record<Exclude<Dimension, Period>, string> = {
+  category: "l.category_id",
+  group: "l.group_id",
+  merchant: "l.merchant",
+  account: "l.account_id",
+  tag: "tg.tags",
+  type: "l.type",
+};
+const BUCKETS: Record<Period, (day: string) => string> = {
+  day: (d) => d,
+  week: (d) => `date(${d},'-'||((strftime('%w',${d})+6)%7)||' days')`,
+  month: (d) => `substr(${d},1,7)`,
+  year: (d) => `substr(${d},1,4)`,
+};
+const WHICH_LINES: Record<Measure, string> = {
+  spending: "l.type IS 'regular'",
+  average: "l.type IS 'regular'",
+  income: "l.type IS 'income'",
+  net: "l.type IN ('regular','income')",
+  count: "1=1",
+};
+
+type Cell = {
+  k0: string | null;
+  k1: string | null;
+  previous: bigint;
+  foreign: bigint;
+  /** Set where a transaction may be in several cells, to count it once. */
+  id: string | null;
+  n: bigint;
+  cents: bigint;
+};
+
+/** One pass over the lines of the range and, with `compare`, the one before. */
+function scan(db: Db, query: Query) {
+  const { range, date, filter, measure, groupBy } = query;
+  const column = date === "budget" ? "l.budget_date" : "l.cash_date";
+  const before = query.compare ? comparedRange(query) : undefined;
+  const params: (string | number)[] = [];
+  const keys = [0, 1].map((i) => {
+    const dimension = groupBy[i];
+    if (dimension === undefined) return "NULL";
+    if (!isPeriod(dimension)) return COLUMNS[dimension];
+    let day = column;
+    if (before) {
+      // The forward shift is bound once for each time the date is written.
+      day = `CASE WHEN ${column}<? THEN date(${column},?,'floor') ELSE ${column} END`;
+      const times = BUCKETS[dimension]("\0").split("\0").length - 1;
+      for (let n = 0; n < times; n++) params.push(range.from, before.forward);
+    }
+    return BUCKETS[dimension](day);
+  });
+  if (before) params.push(range.from);
+  const once =
+    measure === "count"
+      ? ` WHEN l.split_id IS NOT NULL OR l.transaction_id IN
+ (SELECT id FROM transactions WHERE spread_months>1) THEN l.transaction_id`
+      : "";
+  const where = filterSql(filter);
+  const dates = [range, ...(before ? [before.range] : [])];
+  const tags = groupBy.includes("tag")
+    ? ` LEFT JOIN (SELECT transaction_id, group_concat(tag_id) tags
+ FROM transaction_tags WHERE deleted_at IS NULL GROUP BY transaction_id) tg
+ ON tg.transaction_id=l.transaction_id`
+    : "";
+  return db
+    .prepare(
+      `SELECT ${keys[0]} k0, ${keys[1]} k1, ${before ? `${column}<?` : "0"} previous,
+ l.is_foreign "foreign",
+ CASE WHEN l.is_foreign THEN l.transaction_id${once} END id,
+ count(*) n, sum(l.amount_cents) cents
+ FROM v_ledger_lines l${tags}
+ WHERE (${dates.map(() => `${column} BETWEEN ? AND ?`).join(" OR ")})
+ AND ${WHICH_LINES[measure]}${query.includeExcluded ? "" : " AND l.excluded=0"}
+ AND ${where.sql}
+ GROUP BY 1,2,3,4,5`,
+    )
+    .safeIntegers()
+    .all(
+      ...params,
+      ...dates.flatMap((r) => [r.from, r.to]),
+      ...where.params,
+    ) as Cell[];
+}
+
+// ---- Folding cells into groups
+
+const OTHER = Symbol("other");
+type Key = string | null | typeof OTHER;
+type Sum = { cents: number; n: number; ids: Set<string> };
+type Node = { now: Sum; was: Sum; children: Map<Key, Node> };
+
+const sum = (): Sum => ({ cents: 0, n: 0, ids: new Set() });
+const node = (): Node => ({ now: sum(), was: sum(), children: new Map() });
+
+function child(parent: Node, key: Key) {
+  let found = parent.children.get(key);
+  if (!found) parent.children.set(key, (found = node()));
+  return found;
+}
+
+function add(to: Node, cell: Cell) {
+  const into = cell.previous ? to.was : to.now;
+  into.cents = total([into.cents, exact(cell.cents)]);
+  if (cell.id === null) into.n += Number(cell.n);
+  else into.ids.add(cell.id);
+}
+
+function keysOf(dimension: Dimension, raw: string | null): (string | null)[] {
+  return dimension === "tag" && raw !== null ? raw.split(",") : [raw];
+}
+
+/** How many months of the range a group covers. */
+function months(dimension: Dimension[], keys: Key[], range: DateRange) {
+  let from = range.from.slice(0, 7);
+  let to = range.to.slice(0, 7);
+  keys.forEach((key, i) => {
+    if (typeof key !== "string") return;
+    if (dimension[i] === "month") from = to = key;
+    if (dimension[i] === "year") {
+      if (`${key}-01` > from) from = `${key}-01`;
+      if (`${key}-12` < to) to = `${key}-12`;
+    }
+  });
+  return (
+    (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+    Number(to.slice(5)) -
+    Number(from.slice(5)) +
+    1
+  );
+}
+
+function valueOf(measure: Measure, s: Sum, monthCount: number) {
+  if (measure === "count") return s.n + s.ids.size;
+  if (measure === "income" || measure === "net") return s.cents;
+  // Rounded down, as the month summary's average is.
+  return measure === "average"
+    ? Math.floor(negate(s.cents) / monthCount)
+    : negate(s.cents);
+}
+
+function labels(db: Db, dimension: Dimension) {
+  const table = {
+    category: "SELECT id, name FROM categories",
+    group: "SELECT id, name FROM category_groups",
+    account: "SELECT id, coalesce(user_name, name, kind) FROM accounts",
+    tag: "SELECT id, name FROM tags",
+  };
+  const none: Partial<Record<Dimension, string>> = {
+    category: "Uncategorised",
+    group: "Uncategorised",
+    tag: "Untagged",
+    type: "No type",
+  };
+  const names = new Map<string, string>(
+    dimension in table
+      ? (db
+          .prepare(table[dimension as keyof typeof table])
+          .raw()
+          .all() as [string, string][])
+      : [],
+  );
+  return (key: Key) =>
+    key === OTHER
+      ? "Other"
+      : key === null
+        ? (none[dimension] ?? "None")
+        : (names.get(key) ?? key);
+}
+
+export function runQuery(db: Db, query: Query): QueryResult {
+  const { measure, groupBy, range } = query;
+  const before = query.compare ? comparedRange(query) : undefined;
+  const cells = scan(db, query);
+  const foreign = new Set(
+    cells.filter((c) => c.foreign && !c.previous).map((c) => c.id),
+  );
+  const counted = cells
+    .filter((c) => !c.foreign)
+    .map((c) => ({
+      cell: c,
+      keys: groupBy.map((d, i): Key[] => keysOf(d, i ? c.k1 : c.k0)),
+    }));
+
+  // The limit keeps the first keys of the first group that is not a date.
+  const limited = groupBy.findIndex((d) => !isPeriod(d));
+  const names = groupBy.map((d) => labels(db, d));
+  const periods = groupBy.map((d) =>
+    isPeriod(d) ? periodsOf(d, range) : undefined,
+  );
+  let cellCount = 0;
+  if (query.limit !== undefined) {
+    const ranking = node();
+    for (const row of counted)
+      for (const key of row.keys[limited]!) add(child(ranking, key), row.cell);
+    // Ranked over the whole range; the groups below are not built yet.
+    const kept = new Set<Key>(
+      rank(ranking, names[limited]!, (s) =>
+        valueOf(measure, s, measure === "average" ? months([], [], range) : 1),
+      ).slice(0, query.limit),
+    );
+    for (const row of counted)
+      row.keys[limited] = [
+        ...new Set(
+          row.keys[limited]!.map((k): Key => (kept.has(k) ? k : OTHER)),
+        ),
+      ];
+  }
+
+  const root = node();
+  for (const { cell, keys } of counted) {
+    add(root, cell);
+    for (const first of keys[0] ?? []) {
+      const top = child(root, first);
+      add(top, cell);
+      for (const second of keys[1] ?? []) add(child(top, second), cell);
+    }
+  }
+
+  function ordered(parent: Node, depth: number, path: Key[]): Group[] {
+    const name = names[depth]!;
+    const keys: Key[] = periods[depth] ?? [...parent.children.keys()];
+    cellCount += keys.length;
+    if (cellCount > MAX_CELLS)
+      throw new FilterError(
+        "limit",
+        "That makes too many groups. Use a limit or a longer period.",
+      );
+    const empty = node();
+    const groups = keys.map((key) => {
+      const at = parent.children.get(key) ?? empty;
+      const here: Key[] = [...path, key];
+      const count = measure === "average" ? months(groupBy, here, range) : 1;
+      const group: Group = {
+        key: key === OTHER ? null : key,
+        label: name(key),
+        value: valueOf(measure, at.now, count),
+      };
+      if (key === OTHER) group.other = true;
+      if (before) group.previous = valueOf(measure, at.was, count);
+      if (depth + 1 < groupBy.length)
+        group.groups = ordered(at, depth + 1, here);
+      return group;
+    });
+    if (periods[depth]) return groups;
+    return groups.sort(
+      (a, b) => Number(a.other ?? 0) - Number(b.other ?? 0) || compare(a, b),
+    );
+  }
+
+  function compare(
+    a: { key: string | null; label: string; value: number },
+    b: { key: string | null; label: string; value: number },
+  ) {
+    const direction = query.sort === "value-asc" ? 1 : -1;
+    return (
+      (query.sort === "label" ? 0 : direction * (a.value - b.value)) ||
+      a.label.localeCompare(b.label) ||
+      String(a.key).localeCompare(String(b.key))
+    );
+  }
+
+  /** A node's keys in the order the request sorts by. */
+  function rank(
+    parent: Node,
+    name: (key: Key) => string,
+    value: (s: Sum) => number,
+  ) {
+    return [...parent.children]
+      .map(([key, at]) => ({
+        key: key as string | null,
+        label: name(key),
+        value: value(at.now),
+      }))
+      .sort(compare)
+      .map((g) => g.key);
+  }
+
+  const count = measure === "average" ? months([], [], range) : 1;
+  const result: QueryResult = {
+    kind: "query",
+    measure,
+    date: query.date,
+    range,
+    groupBy,
+    total: valueOf(measure, root.now, count),
+    groups: groupBy.length ? ordered(root, 0, []) : [],
+    rowsCountTwice: groupBy.includes("tag"),
+    foreignCount: foreign.size,
+  };
+  if (before) {
+    result.previousRange = before.range;
+    result.previousTotal = valueOf(measure, root.was, count);
+  }
+  return result;
+}
+
+// ---- Cash flow
+
+/** Income and net spend of each category, from the same scan as a query. */
+function flows(db: Db, scope: Scope) {
+  return runQuery(db, {
+    ...scope,
+    measure: "net",
+    groupBy: ["type", "category"],
+    sort: "label",
+  });
+}
+
+function incomeAndSpending(result: QueryResult) {
+  const of = (type: string) => result.groups.find((g) => g.key === type);
+  return {
+    incomeCents: of("income")?.value ?? 0,
+    spendingCents: negate(of("regular")?.value ?? 0),
+    income: of("income")?.groups ?? [],
+    spending: (of("regular")?.groups ?? []).map((g) => ({
+      ...g,
+      value: negate(g.value),
+    })),
+  };
+}
+
+export function cashFlow(db: Db, scope: Scope): CashFlow {
+  const result = flows(db, scope);
+  const { incomeCents, spendingCents, income, spending } =
+    incomeAndSpending(result);
+  const nodes: FlowNode[] = [];
+  const links: FlowLink[] = [];
+  const hub = "total";
+  const addNode = (
+    id: string,
+    kind: FlowNode["kind"],
+    label: string,
+    key: string | null,
+    cents: number,
+  ) => nodes.push({ id, kind, label, key, cents });
+  /** Money moves from `source`; a negative amount moves the other way. */
+  const link = (source: string, target: string, cents: number) => {
+    if (cents > 0) links.push({ source, target, cents });
+    else if (cents < 0)
+      links.push({ source: target, target: source, cents: negate(cents) });
+  };
+
+  for (const g of income) {
+    if (!g.value) continue;
+    const id = `income:${g.key ?? "none"}`;
+    addNode(id, "income", g.label, g.key, Math.abs(g.value));
+    link(id, hub, g.value);
+  }
+  const groupOf = new Map(
+    db.prepare("SELECT id, group_id FROM categories").raw().all() as [
+      string,
+      string,
+    ][],
+  );
+  const groupName = labels(db, "group");
+  const byGroup = new Map<string | null, Group[]>();
+  for (const g of spending) {
+    if (!g.value) continue;
+    const group = g.key === null ? null : groupOf.get(g.key)!;
+    const list = byGroup.get(group) ?? [];
+    list.push(g);
+    byGroup.set(group, list);
+  }
+  for (const [group, list] of byGroup) {
+    const id = `group:${group ?? "none"}`;
+    const net = total(list.map((g) => g.value));
+    // What passes through: a refunding category feeds its group's others.
+    const through = total(list.map((g) => Math.max(g.value, 0)));
+    const back = total(list.map((g) => Math.max(negate(g.value), 0)));
+    addNode(id, "group", groupName(group), group, Math.max(through, back));
+    link(hub, id, net);
+    for (const g of list) {
+      const category = `category:${g.key ?? "none"}`;
+      addNode(category, "category", g.label, g.key, Math.abs(g.value));
+      link(id, category, g.value);
+    }
+  }
+  const left = total([incomeCents, -spendingCents]);
+  if (left > 0) {
+    addNode("left", "left", "Left over", null, left);
+    link(hub, "left", left);
+  }
+  if (left < 0) {
+    addNode("shortfall", "shortfall", "From savings", null, negate(left));
+    link("shortfall", hub, negate(left));
+  }
+  const into = total(links.filter((l) => l.target === hub).map((l) => l.cents));
+  if (links.length) addNode(hub, "total", "Money in", null, into);
+
+  const column = scope.date === "budget" ? "l.budget_date" : "l.cash_date";
+  const where = filterSql(scope.filter);
+  return {
+    kind: "cash-flow",
+    date: scope.date,
+    range: scope.range,
+    incomeCents,
+    spendingCents,
+    leftCents: left,
+    nodes,
+    links,
+    unpaired: unansweredTotals(db, {
+      sql: `${column} BETWEEN ? AND ? AND ${where.sql}`,
+      params: [scope.range.from, scope.range.to, ...where.params],
+    }),
+    foreignCount: result.foreignCount,
+  };
+}
+
+// ---- Overview
+
+export function overview(db: Db, today: string): Overview {
+  const month = monthOf(today);
+  const { summary, paceAt } = summarizeWithPace(db, { asOf: today, month });
+  const daily = dailySpend(db, month);
+  let spent = 0;
+  const pace = Array.from({ length: summary.daysInMonth }, (_, i) => {
+    const day = i + 1;
+    if (day <= summary.day)
+      spent = total([
+        spent,
+        daily.get(`${month}-${String(day).padStart(2, "0")}`) ?? 0,
+      ]);
+    return {
+      day,
+      spentCents: day <= summary.day ? spent : null,
+      ceilingCents: paceAt(day),
+    };
+  });
+  const name = labels(db, "category");
+  const budgets = summary.categories
+    .filter(
+      (c) =>
+        (c.budgeted || c.rolloverInCents !== 0) &&
+        c.netSpendCents > 0 &&
+        c.netSpendCents >= c.effectiveCents * 0.8,
+    )
+    .map((c) => ({
+      categoryId: c.categoryId,
+      name: name(c.categoryId),
+      effectiveCents: c.effectiveCents,
+      netSpendCents: c.netSpendCents,
+      remainingCents: total([c.effectiveCents, -c.netSpendCents]),
+    }))
+    .sort(
+      (a, b) =>
+        a.remainingCents - b.remainingCents || a.name.localeCompare(b.name),
+    );
+  const recurring = monthRecurring(db, month, today);
+  const net = incomeAndSpending(
+    flows(db, {
+      range: { from: `${month}-01`, to: monthEnd(month) },
+      date: "cash",
+      filter: { date: "cash" },
+      includeExcluded: false,
+    }),
+  );
+  return {
+    kind: "overview",
+    today,
+    summary,
+    pace,
+    reviewCount: reviewCount(db),
+    budgets: summary.mode === "budget" ? budgets : [],
+    bills: [...recurring.overdue, ...recurring.upcoming]
+      .sort(
+        (a, b) =>
+          a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name),
+      )
+      .map((o) => ({
+        id: o.id,
+        recurringId: o.recurringId,
+        name: o.name,
+        dueDate: o.dueDate,
+        amountCents: o.amountCents,
+        status: o.status,
+      })),
+    net: {
+      incomeCents: net.incomeCents,
+      spendingCents: net.spendingCents,
+      netCents: total([net.incomeCents, -net.spendingCents]),
+    },
+  };
+}
+
+// ---- Unusual spending
+
+/** A charge is large at three times the usual and at least this much more. */
+const LARGE_TIMES = 3;
+/** A category is high at one and a half times its average, and this much more. */
+const HIGH_TIMES = 1.5;
+const AT_LEAST_CENTS = 5000;
+
+const dollars = (cents: number) =>
+  `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
+
+type Charge = { id: string; merchant: string; date: string; cents: number };
+
+function largeCharges(db: Db, today: string): UnusualItem[] {
+  const since = addDays(today, -29);
+  // One pass over the recent charges and the half year they are judged by.
+  const charges = db
+    .prepare(
+      `SELECT transaction_id id, merchant, cash_date date, -sum(amount_cents) cents
+ FROM v_ledger_lines WHERE counts_as_spending=1 AND cash_date BETWEEN ? AND ?
+ GROUP BY transaction_id HAVING cents>0`,
+    )
+    .all(addDays(since, -180), today) as Charge[];
+  const recent: Charge[] = [];
+  const history = new Map<string, number[]>();
+  for (const c of charges) {
+    if (c.date >= since) {
+      recent.push(c);
+      continue;
+    }
+    const list = history.get(c.merchant);
+    if (list) list.push(c.cents);
+    else history.set(c.merchant, [c.cents]);
+  }
+  const usual = new Map<string, number>();
+  for (const [merchant, list] of history)
+    if (list.length >= 3)
+      usual.set(
+        merchant,
+        list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)]!,
+      );
+  return recent.flatMap((c) => {
+    const median = usual.get(c.merchant);
+    if (
+      median === undefined ||
+      c.cents < median * LARGE_TIMES ||
+      c.cents - median < AT_LEAST_CENTS
+    )
+      return [];
+    return [
+      {
+        rule: "large-charge" as const,
+        why: `${dollars(c.cents)} at ${c.merchant}, where a charge is usually about ${dollars(median)}.`,
+        date: c.date,
+        amountCents: c.cents,
+        usualCents: median,
+        transactionId: c.id,
+        recurringId: null,
+        categoryId: null,
+      },
+    ];
+  });
+}
+
+function billChanges(db: Db, today: string): UnusualItem[] {
+  const since = addDays(today, -89);
+  const items: UnusualItem[] = [];
+  const none = { transactionId: null, categoryId: null };
+  for (const bill of billHistory(db, today)) {
+    if (bill.first && bill.first.date >= since) {
+      const cents = negate(bill.first.amountCents);
+      items.push({
+        rule: "new-recurring",
+        why: `${bill.name} is a new recurring charge, first seen on ${bill.first.date} at ${dollars(cents)}.`,
+        date: bill.first.date,
+        amountCents: cents,
+        usualCents: null,
+        recurringId: bill.id,
+        ...none,
+      });
+    }
+    const change = bill.priceChange;
+    if (
+      change &&
+      change.date >= since &&
+      change.newAmountCents < change.oldAmountCents
+    ) {
+      const now = negate(change.newAmountCents);
+      const old = negate(change.oldAmountCents);
+      items.push({
+        rule: "price-rise",
+        why: `${bill.name} went up from ${dollars(old)} to ${dollars(now)}.`,
+        date: change.date,
+        amountCents: now,
+        usualCents: old,
+        recurringId: bill.id,
+        ...none,
+      });
+    }
+  }
+  return items;
+}
+
+function highCategories(db: Db, today: string): UnusualItem[] {
+  const month = monthOf(today);
+  const before = completeMonths(db, month, today).map((m) =>
+    categoryTotals(db, m),
+  );
+  if (!before.length) return [];
+  const name = labels(db, "category");
+  return [...categoryTotals(db, month)].flatMap(([id, cents]) => {
+    if (id === null) return [];
+    const average = Math.floor(
+      total(before.map((m) => m.get(id) ?? 0)) / before.length,
+    );
+    if (
+      average <= 0 ||
+      cents < average * HIGH_TIMES ||
+      cents - average < AT_LEAST_CENTS
+    )
+      return [];
+    return [
+      {
+        rule: "category-high" as const,
+        why: `${name(id)} is at ${dollars(cents)} this month, against ${dollars(average)} in an average month.`,
+        date: today,
+        amountCents: cents,
+        usualCents: average,
+        transactionId: null,
+        recurringId: null,
+        categoryId: id,
+      },
+    ];
+  });
+}
+
+export function unusual(db: Db, today: string): Unusual {
+  return {
+    kind: "unusual",
+    items: [
+      ...largeCharges(db, today),
+      ...billChanges(db, today),
+      ...highCategories(db, today),
+    ].sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        b.amountCents - a.amountCents ||
+        a.why.localeCompare(b.why),
+    ),
+  };
+}

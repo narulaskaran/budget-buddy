@@ -1,5 +1,6 @@
 import type { App, AppDeps } from "./app.ts";
 import { registerAccounts } from "./routes/accounts.ts";
+import { registerAnalytics } from "./routes/analytics.ts";
 import { registerBudgets } from "./routes/budgets.ts";
 import { registerBackups } from "./routes/backups.ts";
 import { registerCategories } from "./routes/categories.ts";
@@ -19,6 +20,7 @@ import { registerTransactions } from "./routes/transactions.ts";
 
 const registers = [
   registerAccounts,
+  registerAnalytics,
   registerBudgets,
   registerBackups,
   registerCategories,

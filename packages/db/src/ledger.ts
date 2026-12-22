@@ -84,7 +84,7 @@ export function ledgerRows(db: Db, month?: string): ViewLine[] {
 }
 
 /** SQLite adds exactly; a JavaScript number may not hold the answer. */
-function exact(value: unknown): number {
+export function exact(value: unknown): number {
   const n = Number(value ?? 0);
   if (!Number.isSafeInteger(n))
     throw new Error(`Total leaves the safe integer range: ${value}`);
@@ -119,6 +119,19 @@ export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
   };
 }
 
+/** The non-recurring net spend of each budget day of one month. */
+export function dailySpend(db: Db, month: string): Map<string, number> {
+  const rows = db
+    .prepare(
+      `SELECT budget_date day, -sum(amount_cents) spent FROM v_ledger_lines
+ WHERE counts_as_spending=1 AND recurring=0 AND budget_date BETWEEN ? AND ?
+ GROUP BY budget_date`,
+    )
+    .safeIntegers()
+    .all(...monthRange(month)) as { day: string; spent: bigint }[];
+  return new Map(rows.map((r) => [r.day, exact(r.spent)]));
+}
+
 /** Net spend by category for one budget month. Uncategorised is null. */
 export function categoryTotals(
   db: Db,
@@ -139,24 +152,30 @@ export function categoryTotals(
 }
 
 /**
- * Transfers with no pair that nobody has explained, over all time: each once, at
- * its bank amount, both figures positive. Excluding the transaction answers it.
+ * Transfers with no pair that nobody has explained: each once, at its bank
+ * amount, both figures positive. Excluding the transaction answers it. Over all
+ * time, or over the lines `where` picks from `v_ledger_lines l`.
  */
-export function unansweredTotals(db: Db): {
+export function unansweredTotals(
+  db: Db,
+  where?: { sql: string; params: (string | number)[] },
+): {
   outCents: number;
   inCents: number;
 } {
-  const row = cachedStmt(
-    unansweredCache,
-    db,
-    `SELECT -sum(cents) FILTER (WHERE cents<0) outgoing,
+  const sql = `SELECT -sum(cents) FILTER (WHERE cents<0) outgoing,
  sum(cents) FILTER (WHERE cents>0) incoming
- FROM (SELECT DISTINCT transaction_id, bank_amount_cents cents
- FROM v_ledger_lines
- WHERE transaction_id IN
+ FROM (SELECT DISTINCT l.transaction_id, l.bank_amount_cents cents
+ FROM v_ledger_lines l
+ WHERE l.transaction_id IN
   (SELECT id FROM transactions WHERE type_reason='unpaired-transfer')
- AND transaction_excluded=0 AND is_foreign=0)`,
-    true,
-  ).get() as Record<string, bigint | null>;
+ AND l.transaction_excluded=0 AND l.is_foreign=0${where ? ` AND ${where.sql}` : ""})`;
+  const stmt = where
+    ? db.prepare(sql).safeIntegers()
+    : cachedStmt(unansweredCache, db, sql, true);
+  const row = stmt.get(...(where?.params ?? [])) as Record<
+    string,
+    bigint | null
+  >;
   return { outCents: exact(row.outgoing), inCents: exact(row.incoming) };
 }

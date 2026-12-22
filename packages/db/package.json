@@ -21,6 +21,7 @@
     "./search": "./src/search.ts",
     "./splits": "./src/splits.ts",
     "./accounts": "./src/accounts.ts",
+    "./analytics": "./src/analytics.ts",
     "./balances": "./src/balances.ts",
     "./holdings": "./src/holdings.ts",
     "./categories": "./src/categories.ts",
