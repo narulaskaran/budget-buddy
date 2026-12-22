@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useHold } from "@/lib/use-hold";
 
 export type Entry = { id: string; name: string };
 
@@ -57,9 +58,30 @@ export function Reorder({
     onOrder(next);
   };
 
+  useHold(!!drag, {
+    move: (event) => {
+      if (!drag) return;
+      // It goes below every row whose middle the pointer has passed, so rows
+      // of different heights don't swap back and forth.
+      const to = [...list.current!.querySelectorAll<HTMLElement>("li")].filter(
+        (row) => {
+          if (row.dataset.rowId === drag.id) return false;
+          const box = row.getBoundingClientRect();
+          return event.clientY > (box.top + box.bottom) / 2;
+        },
+      ).length;
+      if (drag.ids[to] !== drag.id)
+        setDrag({ id: drag.id, ids: moved(drag.ids, drag.id, to) });
+    },
+    end: (kept) => {
+      if (kept && drag) commit(drag.id, drag.ids);
+      setDrag(undefined);
+    },
+  });
+
   return (
     <>
-      <ol ref={list} aria-label={label} className="grid">
+      <ol ref={list} aria-label={label} className="grid grid-cols-1">
         {ids.map((id) => {
           const entry = byId.get(id);
           if (!entry) return null;
@@ -91,31 +113,8 @@ export function Reorder({
                 }}
                 onPointerDown={(event) => {
                   event.preventDefault();
-                  event.currentTarget.setPointerCapture(event.pointerId);
                   setDrag({ id, ids });
                 }}
-                onPointerMove={(event) => {
-                  if (!drag) return;
-                  // It goes below every row whose middle the pointer has passed,
-                  // so rows of different heights don't swap back and forth.
-                  const to = [
-                    ...list.current!.querySelectorAll<HTMLElement>("li"),
-                  ].filter((row) => {
-                    if (row.dataset.rowId === drag.id) return false;
-                    const box = row.getBoundingClientRect();
-                    return event.clientY > (box.top + box.bottom) / 2;
-                  }).length;
-                  if (drag.ids[to] !== drag.id)
-                    setDrag({
-                      id: drag.id,
-                      ids: moved(drag.ids, drag.id, to),
-                    });
-                }}
-                onPointerUp={() => {
-                  if (drag) commit(drag.id, drag.ids);
-                  setDrag(undefined);
-                }}
-                onPointerCancel={() => setDrag(undefined)}
               >
                 <span aria-hidden="true">⠿</span>
               </button>

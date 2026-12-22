@@ -13,6 +13,7 @@ export type {
   Backups,
   CategoryGroup,
   Connections,
+  Dashboard,
   LinkResult,
   Page,
   Rule,

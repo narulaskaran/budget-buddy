@@ -257,11 +257,12 @@ test("a view is built, saved, changed, undone, copied and deleted", async ({
   await page.getByRole("button", { name: "Save view" }).click();
   await expect(page).toHaveURL(/\/views\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  // The demo household has views of its own.
   const list = async () =>
-    (await (await request.get(url + "/api/v1/views")).json())
-      .items as (Draft & {
-      id: string;
-    })[];
+    (
+      (await (await request.get(url + "/api/v1/views")).json())
+        .items as (Draft & { id: string })[]
+    ).filter((view) => view.name.startsWith("Eating"));
   // The dates are kept as they were said.
   expect(await list()).toMatchObject([
     { name: "Eating by month", show: "line", query },
@@ -286,9 +287,10 @@ test("a view is built, saved, changed, undone, copied and deleted", async ({
   await page.getByRole("button", { name: "More for this view" }).click();
   await page.getByRole("menuitem", { name: "Delete view" }).click();
   await expect(page).toHaveURL(/\/views$/);
-  await expect(page.locator("[data-view]")).toHaveCount(1);
+  const eating = page.locator("[data-view]", { hasText: /^Eating/ });
+  await expect(eating).toHaveCount(1);
   await page.getByRole("button", { name: "Undo" }).first().click();
-  await expect(page.locator("[data-view]")).toHaveCount(2);
+  await expect(eating).toHaveCount(2);
   await expect.poll(async () => (await list()).length).toBe(2);
 });
 

@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { mockBank, type Connector } from "@budget-buddy/connectors";
 import { readMonthSummary, setBudget } from "@budget-buddy/db/budgets";
+import { createStarter } from "@budget-buddy/db/dashboards";
 import type { Db } from "@budget-buddy/db/database";
 import { listRecurrings, updateRecurring } from "@budget-buddy/db/recurring";
 import { answerReview, listReview } from "@budget-buddy/db/review";
@@ -158,6 +159,7 @@ function furnish(db: Db, today: string) {
   tidyReview(db, today);
   markRows(db, today);
   budget(db, today);
+  createStarter(db, today);
 }
 
 /** Three rules, one of them off, with their results in place. */

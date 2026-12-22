@@ -41,11 +41,11 @@ export const ViewSchema = z
 const Body = z.object({ name: z.string(), show, query: Query }).strict();
 const Changed = z.object({ view: ViewSchema, batch: z.string() });
 
-const json = <T extends z.ZodType>(schema: T, description: string) => ({
+export const json = <T extends z.ZodType>(schema: T, description: string) => ({
   description,
   content: { "application/json": { schema } },
 });
-const errors = {
+export const errors = {
   400: json(ErrorSchema, "Invalid"),
   404: json(ErrorSchema, "Not found"),
 };

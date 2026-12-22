@@ -1,11 +1,11 @@
 ---
 id: 26
 title: 'Custom dashboard'
-state: active
+state: merged
 depends: [25]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 4bb26a901ca46f85ff2893976a060c1b21b1df19
 ---
 
 ## Acceptance

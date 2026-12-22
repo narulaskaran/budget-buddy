@@ -9,6 +9,7 @@ for (const name of [
   "cash-flow",
   "connections",
   "views",
+  "dashboards",
 ]) {
   test("sample screen " + name, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
