@@ -1,0 +1,596 @@
+// Transaction reads and writes. Totals come from v_ledger_lines, never from
+// summing the transactions table, so splits and spreading count once.
+import { randomUUIDv7 } from "node:crypto";
+import { splitError, type Split } from "@budget-buddy/domain";
+import { edit, undo, type Actor } from "./audit.ts";
+import { decodeCursor, takePage } from "./cursor.ts";
+import type { Db } from "./database.ts";
+import { write } from "./database.ts";
+import {
+  filterNeedsLines,
+  filterSql,
+  transactionFilterSql,
+  type Filter,
+} from "./filters.ts";
+import { splitState } from "./split-store.ts";
+import { tagsFor, type TagRow } from "./tags.ts";
+
+export class TransactionError extends Error {
+  status: number;
+  field?: string;
+  constructor(status: number, message: string, field?: string) {
+    super(message);
+    this.status = status;
+    this.field = field;
+  }
+}
+
+export type TransactionListItem = {
+  id: string;
+  date: string;
+  amountCents: number;
+  merchant: string;
+  description: string;
+  accountId: string;
+  currency: string;
+  categoryId: string | null;
+  categorySource: string;
+  type: string | null;
+  pending: boolean;
+  excluded: boolean;
+  needsReview: boolean;
+  reviewed: boolean;
+  notes: string | null;
+  spreadMonths: number;
+  tags: TagRow[];
+};
+
+export type TransactionTotals = {
+  count: number;
+  moneyInCents: number;
+  moneyOutCents: number;
+  netCents: number;
+  netSpendCents: number;
+  foreignCount: number;
+};
+
+const LIST_COLUMNS = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
+ t.description, t.account_id AS accountId, a.currency, t.category_id AS categoryId,
+ t.category_source AS categorySource, t.type, t.pending, t.excluded,
+ t.needs_review AS needsReview, t.reviewed, t.notes, t.spread_months AS spreadMonths
+ FROM transactions t JOIN accounts a ON a.id=t.account_id`;
+
+export function listTransactionsSql(filter: Filter, cursor: boolean) {
+  const after = cursor ? " AND t.date <= ? AND (t.date < ? OR t.id > ?)" : "";
+  if (filterNeedsLines(filter)) {
+    const where = filterSql(filter);
+    return {
+      sql:
+        LIST_COLUMNS +
+        " WHERE t.deleted_at IS NULL AND t.voided=0 AND t.id IN (SELECT l.transaction_id FROM v_ledger_lines l WHERE " +
+        where.sql +
+        ")" +
+        after +
+        " ORDER BY t.date DESC, t.id ASC LIMIT ?",
+      params: where.params,
+    };
+  }
+  const where = transactionFilterSql(filter);
+  return {
+    sql:
+      LIST_COLUMNS +
+      " WHERE " +
+      where.sql +
+      after +
+      " ORDER BY t.date DESC, t.id ASC LIMIT ?",
+    params: where.params,
+  };
+}
+
+function matched(filter: Filter) {
+  return filterSql(filter);
+}
+
+export function listTransactions(
+  db: Db,
+  filter: Filter,
+  page: { cursor?: string; limit: number },
+) {
+  const cursor = decodeCursor(page.cursor, "string");
+  const query = listTransactionsSql(filter, Boolean(cursor));
+  const cursorParams = cursor ? [cursor.key, cursor.key, cursor.id] : [];
+  const rows = db
+    .prepare(query.sql)
+    .all(...query.params, ...cursorParams, page.limit + 1) as Record<
+    string,
+    unknown
+  >[];
+  const items = rows.map(asListItem);
+  const tags = tagsFor(
+    db,
+    items.map((row) => row.id),
+  );
+  for (const item of items) item.tags = tags.get(item.id) ?? [];
+  return takePage(items, page.limit, (row) => row.date);
+}
+
+export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
+  const where = matched(filter);
+  const row = db
+    .prepare(
+      `SELECT
+ count(DISTINCT l.transaction_id) AS count,
+ count(DISTINCT CASE WHEN l.is_foreign=1 THEN l.transaction_id END) AS foreignCount,
+ sum(CASE WHEN l.is_foreign=0 AND l.amount_cents>0 THEN l.amount_cents ELSE 0 END) AS moneyIn,
+ sum(CASE WHEN l.is_foreign=0 AND l.amount_cents<0 THEN -l.amount_cents ELSE 0 END) AS moneyOut,
+ sum(CASE WHEN l.is_foreign=0 THEN l.amount_cents ELSE 0 END) AS net,
+ -sum(CASE WHEN l.counts_as_spending=1 THEN l.amount_cents ELSE 0 END) AS netSpend
+ FROM v_ledger_lines l WHERE ${where.sql}`,
+    )
+    .safeIntegers()
+    .get(...where.params) as Record<string, bigint | null>;
+  return {
+    count: exact(row.count),
+    moneyInCents: exact(row.moneyIn),
+    moneyOutCents: exact(row.moneyOut),
+    netCents: exact(row.net),
+    netSpendCents: exact(row.netSpend),
+    foreignCount: exact(row.foreignCount),
+  };
+}
+
+export function matchingIds(db: Db, filter: Filter): string[] {
+  const where = matched(filter);
+  return db
+    .prepare(
+      `SELECT DISTINCT l.transaction_id FROM v_ledger_lines l WHERE ${where.sql} ORDER BY l.transaction_id`,
+    )
+    .pluck()
+    .all(...where.params) as string[];
+}
+
+export function matchingCount(db: Db, filter: Filter): number {
+  const where = matched(filter);
+  return Number(
+    db
+      .prepare(
+        `SELECT count(DISTINCT l.transaction_id) FROM v_ledger_lines l WHERE ${where.sql}`,
+      )
+      .pluck()
+      .get(...where.params),
+  );
+}
+
+export function getTransaction(db: Db, id: string) {
+  const row = db
+    .prepare(
+      `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
+ t.merchant_source AS merchantSource, t.description, t.notes, t.account_id AS accountId,
+ a.currency, t.category_id AS categoryId, t.category_source AS categorySource,
+ t.user_type AS userType, t.rule_type AS ruleType, t.type, t.type_reason AS typeReason,
+ t.pending, t.excluded, t.needs_review AS needsReview, t.reviewed,
+ t.spread_months AS spreadMonths, t.refund_of AS refundOf, t.plaid_primary AS plaidPrimary,
+ t.plaid_detailed AS plaidDetailed
+ FROM transactions t JOIN accounts a ON a.id=t.account_id
+ WHERE t.id=? AND t.deleted_at IS NULL`,
+    )
+    .get(id) as Record<string, unknown> | undefined;
+  if (!row) throw new TransactionError(404, "That transaction does not exist.");
+  const splits = splitState(db, id).map((split) => ({
+    id: split.id,
+    categoryId: split.categoryId,
+    amountCents: split.amountCents,
+    excluded: Boolean(split.excluded),
+    flagged: Boolean(split.flagged),
+  }));
+  const pair = db
+    .prepare(
+      `SELECT id, out_id AS outId, in_id AS inId, derived FROM transfer_pairs
+ WHERE deleted_at IS NULL AND (out_id=? OR in_id=?)`,
+    )
+    .get(id, id) as
+    { id: string; outId: string; inId: string; derived: number } | undefined;
+  const recurring = db
+    .prepare(
+      `SELECT o.id, o.recurring_id AS recurringId, r.name, o.due_date AS dueDate,
+ o.status, o.amount_cents AS amountCents
+ FROM recurring_occurrences o JOIN recurrings r ON r.id=o.recurring_id
+ WHERE o.deleted_at IS NULL AND o.matched_transaction_id=?`,
+    )
+    .get(id) as Record<string, unknown> | undefined;
+  const history = db
+    .prepare(
+      `SELECT batch_id AS batchId, actor, entity, row_id AS rowId, field, before, after
+ FROM audit_log WHERE (entity='transactions' AND row_id=?)
+ OR (entity='transaction_splits' AND row_id IN (SELECT id FROM transaction_splits WHERE transaction_id=?))
+ OR (entity='transaction_tags' AND row_id IN (SELECT id FROM transaction_tags WHERE transaction_id=?))
+ ORDER BY rowid`,
+    )
+    .all(id, id, id);
+  return {
+    id: row.id,
+    date: row.date,
+    amountCents: row.amountCents,
+    merchant: row.merchant,
+    merchantSource: row.merchantSource,
+    description: row.description,
+    notes: row.notes,
+    accountId: row.accountId,
+    currency: row.currency,
+    categoryId: row.categoryId,
+    categorySource: row.categorySource,
+    userType: row.userType,
+    ruleType: row.ruleType,
+    type: row.type,
+    typeReason: row.typeReason,
+    pending: Boolean(row.pending),
+    excluded: Boolean(row.excluded),
+    needsReview: Boolean(row.needsReview),
+    reviewed: Boolean(row.reviewed),
+    spreadMonths: row.spreadMonths,
+    refundOf: row.refundOf,
+    plaidPrimary: row.plaidPrimary,
+    plaidDetailed: row.plaidDetailed,
+    splits,
+    tags: tagsFor(db, [id]).get(id) ?? [],
+    pair: pair
+      ? {
+          id: pair.id,
+          partnerId: pair.outId === id ? pair.inId : pair.outId,
+          derived: Boolean(pair.derived),
+        }
+      : null,
+    recurring: recurring ?? null,
+    history,
+  };
+}
+
+export type TransactionPatch = {
+  categoryId?: string | null;
+  merchant?: string | null;
+  notes?: string | null;
+  tags?: string[];
+  type?: "regular" | "income" | "transfer" | null;
+  excluded?: boolean;
+  reviewed?: boolean;
+  spreadMonths?: 1 | 3 | 6 | 12;
+};
+
+const FORBIDDEN = ["amountCents", "date", "description", "amount_cents"];
+
+export function patchTransaction(
+  db: Db,
+  id: string,
+  patch: TransactionPatch & Record<string, unknown>,
+  actor: Actor = { actor: "user" },
+) {
+  rejectBankFields(patch);
+  const current = loadTx(db, id);
+  const changes = changesFor(db, current, patch);
+  if (!changes.length) return { id, batch: null };
+  const batch = edit(db, actor, changes);
+  return { id, batch };
+}
+
+export function previewBulk(
+  db: Db,
+  target: { ids?: string[]; filter?: Filter },
+) {
+  const ids = resolveIds(db, target);
+  return { count: ids.length, ids };
+}
+
+export function applyBulk(
+  db: Db,
+  target: { ids?: string[]; filter?: Filter },
+  expectedCount: number,
+  patch: TransactionPatch & Record<string, unknown>,
+  actor: Actor = { actor: "user" },
+) {
+  rejectBankFields(patch);
+  if (!Number.isInteger(expectedCount) || expectedCount < 0)
+    throw new TransactionError(400, "Enter the count that was shown.", "count");
+  return write(db, () => {
+    const ids = resolveIds(db, target);
+    if (ids.length !== expectedCount)
+      throw new TransactionError(
+        409,
+        "The number of transactions has changed. Check the count and try again.",
+        "count",
+      );
+    const changes = ids.flatMap((id) => changesFor(db, loadTx(db, id), patch));
+    if (!changes.length) return { count: ids.length, batch: null };
+    const batch = edit(db, actor, changes);
+    return { count: ids.length, batch };
+  });
+}
+
+export function setSplits(
+  db: Db,
+  id: string,
+  parts: {
+    id?: string;
+    categoryId: string | null;
+    amountCents: number;
+    excluded?: boolean;
+  }[],
+  actor: Actor = { actor: "user" },
+) {
+  const current = loadTx(db, id);
+  const splits: Split[] = parts.map((part) => ({
+    id: part.id ?? randomUUIDv7(),
+    transactionId: id,
+    categoryId: part.categoryId,
+    amountCents: part.amountCents,
+    excluded: part.excluded,
+  }));
+  const error = splitError({ id, amountCents: current.amountCents }, splits);
+  if (error) throw new TransactionError(400, error, "splits");
+  for (const split of splits) {
+    if (!Number.isInteger(split.amountCents))
+      throw new TransactionError(
+        400,
+        "Split amounts must be whole cents.",
+        "splits",
+      );
+    if (split.categoryId) requireCategory(db, split.categoryId);
+  }
+  const batch = edit(db, actor, [
+    { entity: "transactions", rowId: id, parts: splits },
+  ]);
+  return { id, batch };
+}
+
+export function clearSplits(
+  db: Db,
+  id: string,
+  actor: Actor = { actor: "user" },
+) {
+  loadTx(db, id);
+  const batch = edit(db, actor, [
+    { entity: "transactions", rowId: id, parts: [] },
+  ]);
+  return { id, batch };
+}
+
+export function undoBatch(
+  db: Db,
+  batchId: string,
+  actor: Actor = { actor: "user" },
+) {
+  try {
+    return undo(db, actor, batchId);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Cannot undo this batch")
+      throw new TransactionError(404, "That change cannot be undone.");
+    throw error;
+  }
+}
+
+type TxRow = {
+  id: string;
+  amountCents: number;
+  merchant: string;
+  description: string;
+  notes: string | null;
+  categoryId: string | null;
+  categorySource: string;
+  merchantSource: string;
+  userType: string | null;
+  excluded: number;
+  reviewed: number;
+  spreadMonths: number;
+  plaidPrimary: string | null;
+  plaidDetailed: string | null;
+};
+
+function loadTx(db: Db, id: string): TxRow {
+  const row = db
+    .prepare(
+      `SELECT id, amount_cents AS amountCents, merchant, description, notes,
+ category_id AS categoryId, category_source AS categorySource,
+ merchant_source AS merchantSource, user_type AS userType, excluded, reviewed,
+ spread_months AS spreadMonths, plaid_primary AS plaidPrimary,
+ plaid_detailed AS plaidDetailed
+ FROM transactions WHERE id=? AND deleted_at IS NULL`,
+    )
+    .get(id) as TxRow | undefined;
+  if (!row) throw new TransactionError(404, "That transaction does not exist.");
+  return row;
+}
+
+function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
+  const changes: Parameters<typeof edit>[2] = [];
+  const set = (field: string, value: string | number | null) =>
+    changes.push({
+      entity: "transactions",
+      rowId: current.id,
+      field,
+      value,
+    });
+
+  if ("categoryId" in patch) {
+    if (patch.categoryId === null) {
+      const restored = providerCategory(db, current);
+      set("category_id", restored);
+      set("category_source", restored ? "provider" : "none");
+    } else if (patch.categoryId !== undefined) {
+      requireCategory(db, patch.categoryId);
+      set("category_id", patch.categoryId);
+      set("category_source", "user");
+    }
+  }
+  if ("merchant" in patch) {
+    if (patch.merchant === null) {
+      set("merchant", current.description || current.merchant);
+      set("merchant_source", "provider");
+    } else if (patch.merchant !== undefined) {
+      const name = patch.merchant.trim();
+      if (!name)
+        throw new TransactionError(400, "Enter a merchant name.", "merchant");
+      set("merchant", name);
+      set("merchant_source", "user");
+    }
+  }
+  if ("notes" in patch) set("notes", patch.notes ?? null);
+  if ("type" in patch) {
+    if (patch.type === null) set("user_type", null);
+    else if (patch.type !== undefined) {
+      if (!["regular", "income", "transfer"].includes(patch.type))
+        throw new TransactionError(400, "Enter a valid type.", "type");
+      set("user_type", patch.type);
+    }
+  }
+  if (patch.excluded !== undefined) set("excluded", patch.excluded ? 1 : 0);
+  if (patch.reviewed !== undefined) set("reviewed", patch.reviewed ? 1 : 0);
+  if (patch.spreadMonths !== undefined) {
+    if (![1, 3, 6, 12].includes(patch.spreadMonths))
+      throw new TransactionError(
+        400,
+        "Spread over 1, 3, 6 or 12 months.",
+        "spreadMonths",
+      );
+    set("spread_months", patch.spreadMonths);
+  }
+  if (patch.tags) {
+    const wanted = uniqueIds(patch.tags);
+    for (const tagId of wanted) requireTag(db, tagId);
+    const existing = db
+      .prepare(
+        `SELECT id, tag_id AS tagId FROM transaction_tags
+ WHERE transaction_id=? AND deleted_at IS NULL`,
+      )
+      .all(current.id) as { id: string; tagId: string }[];
+    const have = new Set(existing.map((row) => row.tagId));
+    for (const row of existing)
+      if (!wanted.includes(row.tagId))
+        changes.push({
+          entity: "transaction_tags",
+          rowId: row.id,
+          field: "deleted_at",
+          value: new Date().toISOString(),
+        });
+    for (const tagId of wanted)
+      if (!have.has(tagId))
+        changes.push({
+          entity: "transaction_tags",
+          rowId: randomUUIDv7(),
+          create: { transaction_id: current.id, tag_id: tagId },
+        });
+  }
+  return changes;
+}
+
+function resolveIds(
+  db: Db,
+  target: { ids?: string[]; filter?: Filter },
+): string[] {
+  if (target.ids && target.filter)
+    throw new TransactionError(
+      400,
+      "Send a list of ids or a filter, not both.",
+    );
+  if (target.ids) {
+    const ids = uniqueIds(target.ids);
+    if (!ids.length) return [];
+    const found = db
+      .prepare(
+        `SELECT id FROM transactions WHERE deleted_at IS NULL AND voided=0
+ AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+      )
+      .pluck()
+      .all(JSON.stringify(ids)) as string[];
+    if (found.length !== ids.length)
+      throw new TransactionError(
+        400,
+        "One of those transactions does not exist.",
+        "ids",
+      );
+    return found;
+  }
+  if (target.filter) return matchingIds(db, target.filter);
+  throw new TransactionError(400, "Send a list of ids or a filter.");
+}
+
+function providerCategory(db: Db, current: TxRow): string | null {
+  for (const key of [current.plaidDetailed, current.plaidPrimary]) {
+    if (!key) continue;
+    const id = db
+      .prepare(
+        `SELECT category_id FROM category_provider_keys
+ WHERE provider_key=? AND deleted_at IS NULL`,
+      )
+      .pluck()
+      .get(key);
+    if (typeof id === "string") return id;
+  }
+  return null;
+}
+
+function requireCategory(db: Db, id: string) {
+  const row = db
+    .prepare("SELECT id FROM categories WHERE id=? AND deleted_at IS NULL")
+    .get(id);
+  if (!row)
+    throw new TransactionError(
+      400,
+      "That category does not exist.",
+      "categoryId",
+    );
+}
+
+function requireTag(db: Db, id: string) {
+  const row = db
+    .prepare("SELECT id FROM tags WHERE id=? AND deleted_at IS NULL")
+    .get(id);
+  if (!row) throw new TransactionError(400, "That tag does not exist.", "tags");
+}
+
+function uniqueIds(ids: string[]) {
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id))
+      throw new TransactionError(400, "Each id may appear only once.", "ids");
+    seen.add(id);
+  }
+  return [...ids];
+}
+
+function rejectBankFields(patch: Record<string, unknown>) {
+  for (const field of FORBIDDEN)
+    if (field in patch)
+      throw new TransactionError(
+        400,
+        "Bank amounts, dates and descriptions cannot be changed.",
+        field,
+      );
+}
+
+function asListItem(row: Record<string, unknown>): TransactionListItem {
+  return {
+    id: String(row.id),
+    date: String(row.date),
+    amountCents: Number(row.amountCents),
+    merchant: String(row.merchant),
+    description: String(row.description),
+    accountId: String(row.accountId),
+    currency: String(row.currency),
+    categoryId: (row.categoryId as string | null) ?? null,
+    categorySource: String(row.categorySource),
+    type: (row.type as string | null) ?? null,
+    pending: Boolean(row.pending),
+    excluded: Boolean(row.excluded),
+    needsReview: Boolean(row.needsReview),
+    reviewed: Boolean(row.reviewed),
+    notes: (row.notes as string | null) ?? null,
+    spreadMonths: Number(row.spreadMonths),
+    tags: [],
+  };
+}
+
+function exact(value: unknown): number {
+  const n = Number(value ?? 0);
+  if (!Number.isSafeInteger(n))
+    throw new Error(`Total leaves the safe integer range: ${value}`);
+  return n;
+}

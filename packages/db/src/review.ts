@@ -1,0 +1,224 @@
+// Review queue: why a row is waiting, likely categories from this owner's
+// history, and answers to "own account or spending?" that can be remembered.
+import { randomUUIDv7 } from "node:crypto";
+import { edit, type Actor } from "./audit.ts";
+import { decodeCursor, takePage } from "./cursor.ts";
+import type { Db } from "./database.ts";
+import { TransactionError } from "./transactions.ts";
+
+export type ReviewItem = {
+  id: string;
+  date: string;
+  amountCents: number;
+  merchant: string;
+  description: string;
+  accountId: string;
+  categoryId: string | null;
+  type: string | null;
+  typeReason: string | null;
+  pending: boolean;
+  why: string[];
+  likelyCategories: { id: string; name: string; count: number }[];
+  question: "own-account-or-spending" | null;
+};
+
+export function listReview(db: Db, page: { cursor?: string; limit: number }) {
+  const cursor = decodeCursor(page.cursor, "string");
+  const after = cursor
+    ? {
+        sql: " AND t.date <= ? AND (t.date < ? OR t.id > ?)",
+        params: [cursor.key, cursor.key, cursor.id] as (string | number)[],
+      }
+    : { sql: "", params: [] as (string | number)[] };
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant, t.description,
+ t.account_id AS accountId, t.category_id AS categoryId, t.type,
+ t.type_reason AS typeReason, t.pending, t.needs_review AS needsReview
+ FROM transactions t
+ WHERE t.deleted_at IS NULL AND t.voided=0 AND t.needs_review=1 AND t.reviewed=0
+ AND NOT (t.pending=1 AND EXISTS(
+  SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
+  AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))
+` +
+        after.sql +
+        " ORDER BY t.date DESC, t.id ASC LIMIT ?",
+    )
+    .all(...after.params, page.limit + 1) as Record<string, unknown>[];
+  const items = rows.map((row) => reviewItem(db, row));
+  return takePage(items, page.limit, (row) => row.date);
+}
+
+export function answerReview(
+  db: Db,
+  id: string,
+  answer: {
+    choice: "own-account" | "spending" | "exclude";
+    remember?: boolean;
+    categoryId?: string | null;
+  },
+  actor: Actor = { actor: "user" },
+) {
+  const row = db
+    .prepare(
+      `SELECT id, merchant, account_id AS accountId, type_reason AS typeReason,
+ needs_review AS needsReview FROM transactions WHERE id=? AND deleted_at IS NULL`,
+    )
+    .get(id) as
+    | {
+        id: string;
+        merchant: string;
+        accountId: string;
+        typeReason: string | null;
+        needsReview: number;
+      }
+    | undefined;
+  if (!row) throw new TransactionError(404, "That transaction does not exist.");
+  const changes: Parameters<typeof edit>[2] = [
+    { entity: "transactions", rowId: id, field: "reviewed", value: 1 },
+  ];
+  if (answer.choice === "own-account")
+    changes.push({
+      entity: "transactions",
+      rowId: id,
+      field: "user_type",
+      value: "transfer",
+    });
+  else if (answer.choice === "spending")
+    changes.push({
+      entity: "transactions",
+      rowId: id,
+      field: "user_type",
+      value: "regular",
+    });
+  else if (answer.choice === "exclude")
+    changes.push({
+      entity: "transactions",
+      rowId: id,
+      field: "excluded",
+      value: 1,
+    });
+  else
+    throw new TransactionError(
+      400,
+      "Choose own account, spending or exclude.",
+      "choice",
+    );
+
+  if (answer.categoryId) {
+    const category = db
+      .prepare("SELECT id FROM categories WHERE id=? AND deleted_at IS NULL")
+      .get(answer.categoryId);
+    if (!category)
+      throw new TransactionError(
+        400,
+        "That category does not exist.",
+        "categoryId",
+      );
+    changes.push(
+      {
+        entity: "transactions",
+        rowId: id,
+        field: "category_id",
+        value: answer.categoryId,
+      },
+      {
+        entity: "transactions",
+        rowId: id,
+        field: "category_source",
+        value: "user",
+      },
+    );
+  }
+
+  let ruleId: string | undefined;
+  if (answer.remember) {
+    if (answer.choice === "exclude")
+      throw new TransactionError(
+        400,
+        "Remember own account or spending, not exclude.",
+        "remember",
+      );
+    ruleId = randomUUIDv7();
+    const priority =
+      Number(
+        db
+          .prepare(
+            "SELECT coalesce(max(priority),0) FROM rules WHERE deleted_at IS NULL",
+          )
+          .pluck()
+          .get(),
+      ) + 1;
+    const type = answer.choice === "own-account" ? "transfer" : "regular";
+    changes.push({
+      entity: "rules",
+      rowId: ruleId,
+      create: {
+        name: "Remember " + row.merchant,
+        priority,
+        conditions: JSON.stringify({
+          all: [{ field: "merchant", op: "eq", value: row.merchant }],
+        }),
+        actions: JSON.stringify({ type }),
+        stop: 0,
+      },
+    });
+  }
+
+  const batch = edit(db, actor, changes);
+  return { id, batch, ruleId: ruleId ?? null };
+}
+
+function reviewItem(db: Db, row: Record<string, unknown>): ReviewItem {
+  const why = reasons(db, row);
+  const unanswered = row.typeReason === "unpaired-transfer";
+  return {
+    id: String(row.id),
+    date: String(row.date),
+    amountCents: Number(row.amountCents),
+    merchant: String(row.merchant),
+    description: String(row.description),
+    accountId: String(row.accountId),
+    categoryId: (row.categoryId as string | null) ?? null,
+    type: (row.type as string | null) ?? null,
+    typeReason: (row.typeReason as string | null) ?? null,
+    pending: Boolean(row.pending),
+    why,
+    likelyCategories: likely(db, String(row.merchant), String(row.id)),
+    question: unanswered ? "own-account-or-spending" : null,
+  };
+}
+
+function reasons(db: Db, row: Record<string, unknown>): string[] {
+  const why: string[] = [];
+  if (row.typeReason === "unpaired-transfer")
+    why.push(
+      "This looks like a transfer. Is it your own account, or spending?",
+    );
+  if (row.typeReason === "default" && Number(row.amountCents) > 0)
+    why.push("This money in is not marked as income, so it lowers spending.");
+  if (row.typeReason === "refund")
+    why.push("This refund is for a split purchase. Choose a category.");
+  const flagged = db
+    .prepare(
+      `SELECT 1 FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL AND flagged=1`,
+    )
+    .get(String(row.id));
+  if (flagged) why.push("A split no longer matches the bank amount.");
+  if (!why.length) why.push("This transaction needs a look.");
+  return why;
+}
+
+function likely(db: Db, merchant: string, exceptId: string) {
+  return db
+    .prepare(
+      `SELECT c.id, c.name, count(*) AS count
+ FROM transactions t JOIN categories c ON c.id=t.category_id
+ WHERE t.deleted_at IS NULL AND t.merchant=? AND t.id<>? AND t.category_id IS NOT NULL
+ AND c.deleted_at IS NULL
+ GROUP BY c.id, c.name
+ ORDER BY count(*) DESC, c.name, c.id
+ LIMIT 5`,
+    )
+    .all(merchant, exceptId) as { id: string; name: string; count: number }[];
+}

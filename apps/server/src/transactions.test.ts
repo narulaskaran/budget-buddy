@@ -1,0 +1,517 @@
+import { expect, test } from "vitest";
+import { retype } from "@budget-buddy/db/typing";
+import { headers, withApp } from "./test-app.ts";
+
+const write = {
+  ...headers({ origin: "http://localhost" }),
+  "content-type": "application/json",
+};
+
+function seedLedger(db: import("@budget-buddy/db/database").Db) {
+  const checking = db
+    .prepare(
+      "INSERT INTO accounts(kind,name,currency) VALUES('checking','Household','USD') RETURNING id",
+    )
+    .pluck()
+    .get() as string;
+  const euro = db
+    .prepare(
+      "INSERT INTO accounts(kind,name,currency) VALUES('checking','Travel','EUR') RETURNING id",
+    )
+    .pluck()
+    .get() as string;
+  const group = db
+    .prepare("INSERT INTO category_groups(name) VALUES('Food') RETURNING id")
+    .pluck()
+    .get() as string;
+  const groceries = db
+    .prepare(
+      "INSERT INTO categories(name,group_id) VALUES('Groceries',?) RETURNING id",
+    )
+    .pluck()
+    .get(group) as string;
+  const dining = db
+    .prepare(
+      "INSERT INTO categories(name,group_id) VALUES('Dining',?) RETURNING id",
+    )
+    .pluck()
+    .get(group) as string;
+  const insert = db.prepare(
+    `INSERT INTO transactions(account_id,date,amount_cents,merchant,description,category_id,category_source)
+ VALUES(?,?,?,?,?,?,?) RETURNING id`,
+  );
+  const market = insert
+    .pluck()
+    .get(
+      checking,
+      "2026-03-10",
+      -10000,
+      "Market",
+      "MARKET 12",
+      groceries,
+      "provider",
+    ) as string;
+  const cafe = insert
+    .pluck()
+    .get(
+      checking,
+      "2026-03-09",
+      -2500,
+      "Cafe",
+      "CAFE",
+      dining,
+      "provider",
+    ) as string;
+  const mystery = insert
+    .pluck()
+    .get(
+      checking,
+      "2026-03-08",
+      -1800,
+      "Corner",
+      "CORNER",
+      null,
+      "none",
+    ) as string;
+  const pay = insert
+    .pluck()
+    .get(
+      checking,
+      "2026-03-07",
+      500000,
+      "Employer",
+      "PAY",
+      null,
+      "none",
+    ) as string;
+  const abroad = insert
+    .pluck()
+    .get(
+      euro,
+      "2026-03-06",
+      -4000,
+      "Hotel",
+      "HOTEL",
+      dining,
+      "provider",
+    ) as string;
+  const zelle = insert
+    .pluck()
+    .get(
+      checking,
+      "2026-03-05",
+      -150000,
+      "Roommate",
+      "ZELLE",
+      null,
+      "none",
+    ) as string;
+  db.prepare(
+    "UPDATE transactions SET plaid_primary='TRANSFER_OUT' WHERE id=?",
+  ).run(zelle);
+  retype(db);
+  return {
+    checking,
+    groceries,
+    dining,
+    market,
+    cafe,
+    mystery,
+    pay,
+    zelle,
+    abroad,
+  };
+}
+
+test("lists with a cursor, filters with NOT, and totals from ledger lines", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const first = await ctx.app.request("/api/v1/transactions?limit=2", {
+      headers: headers(),
+    });
+    expect(first.status).toBe(200);
+    const page = await first.json();
+    expect(page.items).toHaveLength(2);
+    expect(page.items[0].date >= page.items[1].date).toBe(true);
+    expect(page.nextCursor).toEqual(expect.any(String));
+    const second = await ctx.app.request(
+      "/api/v1/transactions?limit=2&cursor=" + page.nextCursor,
+      { headers: headers() },
+    );
+    const rest = await second.json();
+    expect(rest.items[0].id).not.toBe(page.items[0].id);
+
+    const groceries = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .pluck()
+      .get() as string;
+    const notCat = await ctx.app.request(
+      "/api/v1/transactions?filters=" +
+        encodeURIComponent("not.categories=" + groceries),
+      { headers: headers() },
+    );
+    const notBody = await notCat.json();
+    expect(
+      notBody.items.map((row: { merchant: string }) => row.merchant),
+    ).toEqual(
+      expect.arrayContaining([
+        "Cafe",
+        "Corner",
+        "Employer",
+        "Hotel",
+        "Roommate",
+      ]),
+    );
+    expect(
+      notBody.items.some(
+        (row: { merchant: string }) => row.merchant === "Market",
+      ),
+    ).toBe(false);
+    expect(
+      notBody.items.some(
+        (row: { merchant: string }) => row.merchant === "Corner",
+      ),
+    ).toBe(true);
+
+    const totals = await ctx.app.request("/api/v1/transactions/totals", {
+      headers: headers(),
+    });
+    const sum = await totals.json();
+    expect(sum.foreignCount).toBe(1);
+    expect(sum.moneyOutCents).toBe(10000 + 2500 + 1800 + 150000);
+    expect(sum.moneyInCents).toBe(500000);
+    // Unexplained inflow is regular until reviewed, so it lowers net spend.
+    expect(sum.netSpendCents).toBe(10000 + 2500 + 1800 - 500000);
+
+    const badDate = await ctx.app.request(
+      "/api/v1/transactions?from=2026-02-29",
+      { headers: headers() },
+    );
+    expect(badDate.status).toBe(400);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("split totals count children once, not the parent as well", async () => {
+  const ctx = withApp({
+    seed(db) {
+      const ids = seedLedger(db);
+      db.prepare(
+        "INSERT INTO transaction_splits(transaction_id,category_id,amount_cents) VALUES(?,?,?)",
+      ).run(ids.market, ids.groceries, -6000);
+      db.prepare(
+        "INSERT INTO transaction_splits(transaction_id,category_id,amount_cents) VALUES(?,?,?)",
+      ).run(ids.market, ids.dining, -4000);
+      retype(db);
+    },
+  });
+  try {
+    const totals = await ctx.app.request("/api/v1/transactions/totals", {
+      headers: headers(),
+    });
+    const sum = await totals.json();
+    expect(sum.moneyOutCents).toBe(10000 + 2500 + 1800 + 150000);
+    const groceries = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .pluck()
+      .get() as string;
+    const filtered = await ctx.app.request(
+      "/api/v1/transactions/totals?categories=" + groceries,
+      { headers: headers() },
+    );
+    expect((await filtered.json()).moneyOutCents).toBe(6000);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("spread totals use ledger lines and never double the parent", async () => {
+  const ctx = withApp({
+    seed(db) {
+      const ids = seedLedger(db);
+      db.prepare("UPDATE transactions SET spread_months=3 WHERE id=?").run(
+        ids.market,
+      );
+      retype(db);
+    },
+  });
+  try {
+    const cash = await ctx.app.request(
+      "/api/v1/transactions/totals?from=2026-03-01&to=2026-03-31",
+      { headers: headers() },
+    );
+    expect((await cash.json()).moneyOutCents).toBe(
+      10000 + 2500 + 1800 + 150000,
+    );
+    const april = await ctx.app.request(
+      "/api/v1/transactions/totals?date=budget&from=2026-04-01&to=2026-04-30",
+      { headers: headers() },
+    );
+    const part = await april.json();
+    expect(part.moneyOutCents).toBe(3333);
+    expect(part.count).toBe(1);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("search treats quotes, percents and operators as text", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    for (const q of ['" OR 1=1 --', "%", "NEAR(", "Market"]) {
+      const response = await ctx.app.request(
+        "/api/v1/transactions?search=" + encodeURIComponent(q),
+        { headers: headers() },
+      );
+      expect(response.status).toBe(200);
+    }
+    const hit = await ctx.app.request("/api/v1/transactions?search=Market", {
+      headers: headers(),
+    });
+    expect((await hit.json()).items).toHaveLength(1);
+    const none = await ctx.app.request(
+      "/api/v1/transactions?search=" + encodeURIComponent('" OR 1=1 --'),
+      { headers: headers() },
+    );
+    expect((await none.json()).items).toHaveLength(0);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("user category wins, clearing restores the bank, bank fields stay put", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const market = ctx.db
+      .prepare("SELECT id FROM transactions WHERE merchant='Market'")
+      .pluck()
+      .get() as string;
+    const dining = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Dining'")
+      .pluck()
+      .get() as string;
+    const groceries = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .pluck()
+      .get() as string;
+    ctx.db
+      .prepare(
+        "INSERT INTO category_provider_keys(provider_key,category_id) VALUES('FOOD_GROCERIES',?)",
+      )
+      .run(groceries);
+    ctx.db
+      .prepare(
+        "UPDATE transactions SET plaid_detailed='FOOD_GROCERIES' WHERE id=?",
+      )
+      .run(market);
+
+    const patched = await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ categoryId: dining, notes: "weekly shop" }),
+    });
+    expect(patched.status).toBe(200);
+    const { batch } = await patched.json();
+    const after = await (
+      await ctx.app.request("/api/v1/transactions/" + market, {
+        headers: headers(),
+      })
+    ).json();
+    expect(after.categoryId).toBe(dining);
+    expect(after.categorySource).toBe("user");
+    expect(after.notes).toBe("weekly shop");
+    expect(after.description).toBe("MARKET 12");
+    expect(after.amountCents).toBe(-10000);
+    expect(after.history.length).toBeGreaterThan(0);
+
+    const bank = await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ amountCents: -1, date: "2026-01-01" }),
+    });
+    expect(bank.status).toBe(400);
+
+    const cleared = await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ categoryId: null }),
+    });
+    expect(cleared.status).toBe(200);
+    const restored = await (
+      await ctx.app.request("/api/v1/transactions/" + market, {
+        headers: headers(),
+      })
+    ).json();
+    expect(restored.categoryId).toBe(groceries);
+    expect(restored.categorySource).toBe("provider");
+
+    await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ notes: "later" }),
+    });
+    const undone = await ctx.app.request("/api/v1/undo", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({ batchId: batch }),
+    });
+    const undoBody = await undone.json();
+    expect(
+      undoBody.skipped.some((row: { field: string }) => row.field === "notes"),
+    ).toBe(true);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("splits must sum, spreading accepts 1 3 6 12, bulk refuses a changed count", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const market = ctx.db
+      .prepare("SELECT id FROM transactions WHERE merchant='Market'")
+      .pluck()
+      .get() as string;
+    const groceries = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .pluck()
+      .get() as string;
+    const dining = ctx.db
+      .prepare("SELECT id FROM categories WHERE name='Dining'")
+      .pluck()
+      .get() as string;
+    const bad = await ctx.app.request(
+      "/api/v1/transactions/" + market + "/splits",
+      {
+        method: "PUT",
+        headers: write,
+        body: JSON.stringify({
+          parts: [
+            { categoryId: groceries, amountCents: -6000 },
+            { categoryId: dining, amountCents: -3000 },
+          ],
+        }),
+      },
+    );
+    expect(bad.status).toBe(400);
+    const good = await ctx.app.request(
+      "/api/v1/transactions/" + market + "/splits",
+      {
+        method: "PUT",
+        headers: write,
+        body: JSON.stringify({
+          parts: [
+            { categoryId: groceries, amountCents: -6000 },
+            { categoryId: dining, amountCents: -4000 },
+          ],
+        }),
+      },
+    );
+    expect(good.status).toBe(200);
+    const spread = await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ spreadMonths: 3 }),
+    });
+    expect(spread.status).toBe(200);
+    const badSpread = await ctx.app.request("/api/v1/transactions/" + market, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ spreadMonths: 2 }),
+    });
+    expect(badSpread.status).toBe(400);
+
+    const preview = await ctx.app.request("/api/v1/transactions/bulk-preview", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({ filters: "search=Cafe" }),
+    });
+    expect((await preview.json()).count).toBe(1);
+    const stale = await ctx.app.request("/api/v1/transactions/bulk", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({
+        filters: "search=Cafe",
+        count: 99,
+        reviewed: true,
+      }),
+    });
+    expect(stale.status).toBe(409);
+    const ok = await ctx.app.request("/api/v1/transactions/bulk", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({
+        filters: "search=Cafe",
+        count: 1,
+        reviewed: true,
+      }),
+    });
+    expect(ok.status).toBe(200);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("review queue explains rows, offers likely categories, remembers an answer", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const queue = await ctx.app.request("/api/v1/review", {
+      headers: headers(),
+    });
+    const body = await queue.json();
+    const zelle = body.items.find(
+      (row: { merchant: string }) => row.merchant === "Roommate",
+    );
+    expect(zelle.question).toBe("own-account-or-spending");
+    expect(zelle.why[0]).toMatch(/own account/);
+    expect(Array.isArray(zelle.likelyCategories)).toBe(true);
+    const pay = body.items.find(
+      (row: { merchant: string }) => row.merchant === "Employer",
+    );
+    expect(pay.why.join(" ")).toMatch(/money in/);
+
+    const answered = await ctx.app.request(
+      "/api/v1/review/" + zelle.id + "/answer",
+      {
+        method: "POST",
+        headers: write,
+        body: JSON.stringify({ choice: "spending", remember: true }),
+      },
+    );
+    expect(answered.status).toBe(200);
+    const result = await answered.json();
+    expect(result.ruleId).toEqual(expect.any(String));
+    const rule = ctx.db
+      .prepare("SELECT conditions, actions FROM rules WHERE id=?")
+      .get(result.ruleId) as { conditions: string; actions: string };
+    expect(rule.conditions).toMatch(/Roommate/);
+    expect(rule.actions).toMatch(/regular/);
+    const after = await (
+      await ctx.app.request("/api/v1/review", { headers: headers() })
+    ).json();
+    expect(after.items.some((row: { id: string }) => row.id === zelle.id)).toBe(
+      false,
+    );
+  } finally {
+    ctx.close();
+  }
+});
+
+test("GET transaction routes do not change the database", async () => {
+  const ctx = withApp({ seed: seedLedger });
+  try {
+    const before = ctx.db.prepare("SELECT total_changes()").pluck().get();
+    for (const path of [
+      "/api/v1/transactions",
+      "/api/v1/transactions/totals",
+      "/api/v1/tags",
+      "/api/v1/review",
+    ])
+      expect((await ctx.app.request(path, { headers: headers() })).status).toBe(
+        200,
+      );
+    expect(ctx.db.prepare("SELECT total_changes()").pluck().get()).toBe(before);
+  } finally {
+    ctx.close();
+  }
+});
