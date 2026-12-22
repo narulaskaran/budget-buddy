@@ -2,6 +2,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
 } from "@tanstack/react-router";
 import { ErrorPage } from "@/routes/error-page";
 import { NotFound } from "@/routes/not-found";
@@ -14,7 +15,7 @@ const root = createRootRoute({ component: AppShell });
 const page = <const Path extends string>(
   path: Path,
   title: string,
-  component: () => React.ReactNode,
+  component: React.FunctionComponent,
 ) =>
   createRoute({
     getParentRoute: () => root,
@@ -34,6 +35,17 @@ const routeTree = root.addChildren([
   page("/rules", "Rules", screen.RulesScreen),
   page("/connections", "Connections", screen.ConnectionsScreen),
   page("/settings", "Settings", SettingsScreen),
+  // Not in the navigation: the component gallery and the sample screen.
+  page(
+    "/gallery",
+    "Gallery",
+    lazyRouteComponent(() => import("@/gallery/gallery")),
+  ),
+  page(
+    "/gallery/sample-overview",
+    "Sample Overview",
+    lazyRouteComponent(() => import("@/sample/overview")),
+  ),
 ]);
 
 export const router = createRouter({

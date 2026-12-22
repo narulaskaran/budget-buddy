@@ -10,7 +10,7 @@ import { Skeleton } from "./ui/skeleton.tsx";
 const look = {
   over: { fill: "bg-over", text: "text-over", Icon: AlertIcon },
   near: { fill: "bg-warn", text: "text-warn", Icon: AlertIcon },
-  fast: { fill: "bg-good", text: "text-ink-2", Icon: ClockIcon },
+  fast: { fill: "bg-ink-3", text: "text-ink-2", Icon: ClockIcon },
   ok: { fill: "bg-good", text: "text-good", Icon: CheckIcon },
 };
 

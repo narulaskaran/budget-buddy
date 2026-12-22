@@ -54,7 +54,12 @@ export function MoneyAmount({
   const figure = (
     <>
       {sign}
-      <span className={cn(headline && "mr-[0.03em] text-[0.72em] text-ink-2")}>
+      <span
+        className={cn(
+          headline &&
+            "mr-[0.06em] align-[0.42em] text-[0.56em] leading-none text-ink-3",
+        )}
+      >
         $
       </span>
       {dollars}
