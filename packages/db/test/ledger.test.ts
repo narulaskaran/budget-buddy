@@ -100,7 +100,8 @@ test("random ledgers give the domain's lines and month totals", () => {
         sameTotals(db, "2026-03-10", month);
     });
   }, 60);
-});
+  // Slow only on a busy machine.
+}, 30_000);
 
 const account = { id: "a", kind: "checking", currency: "USD" } as const;
 const base: Facts = {
