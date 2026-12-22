@@ -1,7 +1,7 @@
 ---
 id: 21
 title: 'Accounts screen'
-state: ready
+state: active
 depends: [7, 20, 50]
 builder:
 verifier:

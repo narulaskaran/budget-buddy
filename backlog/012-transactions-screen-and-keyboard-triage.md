@@ -1,7 +1,7 @@
 ---
 id: 12
 title: 'Transactions screen and keyboard triage'
-state: ready
+state: active
 depends: [7, 11, 50]
 builder:
 verifier:

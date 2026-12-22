@@ -1,7 +1,7 @@
 ---
 id: 15
 title: 'Budgets screen'
-state: ready
+state: active
 depends: [7, 14, 50]
 builder:
 verifier:
