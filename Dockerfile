@@ -14,6 +14,7 @@ FROM manifests AS build
 RUN corepack pnpm install --frozen-lockfile
 COPY tsconfig.json .
 COPY apps/web apps/web
+COPY packages/api-client packages/api-client
 RUN corepack pnpm build
 
 FROM manifests AS production
