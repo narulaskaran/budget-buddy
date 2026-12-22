@@ -33,9 +33,11 @@ This machine runs other services, and several agents work at once. A test that u
 
 ## Before you report
 
+Spend effort where a mistake would hurt. Run gates once when you think you're done, not after every edit; run `check:release` only if you changed the container, startup, migrations or backups. Run everything in the foreground, and don't end your turn before you report.
+
 Reviews keep finding these. Each has failed an item already.
 
-- **Prove your tests can fail.** Break every rule your item adds, one at a time, and confirm a red test. Untested rules are the most common finding. The same goes for a gate: it must fail when it finds nothing to run.
+- **Prove your tests can fail.** Run `pnpm mutate` once on rule-heavy code and close the gaps that could cause wrong money, lost data or an access hole. By hand, break only the few most important rules the tool can't reach. Ignore survivors that change nothing a user would notice. The same goes for a gate: it must fail when it finds nothing to run.
 - **Run it for real once.** Use the default configuration, in a fresh clone, on this machine, not only fakes and fixtures.
 - **Reject bad input.** Impossible dates, duplicate IDs, dangling references and fractional cents get a clear error, never a wrong total.
 - **Never lose data.** Think through a kill at every step, a second copy running at once, and a rerun. Prefer one atomic step to several steps plus recovery code.

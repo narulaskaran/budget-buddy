@@ -11,7 +11,7 @@ commit:
 ## Acceptance
 
 - Area: `packages/domain/test` and its fixtures. The rules in `packages/domain/src` don't change, unless a new test finds a bug: then the bug is fixed and reported
-- The mutation check runs over all of `packages/domain/src` with no time limit. Every surviving change either gets a test that fails for it, or a one-line reason why it can't matter
+- Only the known gaps below are in scope. Other surviving changes are left alone unless one could change a total, and need no explanation
 - Known gaps, each confirmed by hand: several equal transfers on one day (every one must pair, not only the first), several inflow accounts at the same amount, whether each ledger line is marked unanswered, a budget missing for one month, the exact-sum fallback for very large amounts, a pending or posted amount of zero, and dates across century years
 - Pairing is tested for completeness, not only for legal pairs: no two rows are left that could still pair
 - `check:fast` stays under 10 seconds

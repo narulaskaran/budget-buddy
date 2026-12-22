@@ -42,12 +42,26 @@ A finished agent wakes the orchestrator, so nothing polls. At most five builders
 
 Merge rules, enforced by the CLI:
 - `main` moves only to a commit that passed every current gate, including the release gate, and that a different provider approved. Nothing is rebased or regenerated after review.
-- If `main` moved during review, build a new candidate and have it reviewed again. The orchestrator avoids this by reviewing one candidate at a time.
+- If `main` moved during review, build a new candidate. The review still counts when the item's own diff is unchanged (`git patch-id --stable`); otherwise only the difference is checked.
 - A builder's own report never counts.
 - Changes to `tools/factory` go in their own item, never alongside a feature. A feature item may add checks to a gate when its acceptance list says so. `candidate` refuses changed gate files unless told to allow them, and the merge commit names them, so the verifier confirms nothing got weaker.
 - Derived files such as the OpenAPI contract are committed by the builder. A gate fails if they are out of date.
 
-**Stuck work.** Three failed submissions, or the same failure twice, stops the item with a written diagnosis. The orchestrator replans or splits it once. If that fails, it is parked, its dependents wait, everything else continues, and the owner gets one message.
+**Review effort.** Checking must cost less than the harm it prevents.
+
+| Risk | Items | Review |
+|---|---|---|
+| Careful | Money rules, migrations, backup and encryption, access rules, bank connections, agent write tools | One full review, about 15 minutes |
+| Normal | Screens and other APIs | One review, about 10 minutes: the acceptance list, the main path, and the two riskiest things |
+| Small | Docs, tests, chores | Gates, then a read of the diff |
+
+- **One full review per item.** After a fail, the next check covers only the named fixes and what they touched. The orchestrator does it itself when the fix is small, provided its provider didn't build the fix.
+- **A blocker** is wrong money, lost data, an exposed secret or an access hole that can happen in a supported setup, a missed acceptance line, or a broken main path. Everything else is a note. Notes never cause a round: they ride along with a blocker fix when cheap, are collected in one clean-up item per milestone, or are dropped.
+- **Nothing runs twice.** `candidate` runs the gates; reviewers read its logs. Builders run `pnpm mutate` on rule-heavy code; reviewers don't repeat it or break code by hand, except to prove a suspected blocker.
+- **Reviewers stop** at the time limit, or after ten minutes without a new blocker, and say what they didn't cover.
+- **Random tests** use at most 20 seeds per round. Longer runs happen once per milestone.
+
+**Stuck work.** Two failed submissions stop the item. The orchestrator decides: fix the rest itself, simplify the design, narrow the item, or accept the remaining notes. If none of those works, it is parked, its dependents wait, everything else continues, and the owner gets one message.
 
 **Learning.** After every review the orchestrator sorts the findings by cause. A cause seen in two items gets a permanent fix, in this order of preference: a machine check in the gates, a rule in `AGENTS.md`, a line in the brief. Rules that stop earning their place are removed. The same applies to the process itself: vague briefs, reviewers who disagree on severity, and slow gates are findings too. A change that alters how a gate works, not just what it covers, goes in its own item.
 
@@ -63,7 +77,7 @@ These rules stop mistakes, not a hostile agent: every agent runs as the same use
 | `check:full`, about 10–30 s | Verify and merge | The above, factory and tooling tests, build, migrations from zero, Playwright, accessibility, visual checks, screenshots |
 | `check:release`, about 20 s | On each merge candidate | Grows with the build. Item 1: `docker compose up` from a clean clone, health. Item 4: migrations, backup, restore with key. Item 6: access rules, tested from another container and another host address. After M0: upgrade from the previous milestone. Milestones: 100k-row timing. |
 
-Verifiers can also run `pnpm mutate` (advisory, non-blocking) to test changed non-test lines in rule-heavy code with mutations.
+Builders can run `pnpm mutate` (advisory, non-blocking) to test changed non-test lines in rule-heavy code with mutations.
 
 Tests use random ports, separate data directories and unique compose project names, so worktrees don't collide. Skipped tests, silenced lint rules and updated golden images need a reason in the item, and the verifier must accept it.
 
