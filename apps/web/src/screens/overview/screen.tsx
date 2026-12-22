@@ -7,7 +7,7 @@ import { api, keys, unwrap } from "@/lib/api";
 import { useChanges } from "@/lib/changes";
 import { chartColor } from "@/lib/colour";
 import { formatMoney } from "@/lib/money";
-import { OverviewScreen as FirstRun } from "@/routes/screens";
+import { OverviewFirstRun } from "@/screens/first-run";
 import type { Category } from "@/types";
 import { OverviewView, type OverviewData } from "./view.tsx";
 
@@ -164,7 +164,7 @@ export default function OverviewScreen() {
     });
   };
 
-  if (data && !data.hasAccounts) return <FirstRun />;
+  if (data && !data.hasAccounts) return <OverviewFirstRun />;
   return (
     <OverviewView
       linked

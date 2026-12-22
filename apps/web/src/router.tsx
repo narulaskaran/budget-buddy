@@ -12,12 +12,6 @@ import { watchHistory } from "@/lib/history";
 import { AppShell } from "@/shell/app-shell";
 
 // Screens load with their route, so the first page does not carry every other.
-const screens = () => import("@/routes/screens");
-const screen = <Name extends keyof typeof import("@/routes/screens")>(
-  name: Name,
-) =>
-  lazyRouteComponent(() => screens().then((mod) => ({ default: mod[name] })));
-
 const accounts = () => import("@/screens/accounts/screen");
 
 const root = createRootRoute({
@@ -126,7 +120,7 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: "/budgets",
-    component: screen("BudgetsScreen"),
+    component: lazyRouteComponent(() => import("@/screens/budgets/screen")),
     // The month on screen is in the address; anything else means today's.
     validateSearch: (
       search: Record<string, unknown>,

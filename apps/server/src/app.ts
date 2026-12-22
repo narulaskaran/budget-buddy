@@ -24,6 +24,7 @@ import {
   securityHeaders,
   type OriginValue,
 } from "./access.ts";
+import { compressed } from "./compress.ts";
 import { ApiError, errorBody, fieldErrors, httpError } from "./errors.ts";
 import { redactSecrets, requestPath, writeLog } from "./log.ts";
 import { admit, handleMcp } from "./mcp/index.ts";
@@ -104,7 +105,12 @@ export function createApp(deps: AppDeps) {
       await next();
       status = c.res.status;
       route = matchedRoute(c, path);
-      c.res = finish(c.res, path);
+      const answer = isMcpPath(path)
+        ? c.res
+        : await compressed(c.res, c.req.header("accept-encoding"));
+      // Hono copies the headers of the answer it replaces, so it is let go first.
+      c.res = undefined;
+      c.res = finish(answer, path);
     } catch (error) {
       const handled = handleError(error, deps, log);
       status = handled.status;
@@ -148,7 +154,11 @@ export function createApp(deps: AppDeps) {
         );
   });
 
-  app.on(["GET", "HEAD"], "/*", serveStatic({ root: webRoot }));
+  app.on(
+    ["GET", "HEAD"],
+    "/*",
+    serveStatic({ root: webRoot, precompressed: true }),
+  );
   app.on(["GET", "HEAD"], "/*", async (c, next) => {
     const path = normalizePath(c.req.path);
     if (path === null || !clientRoute(path, c.req.header("accept")))
@@ -227,9 +237,10 @@ function finish(response: Response, path: string) {
   else if (
     (path.startsWith("/assets/") || path.startsWith("/fonts/")) &&
     response.status === 200
-  )
+  ) {
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  else if ((headers.get("content-type") ?? "").includes("text/html"))
+    headers.set("Vary", "Accept-Encoding");
+  } else if ((headers.get("content-type") ?? "").includes("text/html"))
     headers.set("Cache-Control", "no-cache");
   return new Response(response.body, {
     status: response.status,

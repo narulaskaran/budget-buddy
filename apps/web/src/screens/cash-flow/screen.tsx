@@ -28,7 +28,7 @@ import {
   type CatalogCategory,
 } from "@/lib/queries";
 import { presets, type DateRange } from "@/lib/range";
-import { CashFlowScreen as FirstRun } from "@/routes/screens";
+import { CashFlowFirstRun } from "@/screens/first-run";
 import {
   CashFlowView,
   type CashFlowData,
@@ -301,7 +301,7 @@ export default function CashFlowScreen() {
     void navigate({ to: "/cash-flow", search, replace, resetScroll: false });
   };
 
-  if (accounts.data?.length === 0) return <FirstRun />;
+  if (accounts.data?.length === 0) return <CashFlowFirstRun />;
   const last = today && presets(today)[1]!.range;
   return (
     <CashFlowView
