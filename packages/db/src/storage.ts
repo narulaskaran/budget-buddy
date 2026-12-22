@@ -13,6 +13,7 @@ import {
 import { open, type Db, durable } from "./database.ts";
 import { loadKey, verifyKey, digest } from "./secrets.ts";
 import { retype } from "./typing.ts";
+import { seedStarterCategories } from "./starter.ts";
 import { clearStage, flush } from "./files.ts";
 
 export type Paths = { file: string; backups: string; secret?: string };
@@ -320,6 +321,10 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
           .get()
       )
         retype(db);
+      if (
+        db.prepare("SELECT 1 FROM sqlite_master WHERE name='categories'").get()
+      )
+        seedStarterCategories(db);
     } catch (error) {
       db.close();
       throw error;

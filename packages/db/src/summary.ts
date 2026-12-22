@@ -1,0 +1,244 @@
+// Month summary from compact ledger sums. Typing already lives in the view;
+// the domain still does the budget, rollover, pace and average arithmetic.
+import {
+  addMonths,
+  daysInMonth,
+  monthOf,
+  type Facts,
+  type LedgerLine,
+  type MonthSummary,
+} from "@budget-buddy/domain";
+import { categoryBudget, paced } from "../../domain/src/budget.ts";
+import { excludedCategoryIds } from "../../domain/src/ledger.ts";
+import { total } from "../../domain/src/money.ts";
+import { byId, compare } from "../../domain/src/order.ts";
+import type { Db } from "./database.ts";
+import { loadBudgetFacts } from "./facts.ts";
+import { categoryTotals, monthTotals, unansweredTotals } from "./ledger.ts";
+
+const dayOfMonth = (date: string) => Number(date.slice(8, 10));
+const lineCache = new WeakMap<
+  Db,
+  { seq: number; from: string; to: string; lines: LedgerLine[] }
+>();
+
+function clockSeq(db: Db) {
+  return Number(db.prepare("SELECT seq FROM sync_clock").pluck().get() ?? 0);
+}
+
+function exact(value: unknown): number {
+  const n = Number(value ?? 0);
+  if (!Number.isSafeInteger(n))
+    throw new Error(`Total leaves the safe integer range: ${value}`);
+  return n;
+}
+
+function earliestMonth(facts: Facts, month: string, asOf: string) {
+  let first = month;
+  for (const r of facts.rollovers)
+    if (r.startMonth < first) first = r.startMonth;
+  const current = monthOf(asOf);
+  const anchor = month < current ? month : current;
+  const back = addMonths(anchor, -3);
+  if (back < first) first = back;
+  return first;
+}
+
+/** One synthetic spend line per category and month, amount = −net spend. */
+function monthlyLines(
+  db: Db,
+  fromMonth: string,
+  toMonth: string,
+): LedgerLine[] {
+  const seq = clockSeq(db);
+  const hit = lineCache.get(db);
+  if (hit && hit.seq === seq && hit.from <= fromMonth && hit.to >= toMonth)
+    return hit.lines.filter((line) => {
+      const month = line.budgetDate.slice(0, 7);
+      return month >= fromMonth && month <= toMonth;
+    });
+  const rows = db
+    .prepare(
+      `SELECT category_id, substr(budget_date,1,7) AS month,
+              -sum(amount_cents) AS spent
+       FROM v_ledger_lines
+       WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?
+       GROUP BY category_id, month`,
+    )
+    .safeIntegers()
+    .all(`${fromMonth}-01`, `${toMonth}-31`) as {
+    category_id: string | null;
+    month: string;
+    spent: bigint;
+  }[];
+  const lines = rows.map((row, i) => ({
+    transactionId: `sum-${i}`,
+    splitId: null,
+    accountId: "sum",
+    categoryId: row.category_id,
+    type: "regular" as const,
+    amountCents: -exact(row.spent),
+    budgetDate: `${row.month}-15`,
+    cashDate: `${row.month}-15`,
+    pending: false,
+    excluded: false,
+    foreign: false,
+    recurring: false,
+    needsReview: false,
+    unanswered: false,
+  }));
+  lineCache.set(db, { seq, from: fromMonth, to: toMonth, lines });
+  return lines;
+}
+
+function transactionPresent(db: Db, id: string) {
+  return Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM transactions t
+         WHERE t.id=? AND t.deleted_at IS NULL AND t.voided=0
+         AND NOT (t.pending=1 AND EXISTS(
+           SELECT 1 FROM transactions p
+           WHERE p.pending_transaction_id=t.id AND p.deleted_at IS NULL
+             AND p.voided=0 AND p.pending=0))`,
+      )
+      .get(id),
+  );
+}
+
+export function summarizeMonth(
+  db: Db,
+  options: { asOf: string; month?: string },
+): MonthSummary {
+  const facts = loadBudgetFacts(db);
+  const { asOf } = options;
+  const currentMonth = monthOf(asOf);
+  const month = options.month ?? currentMonth;
+  const days = daysInMonth(month);
+  const day =
+    month === currentMonth ? dayOfMonth(asOf) : month < currentMonth ? days : 0;
+
+  const totals = monthTotals(db, month, asOf);
+  const excluded = excludedCategoryIds(facts);
+  const previousMonth = addMonths(month, -1);
+  const expected: number[] = [];
+  for (const o of byId(facts.occurrences)) {
+    const due = monthOf(o.dueDate);
+    const carried =
+      o.amountCents < 0 && month <= currentMonth && due === previousMonth;
+    if (due !== month && !carried) continue;
+    if (o.skipped || (o.categoryId !== null && excluded.has(o.categoryId)))
+      continue;
+    if (
+      o.matchedTransactionId !== undefined &&
+      transactionPresent(db, o.matchedTransactionId)
+    )
+      continue;
+    expected.push(-o.amountCents);
+  }
+  const recurringExpected = total(expected);
+
+  const lines = monthlyLines(db, earliestMonth(facts, month, asOf), month);
+  const byCategoryLines = new Map<string, LedgerLine[]>();
+  for (const line of lines) {
+    if (!line.categoryId) continue;
+    const list = byCategoryLines.get(line.categoryId) ?? [];
+    list.push(line);
+    byCategoryLines.set(line.categoryId, list);
+  }
+  const counted = byId(facts.categories).filter((c) => !excluded.has(c.id));
+  const categories = counted.map((c) =>
+    categoryBudget(facts, byCategoryLines.get(c.id) ?? [], c.id, month),
+  );
+  const mode =
+    !facts.budgetingOff && categories.some((c) => c.budgeted)
+      ? "budget"
+      : "no-budget";
+  const budget =
+    mode === "budget" ? total(categories.map((c) => c.effectiveCents)) : null;
+  const budgeted = new Set(
+    categories.filter((c) => c.budgeted).map((c) => c.categoryId),
+  );
+
+  const historyStart =
+    facts.historyStartDate ??
+    (db
+      .prepare(
+        `SELECT min(t.date) FROM transactions t
+         WHERE t.deleted_at IS NULL AND t.voided=0
+         AND NOT (t.pending=1 AND EXISTS(
+           SELECT 1 FROM transactions p
+           WHERE p.pending_transaction_id=t.id AND p.deleted_at IS NULL
+             AND p.voided=0 AND p.pending=0))`,
+      )
+      .pluck()
+      .get() as string | null) ??
+    undefined;
+  const averageMonths: string[] = [];
+  if (mode === "no-budget" && historyStart !== undefined) {
+    for (let back = 1; back <= 3; back += 1) {
+      const m = addMonths(month < currentMonth ? month : currentMonth, -back);
+      if (`${m}-01` >= historyStart) averageMonths.unshift(m);
+    }
+  }
+  const compared = total(
+    averageMonths.map(
+      (m) => monthTotals(db, m, `${m}-31`).nonRecurringSpendCents,
+    ),
+  );
+  const count = averageMonths.length;
+  const average = count ? Math.floor(compared / count) : null;
+  const unanswered = unansweredTotals(db);
+  const byCategory = categoryTotals(db, month);
+  const unbudgeted = [...byCategory.entries()]
+    .filter(([id]) => id === null || !budgeted.has(id))
+    .map(([, spent]) => spent);
+
+  return {
+    month,
+    day,
+    daysInMonth: days,
+    mode,
+    netSpendCents: totals.netSpendCents,
+    nonRecurringSpendCents: totals.nonRecurringSpendCents,
+    spentToDateCents: totals.spentToDateCents,
+    recurringPaidCents: totals.recurringPaidCents,
+    recurringExpectedCents: recurringExpected,
+    budgetCents: budget,
+    freeToSpendCents:
+      budget === null
+        ? null
+        : total([
+            budget,
+            -totals.nonRecurringSpendCents,
+            -totals.recurringPaidCents,
+            -recurringExpected,
+          ]),
+    paceCeilingCents:
+      budget === null
+        ? null
+        : paced(
+            total([budget, -totals.recurringPaidCents, -recurringExpected]),
+            day,
+            days,
+          ),
+    unbudgetedSpendCents: total(unbudgeted),
+    unansweredOutCents: unanswered.outCents,
+    unansweredInCents: unanswered.inCents,
+    categories,
+    averageCents: average,
+    averagePaceCents: count ? paced(compared, day, count * days) : null,
+    averageMonths,
+    foreignAccountIds: (
+      db
+        .prepare(
+          `SELECT id FROM accounts
+           WHERE currency<>'USD' AND EXISTS(
+             SELECT 1 FROM transactions t
+             WHERE t.account_id=accounts.id AND t.deleted_at IS NULL AND t.voided=0)`,
+        )
+        .pluck()
+        .all() as string[]
+    ).sort(compare),
+  };
+}

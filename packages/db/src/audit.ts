@@ -81,6 +81,12 @@ const creatable = new Set([
   "dashboard_widgets",
   "accounts",
   "balance_snapshots",
+  "category_groups",
+  "categories",
+  "category_provider_keys",
+  "group_provider_keys",
+  "budget_baselines",
+  "budget_overrides",
 ]);
 export function edit(db: Db, who: Actor, changes: Mutation[]) {
   return apply(db, who, changes);

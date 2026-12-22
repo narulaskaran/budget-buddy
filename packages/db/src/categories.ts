@@ -40,6 +40,44 @@ export function groupPageSql(cursor: boolean) {
   );
 }
 
+export function getCategoryGroup(db: Db, id: string) {
+  const group = db
+    .prepare(
+      `SELECT id, name, emoji, colour, position, excluded
+       FROM category_groups WHERE id=? AND deleted_at IS NULL`,
+    )
+    .get(id) as Omit<CategoryGroupRow, "categories"> | undefined;
+  if (!group) return;
+  const categories = db
+    .prepare(
+      `SELECT id, group_id AS groupId, name, emoji, colour, position, excluded,
+              rollover_start_month AS rolloverStartMonth
+       FROM categories WHERE deleted_at IS NULL AND group_id=?
+       ORDER BY position, id`,
+    )
+    .all(id) as (CategoryRow & { excluded: number | boolean })[];
+  return {
+    ...group,
+    excluded: Boolean(group.excluded),
+    categories: categories.map((category) => ({
+      ...category,
+      excluded: Boolean(category.excluded),
+    })),
+  };
+}
+
+export function getCategory(db: Db, id: string) {
+  const category = db
+    .prepare(
+      `SELECT id, group_id AS groupId, name, emoji, colour, position, excluded,
+              rollover_start_month AS rolloverStartMonth
+       FROM categories WHERE id=? AND deleted_at IS NULL`,
+    )
+    .get(id) as (CategoryRow & { excluded: number | boolean }) | undefined;
+  if (!category) return;
+  return { ...category, excluded: Boolean(category.excluded) };
+}
+
 export function listCategoryGroups(db: Db, page: Page) {
   const cursor = decodeCursor(page.cursor, "number");
   const after = afterCursor(cursor, "position");

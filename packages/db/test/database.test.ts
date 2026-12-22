@@ -286,7 +286,7 @@ test("provider mappings, account fields, live uniqueness and singleton", () => {
     ["category_groups", "group_provider_keys", "group_id"],
   ]) {
     const map = db.prepare(
-      `INSERT INTO ${keys}(provider_key,${field}) SELECT ?,id FROM ${source}`,
+      `INSERT INTO ${keys}(provider_key,${field}) SELECT ?,id FROM ${source} LIMIT 1`,
     );
     map.run("A");
     map.run("B");
