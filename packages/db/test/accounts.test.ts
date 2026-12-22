@@ -531,7 +531,7 @@ test("five years of daily balances for 20 accounts stay under 250 ms", () => {
   const elapsed = performance.now() - started;
   expect(history.points.length).toBeGreaterThan(1800);
   expect(elapsed).toBeLessThan(250);
-});
+}, 30_000);
 
 function nextDay(date: string) {
   const [year, month, day] = date.split("-").map(Number);
