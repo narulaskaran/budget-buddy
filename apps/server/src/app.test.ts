@@ -517,6 +517,28 @@ test("security and cache headers are set on errors, API and static files", async
     expect(asset.headers.get("cache-control")).toBe(
       "public, max-age=31536000, immutable",
     );
+    // Room for Plaid's window is made on the one page that opens it.
+    const policy = (response: Response) =>
+      response.headers.get("content-security-policy");
+    const connections = await check("/connections", 200, {
+      accept: "text/html",
+    });
+    expect(policy(connections)).toContain("https://cdn.plaid.com");
+    expect(connections.headers.get("cross-origin-opener-policy")).toBe(
+      "same-origin-allow-popups",
+    );
+    for (const [path, status] of [
+      ["/", 200],
+      ["/budgets", 200],
+      ["/connections/other", 200],
+      ["/api/v1/status", 200],
+    ] as const) {
+      const other = await check(path, status, { accept: "text/html" });
+      expect(policy(other), path).not.toContain("plaid");
+      expect(other.headers.get("cross-origin-opener-policy"), path).toBe(
+        "same-origin",
+      );
+    }
     const missingAsset = await ctx.app.request("/assets/missing", {
       headers: headers({ accept: "*/*" }),
     });

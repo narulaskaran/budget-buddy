@@ -1,4 +1,5 @@
 // Instants, such as when a file was written, shown in this device's time.
+import { daysBetween, fullDate, shortDate } from "./date.ts";
 
 /** The local calendar date of an instant, as `YYYY-MM-DD`. */
 export const localDate = (at: Date) =>
@@ -25,4 +26,17 @@ export function fileSize(bytes: number) {
     unit++;
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+}
+
+/** "just now", "8 minutes ago", "today, 8:40 AM", "yesterday, 8:40 AM", "Mar 4". */
+export function ago(instant: string, now = new Date()): string {
+  const at = new Date(instant);
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60)
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  const days = daysBetween(localDate(at), localDate(now));
+  if (days < 1) return `today, ${clockTime(at)}`;
+  if (days === 1) return `yesterday, ${clockTime(at)}`;
+  return days < 300 ? shortDate(localDate(at)) : fullDate(localDate(at));
 }

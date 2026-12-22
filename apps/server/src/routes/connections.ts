@@ -1,7 +1,9 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { HttpBindings } from "@hono/node-server";
+import { SLOT_LIMIT } from "@budget-buddy/db/connections";
 import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
+import { bankViews } from "../linking.ts";
 import { ErrorSchema } from "./common.ts";
 
 export const Bank = z
@@ -21,6 +23,8 @@ export const Bank = z
 
 const Connections = z
   .object({
+    /** Made-up data is in use, so no real bank can be reached. */
+    demo: z.boolean(),
     banks: z.array(Bank),
     used: z.number().int(),
     limit: z.number().int(),
@@ -160,7 +164,22 @@ export function registerConnections(
   };
   const done = (message: string) => ({ ok: true as const, message });
 
-  app.openapi(listRoute, (c) => c.json(linking().list(), 200));
+  app.openapi(listRoute, (c) => {
+    if (deps.dataMode === "demo")
+      return c.json(
+        {
+          demo: true,
+          banks: bankViews(deps.db, Date.now()),
+          used: 0,
+          limit: SLOT_LIMIT,
+          setup: "missing" as const,
+          environment: null,
+          session: null,
+        },
+        200,
+      );
+    return c.json({ demo: false, ...linking().list() }, 200);
+  });
   app.openapi(unlockRoute, (c) => {
     linking().unlock(c.req.valid("json").code);
     return c.json(done("Real bank linking is unlocked."), 200);

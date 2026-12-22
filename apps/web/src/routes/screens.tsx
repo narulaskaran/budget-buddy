@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { CashFlowArt, DashboardsArt, OverviewArt, SlotsArt } from "@/shell/art";
+import { CashFlowArt, DashboardsArt, OverviewArt } from "@/shell/art";
+import { WaysIn } from "@/screens/connections/welcome";
 import { PageHeader } from "@/shell/page-header";
 
 const connect = (
@@ -52,10 +53,11 @@ export const OverviewScreen = () => (
     aside="Am I okay this month?"
     art={<OverviewArt />}
     title="Your month, in one number"
-    actions={connect}
+    actions={<WaysIn />}
   >
     Once a bank is connected you’ll see what’s free to spend, how you’re pacing
-    and the few things that need a look.
+    and the few things that need a look. Or look around a made-up household
+    first: it stays apart from your own data, and one click leaves it.
   </Empty>
 );
 
@@ -89,43 +91,4 @@ export const DashboardsScreen = () => (
     Save a question, such as dining by month, and keep it here as a chart or a
     table. Start by filtering your transactions.
   </Empty>
-);
-
-const steps = [
-  <>
-    Add <code className="font-semibold">PLAID_CLIENT_ID</code> and{" "}
-    <code className="font-semibold">PLAID_SECRET</code> to your{" "}
-    <code className="font-semibold">.env</code> file.
-  </>,
-  <>Restart the container so it reads them.</>,
-  <>Link your bank from here, on a computer.</>,
-];
-
-export const ConnectionsScreen = () => (
-  <>
-    <PageHeader
-      title="Connections"
-      aside="Ten logins, for life. Spend them well."
-    />
-    <Panel>
-      <EmptyState
-        art={<SlotsArt />}
-        title="No banks connected yet"
-        className="pb-4"
-      >
-        Banks connect through Plaid with your own keys. A trial allows ten
-        logins ever; repairing one is free, removing one doesn’t give it back.
-      </EmptyState>
-      <ol className="mx-auto flex max-w-md flex-col gap-3 px-6 pb-10">
-        {steps.map((step, index) => (
-          <li key={index} className="flex items-start gap-3">
-            <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-wash font-serif font-semibold text-accent-ink">
-              {index + 1}
-            </span>
-            <span className="min-w-0 pt-0.5 break-words">{step}</span>
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  </>
 );

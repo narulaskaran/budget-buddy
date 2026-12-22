@@ -7,6 +7,7 @@ import {
 import { ErrorPage } from "@/routes/error-page";
 import { NotFound } from "@/routes/not-found";
 import { PendingPage } from "@/routes/pending";
+import { crossBoundary } from "@/lib/boundary";
 import { watchHistory } from "@/lib/history";
 import { AppShell } from "@/shell/app-shell";
 
@@ -19,7 +20,11 @@ const screen = <Name extends keyof typeof import("@/routes/screens")>(
 
 const accounts = () => import("@/screens/accounts/screen");
 
-const root = createRootRoute({ component: AppShell });
+const root = createRootRoute({
+  component: AppShell,
+  beforeLoad: ({ location, preload }) =>
+    preload ? undefined : crossBoundary(location),
+});
 
 const page = <const Path extends string>(
   path: Path,
@@ -132,7 +137,11 @@ const routeTree = root.addChildren([
     "Rules",
     lazyRouteComponent(() => import("@/screens/rules/screen")),
   ),
-  page("/connections", "Connections", screen("ConnectionsScreen")),
+  page(
+    "/connections",
+    "Connections",
+    lazyRouteComponent(() => import("@/screens/connections/screen")),
+  ),
   page(
     "/settings",
     "Settings",

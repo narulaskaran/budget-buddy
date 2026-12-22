@@ -189,6 +189,11 @@ test("Plaid belongs to the real data, never to the demo", async () => {
     const before = calls.length;
     expect((await link()).status).toBe(503);
     expect(calls).toHaveLength(before);
+    // The demo shows its own bank, which takes no slot.
+    const shown = await (await send("/api/v1/connections")).json();
+    expect(shown).toMatchObject({ demo: true, used: 0 });
+    expect(shown.banks).toHaveLength(1);
+    expect(calls).toHaveLength(before);
   } finally {
     await server.close();
     vi.unstubAllGlobals();

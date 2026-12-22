@@ -189,7 +189,7 @@ describe("the way to production", () => {
     }
   });
 
-  it("is named in one place in the whole source", () => {
+  it("is called from one place in the whole source", () => {
     const root = resolve(import.meta.dirname, "../../..");
     const found: string[] = [];
     for (const top of ["apps", "packages", "tools"])
@@ -203,7 +203,11 @@ describe("the way to production", () => {
         const times = text.split("production.plaid.com").length - 1;
         for (let n = 0; n < times; n++) found.push(`${top}/${file}`);
       }
-    expect(found).toEqual(["packages/connectors/src/plaid/host.ts"]);
+    expect(found).toEqual([
+      // A header only: it lets Plaid's own window in the browser reach Plaid.
+      "apps/server/src/access.ts",
+      "packages/connectors/src/plaid/host.ts",
+    ]);
   });
 });
 

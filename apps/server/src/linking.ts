@@ -111,6 +111,58 @@ export function likelyDuplicate(
   );
 }
 
+function view(connection: store.Connection, now: number) {
+  const expires = connection.consentExpiresAt
+    ? Date.parse(connection.consentExpiresAt)
+    : null;
+  const left = expires === null ? null : expires - now;
+  const expired = new BankError("consentExpired").message;
+  const login = new BankError("loginNeeded").message;
+  let shown: [string, string, "Repair" | "Sync" | "Renew consent" | null];
+  if (unused(connection)) shown = ["unused", "Opened but not used", null];
+  else if (connection.state === "unresolved")
+    shown = ["unresolved", "Unresolved", null];
+  else if (connection.state === "removed") shown = ["removed", "Removed", null];
+  else if (connection.state === "disconnected")
+    shown = ["disconnected", "Disconnected", "Repair"];
+  else if (connection.error === expired || (left !== null && left <= 0))
+    shown = ["consentExpired", "Consent expired", "Renew consent"];
+  else if (connection.error === login)
+    shown = ["signInAgain", "Sign in again", "Repair"];
+  else if (connection.state === "broken")
+    shown = ["error", "Sync problem", "Sync"];
+  else if (left !== null && left <= WARN_MS) {
+    const days = Math.ceil(left / 86_400_000);
+    shown = [
+      "consentEnding",
+      `Consent ends in ${days} ${days === 1 ? "day" : "days"}`,
+      "Renew consent",
+    ];
+  } else if (!connection.historyComplete)
+    shown = ["importing", "Importing history", "Sync"];
+  else shown = ["upToDate", "Up to date", "Sync"];
+  const [status, state, action] = shown;
+  return {
+    id: connection.id,
+    name: label(connection),
+    accounts: connection.accounts.map((account) => account.name),
+    last: connection.lastSyncAt,
+    state,
+    status,
+    action,
+    environment: connection.environment,
+    message: connection.error,
+    consentExpiresAt: connection.consentExpiresAt,
+  };
+}
+
+/** Every bank still on the list, as the screen describes it. */
+export const bankViews = (db: Db, now: number) =>
+  store
+    .listConnections(db)
+    .filter((row) => row.state !== "removed")
+    .map((row) => view(row, now));
+
 export function createLinking(options: LinkingOptions) {
   const { db, key, plaid, sync } = options;
   const now = options.now ?? Date.now;
@@ -221,57 +273,7 @@ export function createLinking(options: LinkingOptions) {
     return new AccessToken(token);
   }
 
-  function view(connection: store.Connection) {
-    const expires = connection.consentExpiresAt
-      ? Date.parse(connection.consentExpiresAt)
-      : null;
-    const left = expires === null ? null : expires - now();
-    const expired = new BankError("consentExpired").message;
-    const login = new BankError("loginNeeded").message;
-    let shown: [string, string, "Repair" | "Sync" | "Renew consent" | null];
-    if (unused(connection)) shown = ["unused", "Opened but not used", null];
-    else if (connection.state === "unresolved")
-      shown = ["unresolved", "Unresolved", null];
-    else if (connection.state === "removed")
-      shown = ["removed", "Removed", null];
-    else if (connection.state === "disconnected")
-      shown = ["disconnected", "Disconnected", "Repair"];
-    else if (connection.error === expired || (left !== null && left <= 0))
-      shown = ["consentExpired", "Consent expired", "Renew consent"];
-    else if (connection.error === login)
-      shown = ["signInAgain", "Sign in again", "Repair"];
-    else if (connection.state === "broken")
-      shown = ["error", "Sync problem", "Sync"];
-    else if (left !== null && left <= WARN_MS) {
-      const days = Math.ceil(left / 86_400_000);
-      shown = [
-        "consentEnding",
-        `Consent ends in ${days} ${days === 1 ? "day" : "days"}`,
-        "Renew consent",
-      ];
-    } else if (!connection.historyComplete)
-      shown = ["importing", "Importing history", "Sync"];
-    else shown = ["upToDate", "Up to date", "Sync"];
-    const [status, state, action] = shown;
-    return {
-      id: connection.id,
-      name: label(connection),
-      accounts: connection.accounts.map((account) => account.name),
-      last: connection.lastSyncAt,
-      state,
-      status,
-      action,
-      environment: connection.environment,
-      message: connection.error,
-      consentExpiresAt: connection.consentExpiresAt,
-    };
-  }
-
-  const banks = () =>
-    store
-      .listConnections(db)
-      .filter((row) => row.state !== "removed")
-      .map(view);
+  const banks = () => bankViews(db, now());
 
   function list() {
     const session = store.liveSession(db, new Date(now()));
