@@ -33,10 +33,11 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 | `info`, `focus`                      | blue                          | pale blue                     | links, focus ring                 |
 
 - Elevation in dark mode is **lighter surfaces plus a faint top edge**, not bigger shadows. No pure black or white.
-- Status colour always comes with a word or a shape: "Over by $8", "▲". Status colours are never series colours.
+- Status colour always comes with a word and a shape: an alert mark and "Over by $8". Status colours are never series colours. A budget merely running ahead of the month is neutral ink, not a warning colour.
+- Skeletons use `--skeleton`, which stays visible on a panel in both themes.
 - Fills of `accent` carry `on-accent` text. Marigold on paper is too faint to be a meaningful mark alone: pair it with an ink ring or use `accent-ink`.
 
-**Chart palette** `chart-1` … `chart-8`: blue, orange, teal, gold, pink, green, violet, red, plus `chart-other` (grey). The order is the colourblind-safety mechanism: assign in order, never cycle, never generate a ninth (fold into "Other"). A category keeps its colour everywhere. Values and checks: `tokens.css`, `e2e/tokens.spec.ts` (3:1 on surface; adjacent ΔE ≥ 8 under protanopia and deuteranopia).
+**Chart palette** `chart-1` … `chart-8`: blue, orange, teal, gold, pink, green, violet, red, plus `chart-other` (grey). The order is the colourblind-safety mechanism: assign in order, never cycle, never generate a ninth (fold into "Other"). A category keeps its colour everywhere. Values and checks: `tokens.css`, `e2e/tokens.spec.ts` (3:1 on page and surface; neighbouring slots ΔE ≥ 8 under protanopia and deuteranopia). Only neighbours are guaranteed apart, so direct labels and gaps carry identity, never hue alone.
 
 ## 3. Type
 
@@ -47,7 +48,7 @@ Both bundled in `apps/web/public/fonts` under the SIL Open Font Licence.
 
 | Class            | Size / line | Face, weight | Use                                        |
 | ---------------- | ----------- | ------------ | ------------------------------------------ |
-| `text-hero`      | 56–96 / 1.0 | serif 420    | the one answer on a screen                 |
+| `text-hero`      | 72–112 / 1  | serif 420    | the one answer on a screen                 |
 | `text-figure-lg` | 36 / 1.1    | serif 460    | a panel's headline number                  |
 | `text-figure`    | 24 / 1.2    | serif 500    | group totals                               |
 | `text-title`     | 30 / 1.15   | serif 500    | page `h1`                                  |
@@ -101,7 +102,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 - **Label directly** (line ends, slice list, node names). A legend box is the last resort.
 - Reference lines (pace, average) are dashed `ink-3` and named.
 - Text is ink, never the series colour.
-- Every chart has a title, a fixed height, a tooltip and a **"Show as table"** twin with exact values.
+- Every chart has a title, a fixed height, a tooltip and the exact values in text: a **"Show as table"** twin, or a list already beside it (the donut).
 - Legible at 360 px: fewer ticks and labels, never smaller than 12 px.
 - A single number is not a chart. Use a figure.
 
@@ -115,6 +116,7 @@ Plain, warm, specific, brief. Second person, sentence case, no jargon, no blame.
 
 - **Labels** name the thing: "Free to spend", "Coming up", not "Liquidity" or "Upcoming obligations".
 - **Buttons** say what happens: "Connect a bank", "Mark reviewed". Destructive ones name the loss: "Disconnect Harbor Credit Union".
+- **To Review** lists questions that change the number (transfer or spending?) before confirmations.
 - **Empty states**: what will be here, then what to do next. "Your budgets will live here. Set one for groceries and we'll pace it for you."
 - **Errors**: what happened, what is safe, what to do. "Couldn't load transactions. Your data is fine. Try again."
 - **Asides** are honest, not cheerful about bad news: "A touch ahead of pace", never "Uh oh!".
@@ -133,10 +135,10 @@ A reviewer looks at dark, light and phone screenshots. Any **fail** blocks the s
 | 5   | Dark shows three surface levels and marigold stays a spark                                                                | Flat navy slab, black, glow effects, or orange everywhere          |
 | 6   | Light has crisp ink, visible hairlines, panels separate from paper                                                        | Washed out, grey-on-grey                                           |
 | 7   | Phone: no sideways scroll at 360, the answer is visible without scrolling, 44 px targets, bottom bar never covers content | A squeezed desktop                                                 |
-| 8   | Names truncate with an ellipsis; amounts are whole                                                                        | Cut or wrapped amounts, two-line buttons                           |
+| 8   | Long names wrap once or end in an ellipsis; amounts are whole; no truncated navigation                                    | Cut or wrapped amounts, two-line buttons                           |
 | 9   | Charts readable at 360, directly labelled, palette in order, table twin                                                   | Legend hunting, overlapping labels, tiny text                      |
 | 10  | Loading matches final geometry; empty and error states are designed                                                       | Spinner in a void, jumping layout, "No data"                       |
 | 11  | Sentence case, plain words, icons only where they aid action or wayfinding                                                | All-caps labels, icons as decoration, emoji outside category chips |
 | 12  | Looks like Budget Buddy                                                                                                   | Default shadcn, purple gradient, glass blur                        |
 
-Machines check contrast, palette distance, tabular figures, overflow, layout shift, keyboard focus, reduced motion, theme flash and axe (`e2e/`). They can't check taste. Look at the screenshots at real size.
+Machines check contrast, palette distance, tabular figures, overflow, layout shift, keyboard focus, same-origin requests, reduced motion, theme flash and axe (`e2e/`). Add each new route to `e2e/support/app.ts` so they cover it. They can't check taste: `pnpm check:full` writes pictures to `test-results/screenshots`. Look at them at real size.
