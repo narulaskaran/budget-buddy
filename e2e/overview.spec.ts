@@ -384,7 +384,7 @@ test("100,000 transactions draw in under a second", async ({ demo, page }) => {
   await start(page, url);
   // The second visit, so that the browser's own first start is not counted.
   await page.goto(url + "/settings");
-  await expect(page.getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
   const drawn = await page.evaluate(async () => {
     const from = performance.now();
     const link = [...document.querySelectorAll("a")].find(
