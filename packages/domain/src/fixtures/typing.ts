@@ -180,6 +180,49 @@ export const typeScenarios: Scenario[] = [
     ],
   },
   {
+    name: "recurring-bill-never-pairs",
+    note: "1500 rent matched as a bill stays spending although an equal transfer arrives elsewhere. The arrival is unpaired and asked about, so net 1500.",
+    steps: [
+      {
+        label: "March",
+        asOf: "2026-03-31",
+        facts: {
+          ...empty,
+          transactions: [
+            row("zelle-rent", "checking", "2026-03-01", -150000, {
+              plaidPrimary: "TRANSFER_OUT",
+              categoryId: "rent",
+            }),
+            row("arrival", "savings", "2026-03-02", 150000, {
+              plaidPrimary: "TRANSFER_IN",
+            }),
+          ],
+          occurrences: [
+            {
+              id: "rent-mar",
+              recurringId: "rent",
+              dueDate: "2026-03-01",
+              amountCents: -150000,
+              categoryId: "rent",
+              matchedTransactionId: "zelle-rent",
+            },
+          ],
+        },
+        expected: {
+          month: {
+            netSpendCents: 150000,
+            recurringPaidCents: 150000,
+            unansweredInCents: 150000,
+          },
+          types: {
+            "zelle-rent": { type: "regular" },
+            arrival: { type: "transfer", needsReview: true },
+          },
+        },
+      },
+    ],
+  },
+  {
     name: "coincidences-do-not-pair",
     note: "A 500 purchase and a 500 paycheck each have an equal opposite transfer nearby. Neither pairs: the purchase counts, the paycheck is income, and the lone transfers are asked about.",
     steps: [
