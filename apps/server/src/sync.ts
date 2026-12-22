@@ -230,8 +230,8 @@ export function createSync(options: {
       await Promise.allSettled(running.values());
       endWrite();
     },
-    waitForWrite() {
-      return writing ?? Promise.resolve();
+    async waitForWrite() {
+      while (writing) await writing;
     },
   };
 }

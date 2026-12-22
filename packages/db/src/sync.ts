@@ -622,6 +622,11 @@ function applyTransactions(
       if (alreadyPosted(row)) continue;
       const inserted = insertTransaction(db, connectionId, accountId, row);
       stored.set(row.providerId, inserted);
+      if (!row.pending)
+        addedPosted.push({
+          tx: asDomain(inserted),
+          pendingProviderId: row.pendingProviderId,
+        });
       continue;
     }
     updateBankFields(db, existing, row, accountId);
