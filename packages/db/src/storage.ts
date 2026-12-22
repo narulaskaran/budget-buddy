@@ -83,10 +83,15 @@ function retain(folder: string, published: string) {
 }
 function failure(path: string, error: unknown) {
   const cause = error instanceof Error ? error.message : String(error);
-  return Error(
-    path + " — " + cause + ". Check directory permissions and free disk space.",
-    { cause: error },
-  );
+  const code =
+    error instanceof Error && "code" in error ? String(error.code) : "";
+  const hint =
+    /^(EEXIST|EACCES|EPERM|ENOENT|ENOTDIR|EISDIR|EROFS|ENOSPC|EDQUOT|SQLITE_(FULL|READONLY|CANTOPEN|IOERR))/.test(
+      code,
+    )
+      ? ". Check directory permissions and free disk space."
+      : "";
+  return Error(path + " — " + cause + hint, { cause: error });
 }
 export function backup(
   db: Db,
@@ -237,7 +242,7 @@ function migrate(
             "Migration " +
               step.name +
               " failed. Original database kept. " +
-              (error instanceof Error ? error.message : String(error)),
+              failure(file, error).message,
             { cause: error },
           );
         }
