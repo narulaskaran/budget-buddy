@@ -14,7 +14,7 @@ import {
   type Write,
 } from "./data";
 import type { Change } from "./organise";
-import { predict } from "./predict";
+import { predictPage } from "./predict";
 import { Budgets, type GroupLines, type Line } from "./view";
 
 export function BudgetsScreen() {
@@ -121,17 +121,25 @@ export function BudgetsScreen() {
       }}
       onSave={({ id, amountCents, scope, rollover }) => {
         const name = categories.get(id)?.category.name ?? "Budget";
+        const rolloverChange = rollover && {
+          mode: rollover,
+          // Switching on starts today, whatever month is on screen.
+          month: rollover === "on" && data.today ? monthOf(data.today) : month,
+        };
         write({
           title: `${name} saved`,
           now: (client) =>
-            patch(client, month, (b) => ({
-              ...b,
-              items: b.items.map((i) =>
-                i.categoryId === id
-                  ? predict(i, { amountCents, scope, rollover })
-                  : i,
-              ),
-            })),
+            client.setQueryData<Page>(
+              monthKeys.page(month),
+              (old) =>
+                old &&
+                predictPage(old, groups ?? [], id, {
+                  month,
+                  amountCents,
+                  scope,
+                  rollover: rolloverChange,
+                }),
+            ),
           run: () =>
             unwrap(
               api.PUT("/api/v1/budgets/{id}", {
@@ -140,14 +148,7 @@ export function BudgetsScreen() {
                   month,
                   amountCents,
                   scope,
-                  rollover: rollover && {
-                    mode: rollover,
-                    // Switching on starts today, whatever month is on screen.
-                    month:
-                      rollover === "on" && data.today
-                        ? monthOf(data.today)
-                        : month,
-                  },
+                  rollover: rolloverChange,
                 },
               }),
             ),

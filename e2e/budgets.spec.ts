@@ -336,7 +336,12 @@ test("what shows before the server answers agrees with itself", async ({
   const url = await demo();
   const api = await figures(request, url);
   const id = api.id("Groceries");
+  const food = api.groups.find((g) => g.name === "Food")!;
+  const groupBefore = api.budgets.groups.find(
+    (g: { groupId: string }) => g.groupId === food.id,
+  )!;
   const spent = api.item("Groceries").netSpendCents;
+  const delta = 20000 - api.item("Groceries").budgetCents;
   await page.goto(url + "/budgets");
   const release = await hold(page, "**/api/v1/budgets/*", "PUT");
   await edit(page, id, "200", "This month only");
@@ -346,7 +351,50 @@ test("what shows before the server answers agrees with itself", async ({
     "aria-valuetext",
     new RegExp(`Over by \\$${((spent - 20000) / 100).toFixed(2)}`),
   );
+  // Group limit and Free to Spend move by the exact same delta before the reply.
+  expect(await amounts(page.locator(`[data-group="${food.id}"]`))).toEqual([
+    groupBefore.budgetedSpentCents,
+    groupBefore.limitCents + delta,
+  ]);
+  const hero = page.locator('dl[aria-label="How it adds up"]');
+  expect(await amounts(hero.locator(".."))).toEqual([
+    Math.abs(api.summary.freeToSpendCents + delta),
+    api.summary.budgetCents + delta,
+    api.summary.billsCents,
+    api.summary.nonRecurringSpendCents,
+  ]);
   release();
+});
+
+test("turning rollover on in a future month waits for the server instead of guessing", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const april = await figures(request, url, "2026-04");
+  const id = april.id("Groceries");
+  const before = april.item("Groceries");
+  await page.goto(url + "/budgets?month=2026-04");
+  await expect(line(page, id)).toBeVisible();
+  const release = await hold(page, "**/api/v1/budgets/*", "PUT");
+  await edit(page, id, "550", "This month only");
+  await drawer(page)
+    .getByRole("switch", { name: /Roll over what’s left/ })
+    .click();
+  await drawer(page).getByRole("button", { name: "Save budget" }).click();
+  await page.waitForTimeout(250);
+  // Old figures stay until the server supplies March's carried amount.
+  expect(await amounts(line(page, id))).toEqual([
+    before.netSpendCents,
+    before.effectiveCents,
+  ]);
+  release();
+  const march = (await figures(request, url, "2026-03")).item("Groceries");
+  const carried = march.effectiveCents - march.netSpendCents;
+  await expect
+    .poll(() => amounts(line(page, id)))
+    .toEqual([before.netSpendCents, 55000 + carried]);
 });
 
 test("Undo of an older change, or a failed one, ends as the server has it", async ({

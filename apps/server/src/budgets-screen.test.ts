@@ -312,3 +312,41 @@ test("a removed budget can be undone, and what rolled over stays counted", async
     ctx.close();
   }
 });
+
+test("merge preview counts a matched refund in an excluded category", async () => {
+  const { ctx, ok } = setUp();
+  try {
+    const { a, b } = await household(ok);
+    const db = ctx.db;
+    const account = db
+      .prepare("INSERT INTO accounts(kind) VALUES ('checking') RETURNING id")
+      .pluck()
+      .get();
+    const insert = db.prepare(
+      `INSERT INTO transactions(account_id,date,amount_cents,merchant,category_id,excluded)
+       VALUES(?,'2026-03-02',?,?,?,?)`,
+    );
+    // $100 purchase in `a` and its matched $100 refund, plus an explicitly excluded pair.
+    insert.run(account, -10000, "Corner Shop", a.id, 0);
+    insert.run(account, 10000, "Corner Shop", null, 0);
+    insert.run(account, -4000, "Hidden Shop", a.id, 1);
+    insert.run(account, 4000, "Hidden Shop", null, 0);
+    // Excluding `a` triggers retype so the matched refund inherits exclusion from `a`.
+    await ok("PATCH", `/categories/${a.id}`, { excluded: true });
+
+    const usage = await ok(
+      "GET",
+      `/categories/${a.id}/usage?intoId=${b.id}&month=2026-03`,
+    );
+    expect(usage.spentCents).toBe(0);
+
+    const before = budgetOf(await ok("GET", "/budgets?month=2026-03"), b.id);
+    await ok("POST", `/categories/${a.id}/merge`, { intoId: b.id });
+    const after = budgetOf(await ok("GET", "/budgets?month=2026-03"), b.id);
+    expect(after.netSpendCents).toBe(
+      (before.netSpendCents as number) + usage.spentCents,
+    );
+  } finally {
+    ctx.close();
+  }
+});
