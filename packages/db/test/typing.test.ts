@@ -46,7 +46,7 @@ function fixture(db: Db) {
       .prepare(
         "SELECT out_id,in_id,derived FROM transfer_pairs WHERE deleted_at IS NULL",
       )
-      .all();
+      .all() as { out_id: string; in_id: string; derived: number }[];
   const out = (cents = 5000, extra = {}) =>
     add(-cents, { plaid_primary: "TRANSFER_OUT", ...extra });
   const into = (cents = 5000, extra = {}) =>
