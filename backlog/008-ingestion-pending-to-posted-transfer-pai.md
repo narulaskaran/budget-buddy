@@ -26,3 +26,4 @@ commit:
 - Every 6 hours, on start when stale, and on request. More often while history is still importing. Failures back off, record a plain reason on the connection, and never stop the server
 - Importing 24 months and 100,000 rows does not block requests for more than 100 ms at a time
 - The schema gains what the connector interface returns and the tables can't hold yet: a holding whose value is unknown, whether a security is cash-like, and an investment row's name and subtype. This is a new migration
+- Item 8 must apply sync pages in order: a pending row can be added on one page and removed on a later page of the same update. An empty first answer still has a cursor to pass back
