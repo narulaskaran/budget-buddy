@@ -209,6 +209,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@budget-buddy/connectors':
+        specifier: workspace:*
+        version: link:../../packages/connectors
       '@budget-buddy/db':
         specifier: workspace:*
         version: link:../../packages/db

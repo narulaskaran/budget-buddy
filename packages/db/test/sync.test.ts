@@ -1,0 +1,471 @@
+import { spawn } from "node:child_process";
+import { randomUUIDv7 } from "node:crypto";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { search } from "../src/search.ts";
+import {
+  applySync,
+  readCursor,
+  reducePages,
+  type SyncBatch,
+  type SyncPage,
+  type SyncTransaction,
+} from "../src/sync.ts";
+import { setup } from "./helpers.ts";
+
+const TODAY = "2026-12-22";
+
+function connection(db: ReturnType<typeof setup>["db"]) {
+  return db
+    .prepare(
+      "INSERT INTO connections(environment,name) VALUES('mock','Demo Bank') RETURNING id",
+    )
+    .pluck()
+    .get() as string;
+}
+
+function tx(id: string, extra: Partial<SyncTransaction> = {}): SyncTransaction {
+  return {
+    providerId: id,
+    providerAccountId: "acc-card",
+    date: TODAY,
+    amountCents: -4200,
+    merchant: "Neighborhood Bistro",
+    description: "NEIGHBORHOOD BISTRO",
+    pending: false,
+    pendingProviderId: null,
+    plaidPrimary: "FOOD_AND_DRINK",
+    plaidDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    raw: { transaction_id: id },
+    ...extra,
+  };
+}
+
+function page(extra: Partial<SyncPage> = {}): SyncPage {
+  return {
+    added: [],
+    modified: [],
+    removed: [],
+    nextCursor: "c1",
+    hasMore: false,
+    history: "historicalComplete",
+    ...extra,
+  };
+}
+
+function batch(
+  connectionId: string,
+  pages: SyncPage[],
+  extra: Partial<SyncBatch> = {},
+): SyncBatch {
+  return {
+    connectionId,
+    startCursor: extra.startCursor ?? null,
+    pages,
+    accounts: extra.accounts ?? [
+      {
+        providerAccountId: "acc-card",
+        name: "Everyday card",
+        mask: "3103",
+        kind: "credit",
+        currency: "USD",
+        balanceCents: -4200,
+        availableCents: 1000,
+        creditLimitCents: 800000,
+        asOf: TODAY,
+      },
+    ],
+    securities: extra.securities ?? [],
+    holdings: extra.holdings ?? [],
+    investments: extra.investments ?? [],
+    status: extra.status ?? {
+      institutionId: "ins_mock",
+      institutionName: "Demo Bank",
+      consentExpiresAt: null,
+      error: null,
+    },
+    today: extra.today ?? TODAY,
+  };
+}
+
+describe("reducePages", () => {
+  test("applies pages in order so a later removal wins", () => {
+    const reduced = reducePages([
+      page({
+        added: [tx("p1", { pending: true })],
+        nextCursor: "a",
+        hasMore: true,
+      }),
+      page({
+        removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+        added: [tx("q1", { amountCents: -5000, pendingProviderId: "p1" })],
+        nextCursor: "b",
+      }),
+    ]);
+    expect(reduced.added.map((row) => row.providerId)).toEqual(["q1"]);
+    expect(reduced.removed.map((row) => row.providerId)).toEqual(["p1"]);
+    expect(reduced.nextCursor).toBe("b");
+  });
+
+  test("keeps an empty cursor to pass back", () => {
+    expect(
+      reducePages([page({ nextCursor: "", history: "notReady", added: [] })])
+        .nextCursor,
+    ).toBe("");
+  });
+});
+
+test("rejects fractional cents, bad dates and duplicate ids", () => {
+  const { db } = setup();
+  const id = connection(db);
+  expect(() =>
+    applySync(
+      db,
+      batch(id, [page({ added: [tx("a", { amountCents: -42.5 as never })] })]),
+    ),
+  ).toThrow("whole cents");
+  expect(() =>
+    applySync(
+      db,
+      batch(id, [page({ added: [tx("a", { date: "2026-02-30" })] })]),
+    ),
+  ).toThrow("calendar date");
+  expect(() =>
+    applySync(
+      db,
+      batch(id, [
+        page({
+          added: [tx("a"), tx("a")],
+        }),
+      ]),
+    ),
+  ).not.toThrow();
+  expect(db.prepare("SELECT count(*) FROM transactions").pluck().get()).toBe(1);
+});
+
+test("replay and a stale cursor leave the books unchanged", () => {
+  const { db } = setup();
+  const id = connection(db);
+  const first = batch(id, [page({ added: [tx("a")] })]);
+  applySync(db, first);
+  const cursor = readCursor(db, id).cursor;
+  const count = db.prepare("SELECT count(*) FROM transactions").pluck().get();
+  applySync(
+    db,
+    batch(id, [page({ added: [tx("a")], nextCursor: cursor! })], {
+      startCursor: cursor,
+    }),
+  );
+  expect(db.prepare("SELECT count(*) FROM transactions").pluck().get()).toBe(
+    count,
+  );
+  expect(() => applySync(db, first)).toThrow("cursor");
+  expect(readCursor(db, id).cursor).toBe(cursor);
+});
+
+test("pending replaced by posted keeps the user's edits", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+  const pending = db
+    .prepare("SELECT id FROM transactions WHERE pending=1")
+    .pluck()
+    .get() as string;
+  db.prepare(
+    "UPDATE transactions SET notes='keep', reviewed=1, spread_months=3, excluded=1 WHERE id=?",
+  ).run(pending);
+  const tag = randomUUIDv7();
+  db.prepare("INSERT INTO tags(id,name) VALUES(?, 'meal')").run(tag);
+  db.prepare(
+    "INSERT INTO transaction_tags(transaction_id,tag_id) VALUES(?,?)",
+  ).run(pending, tag);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+          nextCursor: "c2",
+          hasMore: true,
+        }),
+        page({
+          added: [tx("q1", { amountCents: -5000, pendingProviderId: "p1" })],
+          nextCursor: "c3",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  const posted = db
+    .prepare(
+      "SELECT notes, reviewed, spread_months, excluded, pending_transaction_id FROM transactions WHERE pending=0 AND deleted_at IS NULL",
+    )
+    .get() as Record<string, unknown>;
+  expect(posted).toMatchObject({
+    notes: "keep",
+    reviewed: 1,
+    spread_months: 3,
+    excluded: 1,
+    pending_transaction_id: pending,
+  });
+  expect(
+    db
+      .prepare(
+        "SELECT count(*) FROM transaction_tags WHERE deleted_at IS NULL AND tag_id=?",
+      )
+      .pluck()
+      .get(tag),
+  ).toBe(1);
+});
+
+test("a changed split amount adds one flagged difference", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(
+    db,
+    batch(id, [page({ added: [tx("s1", { amountCents: -10000 })] })]),
+  );
+  const txId = db
+    .prepare("SELECT id FROM transactions")
+    .pluck()
+    .get() as string;
+  db.prepare(
+    "INSERT INTO transaction_splits(transaction_id,amount_cents) VALUES(?, -6000), (?, -4000)",
+  ).run(txId, txId);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          modified: [tx("s1", { amountCents: -12000 })],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  const parts = db
+    .prepare(
+      "SELECT amount_cents, flagged, category_id FROM transaction_splits WHERE deleted_at IS NULL ORDER BY amount_cents",
+    )
+    .all() as {
+    amount_cents: number;
+    flagged: number;
+    category_id: string | null;
+  }[];
+  expect(parts.reduce((n, p) => n + p.amount_cents, 0)).toBe(-12000);
+  expect(parts.some((p) => p.flagged === 1 && p.category_id === null)).toBe(
+    true,
+  );
+});
+
+test("a missing balance stays unknown and a real snapshot beats an estimate", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(
+    db,
+    batch(id, [page({ added: [tx("a", { amountCents: -100 })] })], {
+      accounts: [
+        {
+          providerAccountId: "acc-card",
+          name: "Everyday card",
+          mask: "3103",
+          kind: "checking",
+          currency: "USD",
+          balanceCents: 5000,
+          availableCents: 5000,
+          creditLimitCents: null,
+          asOf: TODAY,
+        },
+      ],
+    }),
+  );
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          added: [tx("b", { date: "2026-12-20", amountCents: -200 })],
+          nextCursor: "c1b",
+        }),
+      ],
+      {
+        startCursor: "c1",
+        accounts: [
+          {
+            providerAccountId: "acc-card",
+            name: "Everyday card",
+            mask: "3103",
+            kind: "checking",
+            currency: "USD",
+            balanceCents: 5000,
+            availableCents: 5000,
+            creditLimitCents: null,
+            asOf: TODAY,
+          },
+        ],
+      },
+    ),
+  );
+  const account = db.prepare("SELECT id FROM accounts").pluck().get() as string;
+  expect(
+    db
+      .prepare(
+        "SELECT estimated, balance_cents FROM balance_snapshots WHERE date=?",
+      )
+      .get(TODAY),
+  ).toEqual({ estimated: 0, balance_cents: 5000 });
+  const earlier = db
+    .prepare(
+      "SELECT estimated FROM balance_snapshots WHERE date<? ORDER BY date DESC LIMIT 1",
+    )
+    .pluck()
+    .get(TODAY);
+  expect(earlier).toBe(1);
+  applySync(
+    db,
+    batch(id, [page({ nextCursor: "c2" })], {
+      startCursor: "c1b",
+      accounts: [
+        {
+          providerAccountId: "acc-card",
+          name: "Everyday card",
+          mask: "3103",
+          kind: "checking",
+          currency: "USD",
+          balanceCents: null,
+          availableCents: null,
+          creditLimitCents: null,
+          asOf: TODAY,
+        },
+      ],
+    }),
+  );
+  expect(
+    db
+      .prepare(
+        "SELECT balance_cents FROM balance_snapshots WHERE account_id=? AND date=?",
+      )
+      .pluck()
+      .get(account, TODAY),
+  ).toBeNull();
+});
+
+test("a disappeared account keeps its history", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("a")] })]));
+  applySync(
+    db,
+    batch(id, [page({ nextCursor: "c2" })], {
+      startCursor: "c1",
+      accounts: [],
+    }),
+  );
+  expect(db.prepare("SELECT closed_date FROM accounts").pluck().get()).toBe(
+    TODAY,
+  );
+  expect(
+    db
+      .prepare("SELECT count(*) FROM transactions WHERE deleted_at IS NULL")
+      .pluck()
+      .get(),
+  ).toBe(1);
+});
+
+test("killing during the write leaves the old state", async () => {
+  const store = setup();
+  const id = connection(store.db);
+  applySync(store.db, batch(id, [page({ added: [tx("a")] })]));
+  const before = store.db
+    .prepare("SELECT count(*) FROM transactions")
+    .pluck()
+    .get();
+  const marker = join(store.db.name, "..", "step");
+  const child = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+      import { open } from ${JSON.stringify(new URL("../src/database.ts", import.meta.url).pathname)};
+      import { applySync } from ${JSON.stringify(new URL("../src/sync.ts", import.meta.url).pathname)};
+      import { writeFileSync } from "node:fs";
+      const db = open(${JSON.stringify(store.db.name)});
+      applySync(db, ${JSON.stringify(
+        batch(id, [page({ added: [tx("b")], nextCursor: "c2" })], {
+          startCursor: "c1",
+        }),
+      )}, (step) => {
+        if (step === "transactions") {
+          writeFileSync(${JSON.stringify(marker)}, "1");
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000);
+        }
+      });
+      `,
+    ],
+    { stdio: "ignore" },
+  );
+  const started = Date.now();
+  while (Date.now() - started < 5000) {
+    try {
+      const { readFileSync } = await import("node:fs");
+      readFileSync(marker);
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+  child.kill("SIGKILL");
+  await new Promise((r) => child.once("exit", r));
+  expect(
+    store.db.prepare("SELECT count(*) FROM transactions").pluck().get(),
+  ).toBe(before);
+  expect(readCursor(store.db, id).cursor).toBe("c1");
+});
+
+test("a recurring match moves with the posted replacement", () => {
+  const { db } = setup();
+  const id = connection(db);
+  applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+  const pending = db
+    .prepare("SELECT id FROM transactions WHERE pending=1")
+    .pluck()
+    .get() as string;
+  db.prepare("INSERT INTO recurrings(name) VALUES('Bistro')").run();
+  db.prepare(
+    "INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents,status,matched_transaction_id) SELECT id, ?, -4200, 'matched', ? FROM recurrings",
+  ).run(TODAY, pending);
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          removed: [{ providerId: "p1", providerAccountId: "acc-card" }],
+          added: [tx("q1", { amountCents: -5000, pendingProviderId: "p1" })],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  const posted = db
+    .prepare(
+      "SELECT id FROM transactions WHERE pending=0 AND deleted_at IS NULL",
+    )
+    .pluck()
+    .get();
+  expect(
+    db
+      .prepare(
+        "SELECT matched_transaction_id FROM recurring_occurrences WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .get(),
+  ).toBe(posted);
+  expect(search(db, "bistro").ids).toContain(posted);
+});

@@ -34,6 +34,7 @@
     "./filters": "./src/filters.ts",
     "./transactions": "./src/transactions.ts",
     "./tags": "./src/tags.ts",
-    "./review": "./src/review.ts"
+    "./review": "./src/review.ts",
+    "./sync": "./src/sync.ts"
   }
 }

@@ -7,6 +7,7 @@ import type { HttpBindings } from "@hono/node-server";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Db } from "@budget-buddy/db/database";
+import type { SyncService } from "./sync.ts";
 import {
   allowedHost,
   isMcpPath,
@@ -38,6 +39,7 @@ export type AppDeps = {
   peer?: (c: { env: HttpBindings }) => string | undefined;
   bodyLimitBytes?: number;
   secrets?: readonly string[];
+  sync?: SyncService;
 };
 
 export type App = OpenAPIHono<{ Bindings: HttpBindings }>;

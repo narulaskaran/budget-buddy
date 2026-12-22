@@ -199,7 +199,14 @@ const provider = () => ({
 });
 export const securities = sqliteTable(
   "securities",
-  { ...sync(), ...provider(), name: text(), ticker: text(), currency: text() },
+  {
+    ...sync(),
+    ...provider(),
+    name: text(),
+    ticker: text(),
+    currency: text(),
+    cashEquivalent: flag("cash_equivalent"),
+  },
   (t) => [
     ...constraints(t),
     uniqueIndex("security_provider")
@@ -219,7 +226,7 @@ export const holdings = sqliteTable(
   {
     ...sync(),
     ...position(),
-    valueCents: integer("value_cents").notNull(),
+    valueCents: integer("value_cents"),
     costBasisCents: integer("cost_basis_cents"),
   },
   (t) => [
@@ -242,6 +249,8 @@ export const investments = sqliteTable(
     amountCents: amount(),
     feesCents: integer("fees_cents"),
     action: text(),
+    name: text(),
+    subtype: text(),
     payload: text(),
   },
   (t) => [

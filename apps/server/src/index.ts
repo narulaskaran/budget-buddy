@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { createApp } from "./app.ts";
 import { bindWarning, calendarToday, config, daily } from "./config.ts";
 import { start, restore, backup } from "@budget-buddy/db/storage";
+import { createSync } from "./sync.ts";
 import { open } from "@budget-buddy/db/database";
 import { loadKey, checkCode, verifyKey } from "@budget-buddy/db/secrets";
 
@@ -57,6 +58,11 @@ function main() {
   const version = JSON.parse(
     readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
   ).version as string;
+  const sync = createSync({
+    db: store.db,
+    file: store.db.name,
+    today: () => calendarToday(settings.timeZone),
+  });
   const app = createApp({
     db: store.db,
     today: () => calendarToday(settings.timeZone),
@@ -67,11 +73,14 @@ function main() {
     plaidKeysSet: settings.plaidKeysSet,
     secretKeySet: Boolean(paths.secret) || existsSync(keyFile),
     secrets,
+    sync,
   });
+  sync.start();
   const server = serve({ fetch: app.fetch, hostname, port });
   for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => {
       clearInterval(timer);
+      sync.stop();
       server.close(() => store.close());
       if ("closeAllConnections" in server)
         setTimeout(() => server.closeAllConnections(), 1000).unref();
