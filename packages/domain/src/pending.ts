@@ -1,13 +1,13 @@
 // Pending to posted: whose user edits carry over to which posted row. Totals
 // never depend on the answer.
-import { daysBetween } from './dates.ts';
-import { byId, merchantKey } from './order.ts';
-import type { Transaction } from './types.ts';
+import { daysBetween } from "./dates.ts";
+import { byId, merchantKey } from "./order.ts";
+import type { Transaction } from "./types.ts";
 
 export const PENDING_WINDOW_DAYS = 10;
 
 export interface PendingMatches {
-  carry: { pendingId: string; postedId: string; via: 'link' | 'match' }[];
+  carry: { pendingId: string; postedId: string; via: "link" | "match" }[];
   /** Ambiguous: put to the user in To Review. */
   ask: { pendingId: string; candidateIds: string[] }[];
   unmatched: string[];
@@ -44,16 +44,36 @@ export function matchPending(
     const linked = rows.filter((p) => p.pendingTransactionId === pending.id);
     const [first, second] = linked;
     if (!first) open.push(pending);
-    else if (!second) result.carry.push({ pendingId: pending.id, postedId: first.id, via: 'link' });
-    else result.ask.push({ pendingId: pending.id, candidateIds: linked.map((p) => p.id) });
+    else if (!second)
+      result.carry.push({
+        pendingId: pending.id,
+        postedId: first.id,
+        via: "link",
+      });
+    else
+      result.ask.push({
+        pendingId: pending.id,
+        candidateIds: linked.map((p) => p.id),
+      });
   }
   for (const pending of open) {
     const candidates = unlinked.filter((p) => isCandidate(pending, p));
     const [only] = candidates;
     if (!only) result.unmatched.push(pending.id);
-    else if (candidates.length === 1 && open.filter((other) => isCandidate(other, only)).length === 1) {
-      result.carry.push({ pendingId: pending.id, postedId: only.id, via: 'match' });
-    } else result.ask.push({ pendingId: pending.id, candidateIds: candidates.map((p) => p.id) });
+    else if (
+      candidates.length === 1 &&
+      open.filter((other) => isCandidate(other, only)).length === 1
+    ) {
+      result.carry.push({
+        pendingId: pending.id,
+        postedId: only.id,
+        via: "match",
+      });
+    } else
+      result.ask.push({
+        pendingId: pending.id,
+        candidateIds: candidates.map((p) => p.id),
+      });
   }
   result.carry.sort((a, b) => (a.pendingId < b.pendingId ? -1 : 1));
   result.ask.sort((a, b) => (a.pendingId < b.pendingId ? -1 : 1));

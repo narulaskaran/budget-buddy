@@ -16,7 +16,8 @@ function random(seed: number): Random {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
-  const int = (min: number, max: number): number => min + Math.floor(next() * (max - min + 1));
+  const int = (min: number, max: number): number =>
+    min + Math.floor(next() * (max - min + 1));
   return {
     int,
     pick: <T>(items: readonly T[]): T => items[int(0, items.length - 1)] as T,
@@ -38,7 +39,10 @@ export function forAllSeeds(property: (r: Random) => void, runs = 300): void {
       property(random(seed));
     } catch (error) {
       console.error(`Property failed with seed ${seed}`);
-      throw new Error(`seed ${seed}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      throw new Error(
+        `seed ${seed}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
     }
   }
 }

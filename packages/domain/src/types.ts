@@ -1,17 +1,17 @@
 // Ledger facts: what the database holds, as plain data. Money is integer cents,
 // outflow negative. Dates are `YYYY-MM-DD`, months are `YYYY-MM`.
 
-export type TransactionType = 'regular' | 'transfer' | 'income';
+export type TransactionType = "regular" | "transfer" | "income";
 
 export type AccountKind =
-  | 'checking'
-  | 'savings'
-  | 'cash'
-  | 'credit'
-  | 'loan'
-  | 'investment'
-  | 'property'
-  | 'other';
+  | "checking"
+  | "savings"
+  | "cash"
+  | "credit"
+  | "loan"
+  | "investment"
+  | "property"
+  | "other";
 
 export interface Account {
   id: string;
@@ -29,7 +29,7 @@ export interface Transaction {
   merchant: string;
   pending: boolean;
   categoryId: string | null;
-  categorySource?: 'user' | 'rule' | 'agent' | 'provider' | 'none';
+  categorySource?: "user" | "rule" | "agent" | "provider" | "none";
   /** Plaid's primary and detailed category, e.g. TRANSFER_OUT. */
   plaidPrimary?: string;
   plaidDetailed?: string;

@@ -1,6 +1,11 @@
 // Shapes of the worked-example data. Every value is plain JSON; `note` shows the
 // hand arithmetic behind the expected cents.
-import type { AccountKind, Facts, Transaction, TransactionType } from '../types.ts';
+import type {
+  AccountKind,
+  Facts,
+  Transaction,
+  TransactionType,
+} from "../types.ts";
 
 export interface ExpectedMonth {
   netSpendCents?: number;
@@ -43,7 +48,11 @@ export interface Expected {
   types?: Record<string, ExpectedType>;
   /** Every ledger line, ordered by budget date, transaction, split. */
   lines?: ExpectedLine[];
-  netWorth?: { totalCents: number; unknownAccountIds: string[]; foreignAccountIds: string[] };
+  netWorth?: {
+    totalCents: number;
+    unknownAccountIds: string[];
+    foreignAccountIds: string[];
+  };
 }
 
 export interface Step {
@@ -78,7 +87,7 @@ export interface PendingCase {
   removedPending: Transaction[];
   posted: Transaction[];
   expected: {
-    carry: { pendingId: string; postedId: string; via: 'link' | 'match' }[];
+    carry: { pendingId: string; postedId: string; via: "link" | "match" }[];
     ask: { pendingId: string; candidateIds: string[] }[];
     unmatched: string[];
   };

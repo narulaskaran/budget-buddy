@@ -3,25 +3,38 @@
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH = /^(\d{4})-(\d{2})$/;
-const pad = (value: number, width: number): string => String(value).padStart(width, '0');
+const pad = (value: number, width: number): string =>
+  String(value).padStart(width, "0");
 
 function parseMonth(month: string): { year: number; month: number } {
   const match = MONTH.exec(month);
   const parsed = { year: Number(match?.[1]), month: Number(match?.[2]) };
-  if (!match || parsed.month < 1 || parsed.month > 12) throw new Error(`Not a month: ${month}`);
+  if (!match || parsed.month < 1 || parsed.month > 12)
+    throw new Error(`Not a month: ${month}`);
   return parsed;
 }
 
 export function daysInMonth(month: string): number {
   const { year, month: m } = parseMonth(month);
-  if (m === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  if (m === 2)
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
   return [4, 6, 9, 11].includes(m) ? 30 : 31;
 }
 
 function parseDate(date: string): { year: number; month: number; day: number } {
   const match = DATE.exec(date);
-  const [year, month, day] = [Number(match?.[1]), Number(match?.[2]), Number(match?.[3])];
-  if (!match || month < 1 || month > 12 || day < 1 || day > daysInMonth(date.slice(0, 7))) {
+  const [year, month, day] = [
+    Number(match?.[1]),
+    Number(match?.[2]),
+    Number(match?.[3]),
+  ];
+  if (
+    !match ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > daysInMonth(date.slice(0, 7))
+  ) {
     throw new Error(`Not a calendar date: ${date}`);
   }
   return { year, month, day };
@@ -51,8 +64,15 @@ function dayNumber(date: string): number {
   // Count years from March so the leap day falls at the end.
   const y = month <= 2 ? year - 1 : year;
   const dayOfYear = Math.floor((153 * ((month + 9) % 12) + 2) / 5) + day - 1;
-  return y * 365 + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + dayOfYear;
+  return (
+    y * 365 +
+    Math.floor(y / 4) -
+    Math.floor(y / 100) +
+    Math.floor(y / 400) +
+    dayOfYear
+  );
 }
 
 /** Positive when `to` is after `from`. */
-export const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from);
+export const daysBetween = (from: string, to: string): number =>
+  dayNumber(to) - dayNumber(from);
