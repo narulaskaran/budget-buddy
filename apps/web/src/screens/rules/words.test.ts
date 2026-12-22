@@ -1,0 +1,235 @@
+import { describe, expect, test } from "vitest";
+import {
+  changesOf,
+  draftFrom,
+  readDraft,
+  ruleName,
+  sentence,
+  spoken,
+  whyHeld,
+  writeDraft,
+  type Actions,
+  type Condition,
+  type Sample,
+} from "./words.ts";
+
+const names = {
+  category: (id: string) => ({ food: "Food", fun: "Fun" })[id],
+  account: (id: string) => ({ card: "Travel card" })[id],
+  tag: (id: string) => ({ trip: "Trip", home: "Home" })[id],
+};
+const say = (
+  list: Condition[],
+  actions: Actions,
+  extra: { any?: boolean; stop?: boolean } = {},
+) =>
+  spoken(
+    sentence(
+      {
+        conditions: extra.any ? { any: list } : { all: list },
+        actions,
+        stop: extra.stop,
+      },
+      names,
+    ),
+  );
+const merchant: Condition = {
+  field: "merchant",
+  op: "contains",
+  value: "cafe",
+};
+
+describe("a rule in words", () => {
+  test("joins what it looks for and what it does", () => {
+    expect(say([merchant], { categoryId: "food" })).toBe(
+      "When the merchant contains cafe, set the category to Food.",
+    );
+    expect(
+      say(
+        [
+          merchant,
+          { field: "direction", op: "eq", value: "out" },
+          { field: "account", op: "eq", value: "card", not: true },
+        ],
+        { tags: ["trip", "home"], reviewed: true, merchant: "Cafe" },
+        { any: true, stop: true },
+      ),
+    ).toBe(
+      "When the merchant contains cafe, money goes out or it isn’t in Travel card, rename it Cafe, tag it Trip, Home and mark it reviewed, then skip the rules below.",
+    );
+  });
+
+  test.each([
+    [{ minCents: 500 }, false, "is $5 or more"],
+    [{ maxCents: 2050 }, true, "isn’t $20.50 or less"],
+    [{ minCents: 500, maxCents: 1000 }, false, "is between $5 and $10"],
+    [{ minCents: 500, maxCents: 500 }, false, "is $5"],
+  ])("amounts %j, not %s", (value, not, words) => {
+    expect(
+      say([{ field: "amount", op: "between", value, not }], {
+        excluded: true,
+      }),
+    ).toBe(`When the amount ${words}, leave it out of the totals.`);
+  });
+
+  test("a name that is gone says so, and a stored name fits", () => {
+    expect(say([merchant], { categoryId: "x" })).toContain("something deleted");
+    const long = sentence(
+      {
+        conditions: { all: [{ ...merchant, value: "a".repeat(400) }] },
+        actions: { note: "x" },
+      },
+      names,
+    );
+    expect(ruleName(long)).toHaveLength(200);
+  });
+});
+
+describe("the editor's rows", () => {
+  const all: Condition[] = [
+    ...["eq", "contains", "startsWith", "matches"].flatMap((op) =>
+      [{}, { not: true }].map(
+        (not) => ({ field: "note", op, value: "a b", ...not }) as Condition,
+      ),
+    ),
+    { field: "amount", op: "eq", value: 0 },
+    { field: "amount", op: "eq", value: 1999, not: true },
+    { field: "amount", op: "between", value: { minCents: 500 } },
+    { field: "amount", op: "between", value: { maxCents: 0 } },
+    { field: "amount", op: "between", value: { minCents: 1, maxCents: 2 } },
+    {
+      field: "amount",
+      op: "between",
+      value: { minCents: 1, maxCents: 2 },
+      not: true,
+    },
+    { field: "direction", op: "eq", value: "in" },
+    { field: "account", op: "eq", value: "card" },
+    { field: "type", op: "eq", value: "income", not: true },
+  ];
+  const actions: Actions = {
+    categoryId: "food",
+    tags: ["trip"],
+    merchant: "Cafe",
+    type: "transfer",
+    excluded: false,
+    reviewed: false,
+    note: "hello",
+  };
+
+  test("open and save the same rule", () => {
+    for (const conditions of [{ all }, { any: all }])
+      expect(
+        writeDraft(readDraft({ conditions, actions, stop: true })),
+      ).toEqual({ conditions, actions, complete: true });
+  });
+
+  test("the opposite of a one-sided amount or a direction is the other side", () => {
+    const back = (c: Condition) =>
+      writeDraft(readDraft({ conditions: { all: [c] }, actions, stop: false }))
+        .conditions;
+    expect(
+      back({
+        field: "amount",
+        op: "between",
+        value: { minCents: 500 },
+        not: true,
+      }),
+    ).toEqual({
+      all: [{ field: "amount", op: "between", value: { maxCents: 499 } }],
+    });
+    expect(
+      back({
+        field: "amount",
+        op: "between",
+        value: { maxCents: 500 },
+        not: true,
+      }),
+    ).toEqual({
+      all: [{ field: "amount", op: "between", value: { minCents: 501 } }],
+    });
+    expect(
+      back({ field: "direction", op: "eq", value: "in", not: true }),
+    ).toEqual({ all: [{ field: "direction", op: "eq", value: "out" }] });
+  });
+
+  test("something still empty keeps it from being saved", () => {
+    const draft = readDraft({
+      conditions: { all: [merchant] },
+      actions: { categoryId: "food" },
+      stop: false,
+    });
+    expect(writeDraft(draft).complete).toBe(true);
+    const blank = { ...draft.conditions[0]!, text: "  " };
+    expect(writeDraft({ ...draft, conditions: [blank] })).toMatchObject({
+      conditions: null,
+      complete: false,
+    });
+    const undecided = [{ ...draft.actions[0]!, text: "" }];
+    expect(writeDraft({ ...draft, actions: undecided })).toEqual({
+      conditions: { all: [merchant] },
+      actions: {},
+      complete: false,
+    });
+  });
+});
+
+describe("a rule from a transaction", () => {
+  const bank = {
+    merchant: "Cafe",
+    merchantSource: "provider",
+    description: "CAFE 12 MAIN ST",
+    categoryId: "food",
+    type: "regular",
+    typeReason: "user",
+  };
+  test("files the merchant the same way", () => {
+    expect(writeDraft(draftFrom({ ...bank, typeReason: null }))).toEqual({
+      conditions: { all: [{ field: "merchant", op: "eq", value: "Cafe" }] },
+      actions: { categoryId: "food" },
+      complete: true,
+    });
+  });
+  test("looks for the bank's text when someone renamed it", () => {
+    expect(
+      writeDraft(draftFrom({ ...bank, merchantSource: "user" })),
+    ).toMatchObject({
+      conditions: {
+        all: [{ field: "description", op: "eq", value: "CAFE 12 MAIN ST" }],
+      },
+      actions: { categoryId: "food", type: "regular", merchant: "Cafe" },
+    });
+  });
+});
+
+test("before and after say only what differs, and why something stays", () => {
+  const before = {
+    merchant: "CAFE",
+    categoryId: null,
+    type: "regular",
+    note: null,
+    excluded: false,
+    reviewed: false,
+    tagIds: ["home"],
+  };
+  const sample = {
+    before,
+    after: {
+      ...before,
+      merchant: "Cafe",
+      categoryId: "food",
+      excluded: true,
+      tagIds: ["home", "trip"],
+    },
+  } as Sample;
+  expect(changesOf(sample, names)).toEqual([
+    { from: "Uncategorised", to: "Food" },
+    { from: "CAFE", to: "Cafe" },
+    { from: "No tag", to: "#Trip" },
+    { from: "In the totals", to: "Left out" },
+  ]);
+  expect(whyHeld(["category"])).toBe("You chose its category.");
+  expect(whyHeld(["category", "type", "notes"])).toBe(
+    "You chose its category, chose its type and wrote its note.",
+  );
+});

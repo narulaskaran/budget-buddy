@@ -48,4 +48,5 @@ export const keys = {
   total: (query: object) => ["transactions", "totals", query],
   review: ["review"],
   months: ["months"],
+  rules: ["rules"],
 } as const;

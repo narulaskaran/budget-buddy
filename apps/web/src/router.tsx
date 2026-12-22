@@ -111,7 +111,11 @@ const routeTree = root.addChildren([
   ),
   page("/cash-flow", "Cash flow", screen("CashFlowScreen")),
   page("/dashboards", "Dashboards", screen("DashboardsScreen")),
-  page("/rules", "Rules", screen("RulesScreen")),
+  page(
+    "/rules",
+    "Rules",
+    lazyRouteComponent(() => import("@/screens/rules/screen")),
+  ),
   page("/connections", "Connections", screen("ConnectionsScreen")),
   page(
     "/settings",

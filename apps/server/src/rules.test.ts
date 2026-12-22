@@ -84,6 +84,11 @@ test("rules can be written, previewed, applied, undone and removed", async () =>
     const category = () =>
       api.db.prepare("SELECT category_id FROM transactions").pluck().get();
     expect(category()).toBe(food);
+    // The rule that is off is not counted.
+    expect(await call("GET", "/rules/counts")).toEqual({
+      status: 200,
+      body: { items: [{ id, matched: 1, applied: 1 }] },
+    });
     const { batch } = applied.body as { batch: string };
     expect((await call("POST", "/undo", { batchId: batch })).status).toBe(200);
     expect(category()).toBeNull();

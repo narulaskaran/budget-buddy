@@ -9,7 +9,6 @@ import {
   CashFlowArt,
   DashboardsArt,
   OverviewArt,
-  RulesArt,
   SlotsArt,
 } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
@@ -94,23 +93,6 @@ export const DashboardsScreen = () => (
   >
     Save a question, such as dining by month, and keep it here as a chart or a
     table. Start by filtering your transactions.
-  </Empty>
-);
-
-export const RulesScreen = () => (
-  <Empty
-    page="Rules"
-    aside="Teach it once."
-    art={<RulesArt />}
-    title="Let the filing do itself"
-    actions={
-      <Link to="/transactions" className={buttonClass()}>
-        Go to Transactions
-      </Link>
-    }
-  >
-    A rule reads like a sentence: anything from Corner Cup is Dining. You’ll
-    preview every change before it happens, and can undo it.
   </Empty>
 );
 
