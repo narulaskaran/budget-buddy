@@ -55,6 +55,10 @@ const creatable = new Set([
   "dashboard_widgets",
 ]);
 export function edit(db: Db, who: Actor, changes: Mutation[]) {
+  return apply(db, who, changes);
+}
+type Skip = { entity: string; rowId: string; field: string; reason: string };
+function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
   return write(db, () => {
     const batch = randomUUIDv7();
     db.prepare(
@@ -63,7 +67,8 @@ export function edit(db: Db, who: Actor, changes: Mutation[]) {
     const log = db.prepare(
       "INSERT INTO audit_log(batch_id,actor,entity,row_id,field,before,after) VALUES(?,?,?,?,?,?,?)",
     );
-    for (const change of changes) {
+    const creations: Creation[] = [];
+    function applyOne(change: Mutation) {
       const { entity, rowId } = change;
       function record(field: string, before: unknown, after: unknown) {
         log.run(
@@ -95,7 +100,7 @@ export function edit(db: Db, who: Actor, changes: Mutation[]) {
           .prepare(`SELECT * FROM "${entity}" WHERE id=?`)
           .get(rowId) as Record<string, unknown>;
         for (const field of fields) record(field, null, row[field]);
-        record("$created", null, row.sync_seq);
+        creations.push(change);
       } else if ("parts" in change) {
         // One logical field: partial undo would violate conservation of cents.
         const before = splitState(db, rowId);
@@ -108,13 +113,53 @@ export function edit(db: Db, who: Actor, changes: Mutation[]) {
       } else {
         const before = read(db, change);
         if (before === undefined) throw Error("Missing audit row");
-        if (before === change.value) continue;
+        if (before === change.value) return;
         db.prepare(`UPDATE "${entity}" SET "${change.field}"=? WHERE id=?`).run(
           change.value,
           rowId,
         );
         record(change.field, before, read(db, change));
       }
+    }
+    for (const change of changes) {
+      if (!skipped) {
+        applyOne(change);
+        continue;
+      }
+      // Undo gets a savepoint per field or complete split set. Only conflicts
+      // with existing data may be skipped. Storage failures abort the batch.
+      try {
+        write(db, () => applyOne(change));
+      } catch (error) {
+        if (!(
+          error instanceof Error &&
+          "code" in error &&
+          String(error.code).startsWith("SQLITE_CONSTRAINT_")
+        ))
+          throw error;
+        skipped.push({
+          entity: change.entity,
+          rowId: change.rowId,
+          field: "field" in change ? change.field : "$splits",
+          reason: "conflict with current data",
+        });
+      }
+    }
+    // Capture each creation after all edits in this batch, in creation order.
+    for (const { entity, rowId } of creations) {
+      const seq = db
+        .prepare(`SELECT sync_seq FROM "${entity}" WHERE id=?`)
+        .pluck()
+        .get(rowId);
+      log.run(
+        batch,
+        who.actor,
+        entity,
+        rowId,
+        "$created",
+        "null",
+        JSON.stringify(seq),
+      );
     }
     return batch;
   });
@@ -146,12 +191,7 @@ export function undo(db: Db, who: Actor, batch: string) {
     const created = new Set(
       rows.filter((r) => r.field === "$created").map((r) => r.entity + r.rowId),
     );
-    const skipped: {
-      entity: string;
-      rowId: string;
-      field: string;
-      reason: string;
-    }[] = [];
+    const skipped: Skip[] = [];
     const changes: Mutation[] = [];
     const removingLinks = new Set<string>();
     const seen = new Map<string, Mutation | null>();
@@ -234,6 +274,6 @@ export function undo(db: Db, who: Actor, batch: string) {
       seen.set(key, change);
       changes.push(change);
     }
-    return { batch: edit(db, who, changes), skipped };
+    return { batch: apply(db, who, changes, skipped), skipped };
   });
 }

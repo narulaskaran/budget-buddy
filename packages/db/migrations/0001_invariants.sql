@@ -1,3 +1,4 @@
+CREATE INDEX recent_transactions ON transactions(date DESC,id ASC) WHERE deleted_at IS NULL;
 CREATE INDEX tag_links ON transaction_tags(tag_id) WHERE deleted_at IS NULL;
 INSERT INTO sync_clock(seq) VALUES (0);
 CREATE UNIQUE INDEX item_environment ON connections(environment,item_id) WHERE deleted_at IS NULL;

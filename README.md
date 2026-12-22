@@ -35,7 +35,7 @@ By default the app creates `/data/secret.key` with owner-only access. To supply 
 
 ## Back up and restore
 
-The app checks for today's backup at startup and saves one if missing. It keeps the newest copy from each of seven days, four older weekly copies and three separate pre-migration copies. The bank tokens are encrypted. Protect backups because other financial data is readable.
+The app checks for today's backup at startup and saves one if missing. It keeps the newest copy from each of seven days, four older weekly copies and separate copies of the original database from the last three upgrades. The bank tokens are encrypted. Protect backups because other financial data is readable.
 
 To take a backup and copy it off the host, set `BACKUP_DEST` to a writable directory on a mounted external drive. This writes a new file owned by your host user with owner-only permissions. Use a new destination directory each time.
 
@@ -61,7 +61,7 @@ For a backup already in the volume, use its full path under `/backups/budget-bud
 docker compose up -d
 ```
 
-If the database is missing but backups exist, startup stops. Restore as above. To deliberately start empty instead, run the following only when you no longer need the old connections. This refuses to replace an existing database. Normal backup rotation will eventually remove old backups, so save them and the old key elsewhere first.
+If the database is missing but backups exist, startup stops. Restore as above. To deliberately start empty instead, run the following only when you no longer need the old connections. This refuses to replace an existing database. **Before starting fresh, copy your old backups and key elsewhere.** After a fresh start, the normal backup schedule replaces those older copies.
 
 ```sh
 docker compose run --rm app node apps/server/src/index.ts start-fresh

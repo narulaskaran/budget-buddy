@@ -1,3 +1,4 @@
+// From the repository root with Node 24: node packages/db/benchmark.ts
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,16 +24,26 @@ try {
     console.time("100,000 inserts");
     write(db, () => {
       for (let i = 0; i < 100000; i++)
-        insert.run(account, -123456, "Café", "Purchase " + i);
+        insert.run(
+          account,
+          -123456,
+          "Café",
+          "Purchase online card payment local market coffee receipt " + i,
+        );
     });
     console.timeEnd("100,000 inserts");
     console.time("prefix search");
     const rows = search(db, "cafe purch 98765");
     console.timeEnd("prefix search");
-    assert.equal(rows.length, 1);
-    for (const query of ["cafe", "$1,234.56", Array(32).fill("c").join(" ")]) {
+    assert.equal(rows.ids.length, 1);
+    for (const query of [
+      "cafe",
+      "$1,234.56",
+      Array(32).fill("c").join(" "),
+      "cafe purchase online card payment local market coffee receipt 1234",
+    ]) {
       console.time(query);
-      assert.equal(search(db, query).length, 100);
+      assert.equal(search(db, query).ids.length, 100);
       console.timeEnd(query);
     }
   } finally {

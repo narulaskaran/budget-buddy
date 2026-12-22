@@ -57,9 +57,27 @@ function publish(temp: string, destination: string) {
 }
 const dailyName = /^\d{4}-\d\d-\d\dT[\d-]+Z-[a-f0-9-]+\.db$/;
 const folderFor = (paths: Paths) => join(paths.backups, basename(paths.file));
+// File names sort by UTC instant, but retention follows the server's TZ.
+function localDay(date: Date) {
+  return (
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+  );
+}
+function backupDay(file: string) {
+  return localDay(
+    new Date(
+      file.slice(0, 13) +
+        ":" +
+        file.slice(14, 16) +
+        ":" +
+        file.slice(17, 19) +
+        "Z",
+    ),
+  );
+}
 function retain(folder: string, published: string) {
   const files = readdirSync(folder).sort().reverse();
-  const days = new Set<string>(),
+  const days = new Set<number>(),
     weeks = new Set<number>();
   let upgrades = 0;
   for (const file of files) {
@@ -68,8 +86,8 @@ function retain(folder: string, published: string) {
       continue;
     }
     if (!dailyName.test(file)) continue;
-    const day = file.slice(0, 10),
-      week = Math.floor((Date.parse(day) / 86400000 + 3) / 7);
+    const day = backupDay(file),
+      week = Math.floor((day + 3) / 7);
     if (!days.has(day)) {
       days.add(day);
       if (days.size <= 7) continue;
@@ -130,17 +148,29 @@ export function backup(
 }
 export function dailyBackup(db: Db, paths: Paths, now = new Date()) {
   const folder = folderFor(paths);
-  if (
-    existsSync(folder) &&
-    readdirSync(folder).some(
-      (f) =>
-        dailyName.test(f) &&
-        new Date(
-          f.slice(0, 13) + ":" + f.slice(14, 16) + ":" + f.slice(17, 19) + "Z",
-        ).toDateString() === now.toDateString(),
-    )
-  )
-    return;
+  if (existsSync(folder)) {
+    for (const file of readdirSync(folder)) {
+      if (!dailyName.test(file) || backupDay(file) !== localDay(now)) continue;
+      const path = join(folder, file);
+      try {
+        if (
+          statSync(path).size &&
+          using(path, (copy) => {
+            inspect(copy);
+            return (
+              copy.pragma("user_version", { simple: true }) ===
+                db.pragma("user_version", { simple: true }) &&
+              copy.prepare("SELECT digest FROM key_check").pluck().get() ===
+                db.prepare("SELECT digest FROM key_check").pluck().get()
+            );
+          })
+        )
+          return;
+      } catch {
+        // An unreadable or damaged copy cannot satisfy today's scheduled backup.
+      }
+    }
+  }
   return backup(db, paths, now);
 }
 // Separate SQLite lock survives database replacement and is released by the OS
@@ -224,10 +254,10 @@ function migrate(
   try {
     using(stage, (db) => {
       const start = version(db, steps.length);
+      if (start > 0) backup(db, paths, new Date(), true);
       for (const [i, step] of steps.entries()) {
         if (i < start) continue;
         try {
-          if (i > 0) backup(db, paths, new Date(), true);
           durable(db, () => {
             db.exec(step.sql);
             if (i === 0) db.exec("INSERT INTO settings DEFAULT VALUES");
@@ -257,6 +287,10 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
   const lock = acquire(paths);
   try {
     const missing = !existsSync(paths.file) || !statSync(paths.file).size;
+    if (missing && existsSync(paths.file + "-wal"))
+      throw Error(
+        "Database missing but a WAL remains. Save the WAL separately and restore a backup before starting.",
+      );
     if (fresh && !missing) throw Error("A database already exists");
     if (
       missing &&

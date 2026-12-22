@@ -158,7 +158,7 @@ test("FTS quotes every term and tracks edits, tombstones and deletion", () => {
   const { db } = setup(),
     id = seed(db)();
   for (const q of ["cafe", "CAFÉ", "Sto*", "$12.34", '"café(:-'])
-    expect(search(db, q)).toEqual([id]);
+    expect(search(db, q).ids).toEqual([id]);
   for (const q of [
     "",
     '"*+',
@@ -168,18 +168,18 @@ test("FTS quotes every term and tracks edits, tombstones and deletion", () => {
     '""',
     "!".repeat(2000),
   ])
-    expect(search(db, q)).toEqual([]);
+    expect(search(db, q).ids).toEqual([]);
   db.exec(
     "UPDATE transactions SET merchant='New',notes='fruit',amount_cents=700",
   );
-  expect(search(db, "cafe")).toEqual([]);
-  expect(search(db, "new fruit 7.00")).toEqual([id]);
+  expect(search(db, "cafe").ids).toEqual([]);
+  expect(search(db, "new fruit 7.00").ids).toEqual([id]);
   db.exec("UPDATE transactions SET deleted_at='now'");
-  expect(search(db, "fruit")).toEqual([]);
+  expect(search(db, "fruit").ids).toEqual([]);
   db.exec("UPDATE transactions SET deleted_at=NULL");
-  expect(search(db, "fruit")).toEqual([id]);
+  expect(search(db, "fruit").ids).toEqual([id]);
   db.exec("DELETE FROM transactions");
-  expect(search(db, "fruit")).toEqual([]);
+  expect(search(db, "fruit").ids).toEqual([]);
 });
 test("undo protects later fields even after a change back", () => {
   const { db } = setup(),
@@ -311,10 +311,26 @@ test("amount grouping, recent first and bounded terms", () => {
     add = seed(db),
     a = add(),
     b = add();
-  db.exec("UPDATE transactions SET amount_cents=-123456");
-  db.prepare("UPDATE transactions SET date='2026-01-01' WHERE id=?").run(a);
-  for (const q of ["$1,234.56", "1,234", "store cafe 1234 56 ignored"])
-    expect(search(db, q)).toEqual([a, b]);
+  const c = add();
+
+  // Reverse the ID order relative to insertion, regardless of UUID randomness.
+  const low = "00000000-0000-7000-8000-000000000001";
+  db.prepare("UPDATE transactions SET id=? WHERE id=?").run(low, b);
+  db.exec(
+    "UPDATE transactions SET amount_cents=-123456,notes='one two three four five six seven eight nine ten'",
+  );
+  db.prepare("UPDATE transactions SET date='2026-01-01' WHERE id=?").run(c);
+  for (const q of [
+    "$1,234.56",
+    "1,234",
+    "one two three four five six seven eight nine ten $1,234.56",
+  ])
+    expect(search(db, q)).toEqual({ ids: [c, low, a], truncated: false });
+  expect(
+    search(db, "one two three four five six seven eight nine absent").ids,
+  ).toEqual([]);
+  expect(search(db, "a b c d e f g h i j k l m n o p q").truncated).toBe(true);
+  expect(search(db, "x".repeat(1025)).truncated).toBe(true);
 });
 test("undo creations and split sets, skip changed and missing rows", () => {
   const { db } = setup(),
@@ -438,4 +454,114 @@ test("every synced column update advances the clock, including future columns", 
   } finally {
     db.exec("ROLLBACK");
   }
+});
+
+test("undo creation uses final batch state and protects later changes and tags in use", () => {
+  const { db } = setup(),
+    transaction = seed(db)(),
+    actor = { actor: "user" } as const;
+  const ids = [randomUUIDv7(), randomUUIDv7(), randomUUIDv7()];
+  const batch = edit(db, actor, [
+    ...ids.map((rowId) => ({
+      entity: "tags",
+      rowId,
+      create: { name: "first" },
+    })),
+    { entity: "tags", rowId: ids[0], field: "name", value: "second" },
+  ]);
+  db.prepare("UPDATE tags SET name='later' WHERE id=?").run(ids[1]);
+  db.prepare(
+    "INSERT INTO transaction_tags(transaction_id,tag_id) VALUES(?,?)",
+  ).run(transaction, ids[2]);
+  expect(
+    undo(db, actor, batch)
+      .skipped.map((s) => s.reason)
+      .sort(),
+  ).toEqual(["changed since creation", "tag still in use"]);
+  expect(
+    db
+      .prepare("SELECT name FROM tags WHERE deleted_at IS NULL ORDER BY name")
+      .pluck()
+      .all(),
+  ).toEqual(["first", "later"]);
+});
+test("undo skips a re-added tag and remade pair without losing independent edits", () => {
+  const { db } = setup(),
+    add = seed(db),
+    a = add(),
+    b = add(),
+    actor = { actor: "user" } as const;
+  db.exec("INSERT INTO tags(name) VALUES('test')");
+  const tag = db
+    .prepare(
+      "INSERT INTO transaction_tags(transaction_id,tag_id) SELECT ?,id FROM tags RETURNING id",
+    )
+    .pluck()
+    .get(a) as string;
+  const pair = db
+    .prepare(
+      "INSERT INTO transfer_pairs(out_id,in_id) VALUES(?,?) RETURNING id",
+    )
+    .pluck()
+    .get(a, b) as string;
+  const batch = edit(db, actor, [
+    { entity: "transactions", rowId: a, field: "notes", value: "new" },
+    {
+      entity: "transaction_tags",
+      rowId: tag,
+      field: "deleted_at",
+      value: "now",
+    },
+    {
+      entity: "transfer_pairs",
+      rowId: pair,
+      field: "deleted_at",
+      value: "now",
+    },
+  ]);
+  db.prepare(
+    "INSERT INTO transaction_tags(transaction_id,tag_id) SELECT ?,id FROM tags",
+  ).run(a);
+  db.prepare("INSERT INTO transfer_pairs(out_id,in_id) VALUES(?,?)").run(b, a);
+  expect(
+    undo(db, actor, batch)
+      .skipped.map((s) => s.rowId)
+      .sort(),
+  ).toEqual([tag, pair].sort());
+  expect(
+    db.prepare("SELECT notes FROM transactions WHERE id=?").pluck().get(a),
+  ).toBeNull();
+});
+test("undo splits compares live state even without a later audit entry", () => {
+  const { db } = setup(),
+    id = seed(db)();
+  const batch = replaceSplits(db, id, [
+    {
+      id: randomUUIDv7(),
+      transactionId: id,
+      categoryId: null,
+      amountCents: -1234,
+    },
+  ]);
+  db.exec("UPDATE transaction_splits SET excluded=1");
+  expect(undo(db, { actor: "user" }, batch).skipped).toHaveLength(1);
+  expect(
+    db
+      .prepare(
+        "SELECT excluded FROM transaction_splits WHERE deleted_at IS NULL",
+      )
+      .pluck()
+      .get(),
+  ).toBe(1);
+});
+
+test("long searches return the same ordered page when newest rows fill it or need older hits", () => {
+  const { db } = setup(),
+    add = seed(db);
+  const ids = Array.from({ length: 105 }, () => add()).sort();
+  const query = "one two three four five six seven eight nine ten";
+  db.prepare("UPDATE transactions SET notes=?").run(query);
+  expect(search(db, query).ids).toEqual(ids.slice(0, 100));
+  db.prepare("UPDATE transactions SET notes=NULL WHERE id=?").run(ids[0]);
+  expect(search(db, query).ids).toEqual(ids.slice(1, 101));
 });

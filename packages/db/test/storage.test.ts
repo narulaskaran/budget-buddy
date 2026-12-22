@@ -1,6 +1,6 @@
 import { matchesCode, digest } from "../src/secrets.ts";
 import { vi } from "vitest";
-import { linkSync } from "node:fs";
+import { mkdirSync, linkSync } from "node:fs";
 import { test, expect } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -103,7 +103,7 @@ test("backup, restore, missing key, wrong key, locked server and corruption", ()
   restore({ ...p, secret }, file);
   const restored = start({ ...p, secret });
   try {
-    expect(search(restored.db, "cafe")).toEqual([id]);
+    expect(search(restored.db, "cafe").ids).toEqual([id]);
   } finally {
     restored.close();
   }
@@ -114,12 +114,16 @@ test("retention has seven days and four weekly copies, no partial files", () => 
   try {
     let last = "";
     for (let i = 0; i < 40; i++)
-      last = backup(s.db, p, new Date(Date.UTC(2030, 0, 1 + i)));
+      last = backup(s.db, p, new Date(2030, 0, 1 + i, 12));
     const files = readdirSync(dirname(last)).filter(
       (f) => !f.startsWith("pre-migration-"),
     );
     expect(files).toHaveLength(11);
-    expect(files.map((f) => f.slice(0, 10))).toEqual([
+    expect(
+      files.map((f) =>
+        new Date(f.slice(0, 13) + ":00Z").toLocaleDateString("en-CA"),
+      ),
+    ).toEqual([
       "2030-01-13",
       "2030-01-20",
       "2030-01-27",
@@ -171,7 +175,7 @@ test("broken migration and SIGKILL preserve original bytes, newer schema refused
   expect(readFileSync(p.file).equals(bytes)).toBe(true);
   const again = start(p);
   try {
-    expect(search(again.db, "store")).toHaveLength(1);
+    expect(search(again.db, "store").ids).toHaveLength(1);
   } finally {
     again.close();
   }
@@ -221,7 +225,7 @@ test("upgrade backfills search and sequence and keeps a pre-upgrade backup", () 
   first.close();
   const upgraded = start(p);
   try {
-    expect(search(upgraded.db, "café")).toEqual([id]);
+    expect(search(upgraded.db, "café").ids).toEqual([id]);
     expect(
       upgraded.db.prepare("SELECT sync_seq FROM transactions").pluck().get(),
     ).toBeGreaterThan(0);
@@ -295,7 +299,7 @@ test("restart skips today, stale temp files are removed and upgrades have their 
     for (let i = 1; i <= 5; i++)
       backup(next.db, p, new Date(Date.UTC(2030, 0, i)), true);
     for (let i = 0; i < 3; i++)
-      backup(next.db, p, new Date(Date.UTC(2030, 0, 6, i)));
+      backup(next.db, p, new Date(2030, 0, 6, 12 + i));
     const files = readdirSync(dir);
     expect(
       files
@@ -304,9 +308,9 @@ test("restart skips today, stale temp files are removed and upgrades have their 
     ).toEqual(["2030-01-03", "2030-01-04", "2030-01-05"]);
     expect(
       files
-        .filter((f) => f.startsWith("2030-01-06"))
-        .map((f) => f.slice(11, 13)),
-    ).toEqual(["02"]);
+        .filter((f) => !f.startsWith("pre-migration-") && f.startsWith("2030"))
+        .map((f) => f.slice(0, 13)),
+    ).toEqual([new Date(2030, 0, 6, 14).toISOString().slice(0, 13)]);
     expect(files).not.toContain("stale.tmp");
   } finally {
     next.close();
@@ -409,4 +413,144 @@ test("wipe with orphaned sidecars cannot replay the old WAL", () => {
   restore(p, file);
   for (const suffix of ["-wal", "-shm", "-journal"])
     expect(existsSync(p.file + suffix)).toBe(false);
+});
+
+test("five pending steps keep one original and fresh starts preserve all three upgrades", () => {
+  const p = paths(),
+    s = start(p);
+  const id = seed(s.db)();
+  s.close();
+  const base = migrations();
+  const steps = Array.from({ length: 5 }, (_, i) => ({
+    name: "step" + i,
+    sql: "UPDATE transactions SET merchant='changed'",
+  }));
+  start(p, [...base, ...steps]).close();
+  const dir = join(p.backups, "example.db");
+  const copies = () =>
+    readdirSync(dir).filter(
+      (f) => f.startsWith("pre-migration-") && f.endsWith(".db"),
+    );
+  expect(copies()).toHaveLength(1);
+  const original = open(join(dir, copies()[0]), true);
+  try {
+    expect(original.pragma("user_version", { simple: true })).toBe(base.length);
+    expect(
+      original.prepare("SELECT id,merchant FROM transactions").get(),
+    ).toEqual({ id, merchant: "Café" });
+  } finally {
+    original.close();
+  }
+  for (let n = 1; n <= 2; n++)
+    start(p, [...base, ...steps, ...steps.slice(0, n)]).close();
+  const before = copies();
+  expect(before).toHaveLength(3);
+  unlinkSync(p.file);
+  start(p, undefined, true).close();
+  expect(copies()).toEqual(before);
+});
+test("killed initial migration leaves no backup blocking retry", () => {
+  const p = paths();
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+ import {start,migrations} from "./src/storage.ts"
+ start(${JSON.stringify(p)},[...migrations(),{name:"kill",get sql(){process.kill(process.pid,"SIGKILL");return ""}}])
+ `,
+    ],
+    { cwd: join(import.meta.dirname, "..") },
+  );
+  expect(child.signal).toBe("SIGKILL");
+  expect(existsSync(p.file)).toBe(false);
+  start(p).close();
+});
+test("today's damaged backup is replaced", () => {
+  const p = paths(),
+    s = start(p);
+  try {
+    const file = s.daily()!;
+    const bad = open(file);
+    bad.exec(
+      "PRAGMA ignore_check_constraints=ON; UPDATE settings SET budgeting_off=9",
+    );
+    bad.close();
+    expect(s.daily()).toBeTruthy();
+    expect(s.daily()).toBeUndefined();
+  } finally {
+    s.close();
+  }
+});
+test("incoming copy or orphan WAL stops startup before key generation", () => {
+  for (const suffix of ["incoming", "wal"]) {
+    const p = paths();
+    mkdirSync(p.backups);
+    const file =
+      suffix === "wal" ? p.file + "-wal" : join(p.backups, "incoming.db");
+    writeFileSync(file, "saved");
+    expect(() => start(p)).toThrow(/restore/i);
+    expect(readFileSync(file, "utf8")).toBe("saved");
+    expect(existsSync(join(dirname(p.file), "secret.key"))).toBe(false);
+  }
+});
+test("retention uses local days across UTC midnight", () => {
+  const p = paths();
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+ import {start,backup} from "./src/storage.ts"
+ const p=${JSON.stringify(p)},s=start(p)
+ for(const time of ["2030-01-01T23:00Z","2030-01-02T01:00Z","2030-01-02T08:00Z"])backup(s.db,p,new Date(time))
+ s.close()
+ `,
+    ],
+    {
+      cwd: join(import.meta.dirname, ".."),
+      env: { ...process.env, TZ: "America/New_York" },
+    },
+  );
+  expect(child.status).toBe(0);
+  expect(
+    readdirSync(join(p.backups, "example.db")).map((f) => f.slice(0, 13)),
+  ).toEqual(["2030-01-02T01", "2030-01-02T08"]);
+});
+test("a clock rollback never deletes the just-published backup", () => {
+  const p = paths(),
+    s = start(p);
+  try {
+    for (let i = 0; i < 40; i++)
+      backup(s.db, p, new Date(Date.UTC(2030, 0, i)));
+    const newest = backup(s.db, p, new Date("2020-01-01"));
+    expect(existsSync(newest)).toBe(true);
+  } finally {
+    s.close();
+  }
+});
+test("integrity after migration and foreign keys on restore", () => {
+  const p = paths(),
+    s = start(p),
+    copy = s.backup();
+  s.close();
+  const original = readFileSync(p.file);
+  expect(() =>
+    start(p, [
+      ...migrations(),
+      {
+        name: "bad-check",
+        sql: "PRAGMA ignore_check_constraints=ON;UPDATE settings SET budgeting_off=4;PRAGMA ignore_check_constraints=OFF;",
+      },
+    ]),
+  ).toThrow("integrity");
+  const db = open(copy);
+  db.exec(
+    "PRAGMA foreign_keys=OFF; INSERT INTO categories(name,group_id) VALUES('mock','missing')",
+  );
+  db.close();
+  expect(() => restore(p, copy)).toThrow("integrity");
+  expect(readFileSync(p.file).equals(original)).toBe(true);
 });
