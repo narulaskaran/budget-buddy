@@ -1543,7 +1543,9 @@ export interface paths {
         200: {
           headers: { [name: string]: unknown };
           content: {
-            "application/json": Category | { id: string; deleted: boolean };
+            "application/json":
+              | Category
+              | { id: string; deleted: boolean; batch?: string | null };
           };
         };
         400: {
