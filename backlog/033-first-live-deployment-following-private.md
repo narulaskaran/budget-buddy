@@ -1,7 +1,7 @@
 ---
 id: 33
 title: 'First live deployment, following private notes kept outside the repo'
-state: ready
+state: active
 depends: [31, 32]
 builder:
 verifier:

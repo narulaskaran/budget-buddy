@@ -1,7 +1,7 @@
 ---
 id: 40
 title: 'Faster ledger: shared indexes, one-pass totals, batched queries'
-state: ready
+state: active
 depends: [16, 18, 22, 53]
 builder:
 verifier:

@@ -1,7 +1,7 @@
 ---
 id: 31
 title: 'Clone-and-run: README, configuration errors, both CPU architectures'
-state: ready
+state: active
 depends: [6, 7]
 builder:
 verifier:

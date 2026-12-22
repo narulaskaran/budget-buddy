@@ -1,7 +1,7 @@
 ---
 id: 38
 title: 'Clean-up after the money model'
-state: ready
+state: active
 depends: [8, 11, 14, 16, 20, 21, 50]
 builder:
 verifier:

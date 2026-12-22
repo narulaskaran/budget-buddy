@@ -1,7 +1,7 @@
 ---
 id: 32
 title: 'Performance and visual polish'
-state: ready
+state: active
 depends: [23, 24, 25, 26, 27, 28, 29, 30, 31]
 builder:
 verifier:
