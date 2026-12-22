@@ -8,6 +8,7 @@ import { registerHoldings } from "./routes/holdings.ts";
 import { registerMonths } from "./routes/months.ts";
 import { registerNetWorth } from "./routes/net-worth.ts";
 import { registerReview } from "./routes/review.ts";
+import { registerRecurring } from "./routes/recurring.ts";
 import { registerStatus } from "./routes/status.ts";
 import { registerSync } from "./routes/sync.ts";
 import { registerTags } from "./routes/tags.ts";
@@ -23,6 +24,7 @@ const registers = [
   registerMonths,
   registerNetWorth,
   registerReview,
+  registerRecurring,
   registerStatus,
   registerSync,
   registerTags,

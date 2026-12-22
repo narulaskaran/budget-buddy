@@ -460,9 +460,10 @@ export function undoBatch(
   db: Db,
   batchId: string,
   actor: Actor = { actor: "user" },
+  today?: string,
 ) {
   try {
-    return undo(db, actor, batchId);
+    return undo(db, actor, batchId, today);
   } catch (error) {
     if (error instanceof Error && error.message === "Cannot undo this batch")
       throw new TransactionError(404, "That change cannot be undone.");

@@ -1,5 +1,11 @@
 export type * from "./types.ts";
-export { addMonths, daysBetween, daysInMonth, monthOf } from "./dates.ts";
+export {
+  addMonths,
+  dayOfMonth,
+  daysBetween,
+  daysInMonth,
+  monthOf,
+} from "./dates.ts";
 export {
   decimalToCents,
   plaidAmountToCents,
@@ -30,3 +36,39 @@ export type { CategoryBudget, MonthSummary } from "./budget.ts";
 export { matchPending } from "./pending.ts";
 export type { PendingMatches } from "./pending.ts";
 export { netWorth } from "./networth.ts";
+export {
+  CLEAR_OCCURRENCES,
+  MATCH_WINDOW_DAYS,
+  RECURRING_INTERVALS,
+  SUGGEST_OCCURRENCES,
+  addDays,
+  billCategory,
+  creditFits,
+  detectRecurring,
+  dueDatesFor,
+  dueOn,
+  eligibleTransactions,
+  fitsAmount,
+  habitCategory,
+  matchBills,
+  matchCredits,
+  medianByIndex,
+  neverRecurring,
+  nextDueDate,
+  occurrenceStatus,
+  probablyEnded,
+  utilityCategory,
+  weekday,
+  yearlyCostCents,
+} from "./recurring.ts";
+export type {
+  BillSchedule,
+  MatchableOccurrence,
+  MatchBill,
+  OccurrenceStatus,
+  PriceChange,
+  RecurringCandidate,
+  RecurringDecision,
+  RecurringInterval,
+  RecurringTx,
+} from "./recurring.ts";
