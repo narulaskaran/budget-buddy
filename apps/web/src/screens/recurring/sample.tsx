@@ -5,8 +5,11 @@ import { state, type Demo } from "../demo";
 import { Recurring, type Bill } from "./view";
 export default function Sample(d: Demo) {
   const [visible, set] = useState(true);
-  const history = (cents: number) =>
-    ["2026-02-08", "2026-01-08", "2025-12-08"].map((date) => ({ date, cents }));
+  const history = (cents: number, day = "08") =>
+    ["2026-02-08", "2026-01-08", "2025-12-08"].map((date) => ({
+      date: date.slice(0, 8) + day,
+      cents,
+    }));
   const bill = (
     name: string,
     cents: number,
@@ -21,7 +24,7 @@ export default function Sample(d: Demo) {
     interval: "Monthly",
     state: status,
     date: "2026-03-" + day,
-    charges: history(cents),
+    charges: history(cents, day),
   });
   const bills: Bill[] = [
     {
@@ -33,7 +36,7 @@ export default function Sample(d: Demo) {
     ...upcoming.map((b) => ({
       ...bill(b.name, b.cents, b.date.slice(-2), "Upcoming"),
       ...b,
-      ...(b.id === "music" ? { old: 1499, charges: history(1499) } : {}),
+      ...(b.id === "music" ? { old: 1499, charges: history(1499, "17") } : {}),
     })),
     bill(
       d.example === "awkward"

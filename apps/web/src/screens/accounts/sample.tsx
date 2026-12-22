@@ -19,7 +19,7 @@ export default function Sample(d: Demo) {
       accounts: [
         a("Joint checking", 482050),
         a("Rainy day", 1200000),
-        a("Pocket cash", 8400, { note: "· Manual" }),
+        a("Pocket cash", 8400, { manual: "Cash", note: "· Manual" }),
       ],
     },
     {

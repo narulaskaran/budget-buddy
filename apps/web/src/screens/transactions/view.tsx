@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { TransactionList } from "@/components/transaction-list";
 import {
   FilterBar,
@@ -54,6 +54,10 @@ export type TransactionsProps = Status & {
 };
 export function Transactions(p: TransactionsProps) {
   const { txns, query, onQuery } = p;
+  const queue = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (query.review) queue.current?.focus({ preventScroll: true });
+  }, [query.review]);
   const [index, move] = useState(0);
   const [selection, select] = useState<string[] | "all" | null>(null);
   const [sheet, show] = useState<Edit | "Keyboard help" | null>(null);
@@ -110,6 +114,7 @@ export function Transactions(p: TransactionsProps) {
       )
         return;
       e.preventDefault();
+      if (key === "j" || key === "k") queue.current?.focus();
       run(key);
     }
     window.addEventListener("keydown", handle);
@@ -196,9 +201,20 @@ export function Transactions(p: TransactionsProps) {
             </div>
           )}
           {query.review && current && !selection && (
-            <div className="rounded-panel bg-accent-wash p-4">
+            <div
+              ref={queue}
+              tabIndex={-1}
+              className="rounded-panel bg-accent-wash p-4"
+            >
               <div className={row}>
-                <strong className="truncate">{current.merchant}</strong>
+                <strong aria-live="polite" className="truncate">
+                  {current.merchant} ·{" "}
+                  <MoneyAmount
+                    kind="flow"
+                    neutral={current.transfer}
+                    cents={current.amountCents}
+                  />
+                </strong>
                 <span className={meta}>{p.remaining} left</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">

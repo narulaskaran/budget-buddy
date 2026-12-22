@@ -1,3 +1,4 @@
+import { Organise, type Change } from "./organise";
 import { useState } from "react";
 import {
   FreeToSpend,
@@ -43,7 +44,7 @@ export type BudgetProps = Status & {
   enabled: boolean;
   onEnable: (v: boolean) => void;
   onMonth: (step: number) => void;
-  onManage: (id?: string) => void;
+  onManage: (change: Change) => void;
   onSave: (
     id: string,
     amount: number,
@@ -51,9 +52,15 @@ export type BudgetProps = Status & {
     carry: boolean,
     reset: boolean,
   ) => void;
-  onStart: () => void;
+  onStart: (amounts: Record<string, number>) => void;
 };
 export function Budgets(p: BudgetProps) {
+  const [organise, manage] = useState<string>();
+  const [start, begin] = useState(false);
+  const suggestions = p.groups
+    .flatMap((g) => g.items)
+    .filter((i) => i.suggestion !== undefined || i.budgetCents !== null);
+  const [amounts, adjust] = useState<Record<string, number | null>>({});
   const [line, open] = useState<Line>();
   return (
     <>
@@ -91,7 +98,7 @@ export function Budgets(p: BudgetProps) {
         }
         empty="Give your spending a plan"
         action={
-          <Button variant="primary" onClick={p.onStart}>
+          <Button variant="primary" onClick={() => begin(true)}>
             Review suggested budgets
           </Button>
         }
@@ -112,7 +119,7 @@ export function Budgets(p: BudgetProps) {
               checked={p.enabled}
               onChange={p.onEnable}
             />
-            <Button onClick={() => p.onManage()}>
+            <Button onClick={() => manage(p.groups[0]?.id ?? "")}>
               Organise groups & categories
             </Button>
           </div>
@@ -136,7 +143,7 @@ export function Budgets(p: BudgetProps) {
                   <Button
                     variant="quiet"
                     size="sm"
-                    onClick={() => p.onManage(g.id)}
+                    onClick={() => manage(g.id)}
                   >
                     Manage
                   </Button>
@@ -166,6 +173,61 @@ export function Budgets(p: BudgetProps) {
           </div>
         </div>
       </Content>
+      <Drawer
+        title="Organise budgets"
+        open={organise !== undefined}
+        onOpenChange={(v) => {
+          if (!v) manage(undefined);
+        }}
+      >
+        {organise !== undefined && (
+          <Organise
+            groups={p.groups}
+            initial={organise}
+            apply={(c) => {
+              p.onManage(c);
+              manage(undefined);
+            }}
+          />
+        )}
+      </Drawer>
+      <Drawer title="Suggested budgets" open={start} onOpenChange={begin}>
+        <div className={stack}>
+          {suggestions.map((i) => (
+            <MoneyField
+              key={i.category.id}
+              label={i.category.name}
+              defaultCents={
+                amounts[i.category.id] ??
+                i.suggestion ??
+                i.budgetCents ??
+                undefined
+              }
+              onCents={(n) => adjust({ ...amounts, [i.category.id]: n })}
+            />
+          ))}
+          <Button
+            variant="primary"
+            disabled={suggestions.some((i) => amounts[i.category.id] === null)}
+            onClick={() => {
+              p.onStart(
+                Object.fromEntries(
+                  suggestions.map((i) => [
+                    i.category.id,
+                    amounts[i.category.id] ??
+                      i.suggestion ??
+                      i.budgetCents ??
+                      0,
+                  ]),
+                ),
+              );
+              begin(false);
+            }}
+          >
+            Apply budgets
+          </Button>
+        </div>
+      </Drawer>
       <Drawer
         title={line?.category.name ?? "Edit budget"}
         open={!!line}

@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Drawer } from "@/components/ui/drawer";
+import { AccountEditor, type AccountChange } from "./editor";
 import { TrendChart } from "@/charts/trend-chart";
 import { DataTable } from "@/components/data-table";
 import { TransactionList } from "@/components/transaction-list";
@@ -10,6 +13,9 @@ import { PageHeader } from "@/shell/page-header";
 import type { Txn } from "@/types";
 import { Content, type Status, row, list, meta } from "../shared";
 export type Account = {
+  manual?: string;
+  hidden?: boolean;
+  closed?: boolean;
   id: string;
   name: string;
   asOf: string;
@@ -40,7 +46,7 @@ export type AccountsProps = Status & {
   onRange: (v: string) => void;
   account?: Account;
   onAccount: (a?: Account) => void;
-  onManage: (a?: Account) => void;
+  onManage: (change: AccountChange, a?: Account) => void;
   holdings: Holding[];
   combined: boolean;
   onCombine: (v: boolean) => void;
@@ -49,8 +55,9 @@ export type AccountsProps = Status & {
   onTransaction: (t: Txn) => void;
 };
 export function Accounts(p: AccountsProps) {
+  const [editing, edit] = useState(false);
   const add = (
-    <Button variant="primary" size="sm" onClick={() => p.onManage()}>
+    <Button variant="primary" size="sm" onClick={() => edit(true)}>
       Add account
     </Button>
   );
@@ -65,9 +72,7 @@ export function Accounts(p: AccountsProps) {
         title={p.title}
         actions={
           p.account ? (
-            <Button onClick={() => p.onManage(p.account)}>
-              Manage account
-            </Button>
+            <Button onClick={() => edit(true)}>Manage account</Button>
           ) : (
             add
           )
@@ -242,6 +247,22 @@ export function Accounts(p: AccountsProps) {
           )}
         </div>
       </Content>
+      <Drawer
+        title={p.account ? "Manage account" : "Add a manual account"}
+        open={editing}
+        onOpenChange={edit}
+      >
+        {editing && (
+          <AccountEditor
+            today={p.today}
+            account={p.account}
+            save={(change) => {
+              p.onManage(change, p.account);
+              edit(false);
+            }}
+          />
+        )}
+      </Drawer>
     </>
   );
 }

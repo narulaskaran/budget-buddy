@@ -1,3 +1,4 @@
+import { SampleDrawer } from "../transaction-drawer/sample";
 import { useState } from "react";
 import { categories, transactions, TODAY } from "@/sample/data";
 import { notify } from "@/components/ui/toast";
@@ -5,6 +6,7 @@ import { state, type Demo } from "../demo";
 import { Transactions, type Query } from "./view";
 import type { Txn } from "@/types";
 export default function Sample(d: Demo) {
+  const [index, open] = useState(-1);
   const [query, set] = useState<Query>({
     search: "",
     filters: [],
@@ -57,67 +59,70 @@ export default function Sample(d: Demo) {
       ),
   );
   return (
-    <Transactions
-      {...state(d)}
-      today={TODAY}
-      txns={txns}
-      categories={cats}
-      fields={[
-        {
-          field: "category",
-          label: "Category",
-          options: cats.map((category) => ({
-            id: category.id,
-            label: category.name,
-            category,
-          })),
-        },
-        {
-          field: "account",
-          label: "Account",
-          options: [...new Set(rows.map((t) => t.account))].map((id) => ({
-            id,
-            label: id,
-          })),
-        },
-      ]}
-      count={txns.length}
-      remaining={rows.filter((t) => t.needsReview).length}
-      net={txns.reduce(
-        (n, t) => (t.excluded || t.transfer ? n : n + t.amountCents),
-        0,
-      )}
-      query={query}
-      onQuery={set}
-      onConnect={() => notify("Sample bank")}
-      onOpen={(t) => notify(t.merchant)}
-      onUndo={() => {
-        if (prior) {
-          update(prior);
-          save(undefined);
-        }
-      }}
-      onEdit={(ids, edit, value) => {
-        save(rows);
-        update(
-          rows.map((t) =>
-            (ids === "all" ? txns.includes(t) : ids.includes(t.id))
-              ? {
-                  ...t,
-                  needsReview: false,
-                  ...(edit === "Category"
-                    ? { category: cats.find((c) => c.id === value) ?? null }
-                    : edit === "Exclude"
-                      ? { excluded: true }
-                      : edit === "Spending"
-                        ? { transfer: false }
-                        : {}),
-                }
-              : t,
-          ),
-        );
-        notify(edit, () => update(rows));
-      }}
-    />
+    <>
+      <SampleDrawer {...d} rows={txns} index={index} set={open} />
+      <Transactions
+        {...state(d)}
+        today={TODAY}
+        txns={txns}
+        categories={cats}
+        fields={[
+          {
+            field: "category",
+            label: "Category",
+            options: cats.map((category) => ({
+              id: category.id,
+              label: category.name,
+              category,
+            })),
+          },
+          {
+            field: "account",
+            label: "Account",
+            options: [...new Set(rows.map((t) => t.account))].map((id) => ({
+              id,
+              label: id,
+            })),
+          },
+        ]}
+        count={txns.length}
+        remaining={rows.filter((t) => t.needsReview).length}
+        net={txns.reduce(
+          (n, t) => (t.excluded || t.transfer ? n : n + t.amountCents),
+          0,
+        )}
+        query={query}
+        onQuery={set}
+        onConnect={() => notify("Sample bank")}
+        onOpen={(t) => open(txns.indexOf(t))}
+        onUndo={() => {
+          if (prior) {
+            update(prior);
+            save(undefined);
+          }
+        }}
+        onEdit={(ids, edit, value) => {
+          save(rows);
+          update(
+            rows.map((t) =>
+              (ids === "all" ? txns.includes(t) : ids.includes(t.id))
+                ? {
+                    ...t,
+                    needsReview: false,
+                    ...(edit === "Category"
+                      ? { category: cats.find((c) => c.id === value) ?? null }
+                      : edit === "Exclude"
+                        ? { excluded: true }
+                        : edit === "Spending"
+                          ? { transfer: false }
+                          : {}),
+                  }
+                : t,
+            ),
+          );
+          notify(edit, () => update(rows));
+        }}
+      />
+    </>
   );
 }

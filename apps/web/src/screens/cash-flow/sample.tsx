@@ -12,10 +12,13 @@ export default function Sample(d: Demo) {
     chosen: series.map((s) => s.name),
   };
   const [options, set] = useState(initial);
-  const income = inOut.reduce((sum, m) => sum + m.inCents, 0);
-  const spent =
-    inOut.reduce((sum, m) => sum + m.outCents, 0) +
-    (d.example === "awkward" ? 2400000 : 0);
+  const months = inOut.map((m, i) =>
+    d.example === "awkward" && i === 5
+      ? { ...m, outCents: m.outCents + 2400000 }
+      : m,
+  );
+  const income = months.reduce((sum, m) => sum + m.inCents, 0);
+  const spent = months.reduce((sum, m) => sum + m.outCents, 0);
   const links = [
     { from: "Pay", to: "Home", cents: 1200000 },
     { from: "Pay", to: "Everyday", cents: Math.min(income, spent) - 1200000 },
@@ -42,7 +45,7 @@ export default function Sample(d: Demo) {
         neutral: ["Pay", "Left", "Savings"].includes(name),
       }))}
       links={links}
-      months={inOut}
+      months={months}
       series={series}
       onPick={(name, l) => notify("Transactions · " + (l?.to ?? name))}
       onReset={() => set(initial)}
