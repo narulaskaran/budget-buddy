@@ -139,12 +139,12 @@ Convert decimals to cents by rounding, never truncating (`19.99 * 100` is 1998.9
 
 **Transaction types**, first match wins:
 1. The user's choice, then a rule.
-2. Plaid category ending `CREDIT_CARD_PAYMENT`: `transfer`, on both sides, even if it looks like a recurring bill. An inflow to a loan account is also `transfer`, so a loan payment counts once, on the side that paid it.
+2. Plaid category ending `CREDIT_CARD_PAYMENT`: `transfer`, on both sides, even if it looks like a recurring bill. An inflow to a loan account is also `transfer`, so a loan payment counts once, on the side that paid it. If Plaid calls the paying side a transfer, it follows rule 7 and waits for an answer.
 3. A match to a recurring bill or its expected credit: `regular`.
 4. A paired transfer between own accounts: opposite signs, equal amount, different accounts, same currency, within 5 days, at least one side categorised by Plaid as a transfer or card payment. The other side must be a transfer or card payment too, or have no category or Plaid's `OTHER`: a purchase or a paycheck never pairs by coincidence. Both sides become `transfer`. Pairs with both sides categorised go first, then the closest dates. A row joins one pair at most.
-5. An inflow from the same merchant and account as a purchase in the last 90 days, no larger than that purchase, and not categorised by Plaid as income or a transfer: `regular`, a refund in the purchase's category. Of several purchases, prefer one that counts, then the same amount, then the latest. A refund of a split purchase is uncategorised and sent to To Review.
+5. An inflow from the same merchant and account as a purchase in the last 90 days, no larger than that purchase, and not categorised by Plaid as income or a transfer: `regular`, a refund in the purchase's category. Of several purchases, prefer one that counts, then the same amount, then the latest. Several refunds can't take back more than the purchase. A refund of a split purchase is uncategorised and sent to To Review, unless the user chose its category.
 6. Plaid `INCOME`: `income`.
-7. Plaid `TRANSFER_IN` or `TRANSFER_OUT` with no pair: `transfer`, **and sent to To Review**. Zelle or Venmo rent looks like this, so the app asks "own account, or spending?" and offers to remember the answer. Overview shows the total still unanswered, over all time, money out and in separately.
+7. Plaid `TRANSFER_IN` or `TRANSFER_OUT` with no pair: `transfer`, **and sent to To Review**. Zelle or Venmo rent looks like this, so the app asks "own account, or spending?" and offers to remember the answer. Overview shows the total still unanswered, over all time, money out and in separately, once per transaction at its bank amount. Excluding the transaction itself counts as an answer.
 8. Everything else, including mortgage and loan payments: `regular`. An inflow that lands here is sent to To Review, because it lowers spending.
 
 Categories start from Plaid's own primary (group) and detailed (category) taxonomy, with friendlier names. Users can rename, merge and add.
@@ -152,7 +152,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 **Transactions**
 - The bank's original description is immutable. The merchant name is editable.
 - Category source is one of user, rule, agent, provider or none. Automation never overwrites a user's choice.
-- **Pending to posted.** Plaid decides when a pending row ends. In the transaction that saves the cursor: a `removed` row gets `deleted_at`, and a posted row naming a `pending_transaction_id` replaces that row and keeps the user's edits. If a pending row was removed and a posted one arrived without that link, carry edits over only when exactly one candidate matches: same account and merchant, within 10 days, equal amount or an outflow larger by at most 30% or $5. "30% or $5" means either limit is enough. Otherwise ask in To Review. Totals never depend on this guess.
+- **Pending to posted.** Plaid decides when a pending row ends. In the transaction that saves the cursor: a `removed` row gets `deleted_at`, and a posted row naming a `pending_transaction_id` replaces that row and keeps the user's edits and any recurring match. If a pending row was removed and a posted one arrived without that link, carry edits over only when exactly one candidate matches: same account and merchant, within 10 days, equal amount or an outflow larger by at most 30% or $5. "30% or $5" means either limit is enough. Otherwise ask in To Review. Totals never depend on this guess.
 - **Splits** must sum to the parent. The view emits the children *or* the unsplit parent, never both. If a split transaction's amount later changes, add an uncategorised split for the difference and flag it; a further change adjusts that same split.
 - **Spreading** over 3, 6 or 12 months emits one line per month from the transaction's month onward. Each is the amount divided by n, truncated toward zero; the first month takes the remainder. Later lines are dated the 1st. A split transaction spreads each part separately.
 - Investment transactions feed investment views only, never spending.
@@ -176,7 +176,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 - `B` = effective budget over all non-excluded categories. `S` = non-recurring net spend. `Rp` = net spend matched to recurring bills. `Rr` = what is still expected, net of an expected credit. An occurrence is in `Rp` or `Rr`, never both; a skipped one is in neither. A match closes the occurrence even if the amount differs. An unpaid bill from last month stays in `Rr` for one more month; a late expected credit does not. A match to a deleted transaction makes the bill expected again.
 - **Free to Spend = B − S − Rp − Rr.** Spending in unbudgeted categories reduces it, and the UI says by how much, counting actual spending only.
 - **Pace ceiling on day D of N = (B − Rp − Rr) × D / N**, floor 0, rounded down to the cent, compared with cumulative `S`.
-- **With no budgets, or budgeting off,** Free to Spend is not shown. Show this month's non-recurring net spend against the average of the last three complete months (fewer if there is less history), paced by D / N and rounded down. A month is complete only if history starts on or before its 1st.
+- **With no budgets, or budgeting off,** Free to Spend is not shown. Show this month's non-recurring net spend against the average of the last three complete months (fewer if there is less history), paced by D / N, floor 0. Round down once, at the end. A month is complete only if the bank history covers its 1st, which may be earlier than the first transaction.
 
 **Worked examples.** These become test fixtures before any schema is written.
 

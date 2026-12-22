@@ -10,4 +10,6 @@ commit:
 
 ## Acceptance
 
-_The orchestrator writes these from SPEC.md before dispatch._
+- When a posted row replaces a pending one, a recurring occurrence matched to the pending row moves to the posted row in the same transaction
+
+_The orchestrator adds the rest from SPEC.md before dispatch._
