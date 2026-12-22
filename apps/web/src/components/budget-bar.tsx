@@ -19,8 +19,8 @@ const percent = (part: number, whole: number) =>
   `${whole > 0 ? Math.min(100, Math.max(0, (part / whole) * 100)) : 0}%`;
 
 /**
- * Spend against a budget, with a tick where today falls in the month. Over
- * budget, the track is the spend and the notch is where the budget ended.
+ * Spend against a budget. Over budget, the track is the spend and the notch is
+ * where the budget ended.
  */
 export function BudgetBar({
   category,
@@ -70,7 +70,6 @@ export function BudgetBar({
     ok: `${remaining} left`,
   }[status];
   const rolled = formatMoney(rolloverCents, "delta", "auto");
-  const today = numbers.day / numbers.daysInMonth;
 
   return (
     <div data-budget={status}>
@@ -106,14 +105,6 @@ export function BudgetBar({
             data-mark="notch"
             className="absolute -inset-y-px w-0.5 bg-surface"
             style={{ left: percent(total, scale) }}
-          />
-        )}
-        {today > 0 && today < 1 && total > 0 && (
-          <span
-            data-today
-            data-mark="today"
-            className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink shadow-[0_0_0_1.5px_var(--surface)]"
-            style={{ left: percent(total * today, scale) }}
           />
         )}
       </div>

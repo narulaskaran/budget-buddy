@@ -140,6 +140,7 @@ export type AnalyticsOverview = {
     spentCents: number | null;
     ceilingCents: number | null;
   }[];
+  projection: { totalCents: number; months: string[] } | null;
   reviewCount: number;
   budgets: {
     categoryId: string;
@@ -437,6 +438,7 @@ export type OverviewPage = {
     spentCents: number | null;
     ceilingCents: number | null;
   }[];
+  projection: { totalCents: number; months: string[] } | null;
   reviewCount: number;
   budgets: {
     categoryId: string;

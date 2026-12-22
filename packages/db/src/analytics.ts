@@ -32,6 +32,7 @@ import {
   dailySpend,
   exact,
   monthlyCategoryTotals,
+  monthTotals,
   unansweredTotals,
 } from "./ledger.ts";
 import { billHistory, chargeCategory, monthRecurring } from "./recurring.ts";
@@ -148,6 +149,8 @@ export type Overview = {
     spentCents: number | null;
     ceilingCents: number | null;
   }[];
+  /** Month-end spending, bills aside; `months` is what it is judged by. */
+  projection: { totalCents: number; months: string[] } | null;
   reviewCount: number;
   budgets: {
     categoryId: string;
@@ -915,6 +918,34 @@ export function cashFlow(
 
 // ---- Overview
 
+/**
+ * Where the month's spending, bills aside, ends up if its remaining days go
+ * like the usual ones: the last complete months, up to three. Without any, this
+ * month's own days, once there is a week of them.
+ */
+function projection(
+  db: Db,
+  today: string,
+  now: { month: string; day: number; daysInMonth: number; spent: number },
+): Overview["projection"] {
+  const left = now.daysInMonth - now.day;
+  if (left <= 0) return null;
+  const months = completeMonths(db, now.month, today);
+  if (!months.length && now.day < 7) return null;
+  const spent = months.length
+    ? total(
+        months.map(
+          (m) => monthTotals(db, m, monthEnd(m)).nonRecurringSpendCents,
+        ),
+      )
+    : now.spent;
+  const days = months.length
+    ? total(months.map((m) => Number(monthEnd(m).slice(8))))
+    : now.day;
+  const more = Math.floor((Math.max(0, spent) * left) / days);
+  return { totalCents: total([now.spent, more]), months };
+}
+
 export function overview(db: Db, today: string): Overview {
   const month = monthOf(today);
   const { summary, paceAt } = summarizeWithPace(db, { asOf: today, month });
@@ -966,6 +997,7 @@ export function overview(db: Db, today: string): Overview {
     today,
     summary,
     pace,
+    projection: projection(db, today, { ...summary, spent }),
     reviewCount: reviewCount(db),
     budgets: summary.mode === "budget" ? budgets : [],
     // Pay is on its way in, and is no bill. A share expected back is part of one.

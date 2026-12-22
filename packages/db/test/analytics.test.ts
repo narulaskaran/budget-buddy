@@ -790,3 +790,44 @@ test("a range in weeks is compared with the same days of the weeks before", () =
     });
   });
 });
+
+test("the month is projected from the usual days, bills aside", () => {
+  withDb((db) => {
+    const { add, one, fun } = small(db);
+    const projected = (today: string) =>
+      (analyze(db, { kind: "overview" }, today) as Overview).projection;
+    // Too little to go by, then this month's own days.
+    add("2026-01-01", -3000, "Market");
+    retype(db);
+    expect(projected("2026-01-06")).toBeNull();
+    expect(projected("2026-01-10")).toEqual({
+      totalCents: 3000 + 6300,
+      months: [],
+    });
+    expect(projected("2026-01-31")).toBeNull();
+
+    // January and February: 3000 + 2900 over 59 days, so 100 a day.
+    add("2026-02-10", -2900, "Market");
+    add("2026-03-02", -900, "Market");
+    retype(db);
+    expect(projected("2026-03-10")).toEqual({
+      totalCents: 900 + 2100,
+      months: ["2026-01", "2026-02"],
+    });
+
+    // A bill is not a usual day, and refunds don't make spending shrink.
+    const bill = one(
+      "INSERT INTO recurrings(name,decision) VALUES('Gym','confirmed')",
+    );
+    one(
+      "INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents,matched_transaction_id) VALUES(?,'2026-02-20',-4000,?)",
+      bill,
+      add("2026-02-20", -4000, "Gym", fun),
+    );
+    retype(db);
+    expect(projected("2026-03-10")!.totalCents).toBe(3000);
+    add("2026-02-21", 50_000, "Market");
+    retype(db);
+    expect(projected("2026-03-10")!.totalCents).toBe(900);
+  });
+});

@@ -28,6 +28,7 @@ interface Overview {
     unansweredInCents: number;
   };
   pace: { spentCents: number | null; ceilingCents: number | null }[];
+  projection: { totalCents: number; months: string[] } | null;
   reviewCount: number;
   review: { id: string; amountCents: number; question: string | null }[];
   budgets: {
@@ -129,6 +130,11 @@ test("every figure is the API's, from one request, and the chart is the server's
   const o = await sameFigures(page, request, url);
   expect(o.unusual.length).toBeGreaterThan(0);
   expect(o.bills.length).toBeGreaterThan(0);
+
+  // The dotted line ends where the server says the month is heading.
+  await expect(slot(page, "pace").locator("[data-projection]")).toHaveText(
+    `Dotted: heading for ${auto(o.projection!.totalCents)} by Mar 31, if the days left go like December to February.`,
+  );
 
   await page.getByRole("button", { name: "Show as table" }).click();
   await expect(slot(page, "pace").locator("tbody tr")).toHaveText(

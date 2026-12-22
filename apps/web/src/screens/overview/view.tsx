@@ -39,7 +39,7 @@ import {
   type UpcomingBill,
 } from "@/components/upcoming-list";
 import type { BudgetNumbers } from "@/lib/budget";
-import { longDate, relativeDay } from "@/lib/date";
+import { longDate, monthName, relativeDay, shortDate } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
 import { monthDates } from "@/lib/months";
 import { cn } from "@/lib/utils";
@@ -75,6 +75,8 @@ export interface OverviewData {
   spentByDay: number[];
   /** The pace each day; null when there is nothing to compare with. */
   paceByDay: number[] | null;
+  /** Where the month is heading, and the months that says so from. */
+  projection: { totalCents: number; months: string[] } | null;
   /** The whole month's pace. */
   allowanceCents: number | null;
   averageCents: number | null;
@@ -97,6 +99,21 @@ export interface OverviewData {
 
 const upFirst = (text: string) =>
   text.replace(/^./, (first) => first.toUpperCase());
+
+/** What the dotted line says, and what it takes the days left to be like. */
+export function projectionWords(
+  { totalCents, months }: { totalCents: number; months: string[] },
+  lastDay: string,
+): string {
+  const first = months[0];
+  const last = months.at(-1);
+  const like = !first
+    ? "the days so far"
+    : first === last
+      ? monthName(first)
+      : `${monthName(first)} to ${monthName(last!)}`;
+  return `Dotted: heading for ${formatMoney(totalCents, "balance", "auto")} by ${shortDate(lastDay)}, if the days left go like ${like}.`;
+}
 
 /** One honest remark. "A touch" only when the gap is small. */
 export function paceRemark(data: OverviewData): string {
@@ -380,15 +397,29 @@ export function OverviewView({
                 )}
               </div>
               {data ? (
-                <PaceChart
-                  month={data.month}
-                  daysInMonth={data.daysInMonth}
-                  spentCents={data.spentByDay}
-                  allowanceCents={data.allowanceCents}
-                  paceCents={data.paceByDay ?? undefined}
-                  paceName={data.free ? "Even pace" : "Usual pace"}
-                  height={224}
-                />
+                <>
+                  <PaceChart
+                    month={data.month}
+                    daysInMonth={data.daysInMonth}
+                    spentCents={data.spentByDay}
+                    allowanceCents={data.allowanceCents}
+                    paceCents={data.paceByDay ?? undefined}
+                    paceName={data.free ? "Even pace" : "Usual pace"}
+                    projectedCents={data.projection?.totalCents}
+                    height={224}
+                  />
+                  {data.projection && (
+                    <p
+                      data-projection=""
+                      className="mt-1 text-small text-ink-3"
+                    >
+                      {projectionWords(
+                        data.projection,
+                        monthDates(data.month).to,
+                      )}
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="pb-11 md:pb-8">
                   <Skeleton className="h-56 rounded-control" />

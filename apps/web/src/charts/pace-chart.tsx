@@ -16,6 +16,9 @@ export interface PaceProps {
   paceCents?: number[];
   /** What the dashed line is: "Even pace", or a usual month. */
   paceName?: string;
+  /** Where the spend is heading by the last day: the dotted line. Say the
+   * figure beside the chart; there is no room for a third name in it. */
+  projectedCents?: number | null;
   height?: number;
 }
 
@@ -50,6 +53,7 @@ export function PaceChart(props: PaceProps) {
     paceCents,
     height,
     paceName = "Even pace",
+    projectedCents = null,
   } = props;
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
   const today = spentCents.length;
@@ -60,6 +64,21 @@ export function PaceChart(props: PaceProps) {
       paceLine({ month, daysInMonth, spentCents, allowanceCents, paceCents }),
     [month, daysInMonth, spentCents, allowanceCents, paceCents],
   );
+
+  // Straight from today's spend to the last day's.
+  const heading = useMemo(() => {
+    const from = spentCents[today - 1];
+    if (projectedCents === null || from === undefined || today >= daysInMonth)
+      return null;
+    return Array.from({ length: daysInMonth }, (_, i) =>
+      i + 1 < today
+        ? null
+        : from +
+          Math.round(
+            ((projectedCents - from) * (i + 1 - today)) / (daysInMonth - today),
+          ),
+    );
+  }, [projectedCents, spentCents, today, daysInMonth]);
 
   const option = useCallback(
     (t: ChartTheme, width: number) => {
@@ -82,9 +101,11 @@ export function PaceChart(props: PaceProps) {
             const spent = spentCents[i];
             return [
               `<b>${shortDate(date(i + 1))}</b>`,
-              spent === undefined
-                ? "Still to come"
-                : `Spent ${formatMoney(spent)}`,
+              spent !== undefined
+                ? `Spent ${formatMoney(spent)}`
+                : heading
+                  ? `Heading for ${formatMoney(heading[i]!)}`
+                  : "Still to come",
               ...(pace ? [`${paceName} ${formatMoney(pace[i]!)}`] : []),
             ].join("<br>");
           },
@@ -133,9 +154,36 @@ export function PaceChart(props: PaceProps) {
               fontSize: 12,
               align: "right",
               verticalAlign: "bottom",
-              // Clear of the line it names.
+              // Clear of the line it names, and legible over the dotted one.
               offset: [0, -10],
+              textBorderColor: t.surface,
+              textBorderWidth: 4,
             },
+          },
+          heading && {
+            name: "Heading for",
+            type: "line",
+            data: heading.map((cents, i) =>
+              i < daysInMonth - 1
+                ? cents
+                : { value: cents, symbol: "circle", symbolSize: 9 },
+            ),
+            symbol: "none",
+            showAllSymbol: true,
+            itemStyle: {
+              color: t.surface,
+              borderColor: t.color(slot(0)),
+              borderWidth: 2.25,
+              borderType: "solid",
+            },
+            lineStyle: {
+              color: t.color(slot(0)),
+              width: 2.75,
+              type: [0.1, 6],
+              cap: "round",
+            },
+            emphasis: { disabled: true },
+            z: 2,
           },
           {
             name: "Spent",
@@ -183,7 +231,16 @@ export function PaceChart(props: PaceProps) {
         ].filter(Boolean),
       };
     },
-    [month, daysInMonth, spentCents, allowanceCents, pace, paceName],
+    [
+      month,
+      daysInMonth,
+      spentCents,
+      allowanceCents,
+      pace,
+      paceName,
+      heading,
+      projectedCents,
+    ],
   );
 
   return (
@@ -199,7 +256,7 @@ export function PaceChart(props: PaceProps) {
       summary={
         today === 0
           ? "Spending pace: nothing yet this month."
-          : `Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}${allowanceCents === null ? "" : `, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month`}.`
+          : `Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}${allowanceCents === null ? "" : `, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month`}.${heading ? ` Heading for ${formatMoney(projectedCents!, "balance", "auto")} by the end of it.` : ""}`
       }
       data={{
         columns: ["Day", "Spent so far", ...(pace ? [paceName] : [])],
