@@ -521,7 +521,9 @@ function confidenceOf(
   const habit = rows.some(habitCategory);
   const identical = identicalAmounts(rows);
   if (habit && interval === "weekly" && !identical) return null;
-  if (rows.length < CLEAR_OCCURRENCES) return "suggestion";
+  // Two different amounts coming in are refunds more often than pay.
+  if (rows.length < CLEAR_OCCURRENCES)
+    return varying && rows[0]!.amountCents > 0 ? null : "suggestion";
   const smallUncategorised =
     (interval === "weekly" || interval === "biweekly") &&
     rows.every(

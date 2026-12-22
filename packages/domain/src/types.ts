@@ -93,6 +93,8 @@ export interface Occurrence {
   amountCents: number;
   categoryId: string | null;
   skipped?: boolean;
+  /** Expected pay. It never lowers what bills still cost. */
+  income?: boolean;
   matchedTransactionId?: string;
 }
 

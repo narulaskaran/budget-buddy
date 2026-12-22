@@ -1,4 +1,5 @@
 // Recurring bills as derived data: the failures that two reviews confirmed.
+import { summarizeMonth } from "../src/summary.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { addMonths, dueOn, weekday, addDays } from "@budget-buddy/domain";
@@ -509,5 +510,18 @@ test("a new subscription just after a refused charge is its own bill", () => {
       .filter((b) => b.decision !== "dismissed")
       .map((b) => b.amountCents),
     [-14_00],
+  );
+});
+
+test("expected pay never lowers what bills still cost", () => {
+  const { db, add } = store();
+  monthly("Work Payroll", 2_900_00, 15, 3).forEach(add);
+  monthly("Home Rent", -1_500_00, 28, 3).forEach(add);
+  const today = "2026-04-10";
+  detectAll(db, today);
+  assert.equal(bills(db, today).length, 2);
+  assert.equal(
+    summarizeMonth(db, { asOf: today }).recurringExpectedCents,
+    1_500_00,
   );
 });
