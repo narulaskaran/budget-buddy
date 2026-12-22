@@ -114,7 +114,8 @@ test("every figure is the API's, filtered or not, and only rows in view are draw
     `cursor=${encodeURIComponent(second.nextCursor)}`,
   );
   await expect(async () => {
-    await page.mouse.wheel(0, 2500);
+    // Less than a screenful of drawn rows, so that none is jumped over.
+    await page.mouse.wheel(0, 900);
     await expect(page.locator(`[data-txn="${later[30]!.id}"]`)).toBeAttached({
       timeout: 200,
     });

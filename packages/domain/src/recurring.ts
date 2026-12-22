@@ -3,6 +3,7 @@
 // at most once. Money is integer cents, outflow negative.
 import {
   addMonths,
+  dayNumber,
   dayOfMonth,
   daysBetween,
   daysInMonth,
@@ -168,15 +169,24 @@ export function eligibleTransactions(
     live.filter((t) => !t.pending).map((t) => t.pendingTransactionId),
   );
   const seen = new Set<string>();
+  const keyCache = new Map<string, string>();
+  const norm = (raw: string): string => {
+    let key = keyCache.get(raw);
+    if (key === undefined) {
+      key = merchantKey(raw);
+      keyCache.set(raw, key);
+    }
+    return key;
+  };
   const out: RecurringTx[] = [];
   for (const t of live) {
     if (seen.has(t.id)) throw new Error(`Duplicate transaction id: ${t.id}`);
     seen.add(t.id);
-    dayOfMonth(t.date);
+    dayNumber(t.date);
     checkCents(t.amountCents, `Amount of ${t.id}`);
     if (t.pending && replaced.has(t.id)) continue;
     if (neverRecurring(t)) continue;
-    if (merchantKey(t.merchant) === "") continue;
+    if (norm(t.merchant) === "") continue;
     out.push(t);
   }
   return out;
@@ -266,7 +276,7 @@ function gapsOf(rows: readonly RecurringTx[]): number[] {
 function perMonth(rows: readonly RecurringTx[]): number {
   const counts = new Map<string, number>();
   for (const row of rows) {
-    const month = monthOf(row.date);
+    const month = row.date.slice(0, 7);
     counts.set(month, (counts.get(month) ?? 0) + 1);
   }
   return medianByIndex([...counts.values()]);
@@ -274,23 +284,49 @@ function perMonth(rows: readonly RecurringTx[]): number {
 
 function mostly(gaps: readonly number[], lo: number, hi: number): boolean {
   if (!gaps.length) return false;
-  return gaps.filter((g) => g >= lo && g <= hi).length / gaps.length >= 0.7;
+  let hits = 0;
+  for (let i = 0; i < gaps.length; i++) {
+    const g = gaps[i]!;
+    if (g >= lo && g <= hi) hits++;
+  }
+  return hits / gaps.length >= 0.7;
 }
 
 function missedOk(gaps: readonly number[], lo: number, hi: number): boolean {
   if (!gaps.length) return false;
-  return (
-    gaps.filter(
-      (g) => (g >= lo && g <= hi) || (g >= lo * 2 - 3 && g <= hi * 2 + 3),
-    ).length /
-      gaps.length >=
-    0.7
-  );
+  const lo2 = lo * 2 - 3;
+  const hi2 = hi * 2 + 3;
+  let hits = 0;
+  for (let i = 0; i < gaps.length; i++) {
+    const g = gaps[i]!;
+    if ((g >= lo && g <= hi) || (g >= lo2 && g <= hi2)) hits++;
+  }
+  return hits / gaps.length >= 0.7;
 }
 
+const monthDays = (year: number, month: number): number => {
+  if (month === 2)
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+};
+
+const ymdDayNumber = (year: number, month: number, day: number): number => {
+  const y = month <= 2 ? year - 1 : year;
+  const dayOfYear = Math.floor((153 * ((month + 9) % 12) + 2) / 5) + day - 1;
+  return (
+    y * 365 +
+    Math.floor(y / 4) -
+    Math.floor(y / 100) +
+    Math.floor(y / 400) +
+    dayOfYear
+  );
+};
+
 const dayKey = (date: string): number => {
-  const day = dayOfMonth(date);
-  const last = daysInMonth(monthOf(date));
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const last = monthDays(year, month);
   return day === last && day >= 28 ? 31 : day;
 };
 
@@ -308,20 +344,47 @@ function dayModes(rows: readonly RecurringTx[]): number[] {
 function monthsWithThree(rows: readonly RecurringTx[]): boolean {
   const counts = new Map<string, number>();
   for (const row of rows) {
-    const month = monthOf(row.date);
-    counts.set(month, (counts.get(month) ?? 0) + 1);
+    const month = row.date.slice(0, 7);
+    const next = (counts.get(month) ?? 0) + 1;
+    if (next >= 3) return true;
+    counts.set(month, next);
   }
-  return [...counts.values()].some((n) => n >= 3);
+  return false;
 }
 
-/** Days from `date` to the closest occurrence of an anchor day; 31 is month end. */
-function anchorDistance(date: string, anchor: number): number {
-  const month = monthOf(date);
-  return Math.min(
-    ...[-1, 0, 1].map((n) =>
-      Math.abs(daysBetween(date, dueOn(addMonths(month, n), anchor))),
-    ),
-  );
+/** Integer pay + anchor distance to an anchor day (31 = month end) without allocations. */
+function anchorDistances(
+  dn: number,
+  year: number,
+  month: number,
+  anchor: number,
+): { pay: number; plain: number } {
+  let pay = Infinity;
+  let plain = Infinity;
+  for (let n = -1; n <= 1; n++) {
+    let m = month + n;
+    let y = year;
+    if (m === 0) {
+      m = 12;
+      y -= 1;
+    } else if (m === 13) {
+      m = 1;
+      y += 1;
+    }
+    const last = monthDays(y, m);
+    const dueDay = anchor < last ? (anchor < 1 ? 1 : anchor) : last;
+    const dueDn = ymdDayNumber(y, m, dueDay);
+    const diff = Math.abs(dn - dueDn);
+    if (diff < plain) plain = diff;
+    const wd = (((dueDn + 3) % 7) + 7) % 7;
+    const p =
+      (wd === 6 && (dn === dueDn - 1 || dn === dueDn + 2)) ||
+      (wd === 0 && (dn === dueDn - 2 || dn === dueDn + 1))
+        ? 0
+        : diff;
+    if (p < pay) pay = p;
+  }
+  return { pay, plain };
 }
 
 /**
@@ -333,18 +396,37 @@ function twoAnchors(
   rows: readonly RecurringTx[],
 ): { first: number; second: number } | null {
   const tried = new Set([1, 15, 31]);
-  for (const row of rows)
-    for (let n = 0; n <= 2; n++) tried.add(dayKey(addDays(row.date, n)));
+  const parsed = rows.map((row) => {
+    const year = Number(row.date.slice(0, 4));
+    const month = Number(row.date.slice(5, 7));
+    const day = Number(row.date.slice(8, 10));
+    const last = monthDays(year, month);
+    for (let n = 0; n <= 2; n++) {
+      let d = day + n;
+      let l = last;
+      if (d > last) {
+        d -= last;
+        l = monthDays(
+          month === 12 ? year + 1 : year,
+          month === 12 ? 1 : month + 1,
+        );
+      }
+      tried.add(d === l && d >= 28 ? 31 : d);
+    }
+    return { dn: dayNumber(row.date), year, month };
+  });
   const days = [...tried].sort((a, b) => b - a);
   // Weekend shifts are free; the plain distance only settles ties.
-  const distance = new Map(
-    days.map((day) => [
-      day,
-      rows.map(
-        (r) => payDistance(r.date, day) + anchorDistance(r.date, day) / 1000,
-      ),
-    ]),
-  );
+  const distance = new Map<number, number[]>();
+  for (const day of days) {
+    const list: number[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const p = parsed[i]!;
+      const d = anchorDistances(p.dn, p.year, p.month, day);
+      list.push(d.pay + d.plain / 1000);
+    }
+    distance.set(day, list);
+  }
   let best: { first: number; second: number; total: number } | null = null;
   for (const second of days)
     for (const first of days) {
@@ -352,34 +434,25 @@ function twoAnchors(
       const a = distance.get(first)!;
       const b = distance.get(second)!;
       let total = 0;
-      for (let i = 0; i < rows.length; i++) total += Math.min(a[i]!, b[i]!);
+      for (let i = 0; i < rows.length; i++)
+        total += a[i]! < b[i]! ? a[i]! : b[i]!;
       if (!best || total < best.total) best = { first, second, total };
     }
   if (!best) return null;
   const { first, second } = best;
-  const covered = rows.filter(
-    (_, i) =>
-      Math.min(distance.get(first)![i]!, distance.get(second)![i]!) <= 3,
-  ).length;
+  const a = distance.get(first)!;
+  const b = distance.get(second)!;
+  let covered = 0;
+  for (let i = 0; i < rows.length; i++)
+    if ((a[i]! < b[i]! ? a[i]! : b[i]!) <= 3) covered++;
   return covered / rows.length >= 0.8 ? { first, second } : null;
 }
 
 /** Days between a payment and its due day, or 0 if a weekend explains them. */
 function payDistance(date: string, anchor: number): number {
-  const month = monthOf(date);
-  return Math.min(
-    ...[-1, 0, 1].map((n) => {
-      const due = dueOn(addMonths(month, n), anchor);
-      const day = weekday(due);
-      const moved =
-        day === 6
-          ? [addDays(due, -1), addDays(due, 2)]
-          : day === 0
-            ? [addDays(due, -2), addDays(due, 1)]
-            : [];
-      return moved.includes(date) ? 0 : Math.abs(daysBetween(date, due));
-    }),
-  );
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return anchorDistances(dayNumber(date), year, month, anchor).pay;
 }
 
 /** Whether an exact 14-day rhythm explains the rows at least as well. */
@@ -441,7 +514,6 @@ function detectInterval(rows: readonly RecurringTx[]): {
 } | null {
   if (rows.length < SUGGEST_OCCURRENCES) return null;
   const gaps = gapsOf(rows);
-  const modes = dayModes(rows);
   // Shifts over a month's end distort the count per month, so go by the rate.
   const span = daysBetween(rows[0]!.date, rows[rows.length - 1]!.date);
   const rate = span > 0 ? ((rows.length - 1) * 30.44) / span : 0;
@@ -480,21 +552,21 @@ function detectInterval(rows: readonly RecurringTx[]): {
   if (mostly(gaps, 26, 34) || missedOk(gaps, 26, 34))
     return {
       interval: "monthly",
-      anchorDay: modes[0] ?? dayOfMonth(rows[0]!.date),
+      anchorDay: dayModes(rows)[0] ?? dayOfMonth(rows[0]!.date),
       anchorDay2: null,
       anchorDate: null,
     };
   if (mostly(gaps, 85, 100) || missedOk(gaps, 85, 100))
     return {
       interval: "quarterly",
-      anchorDay: modes[0] ?? dayOfMonth(rows[0]!.date),
+      anchorDay: dayModes(rows)[0] ?? dayOfMonth(rows[0]!.date),
       anchorDay2: null,
       anchorDate: null,
     };
   if (mostly(gaps, 350, 380) || missedOk(gaps, 350, 380))
     return {
       interval: "yearly",
-      anchorDay: modes[0] ?? dayOfMonth(rows[0]!.date),
+      anchorDay: dayModes(rows)[0] ?? dayOfMonth(rows[0]!.date),
       anchorDay2: null,
       anchorDate: null,
     };
@@ -508,9 +580,7 @@ function clusterByExactAmount(rows: readonly RecurringTx[]): RecurringTx[][] {
     if (list) list.push(row);
     else groups.set(row.amountCents, [row]);
   }
-  return [...groups.values()].map((c) =>
-    [...c].sort((a, b) => compare(a.date, b.date) || compare(a.id, b.id)),
-  );
+  return [...groups.values()];
 }
 
 function confidenceOf(
@@ -646,15 +716,23 @@ export function detectRecurring(
   const wanted = options.merchants
     ? new Set(options.merchants.map(merchantKey))
     : null;
-  const eligible = eligibleTransactions(transactions).filter(
-    (t) => !wanted || wanted.has(merchantKey(t.merchant)),
-  );
+  const keyCache = new Map<string, string>();
+  const norm = (raw: string): string => {
+    let key = keyCache.get(raw);
+    if (key === undefined) {
+      key = merchantKey(raw);
+      keyCache.set(raw, key);
+    }
+    return key;
+  };
   const groups = new Map<string, RecurringTx[]>();
-  for (const t of eligible) {
-    const key = `${merchantKey(t.merchant)}\0${t.amountCents < 0 ? "out" : "in"}`;
-    const list = groups.get(key);
+  for (const t of eligibleTransactions(transactions)) {
+    const key = norm(t.merchant);
+    if (wanted && !wanted.has(key)) continue;
+    const gKey = `${key}\0${t.amountCents < 0 ? "out" : "in"}`;
+    const list = groups.get(gKey);
     if (list) list.push(t);
-    else groups.set(key, [t]);
+    else groups.set(gKey, [t]);
   }
   const candidates: RecurringCandidate[] = [];
   for (const rows of groups.values())
@@ -944,8 +1022,10 @@ export function matchBills(
 export function creditFits(t: RecurringTx): boolean {
   if (t.amountCents <= 0 || t.deleted || t.voided) return false;
   if (t.refundOf) return false;
-  if (t.userType === "regular" || t.ruleType === "regular") return false;
   return (
+    // "Spending" said of money in: a share of a bill, paid back.
+    t.userType === "regular" ||
+    t.ruleType === "regular" ||
     t.plaidPrimary === "INCOME" ||
     t.plaidPrimary === "TRANSFER_IN" ||
     t.userType === "income" ||

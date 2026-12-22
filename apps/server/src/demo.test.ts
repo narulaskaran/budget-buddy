@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, expect, test, vi } from "vitest";
 import { fakePlaid } from "../../../packages/connectors/test/plaid/fake.ts";
 import { readMonthSummary } from "@budget-buddy/db/budgets";
+import { listRecurrings } from "@budget-buddy/db/recurring";
 import { listReview } from "@budget-buddy/db/review";
 import { start } from "@budget-buddy/db/storage";
 import type { Db } from "@budget-buddy/db/database";
@@ -57,6 +58,10 @@ test("the household has something for every screen", async () => {
   expect(
     demo.db.prepare("SELECT count(*) FROM transaction_splits").pluck().get(),
   ).toBe(2);
+  const bills = listRecurrings(demo.db, { limit: 50 }, "2026-03-18").items;
+  const confirmed = bills.filter((b) => b.decision === "confirmed");
+  expect(confirmed.length).toBeGreaterThanOrEqual(5);
+  expect(confirmed.every((b) => b.categoryId !== null)).toBe(true);
   await demo.close();
 });
 

@@ -1,11 +1,11 @@
 ---
 id: 53
 title: 'After a sync: bank categories, rules, bills and types in one step'
-state: active
+state: merged
 depends: [8, 16, 18, 50]
-builder:
-verifier:
-commit:
+builder: gemini-4-neon
+verifier: claude-opus-5-6
+commit: 4dfbe3d93486d989183c41069b2cdeeb30e06aff
 ---
 
 ## Acceptance

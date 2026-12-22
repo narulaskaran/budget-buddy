@@ -148,15 +148,22 @@ function derived(
   };
 }
 
-function context(db: Db) {
-  const accounts = new Map(
-    (
-      db.prepare("SELECT id,kind,currency FROM accounts").all() as Pick<
-        Account,
-        "id" | "kind" | "currency"
-      >[]
-    ).map((a) => [a.id, { ...a, balanceCents: null }]),
-  );
+export interface TypingShared {
+  accounts?: Map<string, Account>;
+  hidden?: Set<string>;
+}
+
+function context(db: Db, shared?: TypingShared) {
+  const accounts =
+    shared?.accounts ??
+    new Map(
+      (
+        db.prepare("SELECT id,kind,currency FROM accounts").all() as Pick<
+          Account,
+          "id" | "kind" | "currency"
+        >[]
+      ).map((a) => [a.id, { ...a, balanceCents: null }]),
+    );
   const matched = db
     .prepare(
       `SELECT o.matched_transaction_id
@@ -168,14 +175,16 @@ function context(db: Db) {
     )
     .pluck()
     .all() as string[];
-  const hidden = new Set(
-    db
-      .prepare(
-        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.excluded=1 OR g.excluded=1",
-      )
-      .pluck()
-      .all() as string[],
-  );
+  const hidden =
+    shared?.hidden ??
+    new Set(
+      db
+        .prepare(
+          "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.excluded=1 OR g.excluded=1",
+        )
+        .pluck()
+        .all() as string[],
+    );
   // Pairs a person or agent linked. Typing never removes or replaces them, and
   // never pairs either side with anything else.
   const links = db
@@ -378,8 +387,8 @@ function saveRows(db: Db, rows: Iterable<[Row, Derived]>): number {
   return pending.length;
 }
 
-function typeEverything(db: Db): number {
-  const ctx = context(db);
+function typeEverything(db: Db, shared?: TypingShared): number {
+  const ctx = context(db, shared);
   const rows = db.prepare(SELECT).all() as Row[];
   const domain: Transaction[] = [];
   const candidateRows: Transaction[] = [];
@@ -658,8 +667,12 @@ function regroupRefunds(
   return { inflows: rows, refunds };
 }
 
-function typeChanges(db: Db, queue: readonly Queued[]): number {
-  const ctx = context(db);
+function typeChanges(
+  db: Db,
+  queue: readonly Queued[],
+  shared?: TypingShared,
+): number {
+  const ctx = context(db, shared);
   const entries = new Map<string, Queued[]>();
   for (const entry of queue) {
     const id = entry.transaction_id!;
@@ -787,7 +800,10 @@ export interface Retyped {
  * differs, never a user's choice of type or category, and never `reviewed`.
  * `full` types everything from scratch.
  */
-export function retype(db: Db, options: { full?: boolean } = {}): Retyped {
+export function retype(
+  db: Db,
+  options: { full?: boolean; shared?: TypingShared } = {},
+): Retyped {
   return write(db, () => {
     const waiting = db
       .prepare(
@@ -799,10 +815,11 @@ export function retype(db: Db, options: { full?: boolean } = {}): Retyped {
       options.full || waiting.everything || waiting.ids > FULL_ABOVE,
     );
     const written = full
-      ? typeEverything(db)
+      ? typeEverything(db, options.shared)
       : typeChanges(
           db,
           db.prepare("SELECT * FROM typing_queue").all() as Queued[],
+          options.shared,
         );
     // Last, so that it also drops what saving the pairs queued.
     db.prepare("DELETE FROM typing_queue").run();

@@ -188,6 +188,37 @@ test("two shared bills and one credit match the credit once", () => {
   assert.equal(credits.length, 1);
 });
 
+test("a share answered as spending closes its credit, and own transfers never do", () => {
+  const { db } = setup();
+  const account = seedAccount(db);
+  const savings = seedAccount(db);
+  const rent = addFromTransaction(
+    db,
+    addTx(db, account, "2026-03-01", -200_000, "Shared Rent"),
+    "2026-03-10",
+  )!;
+  const transfer = (into: string, cents: number, primary: string) =>
+    addTx(db, into, "2026-03-02", cents, "Transfer", {
+      plaid_primary: primary,
+      plaid_detailed: `${primary}_ACCOUNT_TRANSFER`,
+    });
+  // As near the share as the share itself, but it came from the other account.
+  transfer(account, -100_000, "TRANSFER_OUT");
+  const own = transfer(savings, 100_000, "TRANSFER_IN");
+  updateRecurring(db, rent.id, { expectedCreditCents: 100_000 }, "2026-03-10");
+  const credit = () =>
+    getRecurring(db, rent.id, "2026-03-10")!.occurrences.find((o) => o.credit)!;
+  assert.equal(credit().matchedTransactionId, null);
+  const share = addTx(db, account, "2026-03-04", 100_000, "Roommate", {
+    plaid_primary: "TRANSFER_IN",
+    plaid_detailed: "TRANSFER_IN_ACCOUNT_TRANSFER",
+    user_type: "regular",
+  });
+  detectAll(db, "2026-03-10");
+  assert.notEqual(credit().matchedTransactionId, own);
+  assert.equal(credit().matchedTransactionId, share);
+});
+
 test("a magazine cancelled in April is ended by October", () => {
   const { db } = setup();
   const account = seedAccount(db);

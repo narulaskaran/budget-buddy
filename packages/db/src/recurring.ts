@@ -21,6 +21,7 @@ import {
   merchantKey,
   monthOf,
   RECURRING_INTERVALS,
+  TRANSFER_WINDOW_DAYS,
   nextDueDate,
   occurrenceStatus,
   probablyEnded,
@@ -174,6 +175,7 @@ export function loadTransactions(
   merchants?: readonly string[],
 ): RecurringTx[] {
   if (!merchants) return (db.prepare(TX_SELECT).all() as TxRow[]).map(toTx);
+  if (!merchants.length) return [];
   const keys = new Set(merchants.map(merchantKey));
   // The stored spellings, so that the rows themselves come from the index.
   const names = (
@@ -182,6 +184,7 @@ export function loadTransactions(
       .pluck()
       .all() as string[]
   ).filter((name) => keys.has(merchantKey(name)));
+  if (!names.length) return [];
   return (
     db
       .prepare(
@@ -191,7 +194,35 @@ export function loadTransactions(
   ).map(toTx);
 }
 
+/** Money in that could be a share of a bill, paid back. */
 function loadCredits(db: Db, from: string, to: string): RecurringTx[] {
+  // Money sent from another own account the same week is not from a roommate,
+  // however close its amount. Typing pairs the two only after bills are matched.
+  const sent = new Map<number, { accountId: string; date: string }[]>();
+  for (const row of db
+    .prepare(
+      `SELECT account_id AS accountId, date, -amount_cents AS cents
+       FROM transactions WHERE amount_cents < 0 AND date BETWEEN ? AND ?
+       AND plaid_primary='TRANSFER_OUT' AND deleted_at IS NULL AND voided=0
+       AND coalesce(user_type,rule_type,'transfer')='transfer'`,
+    )
+    .all(
+      addDays(from, -TRANSFER_WINDOW_DAYS),
+      addDays(to, TRANSFER_WINDOW_DAYS),
+    ) as { accountId: string; date: string; cents: number }[]) {
+    const same = sent.get(row.cents);
+    if (same) same.push(row);
+    else sent.set(row.cents, [row]);
+  }
+  const ownMoney = (t: RecurringTx) =>
+    (t.userType ?? t.ruleType) !== "regular" &&
+    sent
+      .get(t.amountCents)
+      ?.some(
+        (other) =>
+          other.accountId !== t.accountId &&
+          Math.abs(daysBetween(other.date, t.date)) <= TRANSFER_WINDOW_DAYS,
+      );
   return (
     db
       .prepare(
@@ -200,7 +231,7 @@ function loadCredits(db: Db, from: string, to: string): RecurringTx[] {
       .all(from, to) as TxRow[]
   )
     .map(toTx)
-    .filter(creditFits);
+    .filter((t) => creditFits(t) && !ownMoney(t));
 }
 
 function bills(db: Db): StoredBill[] {
@@ -429,6 +460,13 @@ function scheduledFor(
   return rows;
 }
 
+type Prefetched = {
+  transactions: RecurringTx[];
+  /** Null means `transactions` holds every transaction in the ledger. */
+  merchantKeys: ReadonlySet<string> | null;
+  marks: ReturnType<typeof userMarks>;
+};
+
 /**
  * Makes the occurrences of these bills, and no others, what their stored
  * schedules and the transactions say, writing only the differences. A confirmed
@@ -439,6 +477,7 @@ export function rebuildOccurrences(
   db: Db,
   bills: readonly StoredBill[],
   today: string,
+  prefetched?: Prefetched,
 ) {
   if (!bills.length) return;
   const ids = JSON.stringify(bills.map((b) => b.id));
@@ -450,7 +489,7 @@ export function rebuildOccurrences(
     .all(ids) as StoredOcc[];
   const storedOf = new Map<string, StoredOcc[]>(bills.map((b) => [b.id, []]));
   for (const o of stored) storedOf.get(o.recurring_id)!.push(o);
-  const marks = userMarks(db);
+  const marks = prefetched?.marks ?? userMarks(db);
   const taken = new Set(
     db
       .prepare(
@@ -461,10 +500,26 @@ export function rebuildOccurrences(
       .pluck()
       .all(ids) as string[],
   );
-  const transactions = loadTransactions(
-    db,
-    bills.flatMap((b) => b.merchant ?? []),
-  );
+  const billMerchants = bills.flatMap((b) => b.merchant ?? []);
+  let transactions: RecurringTx[];
+  if (!prefetched) {
+    transactions = loadTransactions(db, billMerchants);
+  } else if (prefetched.merchantKeys === null) {
+    const want = new Set(billMerchants.map(merchantKey));
+    transactions = prefetched.transactions.filter((t) =>
+      want.has(merchantKey(t.merchant)),
+    );
+  } else {
+    const missing = billMerchants.filter(
+      (m) => !prefetched.merchantKeys!.has(merchantKey(m)),
+    );
+    const want = new Set(billMerchants.map(merchantKey));
+    transactions = prefetched.transactions.filter((t) =>
+      want.has(merchantKey(t.merchant)),
+    );
+    if (missing.length)
+      transactions = transactions.concat(loadTransactions(db, missing));
+  }
   const byMerchant = new Map<string, RecurringTx[]>();
   for (const t of transactions) {
     const key = merchantKey(t.merchant);
@@ -678,13 +733,48 @@ export function rebuildOccurrences(
     );
 }
 
+/** The most common non-null category among a bill's charges; latest breaks ties. */
+function categoryForCandidate(
+  candidate: RecurringCandidate,
+  txById: ReadonlyMap<string, RecurringTx>,
+): string | null {
+  const counts = new Map<string, { count: number; last: number }>();
+  for (let i = 0; i < candidate.transactionIds.length; i++) {
+    const categoryId =
+      txById.get(candidate.transactionIds[i]!)?.categoryId ?? null;
+    if (!categoryId) continue;
+    const entry = counts.get(categoryId);
+    if (entry) {
+      entry.count += 1;
+      entry.last = i;
+    } else {
+      counts.set(categoryId, { count: 1, last: i });
+    }
+  }
+  let best: { id: string; count: number; last: number } | null = null;
+  for (const [id, { count, last }] of counts) {
+    if (
+      !best ||
+      count > best.count ||
+      (count === best.count &&
+        (last > best.last || (last === best.last && id < best.id)))
+    )
+      best = { id, count, last };
+  }
+  return best?.id ?? null;
+}
+
 /** The columns detection owns on a bill nobody has touched. */
-function detectedColumns(candidate: RecurringCandidate) {
+function detectedColumns(
+  candidate: RecurringCandidate,
+  categoryId: string | null,
+) {
   return {
     name: candidate.name,
     merchant: candidate.merchant,
     interval: candidate.interval,
     amount_cents: candidate.amountCents,
+    category_id: categoryId,
     decision: candidate.confidence === "clear" ? "confirmed" : "suggested",
     anchor_day: candidate.anchorDay,
     anchor_day2: candidate.anchorDay2,
@@ -780,6 +870,7 @@ function refresh(
   db: Db,
   merchants: readonly string[] | undefined,
   today: string,
+  prefetched?: Prefetched,
 ) {
   // Expected credits come from other merchants, so those bills always go too.
   const wanted = new Set(inScope(db, merchants).map((b) => b.id));
@@ -790,8 +881,8 @@ function refresh(
         (b.decision !== null || !b.deleted_at || wanted.has(b.id)),
     );
   const scope = all();
-  rebuildOccurrences(db, scope, today);
-  const marks = userMarks(db);
+  rebuildOccurrences(db, scope, today, prefetched);
+  const marks = prefetched?.marks ?? userMarks(db);
   let repriced = false;
   for (const bill of scope) {
     if (bill.decision !== "confirmed" || bill.deleted_at) continue;
@@ -800,7 +891,7 @@ function refresh(
       !marks.rows.has(bill.id) || marks.fields.has(`${bill.id}\0amount_cents`);
     if (priceCheck(db, bill, priced)) repriced = true;
   }
-  if (repriced) rebuildOccurrences(db, all(), today);
+  if (repriced) rebuildOccurrences(db, all(), today, prefetched);
 }
 
 /** Charges of a refused bill: at its price, then at a new price on its day. */
@@ -851,16 +942,21 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
     transactions,
     merchants ? { merchants } : {},
   );
+  const txById = new Map(transactions.map((t) => [t.id, t]));
   const marks = userMarks(db);
-  const matched = matchedByBill(db);
-  const occurrenceBills = db
-    .prepare("SELECT id, recurring_id FROM recurring_occurrences")
-    .raw()
-    .all() as [string, string][];
-  const touched = new Set(marks.rows);
-  for (const [id, bill] of occurrenceBills)
-    if (marks.rows.has(id)) touched.add(bill);
   const existing = inScope(db, merchants);
+  const matched = existing.length
+    ? matchedByBill(db)
+    : new Map<string, string[]>();
+  const touched = new Set(marks.rows);
+  if (marks.rows.size > 0) {
+    const occurrenceBills = db
+      .prepare("SELECT id, recurring_id FROM recurring_occurrences")
+      .raw()
+      .all() as [string, string][];
+    for (const [id, bill] of occurrenceBills)
+      if (marks.rows.has(id)) touched.add(bill);
+  }
   const refused: Set<string>[] = [];
   // A refused bill has no matches. The charges at its price still tell which
   // series it was, so a later price rise doesn't bring it back.
@@ -888,7 +984,7 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
     matched,
     true,
   );
-  for (const [candidate, bill] of claimed)
+  for (const [candidate, bill] of claimed) {
     if (
       bill.decision === "suggested" &&
       !bill.deleted_at &&
@@ -898,6 +994,15 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
         db.prepare("UPDATE recurrings SET decision='confirmed' WHERE id=?").run(
           bill.id,
         );
+    if (!bill.deleted_at && !marks.fields.has(`${bill.id}\0category_id`)) {
+      const categoryId = categoryForCandidate(candidate, txById);
+      if (bill.category_id !== categoryId)
+        db.prepare("UPDATE recurrings SET category_id=? WHERE id=?").run(
+          categoryId,
+          bill.id,
+        );
+    }
+  }
 
   const machine = existing.filter((b) => !b.deleted_at && !touched.has(b.id));
   // The old and the new price of a refused bill can be two candidates.
@@ -908,7 +1013,10 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
   );
   const reused = sameSeries(machine, rest, matched, false);
   for (const candidate of rest) {
-    const columns = detectedColumns(candidate);
+    const columns = detectedColumns(
+      candidate,
+      categoryForCandidate(candidate, txById),
+    );
     const names = Object.keys(columns) as (keyof typeof columns)[];
     const values = names.map((n) => columns[n]);
     const price = Number(Boolean(candidate.priceChange));
@@ -917,7 +1025,10 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
       db.prepare(
         `INSERT INTO recurrings(id,price_changed,${names.join()}) VALUES(?,?,${names.map(() => "?").join()})`,
       ).run(randomUUIDv7(), price, ...values);
-    else if (names.some((n) => bill[n] !== columns[n]))
+    else if (
+      names.some((n) => bill[n] !== columns[n]) ||
+      (price === 1 && bill.price_changed === 0)
+    )
       db.prepare(
         `UPDATE recurrings SET price_changed=max(price_changed,?), ${names.map((n) => n + "=?").join()} WHERE id=?`,
       ).run(price, ...values, bill.id);
@@ -930,7 +1041,11 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
     ).run(new Date().toISOString(), bill.id);
 
   // The deleted bills are in scope too, which clears their occurrences.
-  refresh(db, merchants, today);
+  refresh(db, merchants, today, {
+    transactions,
+    merchantKeys: merchants ? new Set(merchants.map(merchantKey)) : null,
+    marks,
+  });
 }
 
 export function detectAll(db: Db, today: string) {

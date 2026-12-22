@@ -656,6 +656,39 @@ export function seedStarterCategories(db: Db) {
 }
 
 /**
+ * Loads every active Plaid provider key that maps to a live category.
+ */
+export function loadProviderCategories(db: Db): Map<string, string> {
+  return new Map(
+    db
+      .prepare(
+        `SELECT k.provider_key, k.category_id
+         FROM category_provider_keys k
+         JOIN categories c ON c.id=k.category_id
+         WHERE k.deleted_at IS NULL AND c.deleted_at IS NULL`,
+      )
+      .raw()
+      .all() as [string, string][],
+  );
+}
+
+/**
+ * Resolves a transaction's bank category keys (detailed first, then primary)
+ * against a map loaded by `loadProviderCategories`.
+ */
+export function resolveProviderCategory(
+  providerKeys: ReadonlyMap<string, string>,
+  detailed: string | null | undefined,
+  primary?: string | null | undefined,
+): string | null {
+  return (
+    (detailed ? providerKeys.get(detailed) : undefined) ??
+    (primary ? providerKeys.get(primary) : undefined) ??
+    null
+  );
+}
+
+/**
  * Maps a Plaid detailed category onto a live category. Unknown keys, and a
  * missing detailed key, stay uncategorised.
  */

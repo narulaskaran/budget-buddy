@@ -56,7 +56,9 @@ const money = (cents: number) => formatMoney(cents, "flow");
 const figure = (page: Page, name: string) =>
   page.locator(`[data-figure=${name}] [data-money] > [aria-hidden]`);
 const rows = (page: Page) => page.locator("[data-occurrence]");
-const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
+/** The bill itself: a share of it paid back is a row of its own, a day later. */
+const row = (page: Page, name: string) =>
+  rows(page).filter({ hasText: name }).first();
 // Toasts are dialogs too.
 const dialog = (page: Page) => page.locator(".drawer-popup");
 const toast = (page: Page, text: string) =>
@@ -93,7 +95,7 @@ test("every figure is the API's, on the list and on a bill's page", async ({
   page,
   request,
 }) => {
-  const url = await demo({ date: DATE, bills: true });
+  const url = await demo({ date: DATE });
   const perBill: string[] = [];
   page.on("request", (r) => {
     if (/\/api\/v1\/recurrings\/[0-9a-f]{8}-/.test(r.url()))
@@ -155,7 +157,7 @@ test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
   page,
   request,
 }) => {
-  const url = await demo({ date: DATE, bills: true });
+  const url = await demo({ date: DATE });
   await start(page, url);
   const decision = async (id: string) =>
     (await get<Bill>(request, `${url}/api/v1/recurrings/${id}`)).decision;
@@ -243,7 +245,7 @@ test("adds a bill by hand and from a transaction, and takes each back", async ({
   page,
   request,
 }) => {
-  const url = await demo({ date: DATE, bills: true });
+  const url = await demo({ date: DATE });
   await start(page, url);
   await page.getByRole("button", { name: "Add bill" }).click();
   const form = dialog(page);
@@ -290,7 +292,7 @@ test("adds a bill by hand and from a transaction, and takes each back", async ({
 });
 
 test("a refused change is put back with a message", async ({ demo, page }) => {
-  const url = await demo({ date: DATE, bills: true });
+  const url = await demo({ date: DATE });
   await start(page, url);
   await page.route("**/api/v1/recurrings/*/confirm", (route) => route.abort());
   const card = page.locator("[data-suggestion]").first();
@@ -301,7 +303,7 @@ test("a refused change is put back with a message", async ({ demo, page }) => {
 });
 
 test("by keyboard alone", async ({ demo, page, request }) => {
-  const url = await demo({ date: DATE, bills: true });
+  const url = await demo({ date: DATE });
   await start(page, url);
   await page.keyboard.press("j");
   await expect(rows(page).first()).toBeFocused();
@@ -342,7 +344,7 @@ test("the filter is in the address and says when nothing matches", async ({
   page,
   request,
 }) => {
-  const url = await demo({ date: DATE, bills: true });
+  const url = await demo({ date: DATE });
   await start(page, url, "/recurring?show=paid");
   const s = await summary(request, url);
   await expect(rows(page)).toHaveCount(s.paid.length);
@@ -350,7 +352,7 @@ test("the filter is in the address and says when nothing matches", async ({
   await expect(page).toHaveURL(/show=due$/);
   await expect(rows(page)).toHaveCount(s.upcoming.length + s.overdue.length);
 
-  const early = await demo({ date: "2026-03-01", bills: true });
+  const early = await demo({ date: "2026-03-01" });
   await page.route("**/api/v1/recurrings/summary*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
@@ -371,7 +373,11 @@ test("empty, failed and loading states", async ({ demo, page }) => {
     page.getByRole("link", { name: "Connect a bank" }),
   ).toBeVisible();
 
-  const none = await demo({ date: DATE });
+  const none = await demo({
+    date: DATE,
+    seed: (db) =>
+      db.exec("DELETE FROM recurring_occurrences; DELETE FROM recurrings"),
+  });
   await page.goto(none + "/recurring");
   await expect(
     page.getByRole("heading", { name: "No bills yet" }),
@@ -390,7 +396,7 @@ test("empty, failed and loading states", async ({ demo, page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   // Drawer retry on transient error.
-  const withBills = await demo({ date: DATE, bills: true });
+  const withBills = await demo({ date: DATE });
   let failOne = true;
   await page.route("**/api/v1/recurrings/*", (route) => {
     if (
@@ -417,7 +423,7 @@ test.describe("on a phone", () => {
     page,
     request,
   }) => {
-    const url = await demo({ date: DATE, bills: true });
+    const url = await demo({ date: DATE });
     await start(page, url);
     await sameFigures(page, request, url);
     await expect(page.locator("[data-figure=still-to-come]")).toBeInViewport();

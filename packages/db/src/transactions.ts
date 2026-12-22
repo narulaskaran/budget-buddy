@@ -712,8 +712,9 @@ function providerCategory(db: Db, current: TxRow): string | null {
     if (!key) continue;
     const id = db
       .prepare(
-        `SELECT category_id FROM category_provider_keys
- WHERE provider_key=? AND deleted_at IS NULL`,
+        `SELECT k.category_id FROM category_provider_keys k
+ JOIN categories c ON c.id=k.category_id
+ WHERE k.provider_key=? AND k.deleted_at IS NULL AND c.deleted_at IS NULL`,
       )
       .pluck()
       .get(key);
