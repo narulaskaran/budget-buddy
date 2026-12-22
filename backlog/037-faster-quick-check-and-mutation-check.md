@@ -1,11 +1,11 @@
 ---
 id: 37
 title: 'Faster quick check, and a check that finds weak tests'
-state: active
+state: merged
 depends: [34]
-builder:
-verifier:
-commit:
+builder: gemini-4-neon
+verifier: grok-4.7
+commit: 99247b92325cb21241dc698e49088c25e9d90c6d
 ---
 
 ## Acceptance
