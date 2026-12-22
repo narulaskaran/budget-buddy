@@ -1,11 +1,11 @@
 ---
 id: 16
 title: 'Recurring detection API'
-state: active
+state: merged
 depends: [5, 6, 35]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-6
+verifier: gemini-4-neon
+commit: c61b842af6743909e8dd5eac82f3ab3387b2813e
 ---
 
 ## Acceptance

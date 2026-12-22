@@ -3,6 +3,7 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import * as schema from "./schema.ts";
 import { type Db, write } from "./database.ts";
 import { retype } from "./typing.ts";
+import { afterUndo, releaseMatch } from "./recurring.ts";
 
 export type Actor = {
   actor: "user" | "rule" | "agent" | "sync";
@@ -87,6 +88,8 @@ const creatable = new Set([
   "group_provider_keys",
   "budget_baselines",
   "budget_overrides",
+  "recurrings",
+  "recurring_occurrences",
 ]);
 export function edit(db: Db, who: Actor, changes: Mutation[]) {
   return apply(db, who, changes);
@@ -219,7 +222,12 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
     return batch;
   });
 }
-export function undo(db: Db, who: Actor, batch: string) {
+export function undo(
+  db: Db,
+  who: Actor,
+  batch: string,
+  today = new Date().toISOString().slice(0, 10),
+) {
   return write(db, () => {
     const owner = db
       .prepare("SELECT actor,actor_id FROM audit_batches WHERE id=?")
@@ -247,12 +255,16 @@ export function undo(db: Db, who: Actor, batch: string) {
     const laterOn = db.prepare(
       `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND field=? AND rowid>? AND batch_id<>?`,
     );
+    const editedSince = db.prepare(
+      `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND rowid>? AND batch_id<>?`,
+    );
     const created = new Set(
       rows.filter((r) => r.field === "$created").map((r) => r.entity + r.rowId),
     );
     const skipped: Skip[] = [];
     const changes: Mutation[] = [];
     const removingLinks = new Set<string>();
+    const removedBills = new Set<string>();
     const seen = new Map<string, Mutation | null>();
     for (const row of rows) {
       const { entity, rowId, field } = row;
@@ -283,7 +295,13 @@ export function undo(db: Db, who: Actor, batch: string) {
           .prepare(`SELECT sync_seq FROM "${entity}" WHERE id=?`)
           .pluck()
           .get(rowId);
-        if (seq !== JSON.parse(row.after)) {
+        // Detection keeps writing to bills; only a later edit is in the way.
+        const derived = entity.startsWith("recurring");
+        const changed = derived
+          ? seq === undefined ||
+            editedSince.get(entity, rowId, row.logId, batch)
+          : seq !== JSON.parse(row.after);
+        if (changed) {
           skip(seq === undefined ? "missing row" : "changed since creation");
           continue;
         }
@@ -307,6 +325,11 @@ export function undo(db: Db, who: Actor, batch: string) {
           field: "deleted_at",
           value: new Date().toISOString(),
         };
+        // No decision tells a taken-back bill from one the user stopped.
+        if (entity === "recurrings") {
+          removedBills.add(rowId);
+          changes.push({ entity, rowId, field: "decision", value: null });
+        }
       } else if (field === "$splits") {
         const amount = db
           .prepare("SELECT amount_cents FROM transactions WHERE id=?")
@@ -358,6 +381,11 @@ export function undo(db: Db, who: Actor, batch: string) {
         }
       }
     }
-    return { batch: apply(db, who, changes, skipped), skipped };
+    for (const change of changes)
+      if ("value" in change && change.field === "matched_transaction_id")
+        if (typeof change.value === "string") releaseMatch(db, change.value);
+    const undone = apply(db, who, changes, skipped);
+    afterUndo(db, changes, removedBills, today);
+    return { batch: undone, skipped };
   });
 }

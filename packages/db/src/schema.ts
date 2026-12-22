@@ -486,6 +486,11 @@ export const recurrings = table("recurrings", {
   categoryId: category(),
   decision: text(),
   priceChanged: flag("price_changed"),
+  anchorDay: integer("anchor_day"),
+  anchorDay2: integer("anchor_day2"),
+  anchorDate: text("anchor_date"),
+  amountVaries: flag("amount_varies"),
+  nextDate: text("next_date"),
 });
 export const occurrences = sqliteTable(
   "recurring_occurrences",

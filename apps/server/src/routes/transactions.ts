@@ -536,7 +536,15 @@ export function registerTransactions(
 
   app.openapi(undoRoute, (c) => {
     try {
-      return c.json(undoBatch(deps.db, c.req.valid("json").batchId), 200);
+      return c.json(
+        undoBatch(
+          deps.db,
+          c.req.valid("json").batchId,
+          undefined,
+          deps.today(),
+        ),
+        200,
+      );
     } catch (error) {
       throw asApi(error);
     }
