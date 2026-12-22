@@ -1,11 +1,11 @@
 ---
 id: 19
 title: 'Rules manager'
-state: active
+state: merged
 depends: [7, 18]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 09412d126e05aceb3332423159d39caad44772d5
 ---
 
 ## Acceptance

@@ -8,15 +8,17 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
+import { Link } from "@tanstack/react-router";
 import { addMonths, spreadAmount } from "@budget-buddy/domain";
 import { MoneyAmount } from "@/components/money-amount";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
+  RulesIcon,
 } from "@/components/icons";
 import { Tag } from "@/components/tag";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, IconButton, buttonClass } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Checkbox, Select, TextField } from "@/components/ui/field";
 import { KeyHints } from "@/components/ui/kbd";
@@ -558,6 +560,14 @@ function Details(
           onChange={(value) => act({ do: "reviewed", value })}
         />
       </div>
+      <Link
+        to="/rules"
+        search={{ from: d.txn.id }}
+        className={`${buttonClass({ size: "sm" })} justify-self-start`}
+      >
+        <RulesIcon width="16" height="16" />
+        Always do this
+      </Link>
       {(d.links.length > 0 || d.bill) && (
         <ul className="divide-y divide-line border-y border-line">
           {d.links.map((link) => (

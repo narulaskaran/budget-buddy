@@ -6,6 +6,7 @@ import {
   RULE_OPERATORS,
   RuleError,
   applyHistory,
+  countRules,
   createRule,
   deleteRule,
   getRule,
@@ -90,20 +91,54 @@ const Values = z
   })
   .openapi("RuleValues");
 
+const Sample = z
+  .object({
+    id: z.string(),
+    date: z.string(),
+    amountCents: z.number().int(),
+    description: z.string(),
+    before: Values,
+    after: Values,
+    held: z
+      .array(
+        z.enum([
+          "category",
+          "merchant",
+          "notes",
+          "excluded",
+          "reviewed",
+          "type",
+          "tags",
+          "split",
+        ]),
+      )
+      .openapi({
+        description:
+          "What the rule leaves alone because the user has set it on this transaction.",
+      }),
+    matched: z.boolean().openapi({
+      description: "Whether the previewed rule itself matches it.",
+    }),
+  })
+  .openapi("RuleSample");
+
 const Preview = z
   .object({
     count: z.number().int(),
     protectedCount: z.number().int(),
-    sample: z.array(
-      z.object({
-        id: z.string(),
-        date: z.string(),
-        amountCents: z.number().int(),
-        description: z.string(),
-        before: Values,
-        after: Values,
-      }),
-    ),
+    matchCount: z.number().int().nullable().openapi({
+      description:
+        "Transactions the draft matches, changed or not. Null without a draft.",
+    }),
+    matchChanged: z.number().int().nullable().openapi({
+      description: "How many of the draft's matches would change.",
+    }),
+    matchHeld: z.number().int().nullable().openapi({
+      description:
+        "On how many of the draft's matches something the user set is left alone.",
+    }),
+    sample: z.array(Sample),
+    heldSample: z.array(Sample),
     token: z.string(),
   })
   .openapi("RulePreview");
@@ -121,6 +156,26 @@ const ok = <T extends z.ZodType>(description: string, schema: T) => ({
 });
 const invalid = ok("Invalid", ErrorSchema);
 const missing = ok("Missing", ErrorSchema);
+
+const countsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/rules/counts",
+  request: { query: NoQuery },
+  responses: {
+    200: ok(
+      "For each rule that is on: how many transactions match it, and on how many what it sets is what stands",
+      z.object({
+        items: z.array(
+          z.object({
+            id: z.string(),
+            matched: z.number().int(),
+            applied: z.number().int(),
+          }),
+        ),
+      }),
+    ),
+  },
+});
 
 const listRoute = createRoute({
   method: "get",
@@ -246,6 +301,18 @@ export function registerRules(
       ),
     );
   });
+  // Before the route for one rule, which would take "counts" for an id.
+  app.openapi(countsRoute, (c) =>
+    c.json(
+      {
+        items: [...countRules(deps.db)].map(([id, count]) => ({
+          id,
+          ...count,
+        })),
+      },
+      200,
+    ),
+  );
   app.openapi(oneRoute, (c) =>
     run(() => c.json(getRule(deps.db, c.req.valid("param").id), 200)),
   );

@@ -9,6 +9,12 @@ export type {
   Backups,
   CategoryGroup,
   Page,
+  Rule,
+  RuleActions,
+  RuleCondition,
+  RuleConditions,
+  RulePreview,
+  RuleSample,
   Status,
 } from "./schema.ts";
 export type { Error as ApiErrorBody } from "./schema.ts";

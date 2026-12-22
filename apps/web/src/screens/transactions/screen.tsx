@@ -11,22 +11,13 @@ import { readFilters, writeFilters, addFilter } from "@/lib/address";
 import type { Address } from "@/lib/address";
 import { useChanges } from "@/lib/changes";
 import { useAccounts, useCategories, useStatus, useTags } from "@/lib/queries";
+import { useSettled } from "@/lib/use-settled";
 import type { Txn } from "@/types";
 import { useLedger, useLikely, useTotals, waiting, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
 import { Neighbors } from "./neighbors.ts";
 import { FilterEditor, filterFields, type Editing } from "./filters.tsx";
 import { Transactions, type Query } from "./view.tsx";
-
-/** `value`, once it has stopped changing for `wait` milliseconds. */
-function useSettled(value: string, wait: number) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), wait);
-    return () => clearTimeout(timer);
-  }, [value, wait]);
-  return wait ? settled : value;
-}
 
 export default function TransactionsScreen() {
   const navigate = useNavigate();

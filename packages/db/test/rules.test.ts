@@ -6,6 +6,7 @@ import { answerReview } from "../src/review.ts";
 import {
   applyHistory,
   applyRules,
+  countRules,
   createRule,
   deleteRule,
   listRules,
@@ -1031,4 +1032,80 @@ test("the preview shows the type the user sees, before and after", () => {
   applyHistory(w.db, previewRules(w.db).token);
   deleteRule(w.db, rule.id);
   expect(types()).toEqual(["transfer", "regular"]);
+});
+
+test("a draft's preview tells its own matches from older rules' changes", () => {
+  const { db, food, fun, insert, tag } = world();
+  const cafes = [insert(), insert(), insert()];
+  insert({ merchant: "Garden Shop" });
+  const rule = (value: string, actions: RuleDefinition["actions"]) => ({
+    name: value,
+    conditions: {
+      all: [{ field: "merchant" as const, op: "contains" as const, value }],
+    },
+    actions,
+  });
+  createRule(db, rule("garden", { tags: [tag("home")] }));
+  patchTransaction(db, cafes[0]!, { categoryId: fun });
+  patchTransaction(db, cafes[1]!, { categoryId: food });
+  const draft = rule("cafe", { categoryId: food });
+  const preview = previewRules(db, draft);
+  expect(preview).toMatchObject({
+    count: 2,
+    matchCount: 3,
+    matchChanged: 1,
+    matchHeld: 1,
+    protectedCount: 1,
+  });
+  // The ones that change come first, then its other matches, then the rest.
+  expect(preview.sample.map((s) => [s.matched, s.id])).toEqual([
+    [true, cafes[2]],
+    [true, expect.any(String)],
+    [true, expect.any(String)],
+    [false, expect.any(String)],
+  ]);
+  expect(preview.heldSample).toMatchObject([
+    { id: cafes[0], held: ["category"] },
+  ]);
+
+  // With nothing to do yet the matches still show.
+  expect(previewRules(db, { ...draft, actions: {} })).toMatchObject({
+    count: 1,
+    matchCount: 3,
+    matchChanged: 0,
+    matchHeld: 0,
+  });
+
+  // Matches that stay as they are do not spoil the token.
+  createRule(db, draft);
+  expect(applyHistory(db, preview.token).count).toBe(2);
+  expect(previewRules(db)).toMatchObject({ count: 0, matchCount: null });
+});
+
+test("each rule counts its matches, and those where its value stands", () => {
+  const { db, food, fun, insert } = world();
+  const ids = [insert(), insert(), insert()];
+  const rule = (
+    categoryId: string,
+    rest: Partial<RuleDefinition> = {},
+  ): RuleDefinition => ({
+    name: "Cafe",
+    conditions: {
+      all: [{ field: "merchant", op: "contains", value: "cafe" }],
+    },
+    actions: { categoryId },
+    ...rest,
+  });
+  const first = createRule(db, rule(food)).id;
+  const off = createRule(db, rule(fun, { enabled: false })).id;
+  expect(countRules(db).get(first)).toEqual({ matched: 3, applied: 0 });
+  expect(countRules(db).has(off)).toBe(false);
+  applyHistory(db, previewRules(db).token);
+  patchTransaction(db, ids[0]!, { categoryId: fun });
+  expect(countRules(db).get(first)).toEqual({ matched: 3, applied: 2 });
+  // The lower rule wins, so nothing is left of the first one.
+  updateRule(db, off, { enabled: true });
+  applyHistory(db, previewRules(db).token);
+  expect(countRules(db).get(first)).toEqual({ matched: 3, applied: 0 });
+  expect(countRules(db).get(off)).toEqual({ matched: 3, applied: 3 });
 });

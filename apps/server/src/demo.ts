@@ -18,6 +18,8 @@ import { listRecurrings, updateRecurring } from "@budget-buddy/db/recurring";
 import { answerReview, listReview } from "@budget-buddy/db/review";
 import { categoryForPlaid } from "@budget-buddy/db/starter";
 import { start } from "@budget-buddy/db/storage";
+import { applyHistory, createRule, previewRules } from "@budget-buddy/db/rules";
+import { createTag } from "@budget-buddy/db/tags";
 import { patchTransaction, setSplits } from "@budget-buddy/db/transactions";
 import { addMonths, monthOf } from "@budget-buddy/domain";
 import { createSync } from "./sync.ts";
@@ -152,9 +154,44 @@ export async function buildDemo(dir: string, linked: string) {
 /** What the household has done with its money since linking the bank. */
 function furnish(db: Db, today: string) {
   // Categories and confirmed bills already come from sync's afterSync step.
+  rules(db);
   tidyReview(db, today);
   markRows(db, today);
   budget(db, today);
+}
+
+/** Three rules, one of them off, with their results in place. */
+function rules(db: Db) {
+  createRule(db, {
+    name: "Small things at the station",
+    conditions: {
+      all: [
+        { field: "merchant", op: "startsWith", value: "Station" },
+        { field: "amount", op: "between", value: { maxCents: 20_00 } },
+      ],
+    },
+    actions: { categoryId: categoryForPlaid(db, "FOOD_AND_DRINK_RESTAURANT")! },
+  });
+  createRule(db, {
+    name: "Streaming is a subscription",
+    conditions: {
+      all: [{ field: "merchant", op: "contains", value: "Streaming" }],
+    },
+    actions: { tags: [createTag(db, "Subscription").id] },
+  });
+  createRule(db, {
+    name: "Big payments get a second look",
+    conditions: {
+      all: [
+        { field: "direction", op: "eq", value: "out" },
+        { field: "amount", op: "between", value: { minCents: 500_00 } },
+        { field: "type", op: "eq", value: "regular" },
+      ],
+    },
+    actions: { tags: [createTag(db, "Big one").id] },
+    enabled: false,
+  });
+  applyHistory(db, previewRules(db).token);
 }
 
 /**

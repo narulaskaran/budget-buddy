@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export type Entry = { id: string; name: string };
 
@@ -10,10 +10,13 @@ export function Reorder({
   label,
   entries,
   onOrder,
+  children,
 }: {
   label: string;
   entries: Entry[];
   onOrder: (ids: string[]) => void;
+  /** What a row shows after its handle. Its name, unless said otherwise. */
+  children?: (entry: Entry) => ReactNode;
 }) {
   const [drag, setDrag] = useState<{ id: string; ids: string[] }>();
   const [said, say] = useState("");
@@ -93,16 +96,16 @@ export function Reorder({
                 }}
                 onPointerMove={(event) => {
                   if (!drag) return;
-                  const rows = [
+                  // It goes below every row whose middle the pointer has passed,
+                  // so rows of different heights don't swap back and forth.
+                  const to = [
                     ...list.current!.querySelectorAll<HTMLElement>("li"),
-                  ];
-                  const to = rows.findIndex((row) => {
+                  ].filter((row) => {
+                    if (row.dataset.rowId === drag.id) return false;
                     const box = row.getBoundingClientRect();
-                    return (
-                      event.clientY >= box.top && event.clientY <= box.bottom
-                    );
-                  });
-                  if (to >= 0 && drag.ids[to] !== drag.id)
+                    return event.clientY > (box.top + box.bottom) / 2;
+                  }).length;
+                  if (drag.ids[to] !== drag.id)
                     setDrag({
                       id: drag.id,
                       ids: moved(drag.ids, drag.id, to),
@@ -116,7 +119,9 @@ export function Reorder({
               >
                 <span aria-hidden="true">⠿</span>
               </button>
-              <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+              {children?.(entry) ?? (
+                <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+              )}
             </li>
           );
         })}

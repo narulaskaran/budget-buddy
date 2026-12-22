@@ -18,16 +18,24 @@ export function TextField({
   error,
   prefix,
   className,
+  hideLabel,
   ...props
 }: Omit<ComponentProps<"input">, "prefix"> & {
   label: string;
+  /** Read out, not shown: what is around it already says what it is. */
+  hideLabel?: boolean;
   hint?: string;
   error?: string;
   prefix?: string;
 }) {
   return (
     <Field.Root invalid={!!error} className="flex min-w-0 flex-col gap-1">
-      <Field.Label className="text-small font-medium text-ink-2">
+      <Field.Label
+        className={cn(
+          "text-small font-medium text-ink-2",
+          hideLabel && "sr-only",
+        )}
+      >
         {label}
       </Field.Label>
       <span className="relative flex">
@@ -71,8 +79,10 @@ export function MoneyField({
   defaultCents,
   onCents,
   onInvalid,
+  hideLabel,
 }: {
   label: string;
+  hideLabel?: boolean;
   hint?: string;
   defaultCents?: number;
   onCents?: (cents: number | null, invalid: boolean) => void;
@@ -85,6 +95,7 @@ export function MoneyField({
   return (
     <TextField
       label={label}
+      hideLabel={hideLabel}
       hint={hint}
       prefix="$"
       inputMode="decimal"
@@ -108,8 +119,10 @@ export function Select<T extends string>({
   value,
   onChange,
   options,
+  hideLabel,
 }: {
   label: string;
+  hideLabel?: boolean;
   value: T;
   onChange: (value: T) => void;
   options: { value: T; label: string }[];
@@ -121,7 +134,12 @@ export function Select<T extends string>({
         onValueChange={(next) => next !== null && onChange(next)}
         items={options}
       >
-        <BaseSelect.Label className="text-small font-medium text-ink-2">
+        <BaseSelect.Label
+          className={cn(
+            "text-small font-medium text-ink-2",
+            hideLabel && "sr-only",
+          )}
+        >
           {label}
         </BaseSelect.Label>
         <BaseSelect.Trigger
@@ -174,15 +192,17 @@ export function Switch({
   hint,
   checked,
   onChange,
+  hideLabel,
 }: {
   label: string;
+  hideLabel?: boolean;
   hint?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
-      <span className="min-w-0">
+      <span className={cn("min-w-0", hideLabel && "sr-only")}>
         <span className="block font-medium">{label}</span>
         {hint && <span className="block text-small text-ink-3">{hint}</span>}
       </span>

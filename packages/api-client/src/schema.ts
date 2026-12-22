@@ -484,15 +484,32 @@ export type RuleActions = {
 export type RulePreview = {
   count: number;
   protectedCount: number;
-  sample: {
-    id: string;
-    date: string;
-    amountCents: number;
-    description: string;
-    before: RuleValues;
-    after: RuleValues;
-  }[];
+  matchCount: number | null;
+  matchChanged: number | null;
+  matchHeld: number | null;
+  sample: RuleSample[];
+  heldSample: RuleSample[];
   token: string;
+};
+
+export type RuleSample = {
+  id: string;
+  date: string;
+  amountCents: number;
+  description: string;
+  before: RuleValues;
+  after: RuleValues;
+  held: (
+    | "category"
+    | "merchant"
+    | "notes"
+    | "excluded"
+    | "reviewed"
+    | "type"
+    | "tags"
+    | "split"
+  )[];
+  matched: boolean;
 };
 
 export type RuleValues = {
@@ -3401,6 +3418,40 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/rules/counts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              items: { id: string; matched: number; applied: number }[];
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
