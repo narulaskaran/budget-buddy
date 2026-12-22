@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8420}:8420"
+    volumes:
+      - ${DATA_VOLUME:-data}:/data
+      - ${BACKUP_VOLUME:-backups}:/backups
+volumes:
+  data:
+  backups:

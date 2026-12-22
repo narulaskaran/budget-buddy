@@ -1,0 +1,32 @@
+FROM node:24.24.0-bookworm-slim AS base
+WORKDIR /app
+
+FROM base AS manifests
+COPY package.json pnpm-*.yaml ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY packages/connectors/package.json packages/connectors/
+COPY packages/domain/package.json packages/domain/
+COPY packages/db/package.json packages/db/
+
+FROM manifests AS build
+RUN corepack pnpm install --frozen-lockfile
+COPY tsconfig.json .
+COPY apps/web apps/web
+RUN corepack pnpm build
+
+FROM manifests AS production
+RUN corepack pnpm install --prod --frozen-lockfile --filter '!@budget-buddy/web'
+
+FROM base
+ENV NODE_ENV=production LISTEN_HOST=0.0.0.0
+RUN mkdir /data /backups && chown node:node /data /backups
+COPY --from=production /app/ ./
+COPY packages packages
+COPY apps/server apps/server
+COPY --from=build /app/apps/web/dist apps/web/dist
+USER node
+EXPOSE 8420
+HEALTHCHECK --interval=10s --start-period=10s --start-interval=1s --timeout=3s \
+ CMD ["node","-e","fetch('http://127.0.0.1:8420/healthz').then(r=>process.exit(r.ok?0:1))"]
+CMD ["node","apps/server/src/index.ts"]

@@ -1,0 +1,11 @@
+**
+!apps/**
+!packages/**
+!pnpm-*.yaml
+!package.json
+!tsconfig.json
+**/node_modules
+**/dist
+**/.env*
+**/*.db*
+**/secret.key

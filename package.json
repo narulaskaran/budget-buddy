@@ -1,0 +1,29 @@
+{
+  "name": "budget-buddy",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && node tools/factory-tests.mjs",
+    "build": "corepack pnpm --dir apps/web exec vite build",
+    "start": "node apps/server/src/index.ts",
+    "check:fast": "corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test",
+    "check:full": "corepack pnpm check:fast && corepack pnpm build && playwright test",
+    "check:release": "sh tools/release.sh"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "oxlint": "1.99.0",
+    "prettier": "3.10.3",
+    "vitest": "5.1.2",
+    "@playwright/test": "1.66.1",
+    "@axe-core/playwright": "4.14.1"
+  }
+}

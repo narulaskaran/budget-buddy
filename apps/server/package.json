@@ -1,0 +1,13 @@
+{
+  "name": "@budget-buddy/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hono": "5.0.4",
+    "@hono/node-server": "2.1.13",
+    "@hono/zod-openapi": "1.6.5",
+    "zod": "4.6.7",
+    "@modelcontextprotocol/sdk": "1.32.3"
+  },
+  "devDependencies": {}
+}

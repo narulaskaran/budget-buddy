@@ -1,0 +1,9 @@
+{
+  "name": "@budget-buddy/connectors",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "plaid": "53.0.0"
+  },
+  "devDependencies": {}
+}
