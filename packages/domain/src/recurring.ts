@@ -335,8 +335,14 @@ function twoAnchors(
   for (const row of rows)
     for (let n = 0; n <= 2; n++) tried.add(dayKey(addDays(row.date, n)));
   const days = [...tried].sort((a, b) => b - a);
+  // Weekend shifts are free; the plain distance only settles ties.
   const distance = new Map(
-    days.map((day) => [day, rows.map((r) => anchorDistance(r.date, day))]),
+    days.map((day) => [
+      day,
+      rows.map(
+        (r) => payDistance(r.date, day) + anchorDistance(r.date, day) / 1000,
+      ),
+    ]),
   );
   let best: { first: number; second: number; total: number } | null = null;
   for (const second of days)
@@ -435,10 +441,12 @@ function detectInterval(rows: readonly RecurringTx[]): {
   const gaps = gapsOf(rows);
   const monthlyCount = perMonth(rows);
   const modes = dayModes(rows);
-  const anchors =
-    rows.length >= 4 && monthlyCount >= 2 && monthlyCount <= 3
-      ? twoAnchors(rows)
-      : null;
+  // Shifts over a month's end hide the count per month, so look at the rate too.
+  const span = daysBetween(rows[0]!.date, rows[rows.length - 1]!.date);
+  const rate = span > 0 ? ((rows.length - 1) * 30.44) / span : 0;
+  const twiceMonthly =
+    (monthlyCount >= 2 && monthlyCount <= 3) || (rate >= 1.7 && rate <= 2.4);
+  const anchors = rows.length >= 4 && twiceMonthly ? twoAnchors(rows) : null;
 
   if (
     anchors &&

@@ -480,20 +480,27 @@ test("pay every 14 days is not taken for twice a month, nor the reverse", () => 
     [15, 31],
     [5, 20],
   ])
-    for (const count of [4, 5, 6]) {
+    for (const [month, count, back] of [
+      ["2026-01", 3, true],
+      ["2026-01", 6, true],
+      ["2025-02", 4, false],
+      ["2025-08", 6, false],
+      ["2025-02", 12, true],
+    ] as const) {
       const dates = Array.from({ length: count }, (_, i) =>
-        days.map((d) => dueOn(addMonths("2026-01", i), d)),
+        days.map((d) => dueOn(addMonths(month, i), d)),
       )
         .flat()
         .map((due) => {
           const day = weekday(due);
-          return day === 6
-            ? addDays(due, -1)
-            : day === 0
-              ? addDays(due, -2)
-              : due;
+          if (day === 6) return addDays(due, back ? -1 : 2);
+          return day === 0 ? addDays(due, back ? -2 : 1) : due;
         });
       const [found] = detectRecurring(series("Work Payroll", 200_000, dates));
-      assert.equal(found?.interval, "semimonthly", `${days} x${count}`);
+      assert.equal(
+        found?.interval,
+        "semimonthly",
+        `${days} from ${month} x${count}`,
+      );
     }
 });

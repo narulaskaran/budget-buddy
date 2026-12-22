@@ -13,6 +13,7 @@ import {
   daysBetween,
   detectRecurring,
   dueDatesFor,
+  dueOn,
   fitsAmount,
   matchBills,
   matchCredits,
@@ -758,6 +759,44 @@ function refresh(
   if (repriced) rebuildOccurrences(db, all(), today);
 }
 
+/** Charges of a refused bill: at its price, then at a new price on its day. */
+function refusedCharges(
+  bill: StoredBill,
+  transactions: readonly RecurringTx[],
+): string[] {
+  const amount = bill.amount_cents;
+  if (amount === null) return [];
+  const own = transactions.filter(
+    (t) =>
+      merchantKey(t.merchant) === merchantKey(bill.merchant ?? "") &&
+      t.amountCents < 0 === amount < 0,
+  );
+  const at = own.filter((t) => t.amountCents === amount);
+  const last = at.reduce((max, t) => (t.date > max ? t.date : max), "");
+  if (!last) return [];
+  // Another subscription here was already charging before this one changed.
+  const others = new Set(
+    own.filter((t) => t.date <= last).map((t) => t.amountCents),
+  );
+  const day = bill.anchor_day;
+  const onDay = (date: string) =>
+    day !== null &&
+    [-1, 0, 1].some(
+      (n) =>
+        Math.abs(
+          daysBetween(date, dueOn(addMonths(date.slice(0, 7), n), day)),
+        ) <= 3,
+    );
+  const later = own.filter(
+    (t) =>
+      t.date > last &&
+      !others.has(t.amountCents) &&
+      Math.abs(t.amountCents - amount) <= Math.abs(amount) * 0.6 &&
+      onDay(t.date),
+  );
+  return [...at, ...later].map((t) => t.id);
+}
+
 /**
  * Detects again from each merchant's whole history. Bills nobody touched become
  * exactly the result, keeping their row where it is the same series.
@@ -778,23 +817,22 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
   for (const [id, bill] of occurrenceBills)
     if (marks.rows.has(id)) touched.add(bill);
   const existing = inScope(db, merchants);
+  const refused: Set<string>[] = [];
   // A refused bill has no matches. The charges at its price still tell which
   // series it was, so a later price rise doesn't bring it back.
   for (const bill of existing)
     if (
       touched.has(bill.id) &&
       (bill.decision === "dismissed" || bill.deleted_at)
-    )
-      matched.set(
-        bill.id,
-        transactions
-          .filter(
-            (t) =>
-              t.amountCents === bill.amount_cents &&
-              merchantKey(t.merchant) === merchantKey(bill.merchant ?? ""),
-          )
-          .map((t) => t.id),
-      );
+    ) {
+      const ids = [
+        ...(matched.get(bill.id) ?? []),
+        ...refusedCharges(bill, transactions),
+      ];
+      matched.set(bill.id, ids);
+      // An undone bill has no decision left: nobody refused it.
+      if (bill.decision !== null) refused.push(new Set(ids));
+    }
 
   const claimed = sameSeries(
     existing.filter((b) => touched.has(b.id) && b.decision !== null),
@@ -814,7 +852,12 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
         );
 
   const machine = existing.filter((b) => !b.deleted_at && !touched.has(b.id));
-  const rest = candidates.filter((c) => !claimed.has(c));
+  // The old and the new price of a refused bill can be two candidates.
+  const rest = candidates.filter(
+    (c) =>
+      !claimed.has(c) &&
+      !refused.some((ids) => c.transactionIds.every((id) => ids.has(id))),
+  );
   const reused = sameSeries(machine, rest, matched, false);
   for (const candidate of rest) {
     const columns = detectedColumns(candidate);
