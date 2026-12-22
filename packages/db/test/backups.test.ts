@@ -469,3 +469,14 @@ test("restoring an emptied copy says it is damaged", async () => {
   expect(() => restore(p, file)).toThrow(/damaged and was not restored/);
   expect(readFileSync(p.file).equals(live)).toBe(true);
 });
+
+test("copies and their folder are for the app's own user only", async () => {
+  const s = start(paths());
+  try {
+    const file = await s.backup();
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(dirname(file)).mode & 0o777).toBe(0o700);
+  } finally {
+    s.close();
+  }
+});

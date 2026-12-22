@@ -2,6 +2,7 @@ import { basename, dirname, join } from "node:path";
 import { randomUUIDv7 } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -70,6 +71,7 @@ function publish(temp: string, destination: string) {
   } finally {
     copy.close();
   }
+  chmodSync(temp, 0o600);
   renameSync(temp, destination);
   flush(dirname(destination));
 }
@@ -106,7 +108,7 @@ export function backup(
   const dest = join(folder, name),
     temp = dest + ".tmp";
   try {
-    mkdirSync(folder, { recursive: true });
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
     // Serialize cleanup and publication across the server and CLI.
     return using(folder + ".lock", (lock) => {
       lock.exec("BEGIN IMMEDIATE");
@@ -136,16 +138,16 @@ function backupInWorker(paths: Paths, now: Date) {
         now: now.getTime(),
       },
     });
-    worker.once(
-      "message",
-      (result: { file?: string; message?: string; why?: string }) => {
-        if (result.file) resolve(result.file);
-        else reject(Object.assign(Error(result.message), { why: result.why }));
-      },
-    );
+    let result: { file?: string; message?: string; why?: string } = {
+      message: "Backup worker stopped",
+    };
+    worker.once("message", (sent: typeof result) => (result = sent));
     worker.once("error", reject);
-    // Settling twice does nothing, so this only catches a silent death.
-    worker.once("exit", () => reject(Error("Backup worker stopped")));
+    // Settled only once the worker has let go of the database.
+    worker.once("exit", () => {
+      if (result.file) resolve(result.file);
+      else reject(Object.assign(Error(result.message), { why: result.why }));
+    });
   });
 }
 // Kept beside the database: the backup folder may be the thing that's broken.
