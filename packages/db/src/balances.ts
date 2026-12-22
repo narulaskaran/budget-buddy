@@ -187,17 +187,19 @@ function liveAccounts(db: Db) {
 function loadSnapshots(db: Db, to: string, accounts: LiveAccount[]) {
   const rows = db
     .prepare(
-      `SELECT account_id AS accountId, date, balance_cents AS balanceCents, estimated
-       FROM balance_snapshots WHERE deleted_at IS NULL AND date <= ?
-       ORDER BY account_id, date`,
+      `SELECT account_id, date, balance_cents, estimated
+       FROM balance_snapshots WHERE deleted_at IS NULL AND date <= ?`,
     )
-    .all(to) as Snapshot[];
+    .raw()
+    .all(to) as [string, string, number | null, number][];
   const byAccount = new Map<string, Snapshot[]>();
-  for (const row of rows) {
-    const list = byAccount.get(row.accountId) ?? [];
-    list.push(row);
-    byAccount.set(row.accountId, list);
+  for (const [accountId, date, balanceCents, estimated] of rows) {
+    const list = byAccount.get(accountId) ?? [];
+    list.push({ accountId, date, balanceCents, estimated });
+    byAccount.set(accountId, list);
   }
+  for (const list of byAccount.values())
+    list.sort((a, b) => (a.date < b.date ? -1 : 1));
   for (const account of accounts) {
     if (!account.asOf || account.asOf > to) continue;
     const list = byAccount.get(account.id) ?? [];
@@ -325,16 +327,46 @@ function noticeText(foreign: string[], unknown: string[]) {
   return parts.length ? parts.join(" ") : null;
 }
 
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function leap(year: number) {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
 function addDays(date: string, count: number) {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year!, month! - 1, day! + count))
-    .toISOString()
-    .slice(0, 10);
+  let year = Number(date.slice(0, 4));
+  let month = Number(date.slice(5, 7));
+  let day = Number(date.slice(8, 10)) + count;
+  while (day > (month === 2 && leap(year) ? 29 : MONTH_DAYS[month - 1]!)) {
+    day -= month === 2 && leap(year) ? 29 : MONTH_DAYS[month - 1]!;
+    month++;
+    if (month > 12) {
+      month = 1;
+      year++;
+    }
+  }
+  while (day < 1) {
+    month--;
+    if (month < 1) {
+      month = 12;
+      year--;
+    }
+    day += month === 2 && leap(year) ? 29 : MONTH_DAYS[month - 1]!;
+  }
+  return (
+    String(year).padStart(4, "0") +
+    "-" +
+    String(month).padStart(2, "0") +
+    "-" +
+    String(day).padStart(2, "0")
+  );
 }
 
 function weekday(date: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
 function weekStart(date: string) {
