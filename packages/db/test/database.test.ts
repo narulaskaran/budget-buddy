@@ -331,6 +331,11 @@ test("amount grouping, recent first and bounded terms", () => {
   ).toEqual([]);
   expect(search(db, "a b c d e f g h i j k l m n o p q").truncated).toBe(true);
   expect(search(db, "x".repeat(1025)).truncated).toBe(true);
+  // Repeated words count once, so they can't push a later word off the list.
+  expect(search(db, "one ".repeat(16) + "absent")).toEqual({
+    ids: [],
+    truncated: false,
+  });
 });
 test("undo creations and split sets, skip changed and missing rows", () => {
   const { db } = setup(),

@@ -483,6 +483,23 @@ test("today's damaged backup is replaced", () => {
     s.close();
   }
 });
+test.each([
+  ["an older schema", "PRAGMA user_version=1"],
+  ["another key", "UPDATE key_check SET digest='" + "0".repeat(64) + "'"],
+])("today's backup from %s is replaced", (_, sql) => {
+  const s = start(paths());
+  try {
+    const old = open(s.daily()!);
+    expect(
+      old.exec(sql).prepare("SELECT digest FROM key_check").get(),
+    ).toBeTruthy();
+    old.close();
+    expect(s.daily()).toBeTruthy();
+    expect(s.daily()).toBeUndefined();
+  } finally {
+    s.close();
+  }
+});
 test("incoming copy or orphan WAL stops startup before key generation", () => {
   for (const suffix of ["incoming", "wal"]) {
     const p = paths();
