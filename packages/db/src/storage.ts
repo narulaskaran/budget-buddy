@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { open, type Db, durable } from "./database.ts";
 import { loadKey, verifyKey, digest } from "./secrets.ts";
+import { retype } from "./typing.ts";
 import { clearStage, flush } from "./files.ts";
 
 export type Paths = { file: string; backups: string; secret?: string };
@@ -311,6 +312,18 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
     );
     migrate(paths, key, steps);
     const db = open(paths.file);
+    // Types whatever an upgrade, a restore or an interrupted writer left.
+    try {
+      if (
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE name='typing_queue'")
+          .get()
+      )
+        retype(db);
+    } catch (error) {
+      db.close();
+      throw error;
+    }
     const save = () => backup(db, paths);
     return {
       db,

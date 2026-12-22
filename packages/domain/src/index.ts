@@ -5,7 +5,21 @@ export {
   plaidAmountToCents,
   plaidBalanceToCents,
 } from "./money.ts";
-export { pairTransfers, typeTransactions } from "./typing.ts";
+export {
+  activeTransactions,
+  baseTyping,
+  mayBeRefunded,
+  mayPair,
+  mayRefund,
+  pairRows,
+  pairTransfers,
+  refundTypings,
+  typeTransactions,
+} from "./typing.ts";
+export { merchantKey } from "./order.ts";
+export { REFUND_WINDOW_DAYS } from "./refunds.ts";
+export { TRANSFER_WINDOW_DAYS } from "./pairing.ts";
+export { splitsByParent } from "./splits.ts";
 export type { Typing } from "./typing.ts";
 export type { TransferPair } from "./pairing.ts";
 export { reconcileSplits, splitError, spreadAmount } from "./splits.ts";

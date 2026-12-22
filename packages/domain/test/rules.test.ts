@@ -112,6 +112,13 @@ test("pairing prefers two categorised sides, then the closest date, then the ear
   assert.deepEqual(pairTransfers(facts([out, twin, into])), [
     { outId: "earlier", inId: "marked" },
   ]);
+  // Date order, not id order: the earlier outflow takes the only inflow.
+  const early = { ...out, id: "z-early", date: "2026-03-04" };
+  const late = { ...out, id: "a-late", date: "2026-03-06" };
+  const only = { ...marked, id: "only", date: "2026-03-05" };
+  assert.deepEqual(pairTransfers(facts([late, early, only])), [
+    { outId: "z-early", inId: "only" },
+  ]);
 });
 
 test("no pair without a Plaid transfer side, across currencies or within one account", () => {

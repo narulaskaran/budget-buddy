@@ -15,6 +15,13 @@
       "when": 1797903163834,
       "tag": "0001_invariants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797907268456,
+      "tag": "0002_ledger",
+      "breakpoints": true
     }
   ]
 }

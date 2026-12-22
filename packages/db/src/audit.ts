@@ -2,6 +2,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import * as schema from "./schema.ts";
 import { type Db, write } from "./database.ts";
+import { retype } from "./typing.ts";
 
 export type Actor = {
   actor: "user" | "rule" | "agent" | "sync";
@@ -21,8 +22,21 @@ const allowed = new Map(
       Object.values(getTableColumns(t)).map((c) => c.name),
     ]),
 );
+// What typing works out. Not anyone's edit, so never written or logged here.
+const derived = new Set([
+  "transactions.type",
+  "transactions.type_reason",
+  "transactions.refund_of",
+  "transactions.needs_review",
+  "transactions.inherits_category",
+  "transactions.inherited_category_id",
+  "transactions.inherited_excluded",
+  "transactions.pair_candidate",
+  "transfer_pairs.derived",
+]);
 function read(db: Db, { entity, rowId, field }: Omit<Change, "value">) {
   if (
+    derived.has(entity + "." + field) ||
     (entity === "transaction_splits" &&
       ["amount_cents", "transaction_id", "deleted_at"].includes(field)) ||
     (entity === "transactions" && field === "amount_cents") ||
@@ -88,6 +102,7 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
           fields.some(
             (f) =>
               !allowed.get(entity)?.includes(f) ||
+              derived.has(entity + "." + f) ||
               ["id", "sync_seq", "deleted_at"].includes(f),
           )
         )
@@ -161,6 +176,8 @@ function apply(db: Db, who: Actor, changes: Mutation[], skipped?: Skip[]) {
         JSON.stringify(seq),
       );
     }
+    // So that an edit or an undo never leaves stale types, pairs or refunds.
+    retype(db);
     return batch;
   });
 }

@@ -33,8 +33,12 @@ function random(seed: number): Random {
   };
 }
 
-export function forAllSeeds(property: (r: Random) => void, runs = 300): void {
-  for (let seed = 1; seed <= runs; seed += 1) {
+export function forAllSeeds(
+  property: (r: Random) => void,
+  runs = 300,
+  from = 1,
+): void {
+  for (let seed = from; seed < from + runs; seed += 1) {
     try {
       property(random(seed));
     } catch (error) {

@@ -1,11 +1,11 @@
 ---
 id: 5
 title: '`v_ledger_lines` and transaction typing against the same fixtures'
-state: active
+state: merged
 depends: [3, 4]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: gemini-4-neon
+commit: e355dafd2f843cd314984395c02252bb1a7b60ef
 ---
 
 ## Acceptance
