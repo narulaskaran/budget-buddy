@@ -102,13 +102,15 @@ export function netWorthHistory(
     throw new AccountError(400, "Check the highlighted fields.", {
       interval: "Enter day, week or month.",
     });
-  const to = query.to ?? query.today;
-  requireDate(to, "to");
+  const asked = query.to ?? query.today;
+  requireDate(asked, "to");
   if (query.from) requireDate(query.from, "from");
-  if (query.from && query.from > to)
+  if (query.from && query.from > asked)
     throw new AccountError(400, "Check the highlighted fields.", {
       from: "Enter a start date on or before the end date.",
     });
+  // No balance is known after today, and a far date would walk for ages.
+  const to = asked < query.today ? asked : query.today;
   const accounts = liveAccounts(db);
   const snapshots = loadSnapshots(db, to, accounts);
   const first = firstKnownDate(accounts, snapshots);
@@ -253,8 +255,10 @@ function carriedBalances(
     today?: string;
   },
 ) {
-  const to = query.to ?? query.today ?? "";
-  requireDate(to, "to");
+  const { today } = query;
+  const asked = query.to ?? today ?? "";
+  requireDate(asked, "to");
+  const to = today && today < asked ? today : asked;
   // An account stands alone here, so its own currency is the one counted.
   const alone = [{ ...account, currency: CURRENCY }];
   const snapshots = loadSnapshots(db, to, alone);

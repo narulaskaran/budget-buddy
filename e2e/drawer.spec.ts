@@ -343,7 +343,7 @@ test.describe("on a phone", () => {
     )!;
     await page.goto(`${url}/transactions/${asked.id}`);
     await shows(page, request, url, asked.id);
-    await drawer(page).getByRole("button", { name: "Spending" }).tap();
+    await drawer(page).getByRole("button", { name: "Someone else" }).tap();
     await expect
       .poll(async () => (await one(request, url, asked.id)).type)
       .toBe("regular");

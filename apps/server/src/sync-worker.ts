@@ -7,7 +7,8 @@ import { applySync, CursorMoved, type SyncBatch } from "@budget-buddy/db/sync";
 
 const { file, batchFile } = workerData as { file: string; batchFile: string };
 const batch = JSON.parse(readFileSync(batchFile, "utf8")) as SyncBatch;
-const db = open(file);
+// A rule run over a long history can hold the database for several seconds.
+const db = open(file, false, true, 60_000);
 try {
   const result = applySync(db, batch);
   parentPort?.postMessage({ ok: true, result });

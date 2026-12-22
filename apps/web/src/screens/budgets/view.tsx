@@ -171,16 +171,18 @@ export function Budgets(p: BudgetProps) {
               </Panel>
             ) : !p.enabled || !p.summary ? (
               <>
-                <Figure label="Spent this month" cents={p.actual} />
-                <Figure label="Monthly average" cents={p.average} />
+                <Figure
+                  label="Spent this month, bills aside"
+                  cents={p.actual}
+                />
+                <Figure label="Usual month, bills aside" cents={p.average} />
                 <p className={meta}>
                   {p.average === null ? (
                     "There isn’t a full month of history to compare with yet."
                   ) : (
                     <>
                       By this point in the month you’d usually have spent{" "}
-                      <MoneyAmount cents={p.averagePace} />. Bills aren’t
-                      counted here.
+                      <MoneyAmount cents={p.averagePace} />.
                     </>
                   )}
                 </p>

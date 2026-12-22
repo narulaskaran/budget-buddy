@@ -398,7 +398,7 @@ export type Holding = {
   date: string;
   quantity: string | null;
   priceCents: number | null;
-  valueCents: number;
+  valueCents: number | null;
   costBasisCents: number | null;
   gainCents: number | null;
 };

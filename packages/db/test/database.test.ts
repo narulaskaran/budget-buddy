@@ -3,6 +3,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { setup, seed } from "./helpers.ts";
 import { open, write, durable } from "../src/database.ts";
 import { replaceSplits } from "../src/splits.ts";
+import { splitState } from "../src/split-store.ts";
 import { edit, undo } from "../src/audit.ts";
 import { search } from "../src/search.ts";
 import * as schema from "../src/schema.ts";
@@ -389,7 +390,9 @@ test("undo creations and split sets, skip changed and missing rows", () => {
       .pluck()
       .all(),
   ).toEqual([-1234]);
-  expect(undo(db, who, initial).skipped).toHaveLength(1);
+  // Undoing newest first keeps working: only the row's counter moved.
+  expect(undo(db, who, initial).skipped).toEqual([]);
+  expect(splitState(db, a)).toEqual([]);
   const edits = edit(
     db,
     who,
@@ -492,6 +495,75 @@ test("undo creation uses final batch state and protects later changes and tags i
       .pluck()
       .all(),
   ).toEqual(["first", "later"]);
+});
+test("undo keeps a new category, its group or a view that something else uses", () => {
+  const { db } = setup();
+  const transaction = seed(db)();
+  const actor = { actor: "user" } as const;
+  const [group, category, view, rule] = [1, 2, 3, 4].map(() => randomUUIDv7());
+  const live = (table: string, id: string) =>
+    db.prepare(`SELECT deleted_at FROM ${table} WHERE id=?`).pluck().get(id) ===
+    null;
+  const make = () =>
+    edit(db, actor, [
+      { entity: "category_groups", rowId: group!, create: { name: "Pets" } },
+      {
+        entity: "categories",
+        rowId: category!,
+        create: { name: "Vet", group_id: group! },
+      },
+      {
+        entity: "saved_views",
+        rowId: view!,
+        create: { name: "Vet bills", filters: "{}" },
+      },
+      {
+        entity: "transactions",
+        rowId: transaction,
+        field: "category_id",
+        value: category!,
+      },
+      {
+        entity: "transactions",
+        rowId: transaction,
+        field: "category_source",
+        value: "user",
+      },
+    ]);
+  const made = make();
+  const later = edit(db, actor, [
+    {
+      entity: "rules",
+      rowId: rule!,
+      create: {
+        name: "Vet",
+        priority: 1,
+        conditions: "[]",
+        actions: JSON.stringify({ categoryId: category }),
+      },
+    },
+  ]);
+  const { skipped, batch } = undo(db, actor, made);
+  expect(skipped.map((s) => [s.entity, s.reason]).sort()).toEqual([
+    ["categories", "still in use"],
+    ["category_groups", "still in use"],
+  ]);
+  expect(live("categories", category!)).toBe(true);
+  expect(live("category_groups", group!)).toBe(true);
+  expect(live("saved_views", view!)).toBe(false);
+  expect(
+    db
+      .prepare("SELECT category_id FROM transactions WHERE id=?")
+      .pluck()
+      .get(transaction),
+  ).toBeNull();
+  // With nothing else using them, one undo takes back all of it.
+  expect(undo(db, actor, batch).skipped).toEqual([]);
+  expect(undo(db, actor, later).skipped).toEqual([]);
+  expect(undo(db, actor, made).skipped).toEqual([]);
+  expect(live("categories", category!)).toBe(false);
+  expect(live("category_groups", group!)).toBe(false);
+  expect(live("saved_views", view!)).toBe(false);
 });
 test("undo skips a re-added tag and remade pair without losing independent edits", () => {
   const { db } = setup(),

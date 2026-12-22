@@ -387,7 +387,7 @@ test.describe("on a phone", () => {
     const bar = page.locator("[data-review-bar]");
     for (const button of await bar.getByRole("button").all())
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await bar.getByRole("button", { name: "Spending" }).tap();
+    await bar.getByRole("button", { name: /Spending|Someone else/ }).tap();
     await expect(bar).toContainText(`${total - 1} left`);
     await bar.getByRole("button", { name: "Undo" }).tap();
     await expect(bar).toContainText(`${total} left`);

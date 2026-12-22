@@ -90,7 +90,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 | `delta`   | `−$40.00`      | `+$40.00`            | changes and differences                          |
 
 - The minus is U+2212. Screen readers hear "spent", "received" or "minus" as words.
-- **Cents:** always in rows and tables. Headline figures drop `.00` (`$595`) and show other cents smaller (`$290.32`). Never round a number that was asked for exactly. Chart axes may compact (`$1.2k`).
+- **Cents:** always in rows and tables. Headline figures drop `.00` (`$595`) and show other cents smaller (`$290.32`). A budget row's limit and what is left drop `.00` too: limits are nearly always whole dollars. Never round a number that was asked for exactly. Chart axes may compact (`$1.2k`).
 - **Typing money**: `MoneyField` takes a size, never a sign. The screen says whether it goes in or out. Everything stays in whole cents (`parseCents`, `fieldText`); never divide by 100 to make a number.
 - **Dates** are `YYYY-MM-DD` strings through `lib/date`, which refuses impossible ones.
 - **Unknown** is `—` with "unknown" for screen readers, and a word nearby saying what is unknown. Never `$0`.

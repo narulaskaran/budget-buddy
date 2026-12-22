@@ -15,6 +15,7 @@ import { byId, compare } from "../../domain/src/order.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
 import { monthTotals, unansweredTotals } from "./ledger.ts";
+import { endedBills } from "./recurring.ts";
 
 const dayOfMonth = (date: string) => Number(date.slice(8, 10));
 const lineCache = new WeakMap<
@@ -160,6 +161,7 @@ function readSummary(
   const totals = monthTotals(db, month, asOf);
   const excluded = excludedCategoryIds(facts);
   const previousMonth = addMonths(month, -1);
+  const ended = endedBills(db, asOf);
   const expected: number[] = [];
   for (const o of byId(facts.occurrences)) {
     const due = monthOf(o.dueDate);
@@ -173,6 +175,7 @@ function readSummary(
       transactionPresent(db, o.matchedTransactionId)
     )
       continue;
+    if (ended(o.recurringId)) continue;
     expected.push(-o.amountCents);
   }
   const recurringExpected = total(expected);

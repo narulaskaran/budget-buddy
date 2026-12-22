@@ -12,7 +12,7 @@ import { categoryTotals, monthlyCategoryTotals } from "./ledger.ts";
 import { firstDate, summarizeMonth } from "./summary.ts";
 
 const USER: Actor = { actor: "user" };
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
 const CENTS_LIMIT = 1_000_000_000_000;
 
 type Change = {

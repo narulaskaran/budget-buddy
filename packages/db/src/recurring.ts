@@ -1319,6 +1319,31 @@ export function listOccurrences(db: Db, recurringId: string, today: string) {
   );
 }
 
+/** Whether a bill has probably stopped being charged, asked once per bill. */
+export function endedBills(db: Db, today: string) {
+  const known = new Map<string, boolean>();
+  return (id: string): boolean => {
+    let ended = known.get(id);
+    if (ended === undefined) {
+      const bill = billById(db, id);
+      known.set(id, (ended = bill ? endedOf(db, bill, today) : false));
+    }
+    return ended;
+  };
+}
+
+/** Categories left out of spending, themselves or through their group. */
+const leftOutCategories = (db: Db) =>
+  new Set(
+    db
+      .prepare(
+        `SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id
+ WHERE c.excluded=1 OR g.excluded=1`,
+      )
+      .pluck()
+      .all() as string[],
+  );
+
 export function monthRecurring(db: Db, month: string, today: string) {
   const previous = addMonths(month, -1);
   const rows = db
@@ -1336,6 +1361,8 @@ export function monthRecurring(db: Db, month: string, today: string) {
     paidCents: number | null;
     paidDate: string | null;
   };
+  const ended = endedBills(db, today);
+  const leftOut = leftOutCategories(db);
   let stillToComeCents = 0;
   const upcoming: Item[] = [];
   const paid: Item[] = [];
@@ -1352,7 +1379,7 @@ export function monthRecurring(db: Db, month: string, today: string) {
       paidDate: tx?.date ?? null,
     };
     const { status } = item;
-    if (status !== "matched" && endedOf(db, bill, today)) continue;
+    if (status !== "matched" && ended(bill.id)) continue;
     const dueMonth = monthOf(row.due_date);
     let open = false;
     if (status === "matched" && dueMonth === month) paid.push(item);
@@ -1361,13 +1388,18 @@ export function monthRecurring(db: Db, month: string, today: string) {
       open = true;
     } else if (
       status === "overdue" &&
-      (dueMonth === month || (dueMonth === previous && row.amount_cents < 0))
+      (dueMonth === month ||
+        (dueMonth === previous &&
+          month <= monthOf(today) &&
+          row.amount_cents < 0))
     ) {
       overdue.push(item);
       open = true;
     }
-    // Bills only, less any share expected back. Income is not a bill.
-    if (open && !item.income) stillToComeCents += row.amount_cents;
+    // Bills only, less any share expected back. Income is not a bill, and what
+    // is left out of spending takes nothing from it: `readSummary` agrees.
+    if (open && !item.income && !leftOut.has(row.category_id ?? ""))
+      stillToComeCents += row.amount_cents;
   }
   return {
     month,

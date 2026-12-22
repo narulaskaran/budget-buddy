@@ -1,4 +1,5 @@
 // Overview on the server: one request draws the whole page.
+import { transferWords } from "@/lib/question";
 import type { paths } from "@budget-buddy/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -121,7 +122,7 @@ export default function OverviewScreen() {
         choice === "confirm"
           ? `Filed under ${suggested!.name}`
           : choice === "spending"
-            ? "Counted as spending"
+            ? transferWords(txn.amountCents).done
             : "Kept as your own transfer",
       detail: `${txn.merchant}, ${formatMoney(Math.abs(txn.amountCents))}`,
       apply() {

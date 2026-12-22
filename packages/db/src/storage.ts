@@ -212,9 +212,11 @@ function acquireLock(paths: Paths) {
   }
 }
 function copySnapshot(source: string, target: string) {
-  copyFileSync(source, target);
-  if (existsSync(source + "-wal"))
-    copyFileSync(source + "-wal", target + "-wal");
+  for (const end of ["", "-wal"]) {
+    if (end && !existsSync(source + end)) continue;
+    copyFileSync(source + end, target + end);
+    chmodSync(target + end, 0o600);
+  }
 }
 function checkpoint(file: string) {
   using(file, (db) => {

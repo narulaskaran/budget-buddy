@@ -26,6 +26,7 @@ import { EmptyState } from "@/components/ui/states";
 import { TransactionsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import { isBusy } from "@/shell/shortcuts";
+import { transferWords } from "@/lib/question";
 import { usePhone } from "@/lib/use-media";
 import type { Txn, Category } from "@/types";
 import { SuggestionWords } from "./suggestion";
@@ -337,7 +338,7 @@ export function Transactions(p: TransactionsProps) {
               </div>
               <p className="-mt-1 truncate text-small text-ink-3">
                 {current.question
-                  ? "Your own account, or spending?"
+                  ? transferWords(current.amountCents).ask
                   : `${current.category?.name ?? "Uncategorized"} · ${current.account}`}
               </p>
               {current.suggestion && (
@@ -366,7 +367,9 @@ export function Transactions(p: TransactionsProps) {
                       onClick={() => run(k)}
                     >
                       {!current.suggestion
-                        ? keys[k]
+                        ? k === "s"
+                          ? transferWords(current.amountCents).other
+                          : keys[k]
                         : k === "a"
                           ? "Accept"
                           : k === "enter"

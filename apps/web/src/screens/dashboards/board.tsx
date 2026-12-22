@@ -13,6 +13,7 @@ import { useHold } from "@/lib/use-hold";
 import { cn } from "@/lib/utils";
 import { keyOf } from "./data.ts";
 import {
+  fullRows,
   moved,
   sizeAt,
   sizeBeside,
@@ -22,10 +23,10 @@ import {
 } from "./words.ts";
 
 const SPANS: Record<Size, string> = {
-  small: "md:col-span-3 lg:col-span-2",
-  medium: "md:col-span-3",
-  large: "md:col-span-6 lg:col-span-4",
-  full: "md:col-span-6",
+  small: "xl:col-span-2",
+  medium: "xl:col-span-3",
+  large: "xl:col-span-4",
+  full: "xl:col-span-6",
 };
 /** How near an edge of the window a drag scrolls it. */
 const EDGE = 90;
@@ -67,6 +68,7 @@ export function Board({
   if (asked && asked.from !== from) ask(undefined);
   const current = asked?.from === from ? asked.widgets : given;
   const widgets = drag?.widgets ?? sizing?.widgets ?? current;
+  const wide = fullRows(widgets);
   const layout = written(widgets);
 
   const board = useRef<HTMLUListElement>(null);
@@ -310,6 +312,7 @@ export function Board({
             data-size={widget.size}
             className={cn(
               "relative min-w-0",
+              wide.has(widget.id) ? "md:col-span-6" : "md:col-span-3",
               SPANS[widget.size],
               drag?.id === widget.id && "z-20 self-start opacity-90",
             )}

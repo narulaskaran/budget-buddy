@@ -22,6 +22,7 @@ import {
   dismissRecurring,
   getRecurring,
   listRecurrings,
+  monthRecurring,
   stopRecurring,
   updateRecurring,
   yearlyTotals,
@@ -342,6 +343,53 @@ test("an ended bill has no next date", () => {
   const [bill] = bills(db, "2026-10-10");
   assert.equal(bill?.ended, true);
   assert.equal(bill?.nextDate, null);
+});
+
+test("the month and the Recurring screen expect the same bills", () => {
+  const { db, add } = store();
+  monthly("City Magazine", -12_00, 10, 4).forEach(add);
+  monthly("Home Rent", -2_000_00, 1, 6).forEach(add);
+  monthly("Work Phone", -40_00, 25, 6).forEach(add);
+  detectAll(db, "2026-04-20");
+  for (const b of bills(db, "2026-04-20"))
+    confirmRecurring(db, b.id, "2026-04-20");
+  const phone = bills(db, "2026-04-20").find((b) => b.name === "Work Phone")!;
+  const group = db
+    .prepare(
+      "INSERT INTO category_groups(name,excluded) VALUES('Work',1) RETURNING id",
+    )
+    .pluck()
+    .get();
+  const category = db
+    .prepare(
+      "INSERT INTO categories(name,group_id) VALUES('Expensed',?) RETURNING id",
+    )
+    .pluck()
+    .get(group) as string;
+  updateRecurring(db, phone.id, { categoryId: category }, "2026-04-20");
+  const seen = new Set<number>();
+  for (const today of [
+    "2026-04-20",
+    "2026-05-20",
+    "2026-06-05",
+    "2026-07-02",
+  ]) {
+    detectAll(db, today);
+    retype(db);
+    for (const ahead of [-1, 0, 1]) {
+      const month = addMonths(today.slice(0, 7), ahead);
+      const { stillToComeCents } = monthRecurring(db, month, today);
+      const { recurringExpectedCents } = summarizeMonth(db, {
+        asOf: today,
+        month,
+      });
+      assert.equal(recurringExpectedCents, 0 - stillToComeCents, today + month);
+      seen.add(recurringExpectedCents);
+    }
+  }
+  // The magazine is expected in May, and by June it has probably ended.
+  assert.ok(seen.has(12_00) || seen.has(2_012_00));
+  assert.ok(seen.has(2_000_00));
 });
 
 test("a monthly series with an eightfold spread is not suggested", () => {

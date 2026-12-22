@@ -1,5 +1,6 @@
 // The finished sample: Overview composed from typed sample data, to prove the
 // system works. Reached from the gallery only, and says it is not real.
+import { transferWords } from "@/lib/question";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -58,7 +59,7 @@ export default function SampleOverview() {
       choice === "confirm"
         ? `Filed under ${item.suggested!.name}`
         : choice === "spending"
-          ? "Counted as spending"
+          ? transferWords(item.txn.amountCents).done
           : "Marked as a transfer",
       () =>
         setAnswers((all) =>

@@ -411,6 +411,8 @@ export function RuleEditor({
     all.length > 1 ? `${label} ${i + 1}` : label;
   return (
     <form
+      // Moves notices out of the way of what is asked at the bottom.
+      data-detail="rule"
       className="grid min-w-0 gap-6"
       onSubmit={(event) => {
         event.preventDefault();

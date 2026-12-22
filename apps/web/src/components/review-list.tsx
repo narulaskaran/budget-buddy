@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { relativeDay } from "@/lib/date";
+import { transferWords } from "@/lib/question";
 import { cn } from "@/lib/utils";
 import type { Category, Txn } from "@/types";
 import { CategoryMark } from "./category.tsx";
@@ -15,10 +16,13 @@ export type Answer = "confirm" | "own-account" | "spending";
 
 function Hints({
   question,
+  other = "spending",
   accept = true,
   className,
 }: {
   question: boolean;
+  /** What S answers. */
+  other?: string;
   accept?: boolean;
   className?: string;
 }) {
@@ -31,7 +35,7 @@ function Hints({
         ...(question
           ? [
               { keys: ["O"], action: "own account" },
-              { keys: ["S"], action: "spending" },
+              { keys: ["S"], action: other },
             ]
           : []),
       ]}
@@ -213,7 +217,7 @@ export function ReviewList({
                             ? agent
                               ? `${agent} suggests ${suggested.name}`
                               : `${suggested.name}?`
-                            : "Transfer or spending?")}
+                            : transferWords(txn.amountCents).short)}
                       </p>
                     </div>
                     <div
@@ -254,7 +258,7 @@ export function ReviewList({
                             size="sm"
                             onClick={() => answer(item, "spending")}
                           >
-                            Spending
+                            {transferWords(txn.amountCents).other}
                           </Button>
                         </>
                       )}
@@ -268,6 +272,13 @@ export function ReviewList({
       </Panel>
       <Hints
         question={items.some((item) => !item.suggested && !item.why)}
+        other={
+          items.some(
+            (item) => !item.suggested && !item.why && item.txn.amountCents > 0,
+          )
+            ? "the other"
+            : undefined
+        }
         accept={items.some((item) => item.suggested && !item.why)}
       />
     </div>

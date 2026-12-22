@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { SavedView } from "../views/words.ts";
 import {
+  fullRows,
   moved,
   questionOf,
   readDates,
@@ -94,4 +95,17 @@ test("a view is pinned at a size that suits it", () => {
   expect(
     sizeFor({ show: "donut", query: { ...view.query, groupBy: ["category"] } }),
   ).toBe("medium");
+});
+
+test("two columns leave no hole", () => {
+  const sizes = (...all: ("small" | "medium" | "large" | "full")[]) =>
+    [
+      ...fullRows(all.map((size, i) => ({ id: String(i), viewId: "v", size }))),
+    ].join("");
+  expect(sizes("small", "small", "small", "large", "small", "medium")).toBe(
+    "23",
+  );
+  expect(sizes("small", "small", "medium")).toBe("2");
+  expect(sizes("full", "medium", "medium")).toBe("0");
+  expect(sizes()).toBe("");
 });

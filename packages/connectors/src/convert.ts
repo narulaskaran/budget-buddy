@@ -129,6 +129,10 @@ export function toAccount(
   };
 }
 
+/** The first that says something. Banks send blank names too. */
+const named = (...names: (string | null | undefined)[]) =>
+  names.find((name) => name?.trim()) ?? "Unknown";
+
 export function toTransaction(source: ProviderTransaction): BankTransaction {
   const category = source.personal_finance_category;
   return {
@@ -136,8 +140,8 @@ export function toTransaction(source: ProviderTransaction): BankTransaction {
     providerAccountId: source.account_id,
     date: calendarDate(source.date),
     amountCents: plaidAmountToCents(source.amount),
-    merchant: source.merchant_name ?? source.name,
-    description: source.original_description ?? source.name,
+    merchant: named(source.merchant_name, source.name),
+    description: named(source.original_description, source.name),
     pending: source.pending,
     pendingProviderId: source.pending_transaction_id,
     plaidPrimary: category?.primary ?? null,

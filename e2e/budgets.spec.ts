@@ -285,7 +285,7 @@ test("by keyboard: reorder, then switch budgeting off and on", async ({
   const toggle = page.getByRole("switch", { name: /Use budgets/ });
   await toggle.press("Space");
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByText("Monthly average")).toBeVisible();
+  await expect(page.getByText("Usual month, bills aside")).toBeVisible();
   const off = await figures(request, url);
   expect(off.summary.mode).toBe("no-budget");
   await expect

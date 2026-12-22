@@ -129,7 +129,7 @@ export function WidgetCard(p: CardProps) {
             to="/views/$viewId"
             params={{ viewId: view.id }}
             title={describe(view)}
-            className="block truncate hover:underline"
+            className="line-clamp-2 break-words hover:underline"
           >
             {view.name}
           </Link>

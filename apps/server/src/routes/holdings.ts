@@ -21,7 +21,7 @@ const HoldingSchema = z
     date: z.string(),
     quantity: z.string().nullable(),
     priceCents: Money,
-    valueCents: z.number().int(),
+    valueCents: Money,
     costBasisCents: Money,
     gainCents: Money,
   })

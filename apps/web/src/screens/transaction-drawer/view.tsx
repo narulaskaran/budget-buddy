@@ -1,6 +1,7 @@
 // One transaction, beside the list it came from. Every change is saved as it is
 // made and can be undone; only a split and a spread wait for a Save, because
 // they have to be seen whole first.
+import { transferWords } from "@/lib/question";
 import {
   useEffect,
   useRef,
@@ -355,14 +356,16 @@ function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
   return (
     <div className="grid gap-2 rounded-panel bg-accent-wash p-3">
       <p className="font-medium">
-        Is this spending, or money moving between your own accounts?
+        {d.txn.amountCents > 0
+          ? "Is this from your own account, or someone paying you?"
+          : "Is this spending, or money moving between your own accounts?"}
       </p>
       <div className="grid grid-cols-2 gap-2">
         <Button onClick={() => act({ do: "answer", spending: false })}>
           Own account
         </Button>
         <Button onClick={() => act({ do: "answer", spending: true })}>
-          Spending
+          {transferWords(d.txn.amountCents).other}
         </Button>
       </div>
     </div>

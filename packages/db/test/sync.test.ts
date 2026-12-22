@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUIDv7 } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { listReview, reviewCount } from "../src/review.ts";
 import { search } from "../src/search.ts";
 import { patchTransaction } from "../src/transactions.ts";
 import { retype } from "../src/typing.ts";
@@ -555,6 +556,8 @@ test("a changed split amount adds one flagged difference", () => {
   db.prepare(
     "INSERT INTO transaction_splits(transaction_id,amount_cents) VALUES(?, -6000), (?, -4000)",
   ).run(txId, txId);
+  patchTransaction(db, txId, { reviewed: true });
+  expect(reviewCount(db)).toBe(0);
   applySync(
     db,
     batch(
@@ -581,6 +584,12 @@ test("a changed split amount adds one flagged difference", () => {
   expect(parts.some((p) => p.flagged === 1 && p.category_id === null)).toBe(
     true,
   );
+  // It was reviewed as it stood before; the difference asks again.
+  const [waiting] = listReview(db, { limit: 5 }).items;
+  expect(waiting?.id).toBe(txId);
+  expect(waiting?.why).toEqual(["A split no longer matches the bank amount."]);
+  patchTransaction(db, txId, { reviewed: true });
+  expect(reviewCount(db)).toBe(0);
 });
 
 test("a missing balance stays unknown and a real snapshot beats an estimate", () => {
@@ -731,6 +740,33 @@ test("a later estimate does not replace a real snapshot", () => {
       )
       .get(TODAY),
   ).toEqual({ estimated: 0, balance_cents: 5000 });
+  // A late charge explains today, not a balance the bank already gave: days
+  // before that balance are walked back from it.
+  applySync(
+    db,
+    batch(
+      id,
+      [
+        page({
+          added: [tx("late", { amountCents: -700, date: "2026-12-21" })],
+          nextCursor: "c3",
+        }),
+      ],
+      {
+        startCursor: "c2",
+        today: "2026-12-23",
+        accounts: [{ ...checking, balanceCents: 4900, asOf: "2026-12-23" }],
+      },
+    ),
+  );
+  const on = (day: string) =>
+    db
+      .prepare("SELECT balance_cents FROM balance_snapshots WHERE date=?")
+      .pluck()
+      .get(day);
+  expect([on("2026-12-22"), on("2026-12-21"), on("2026-12-20")]).toEqual([
+    5000, 5000, 5700,
+  ]);
 });
 
 test("a holdings fetch replaces the day's picture", () => {
