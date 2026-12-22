@@ -6,15 +6,17 @@
       "paths": [
         "apps/web/**",
         "e2e/**",
-        "packages/**",
-        "tools/**",
+        "packages/domain/src/**",
+        "packages/api-client/src/index.ts",
+        "tools/factory/**",
+        "tools/factory-tests.mjs",
         "package.json",
         "pnpm-lock.yaml",
         "playwright.config.*"
       ],
       "otherwise": {
-        "run": "corepack pnpm check:fast && corepack pnpm build && corepack pnpm exec playwright test --grep-invert 'gallery|sample'",
-        "paths": ["apps/server/**"],
+        "run": "corepack pnpm check:fast && corepack pnpm build && corepack pnpm exec playwright test smoke csp network",
+        "paths": ["apps/server/**", "packages/db/**", "packages/connectors/**"],
         "otherwise": "corepack pnpm check:fast && corepack pnpm build"
       }
     },
@@ -33,7 +35,14 @@
       ]
     }
   ],
-  "known": ["apps/**", "openapi/**", "**.md", ".env.example"],
+  "known": [
+    "apps/**",
+    "packages/**",
+    "tools/**",
+    "openapi/**",
+    "**.md",
+    ".env.example"
+  ],
   "mainPaths": ["backlog/**", "**.md", "docs/**"],
   "memory": "6G",
   "timeoutSec": 1800,

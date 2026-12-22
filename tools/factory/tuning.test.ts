@@ -174,7 +174,7 @@ describe("gates by changed files", { concurrency: true }, () => {
             ? "release"
             : command.includes("check:full")
               ? "full"
-              : command.includes("grep-invert")
+              : command.includes("playwright test smoke")
                 ? "server"
                 : command.includes("check:fast")
                   ? "fast"
@@ -186,7 +186,9 @@ describe("gates by changed files", { concurrency: true }, () => {
     assert.equal(run("packages/domain/src/a.ts"), "install full");
     assert.equal(run("apps/server/src/routes.ts"), "install server");
     assert.equal(run("apps/server/src/app.ts"), "install server release");
-    assert.equal(run("packages/db/a.sql"), "install full release");
+    assert.equal(run("packages/db/a.sql"), "install server release");
+    assert.equal(run("packages/connectors/src/a.ts"), "install server");
+    assert.equal(run("tools/factory/cli.ts"), "install full");
     assert.equal(run("new-thing/a"), "install full release");
   });
 });
