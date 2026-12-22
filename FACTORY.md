@@ -96,13 +96,17 @@ Numbers in brackets are dependencies; an item is ready only when they are merged
 3. Worked examples from SPEC section 5 as executable fixtures, then the pure money logic that passes them
 4. Schema, migrations, search, audit log, encryption key, backup and restore
 5. `v_ledger_lines` and transaction typing against the same fixtures
-6. Connector interface, mock data, API skeleton, access rules
+6. API skeleton, access rules, OpenAPI contract and typed client
 7. Design system, app shell with all routes, component gallery, visual checks
+
+Split from item 6, and part of this milestone:
+
+35. Connector interface and mock bank data [1, 3]
 
 Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist yet. Items run in parallel only where their dependencies and files allow it.
 
 **M1. Transactions**
-8. Ingestion: pending to posted, transfer pairing, serialised idempotent sync
+8. Ingestion: pending to posted, transfer pairing, serialised idempotent sync [5, 6, 35]
 9. Plaid connector, slot protection, token storage [8]
 10. Connections screen, first run, demo mode [9]
 11. Transactions API [8]
