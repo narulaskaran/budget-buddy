@@ -10,7 +10,6 @@ import {
   CashFlowArt,
   DashboardsArt,
   OverviewArt,
-  RecurringArt,
   RulesArt,
   SlotsArt,
 } from "@/shell/art";
@@ -78,19 +77,6 @@ export const BudgetsScreen = () => (
     Set a monthly amount for groceries, dining or anything else, and see at a
     glance whether today is early or late to have spent it. Budgets count real
     transactions, so start with a bank.
-  </Empty>
-);
-
-export const RecurringScreen = () => (
-  <Empty
-    page="Recurring"
-    aside="Bills, before they surprise you."
-    art={<RecurringArt />}
-    title="Rent, subscriptions and the rest"
-    actions={connect}
-  >
-    Repeating payments are spotted in your history, with what’s still due this
-    month and any price that has gone up.
   </Empty>
 );
 

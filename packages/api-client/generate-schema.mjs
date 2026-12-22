@@ -93,7 +93,18 @@ function ts(schema) {
   if (schema.$ref) return wrap(schema.$ref.split("/").pop());
   if (schema.enum)
     return wrap(schema.enum.map((value) => JSON.stringify(value)).join(" | "));
-  if (schema.type === "array") return wrap(ts(schema.items) + "[]");
+  // An extended component is `allOf`; a choice of bodies is `anyOf`.
+  const parts = schema.allOf ?? schema.anyOf ?? schema.oneOf;
+  if (parts) {
+    const joined = parts
+      .map((part) => ts(part))
+      .join(schema.allOf ? " & " : " | ");
+    return schema.nullable ? `(${joined}) | null` : joined;
+  }
+  if (schema.type === "array") {
+    const item = ts(schema.items);
+    return wrap((/ [&|] /.test(item) ? `(${item})` : item) + "[]");
+  }
   if (
     schema.type === "object" ||
     schema.properties ||

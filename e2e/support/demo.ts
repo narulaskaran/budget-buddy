@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 import { createApp, serve } from "../../apps/server/src/app.ts";
 import { buildDemo, demoPaths, openDemo } from "../../apps/server/src/demo.ts";
 import { open } from "../../packages/db/src/database.ts";
+import { detectAll } from "../../packages/db/src/recurring.ts";
 import { start } from "../../packages/db/src/storage.ts";
 
 export interface DemoOptions {
@@ -24,6 +25,8 @@ export interface DemoOptions {
   date?: string;
   /** `empty` is a new install: starter categories and nothing else. */
   state?: "normal" | "empty";
+  /** Find the bills: the demo does not confirm any by itself yet. */
+  bills?: boolean;
 }
 
 export interface DemoServer {
@@ -81,6 +84,7 @@ async function build(date: string) {
 export async function demoServer({
   date = DEMO_DATE,
   state = "normal",
+  bills = false,
 }: DemoOptions = {}): Promise<DemoServer> {
   const dir = mkdtempSync(join(tmpdir(), "buddy-demo-"));
   const today = () => date;
@@ -94,6 +98,7 @@ export async function demoServer({
     opened = await openDemo(dir, today, () => {});
   }
   const { store, sync } = opened;
+  if (bills) detectAll(store.db, date);
   const app = createApp({
     db: store.db,
     today,
