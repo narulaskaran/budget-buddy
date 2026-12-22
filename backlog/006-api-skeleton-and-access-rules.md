@@ -1,7 +1,7 @@
 ---
 id: 6
 title: 'API skeleton, access rules, OpenAPI contract and typed client'
-state: ready
+state: active
 depends: [1, 4]
 builder:
 verifier:
