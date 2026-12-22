@@ -18,7 +18,7 @@ One orchestrator hands work items to builder agents, has a different model verif
 3. A verifier from a **different provider** reviews that commit against the item and the spec.
 4. The orchestrator merges on a pass, or sends the findings to a builder on a fail.
 
-A finished agent wakes the orchestrator, so nothing polls. At most three builders run at once, on items that touch different areas. If a provider is unavailable, the others carry on and still verify each other. The owner hears about parked items, a stopped factory and finished milestones.
+A finished agent wakes the orchestrator, so nothing polls. At most five builders run at once, on items that touch different areas, and fewer when the machine is short of memory. Builders whose work meets in one place, such as a migration, are not started together. If a provider is unavailable, the others carry on and still verify each other. The owner hears about parked items, a stopped factory and finished milestones.
 
 ## 2. Local git
 
