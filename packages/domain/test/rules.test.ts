@@ -9,6 +9,7 @@ import {
   matchPending,
   monthOf,
   monthSummary,
+  paced,
   pairTransfers,
   splitError,
   spreadAmount,
@@ -170,4 +171,10 @@ test('duplicate ids and duplicate budgets are refused rather than resolved by or
   assert.throws(() => monthSummary(facts([tx('x', '2026-03-01', -1), tx('x', '2026-03-01', -2)]), { asOf: '2026-03-01' }));
   const baseline = { categoryId: 'food', fromMonth: '2026-01', amountCents: 1 };
   assert.throws(() => monthSummary(facts([], { baselines: [baseline, baseline] }), { asOf: '2026-03-01' }));
+});
+
+test('the pace ceiling rounds down, even past a half', () => {
+  assert.equal(paced(90000, 10, 31), 29032);
+  assert.equal(paced(100, 2, 3), 66);
+  assert.equal(paced(-100, 2, 3), 0);
 });
