@@ -3,5 +3,5 @@ export default defineConfig({
   testDir: "e2e",
   forbidOnly: true,
   reporter: [["list"], ["./e2e/require-run.ts"]],
-  use: { screenshot: "on" },
+  use: { screenshot: "only-on-failure" },
 });

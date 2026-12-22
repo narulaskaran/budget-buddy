@@ -44,7 +44,7 @@ export default function CommandPalette({
               `${command.label} ${command.keywords ?? ""}`
             }
           >
-            <div className="flex items-center gap-3 border-b border-line px-4">
+            <div className="flex items-center gap-3 border-b border-line px-4 has-focus-visible:border-focus has-focus-visible:shadow-[inset_0_-1px_0_var(--focus)]">
               <SearchIcon className="shrink-0 text-ink-3" />
               <Autocomplete.Input
                 aria-label="Search commands"

@@ -85,13 +85,13 @@ export function FreeToSpendSkeleton() {
       <div className="flex h-[1.40625rem] items-center">
         <Skeleton className="h-3.5 w-44" />
       </div>
-      <div className="flex h-[calc(var(--text-hero)*0.98)] items-center">
+      <div className="mt-2 flex h-[calc(var(--text-hero)*0.98)] items-center">
         <Skeleton className="h-3/4 w-56 rounded-control" />
       </div>
       <div className="mt-1 flex h-[1.40625rem] items-center">
         <Skeleton className="h-3.5 w-64" />
       </div>
-      <div className="mt-4 h-[3.6875rem] border-t border-line pt-3">
+      <div className="mt-4 h-[3.25rem] border-t border-line pt-3">
         <Skeleton className="h-8 w-64" />
       </div>
     </div>

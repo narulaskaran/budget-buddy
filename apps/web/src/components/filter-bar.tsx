@@ -73,8 +73,6 @@ export function FilterBar({
             <span className="shrink-0 pl-3 text-ink-3">{label}</span>
             <button
               type="button"
-              aria-pressed={filter.negated}
-              aria-label={`Exclude ${filter.value}`}
               title="Switch between is and is not"
               onClick={() =>
                 onChange(
@@ -93,6 +91,9 @@ export function FilterBar({
               )}
             >
               {filter.negated ? "is not" : "is"}
+              <span className="sr-only">
+                , switch to {filter.negated ? "is" : "is not"}
+              </span>
             </button>
             <span className="min-w-0 truncate font-medium">{filter.value}</span>
             <button

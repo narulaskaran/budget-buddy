@@ -66,11 +66,11 @@ export function Chart({
         const element = host.current;
         if (disposed || !element) return;
         const chart = init(element, null, { renderer: "svg" });
-        redraw.current = () =>
-          chart.setOption(
-            build.current(readChartTheme(), element.clientWidth),
-            true,
-          );
+        redraw.current = () => {
+          const next = build.current(readChartTheme(), element.clientWidth);
+          element.dataset.animation = String(next.animation ?? true);
+          chart.setOption(next, true);
+        };
         redraw.current();
         let width = element.clientWidth;
         const observer = new ResizeObserver(() => {

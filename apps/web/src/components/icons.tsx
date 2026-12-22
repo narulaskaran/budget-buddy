@@ -16,7 +16,7 @@ const icon = (paths: string, dots: [number, number][] = []) =>
         strokeLinejoin="round"
         aria-hidden="true"
         focusable="false"
-        className={className}
+        className={className ? `shrink-0 ${className}` : "shrink-0"}
         {...props}
       >
         <path d={paths} />

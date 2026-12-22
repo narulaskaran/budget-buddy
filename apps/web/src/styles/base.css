@@ -62,6 +62,16 @@
 }
 
 @layer base {
+  /* No lonely last words in headings and descriptions. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+
   html {
     background: var(--bg);
     color: var(--ink);
@@ -73,6 +83,8 @@
     min-height: 100dvh;
     -webkit-font-smoothing: antialiased;
     font-optical-sizing: auto;
+    /* Lining tabular figures everywhere, so money never jitters. */
+    font-variant-numeric: lining-nums tabular-nums;
     -webkit-tap-highlight-color: transparent;
   }
   h1,

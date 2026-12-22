@@ -18,7 +18,7 @@ function Art({ children }: { children: ReactNode }) {
   );
 }
 
-const ghost = "var(--sunken)";
+const ghost = "var(--skeleton)";
 const line = "var(--line-strong)";
 const spark = "var(--accent)";
 const coin = (x: number, y: number, r = 9) => (

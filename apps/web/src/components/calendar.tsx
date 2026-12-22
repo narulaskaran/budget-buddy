@@ -1,6 +1,6 @@
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
-import { parseDate } from "@/lib/date";
+import { monthAndYear, parseDate } from "@/lib/date";
 import type { DateRange } from "@/lib/range";
 
 // The picker works in local time; go through year, month and day so that no
@@ -38,6 +38,12 @@ export default function Calendar({
         else onChange({ from: picked, to: picked });
       }}
       showOutsideDays
+      fixedWeeks
+      // The name starts with the number on the button, as people would say it.
+      labels={{
+        labelDayButton: (date, modifiers) =>
+          `${date.getDate()} ${monthAndYear(toDate(date))}${modifiers.today ? ", today" : ""}${modifiers.selected ? ", selected" : ""}`,
+      }}
     />
   );
 }

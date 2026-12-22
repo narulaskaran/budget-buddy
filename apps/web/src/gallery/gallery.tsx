@@ -1,6 +1,6 @@
 // Every component in every state. Not in the main navigation; reviewers and
 // builders come here first.
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { InOutChart } from "@/charts/bar-chart";
 import { DonutChart } from "@/charts/donut-chart";
@@ -206,6 +206,7 @@ function Case({
 }
 
 export default function Gallery() {
+  const router = useRouter();
   const choice = useThemeChoice();
   const [filters, setFilters] = useState<Filter[]>([
     { field: "category", value: "Dining out", negated: false },
@@ -777,9 +778,9 @@ export default function Gallery() {
               <Link to="/gallery/error" className={buttonClass()}>
                 Show the error page
               </Link>
-              <a href="/no-such-page" className={buttonClass()}>
+              <Button onClick={() => router.history.push("/no-such-page")}>
                 Show the not-found page
-              </a>
+              </Button>
             </p>
           </Case>
         </Group>

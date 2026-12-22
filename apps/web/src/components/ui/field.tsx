@@ -5,6 +5,7 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { ComponentProps, ReactNode } from "react";
 import { useState } from "react";
 import { CheckIcon, ChevronDownIcon } from "@/components/icons";
+import { parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { itemClass, popupClass } from "./menu.tsx";
 
@@ -61,16 +62,6 @@ export function TextField({
       )}
     </Field.Root>
   );
-}
-
-/** "1,234.5" to 123450 cents, without floating point. Null when not money. */
-export function parseCents(text: string): number | null {
-  const match = /^(\d{1,3}(?:,\d{3})*|\d+)?(?:\.(\d{0,2}))?$/.exec(text.trim());
-  if (!match || (match[1] === undefined && !match[2])) return null;
-  const cents =
-    Number((match[1] ?? "0").replaceAll(",", "")) * 100 +
-    Number((match[2] ?? "").padEnd(2, "0"));
-  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 export function MoneyField({

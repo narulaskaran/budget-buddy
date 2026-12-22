@@ -81,10 +81,10 @@
   background: linear-gradient(
       100deg,
       transparent 30%,
-      color-mix(in srgb, var(--surface) 70%, transparent) 50%,
+      color-mix(in srgb, var(--ink) 5%, transparent) 50%,
       transparent 70%
     )
-    var(--sunken);
+    var(--skeleton);
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
 }
@@ -153,7 +153,7 @@
 }
 
 /* react-day-picker, dressed in our tokens. */
-.calendar {
+.calendar.rdp-root {
   --rdp-accent-color: var(--accent);
   --rdp-accent-background-color: var(--accent-wash);
   --rdp-day-height: 2.5rem;
@@ -169,28 +169,37 @@
   --rdp-range_start-date-background-color: var(--accent);
   --rdp-range_end-date-background-color: var(--accent);
   --rdp-weekday-opacity: 1;
+  --rdp-weekday-text-transform: none;
   --rdp-outside-opacity: 1;
   --rdp-disabled-opacity: 0.5;
   margin: 0;
   font-variant-numeric: lining-nums tabular-nums;
 }
-.calendar .rdp-month_caption {
+.calendar.rdp-root .rdp-month_caption {
   font-family: var(--font-serif);
   font-size: var(--text-heading);
   font-weight: 560;
 }
-.calendar .rdp-weekday {
+.calendar.rdp-root .rdp-weekday {
   color: var(--ink-3);
   font-size: var(--text-micro);
   font-weight: 500;
 }
-.calendar .rdp-outside {
+.calendar.rdp-root .rdp-chevron {
+  fill: var(--ink-2);
+}
+.calendar.rdp-root .rdp-outside {
   color: var(--ink-3);
 }
-.calendar .rdp-selected {
+.calendar.rdp-root .rdp-selected {
   font-size: inherit;
+  font-weight: 400;
 }
-.calendar .rdp-today:not(.rdp-selected) .rdp-day_button {
+.calendar.rdp-root .rdp-range_start,
+.calendar.rdp-root .rdp-range_end {
+  font-weight: 600;
+}
+.calendar.rdp-root .rdp-today:not(.rdp-selected) .rdp-day_button {
   border: 1.5px solid var(--accent-ink);
   font-weight: 700;
 }

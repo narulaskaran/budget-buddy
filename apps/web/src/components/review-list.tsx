@@ -193,20 +193,32 @@ export function ReviewList({
   );
 }
 
+/**
+ * Questions change the number, so they lead the queue: the first placeholder is
+ * the taller, two-button row.
+ */
 export function ReviewListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <Panel className="overflow-hidden py-1">
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className="flex h-[4.3125rem] items-center gap-3 border-b border-line px-4 md:px-5"
+          className={cn(
+            "flex flex-col justify-center gap-4 border-b border-line px-4 last:border-0 md:px-5",
+            i === 0
+              ? "h-[7.375rem] md:h-[6.625rem]"
+              : "h-[4.3125rem] md:h-[4.125rem]",
+          )}
         >
-          <Skeleton className="size-10 rounded-full" />
-          <span className="flex-1">
-            <Skeleton className="mb-2 h-3.5 w-2/5" />
-            <Skeleton className="h-3 w-3/5" />
-          </span>
-          <Skeleton className="h-3.5 w-14" />
+          <div className="flex items-center gap-3">
+            <Skeleton className="size-10 rounded-full" />
+            <span className="flex-1">
+              <Skeleton className="mb-2 h-3.5 w-2/5" />
+              <Skeleton className="h-3 w-3/5" />
+            </span>
+            <Skeleton className="h-3.5 w-14" />
+          </div>
+          {i === 0 && <Skeleton className="ml-auto h-8 w-52 rounded-control" />}
         </div>
       ))}
     </Panel>

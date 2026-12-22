@@ -58,7 +58,7 @@ function SideLink({ screen }: { screen: Screen }) {
       <Link
         to={screen.to}
         activeOptions={{ exact: screen.to === "/" }}
-        className="group flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-control px-1 text-micro font-medium text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken hover:text-ink data-[status=active]:bg-accent-wash data-[status=active]:font-semibold data-[status=active]:text-ink lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body"
+        className="group flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 text-micro font-medium text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken hover:text-ink data-[status=active]:bg-accent-wash data-[status=active]:font-semibold data-[status=active]:text-ink lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body"
       >
         <Icon className="shrink-0 group-data-[status=active]:text-accent-ink" />
         <span className="max-w-full truncate">{screen.label}</span>
@@ -69,18 +69,17 @@ function SideLink({ screen }: { screen: Screen }) {
 
 function Sidebar({ onSearch }: { onSearch: () => void }) {
   return (
-    <div className="sticky top-0 hidden h-dvh w-22 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-surface px-2 py-4 md:flex lg:w-60 lg:px-3">
+    <header className="sticky top-0 hidden h-dvh w-24 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-surface px-1.5 py-4 md:flex lg:w-60 lg:px-3">
       <div className="flex justify-center lg:justify-start lg:px-2">
         <Brand compact />
       </div>
       <button
         type="button"
         onClick={onSearch}
-        aria-label="Search and commands"
         className="flex min-h-11 items-center justify-center gap-3 rounded-control border border-line-strong text-ink-3 hover:bg-hover hover:text-ink lg:min-h-10 lg:justify-start lg:px-3"
       >
         <SearchIcon className="shrink-0" />
-        <span className="hidden flex-1 text-left text-small lg:block">
+        <span className="flex-1 text-left text-small max-lg:sr-only">
           Search
         </span>
         <Kbd className="max-lg:hidden pointer-coarse:hidden">{searchKey}</Kbd>
@@ -98,20 +97,22 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         </ul>
         <ul className="mt-auto flex flex-col gap-0.5 pt-3">
           <SideLink screen={screens[9]} />
+          <li className="flex flex-col">
+            <ThemeMenu
+              trigger={
+                <button
+                  type="button"
+                  className="flex min-h-11 items-center justify-center gap-3 rounded-control text-ink-2 hover:bg-sunken hover:text-ink lg:min-h-10 lg:justify-start lg:px-3"
+                >
+                  <ThemeIcon />
+                  <span className="max-lg:sr-only">Theme</span>
+                </button>
+              }
+            />
+          </li>
         </ul>
       </nav>
-      <ThemeMenu
-        trigger={
-          <button
-            type="button"
-            className="flex min-h-11 items-center justify-center gap-3 rounded-control text-ink-2 hover:bg-sunken hover:text-ink lg:min-h-10 lg:justify-start lg:px-3"
-          >
-            <ThemeIcon />
-            <span className="max-lg:sr-only">Theme</span>
-          </button>
-        }
-      />
-    </div>
+    </header>
   );
 }
 

@@ -49,7 +49,7 @@ export function MonthFlow({
 
 export function MonthFlowSkeleton() {
   return (
-    <Panel className="h-[8.6875rem] p-4 md:h-[9.1875rem] md:p-5">
+    <Panel className="h-[8.8125rem] p-4 md:h-[9.3125rem] md:p-5">
       <Skeleton className="mb-3 h-3.5 w-full" />
       <Skeleton className="mb-6 h-3.5 w-2/3" />
       <Skeleton className="h-6 w-full" />

@@ -154,7 +154,10 @@ export default function SampleOverview() {
                     {paceRemark(figures)}
                   </p>
                 ) : (
-                  <Skeleton className="h-4 w-48" />
+                  // In a line of the same type, so it wraps where the remark will.
+                  <p className="font-serif text-aside">
+                    <Skeleton className="inline-block h-4 w-64 align-middle" />
+                  </p>
                 )}
               </div>
               {items ? (
