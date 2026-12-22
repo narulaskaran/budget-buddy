@@ -18,6 +18,7 @@
     "./storage": "./src/storage.ts",
     "./audit": "./src/audit.ts",
     "./search": "./src/search.ts",
-    "./splits": "./src/splits.ts"
+    "./splits": "./src/splits.ts",
+    "./reads": "./src/reads.ts"
   }
 }

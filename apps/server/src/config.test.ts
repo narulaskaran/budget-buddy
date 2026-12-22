@@ -10,6 +10,7 @@ test("invalid startup configuration fails with the field name", () => {
     PLAID_ENV: "live",
     PLAID_CLIENT_ID: "fake",
     SECRET_KEY: "fake",
+    APP_ORIGIN: "https://budget.test/path",
   }))
     expect(() => config({ [name]: value })).toThrow(name);
   expect(config({}).port).toBe(8420);

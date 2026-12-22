@@ -8,6 +8,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/connectors/package.json packages/connectors/
 COPY packages/domain/package.json packages/domain/
 COPY packages/db/package.json packages/db/
+COPY packages/api-client/package.json packages/api-client/
 
 FROM manifests AS build
 RUN corepack pnpm install --frozen-lockfile

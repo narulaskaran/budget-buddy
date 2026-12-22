@@ -2,9 +2,11 @@
 set -eu
 tmp=$(mktemp -d)
 project="buddy-$(node -p 'crypto.randomUUID()')"
+warn_pid=
 compose() {
   docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" "$@"
 }
+project_lan="${project}-lan"
 cleanup() {
   # A second Ctrl-C must not interrupt cleanup, so detach it where possible.
   trap '' HUP INT TERM
@@ -13,7 +15,10 @@ cleanup() {
   if [ -f "$tmp/repo/.env" ]; then
     $detach docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" \
       down --volumes --rmi local
+    $detach docker compose -p "$project_lan" -f "$tmp/repo/docker-compose.yml" \
+      down --volumes --rmi local
   fi
+  if [ -n "${warn_pid:-}" ]; then kill "$warn_pid" 2>/dev/null || true; fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -21,7 +26,8 @@ trap 'exit 1' HUP INT TERM
 git clone --quiet --no-local . "$tmp/repo"
 cd "$tmp/repo"
 git log -1 --format='Checking %H'
-sed -e '/^BIND_ADDRESS=/d' -e '/^PORT=/d' .env.example > .env
+sed -e '/^BIND_ADDRESS=/d' -e '/^PORT=/d' -e '/^ALLOWED_HOSTS=/d' .env.example > .env
+echo ALLOWED_HOSTS=budget.test >> .env
 unset PORT BIND_ADDRESS DATA_VOLUME BACKUP_VOLUME COMPOSE_FILE
 check_port() {
   compose config --format json | node -e '
@@ -57,6 +63,7 @@ node --input-type=module - "$endpoint" "$project" <<'JS'
 import { execFileSync } from 'node:child_process'
 import { connect } from 'node:net'
 import { once } from 'node:events'
+import http from 'node:http'
 import assert from 'node:assert/strict'
 assert.match(process.argv[2], /^127\.0\.0\.1:[0-9]+$/)
 const url='http://'+process.argv[2]
@@ -67,6 +74,45 @@ const page=await fetch(url)
 assert.equal(page.status,200)
 assert.match(await page.text(),/<title>Budget Buddy<\/title>/)
 console.log(url, 'healthy, page served')
+function request(path, method='GET', headers={}) {
+  const target=new URL(url)
+  return new Promise((resolve, reject) => {
+    const req=http.request({hostname:target.hostname, port:target.port, path, method, headers}, res => {
+      const chunks=[]
+      res.on('data', c => chunks.push(c))
+      res.on('end', () => resolve({status:res.statusCode, headers:res.headers, body:Buffer.concat(chunks).toString()}))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+async function checkAccess(label) {
+  const host=new URL(url).host
+  assert.equal((await request('/healthz','GET',{host:'localhost'})).status,200)
+  assert.equal((await request('/healthz','GET',{host:'budget.test'})).status,200)
+  assert.equal((await request('/healthz','GET',{host:'example.com'})).status,403)
+  assert.equal((await request('/healthz','GET',{host:'8.8.8.8'})).status,403)
+  const reload=await request('/budgets','GET',{accept:'text/html'})
+  assert.equal(reload.status,200)
+  assert.match(reload.body,/<title>Budget Buddy<\/title>/)
+  assert.equal((await request('/api/v1/missing','GET',{accept:'text/html'})).status,404)
+  assert.equal((await request('/missing.js','GET',{accept:'text/html'})).status,404)
+  for (const headers of [{}, {origin:'null'}, {origin:'https://'+host}, {origin:'http://evil.test'}, {origin:'http://localhost:1'}]) {
+    assert.equal((await request('/api/v1/status','POST',headers)).status,403, label+' origin '+JSON.stringify(headers))
+  }
+  const write=await request('/api/v1/status','POST',{origin:new URL(url).origin})
+  assert.notEqual(write.status,403)
+  const sample=await request('/api/v1/status')
+  assert.equal(sample.status,200)
+  assert.equal(sample.headers['access-control-allow-origin'],undefined)
+  assert.equal(sample.headers['x-frame-options'],'DENY')
+  assert.match(sample.headers['content-security-policy']||'',/frame-ancestors 'none'/)
+  const status=JSON.parse(sample.body)
+  assert.equal(typeof status.secretKeySet,'boolean')
+  assert.equal('secretKey' in status,false)
+  console.log(label,'access rules ok')
+}
+await checkAccess('host')
 const socket = connect(Number(new URL(url).port), '127.0.0.1')
 await once(socket, 'connect')
 socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n')
@@ -78,6 +124,74 @@ code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
 echo "Container exit code $code"
 test "$code" = 0
 echo "Clean shutdown"
+
+# Access rules from another container on the compose network, then from another host address.
+compose up -d --wait --wait-timeout 60
+compose run --rm -T --no-deps --entrypoint node app --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import { lookup } from 'node:dns/promises'
+import http from 'node:http'
+const { address } = await lookup('app')
+assert.match(address, /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/)
+function request(host, path, method='GET', headers={}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: address, port: 8420, path, method, headers: { host, ...headers } }, res => {
+      const chunks=[]
+      res.on('data', c => chunks.push(c))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+assert.equal((await request(address+':8420','/healthz')).status, 200)
+assert.equal((await request('localhost','/healthz')).status, 200)
+assert.equal((await request('example.com','/healthz')).status, 403)
+assert.equal((await request(address+':8420','/api/v1/status','POST')).status, 403)
+assert.equal((await request(address+':8420','/api/v1/status','POST',{origin:'http://'+address+':8420'})).status !== 403, true)
+const page = await request(address+':8420','/budgets','GET',{accept:'text/html'})
+assert.equal(page.status, 200)
+console.log('another container access rules ok', address)
+JS
+
+# Bind a second project to another loopback address and probe it from the host.
+BIND_ADDRESS=127.0.0.2 PORT=0 docker compose -p "$project_lan" -f docker-compose.yml up -d --wait --wait-timeout 60
+lan_id=$(docker compose -p "$project_lan" -f docker-compose.yml ps -q app)
+lan=$(docker port "$lan_id" 8420/tcp)
+node --input-type=module - "$lan" <<'JS'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+assert.match(process.argv[2], /^127\.0\.0\.2:[0-9]+$/)
+const [hostname, port] = process.argv[2].split(':')
+function request(host, path) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname, port, path, headers: { host } }, res => {
+      res.resume()
+      res.on('end', () => resolve(res.statusCode))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+assert.equal(await request('127.0.0.2:'+port, '/healthz'), 200)
+assert.equal(await request('example.com', '/healthz'), 403)
+console.log('another host address access rules ok', process.argv[2])
+JS
+docker compose -p "$project_lan" -f docker-compose.yml down --volumes
+
+# Warning when BIND_ADDRESS is 0.0.0.0, without publishing on every interface.
+warn_port=$(node -p '20000+Math.floor(Math.random()*20000)')
+mkdir -p "$tmp/warn-data" "$tmp/warn-backups"
+BIND_ADDRESS=0.0.0.0 LISTEN_HOST=127.0.0.1 PORT="$warn_port" DATA_DIR="$tmp/warn-data" BACKUP_DIR="$tmp/warn-backups" \
+  node apps/server/src/index.ts >"$tmp/warn.log" 2>&1 &
+warn_pid=$!
+sleep 1
+grep 'without authentication' "$tmp/warn.log"
+kill "$warn_pid"
+wait "$warn_pid" || true
+warn_pid=
+echo "0.0.0.0 warning ok"
+echo "Public peer refusal is best effort and is covered by unit tests; Docker hides the real source address."
 
 run() {
   compose run --rm -T --no-deps app "$@"
