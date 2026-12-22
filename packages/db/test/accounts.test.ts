@@ -547,3 +547,119 @@ function nextDay(date: string) {
     .toISOString()
     .slice(0, 10);
 }
+
+test("net worth splits assets from debts and says what changed", () => {
+  const { db } = setup();
+  const make = (kind: "checking" | "loan" | "investment", name: string) =>
+    createManualAccount(db, { kind, name }, today).account.id;
+  const cash = make("checking", "Cash");
+  const loan = make("loan", "Loan");
+  const funds = make("investment", "Funds");
+  const set = (id: string, date: string, balanceCents: number) =>
+    setManualBalance(db, id, { date, balanceCents });
+  set(cash, "2026-01-01", 100_00);
+  set(cash, "2026-03-01", 160_00);
+  set(loan, "2026-02-01", -40_00);
+  set(loan, "2026-03-05", -30_00);
+  set(funds, "2026-02-10", 500_00);
+
+  expect(netWorthNow(db)).toMatchObject({
+    totalCents: 630_00,
+    assetsCents: 660_00,
+    debtsCents: 30_00,
+  });
+  const { change } = netWorthHistory(db, {
+    from: "2026-01-31",
+    interval: "month",
+    today,
+  });
+  expect(change).toEqual({
+    fromDate: "2026-01-31",
+    toDate: today,
+    cents: 530_00,
+    joinedCents: 460_00,
+    joinedAccountIds: [loan, funds],
+    byKind: { checking: 60_00, loan: 10_00 },
+  });
+  expect(
+    change!.joinedCents +
+      Object.values(change!.byKind).reduce((a, b) => a + b, 0),
+  ).toBe(change!.cents);
+});
+
+test("one account's history carries a balance into the range", () => {
+  const { db } = setup();
+  const id = createManualAccount(
+    db,
+    { kind: "cash", name: "Jar", currency: "EUR" },
+    today,
+  ).account.id;
+  setManualBalance(db, id, { date: "2025-10-05", balanceCents: 200 });
+  setManualBalance(db, id, { date: "2026-02-05", balanceCents: 500 });
+  const out = listBalances(db, id, {
+    from: "2025-12-31",
+    interval: "month",
+    today,
+  });
+  expect(out.items.map((p) => [p.date, p.balanceCents])).toEqual([
+    ["2025-12-31", 200],
+    ["2026-01-31", 200],
+    ["2026-02-28", 500],
+    [today, 500],
+  ]);
+  expect(out.change).toEqual({
+    fromDate: "2025-12-31",
+    toDate: today,
+    cents: 300,
+  });
+});
+
+test("undoing a new manual account takes it out of net worth", () => {
+  const { db } = setup();
+  const { batch } = createManualAccount(
+    db,
+    { kind: "property", name: "Cabin", balanceCents: 900_00 },
+    today,
+  );
+  undo(db, { actor: "user" }, batch);
+  expect(netWorthNow(db).totalCents).toBe(0);
+  expect(listAccountGroups(db).groups).toEqual([]);
+});
+
+test("change and history hold at the edges of their range", () => {
+  const { db } = setup();
+  const make = (name: string, currency = "USD") =>
+    createManualAccount(db, { kind: "cash", name, currency }, today).account.id;
+  const old = make("Old");
+  const fresh = make("Fresh");
+  const abroad = make("Abroad", "EUR");
+  make("Never");
+  const set = (id: string, date: string, balanceCents: number) =>
+    setManualBalance(db, id, { date, balanceCents });
+  set(old, "2026-01-31", 100);
+  set(fresh, today, 50);
+  set(abroad, "2026-02-01", -999);
+
+  // There from the first day is not "joined"; arriving on the last day is.
+  const { change } = netWorthHistory(db, { from: "2026-01-31", today });
+  expect(change).toMatchObject({
+    cents: 50,
+    joinedCents: 50,
+    joinedAccountIds: [fresh],
+    byKind: {},
+  });
+  expect(netWorthNow(db)).toMatchObject({ assetsCents: 150, debtsCents: 0 });
+
+  const history = (id: string, from?: string, to?: string) =>
+    listBalances(db, id, { from, to, interval: "month", today });
+  // A range that starts before the history starts where the history does.
+  expect(history(old, "2025-01-01").change?.fromDate).toBe("2026-01-31");
+  expect(history(old).items[0]?.date).toBe("2026-01-31");
+  expect(history(old, today).items).toHaveLength(1);
+  expect(history(old, "2026-04-01")).toEqual({ items: [], change: null });
+  const none = listAccountGroups(db).groups[0]!.items.find(
+    (a) => a.name === "Never",
+  )!.id;
+  expect(history(none)).toEqual({ items: [], change: null });
+  expect(() => history("nope")).toThrow("does not exist");
+});

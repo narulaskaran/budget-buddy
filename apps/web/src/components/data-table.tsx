@@ -38,6 +38,8 @@ export function DataTable<Row>({
         return order!.down ? -result : result;
       })
     : rows;
+  // On a phone the last column shown needs the edge's padding.
+  const lastOnPhone = columns.findLast((column) => !column.wide)?.key;
   return (
     <div className={cn("overflow-x-auto", className)}>
       <table className="w-full border-collapse text-left">
@@ -67,6 +69,7 @@ export function DataTable<Row>({
                     // 28px between number columns, so figures never read as one.
                     column.numeric && "pl-5 text-right",
                     column.wide && "max-sm:hidden",
+                    column.key === lastOnPhone && "max-sm:pr-4",
                   )}
                 >
                   {column.sort ? (
@@ -115,6 +118,7 @@ export function DataTable<Row>({
                         "tabular pl-5 text-right whitespace-nowrap",
                       index === 0 && "w-full max-w-0",
                       column.wide && "max-sm:hidden",
+                      column.key === lastOnPhone && "max-sm:pr-4",
                     )}
                   >
                     {column.cell(row)}

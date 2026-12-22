@@ -197,6 +197,8 @@ export type MonthSummary = {
 
 export type NetWorth = {
   totalCents: number;
+  assetsCents: number;
+  debtsCents: number;
   byKind: { [key: string]: number };
   unknownAccountIds: string[];
   foreignAccountIds: string[];
@@ -650,7 +652,11 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: { from?: string; to?: string };
+        query?: {
+          from?: string;
+          to?: string;
+          interval?: "day" | "week" | "month";
+        };
         header?: never;
         path: { id: string };
         cookie?: never;
@@ -666,6 +672,11 @@ export interface paths {
                 balanceCents: number | null;
                 estimated: boolean;
               }[];
+              change: {
+                fromDate: string;
+                toDate: string;
+                cents: number;
+              } | null;
             };
           };
         };
@@ -2319,6 +2330,14 @@ export interface paths {
               from: string | null;
               to: string;
               notice: string | null;
+              change: {
+                fromDate: string;
+                toDate: string;
+                cents: number;
+                joinedCents: number;
+                joinedAccountIds: string[];
+                byKind: { [key: string]: number };
+              } | null;
               points: {
                 date: string;
                 totalCents: number;

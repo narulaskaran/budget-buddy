@@ -6,7 +6,6 @@ import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import {
-  AccountsArt,
   BudgetsArt,
   CashFlowArt,
   DashboardsArt,
@@ -92,19 +91,6 @@ export const RecurringScreen = () => (
   >
     Repeating payments are spotted in your history, with what’s still due this
     month and any price that has gone up.
-  </Empty>
-);
-
-export const AccountsScreen = () => (
-  <Empty
-    page="Accounts"
-    aside="Everything you own and owe."
-    art={<AccountsArt />}
-    title="Your net worth will grow a line here"
-    actions={connect}
-  >
-    Balances and when they were read, card use, and holdings appear after your
-    first bank connection.
   </Empty>
 );
 

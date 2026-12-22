@@ -13,7 +13,11 @@ export function Content({
   empty,
   action,
   loading,
+  art,
+  hint = "Start here when you’re ready.",
 }: {
+  art?: ReactNode;
+  hint?: ReactNode;
   children: ReactNode;
   empty: string;
   action?: ReactNode;
@@ -38,8 +42,8 @@ export function Content({
     );
   if (status === "empty")
     return (
-      <EmptyState title={empty} actions={action}>
-        Start here when you’re ready.
+      <EmptyState art={art} title={empty} actions={action}>
+        {hint}
       </EmptyState>
     );
   return children;

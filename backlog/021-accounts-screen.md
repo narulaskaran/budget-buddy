@@ -1,11 +1,11 @@
 ---
 id: 21
 title: 'Accounts screen'
-state: active
+state: merged
 depends: [7, 20, 50]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: a5ff95fc4c4cf55a2b226b44ddef5742e98777cc
 ---
 
 ## Acceptance
