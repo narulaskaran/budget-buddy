@@ -1,11 +1,11 @@
 ---
 id: 20
 title: 'Accounts, balances, holdings and net worth API'
-state: active
+state: merged
 depends: [5, 6, 35]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: gemini-4-neon
+commit: 1f06d9a87f83043d79bad6889b58d1ebe633c1e2
 ---
 
 ## Acceptance

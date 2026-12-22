@@ -27,9 +27,19 @@
             "type": "string",
             "nullable": true
           },
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
           "closedDate": {
             "type": "string",
             "nullable": true
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "manual": {
+            "type": "boolean"
           },
           "mask": {
             "type": "string",
@@ -50,9 +60,16 @@
             "type": "integer",
             "nullable": true
           },
+          "utilisation": {
+            "type": "number",
+            "nullable": true
+          },
           "asOf": {
             "type": "string",
             "nullable": true
+          },
+          "estimated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -61,13 +78,18 @@
           "kind",
           "name",
           "userName",
+          "displayName",
           "closedDate",
+          "hidden",
+          "manual",
           "mask",
           "currency",
           "balanceCents",
           "availableBalanceCents",
           "creditLimitCents",
-          "asOf"
+          "utilisation",
+          "asOf",
+          "estimated"
         ]
       },
       "Error": {
@@ -93,6 +115,31 @@
           }
         },
         "required": ["error"]
+      },
+      "AccountNotice": {
+        "type": "object",
+        "properties": {
+          "foreignAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unknownAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "foreignCurrencies": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "foreignAccountIds",
+          "unknownAccountIds",
+          "foreignCurrencies"
+        ]
       },
       "CategoryGroup": {
         "type": "object",
@@ -176,6 +223,170 @@
           "rolloverStartMonth"
         ]
       },
+      "Holding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "securityId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticker": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "valueCents": {
+            "type": "integer"
+          },
+          "costBasisCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "gainCents": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "securityId",
+          "name",
+          "ticker",
+          "date",
+          "quantity",
+          "priceCents",
+          "valueCents",
+          "costBasisCents",
+          "gainCents"
+        ]
+      },
+      "InvestmentTransaction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "securityId": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "feesCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceCents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "nullable": true
+          },
+          "securityName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticker": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "securityId",
+          "date",
+          "amountCents",
+          "feesCents",
+          "quantity",
+          "priceCents",
+          "action",
+          "securityName",
+          "ticker"
+        ]
+      },
+      "NetWorth": {
+        "type": "object",
+        "properties": {
+          "totalCents": {
+            "type": "integer"
+          },
+          "byKind": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "unknownAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "foreignAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "estimatedAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notice": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "totalCents",
+          "byKind",
+          "unknownAccountIds",
+          "foreignAccountIds",
+          "estimated",
+          "estimatedAccountIds",
+          "notice"
+        ]
+      },
       "Status": {
         "type": "object",
         "properties": {
@@ -230,6 +441,24 @@
             "required": false,
             "name": "limit",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            },
+            "required": false,
+            "name": "includeClosed",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            },
+            "required": false,
+            "name": "includeHidden",
+            "in": "query"
           }
         ],
         "responses": {
@@ -258,6 +487,439 @@
           },
           "400": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "checking",
+                      "savings",
+                      "cash",
+                      "credit",
+                      "loan",
+                      "investment",
+                      "property",
+                      "other"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "balanceCents": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "creditLimitCents": {
+                    "type": "integer",
+                    "nullable": true
+                  }
+                },
+                "required": ["kind", "name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Manual account created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "$ref": "#/components/schemas/Account"
+                    },
+                    "batch": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["account", "batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account-groups": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            },
+            "required": false,
+            "name": "includeClosed",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            },
+            "required": false,
+            "name": "includeHidden",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts grouped by kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Account"
+                            }
+                          }
+                        },
+                        "required": ["kind", "items"]
+                      }
+                    },
+                    "notice": {
+                      "$ref": "#/components/schemas/AccountNotice"
+                    }
+                  },
+                  "required": ["groups", "notice"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userName": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "closed": {
+                    "type": "boolean"
+                  },
+                  "closedDate": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "checking",
+                      "savings",
+                      "cash",
+                      "credit",
+                      "loan",
+                      "investment",
+                      "property",
+                      "other"
+                    ]
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "creditLimitCents": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "balanceCents": {
+                    "type": "integer",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "$ref": "#/components/schemas/Account"
+                    },
+                    "batch": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["account", "batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{id}/balances": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dated balances",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string"
+                          },
+                          "balanceCents": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "estimated": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": ["date", "balanceCents", "estimated"]
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string"
+                  },
+                  "balanceCents": {
+                    "type": "integer",
+                    "nullable": true
+                  }
+                },
+                "required": ["date", "balanceCents"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Manual balance saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "$ref": "#/components/schemas/Account"
+                    },
+                    "batch": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["account", "batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing account",
             "content": {
               "application/json": {
                 "schema": {
@@ -347,6 +1009,284 @@
                     }
                   },
                   "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/holdings": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "accountId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            },
+            "required": false,
+            "name": "combined",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest holdings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Holding"
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/investment-transactions": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Opaque cursor from the previous page"
+            },
+            "required": false,
+            "description": "Opaque cursor from the previous page",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "accountId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Investment transactions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InvestmentTransaction"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["items", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/net-worth": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Net worth now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetWorth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/net-worth/history": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["day", "week", "month"]
+            },
+            "required": false,
+            "name": "interval",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Net worth over time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "interval": {
+                      "type": "string",
+                      "enum": ["day", "week", "month"]
+                    },
+                    "from": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "notice": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string"
+                          },
+                          "totalCents": {
+                            "type": "integer"
+                          },
+                          "byKind": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer"
+                            }
+                          },
+                          "unknownAccountIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "foreignAccountIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "estimated": {
+                            "type": "boolean"
+                          },
+                          "estimatedAccountIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "joinedAccountIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "totalCents",
+                          "byKind",
+                          "unknownAccountIds",
+                          "foreignAccountIds",
+                          "estimated",
+                          "estimatedAccountIds",
+                          "joinedAccountIds"
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["interval", "from", "to", "notice", "points"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
