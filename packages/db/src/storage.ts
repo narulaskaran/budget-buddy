@@ -128,6 +128,8 @@ export function backup(
 function backupInWorker(paths: Paths, now: Date) {
   return new Promise<string>((resolve, reject) => {
     const worker = new Worker(new URL("./backup-worker.ts", import.meta.url), {
+      // Not the parent's flags: some, such as --input-type, stop a file worker.
+      execArgv: [],
       // The worker copies the file; it has no use for the key.
       workerData: {
         paths: { file: paths.file, backups: paths.backups },
