@@ -57,6 +57,8 @@ export interface LinkingOptions {
   secrets?: readonly string[];
   onStep?: (step: LinkStep) => void;
   commitRetryMs?: number;
+  /** True while switching to demo data, so no new link opens in between. */
+  blocked?: () => boolean;
 }
 
 export type Linking = ReturnType<typeof createLinking>;
@@ -302,6 +304,12 @@ export function createLinking(options: LinkingOptions) {
     connectionId: string | null,
     start: (connector: Connector, signal: AbortSignal) => Promise<string>,
   ) {
+    if (options.blocked?.())
+      throw new ApiError(
+        409,
+        "conflict",
+        "Switching to demo data. Try again in a moment.",
+      );
     const { environment, connector } = ready();
     let sessionId: string;
     const expiresAt = new Date(now() + SESSION_MS);
@@ -466,48 +474,76 @@ export function createLinking(options: LinkingOptions) {
         message: found.error ?? unresolvedMessage(label(found)),
       };
     }
-    if (!session.details.repair) {
-      if (!result.publicToken)
-        throw new ApiError(400, "validation_error", "Enter publicToken.");
-      // First of all: the Item exists whatever is answered below.
-      if (session.state !== "exchanging")
-        store.countSlot(db, {
-          id: sessionId,
-          publicToken: result.publicToken,
-          institutionId: result.institutionId ?? null,
-          details: {
-            environment: session.details.environment,
-            institutionName: result.institutionName ?? null,
-            accounts: result.accounts ?? [],
-            repair: false,
-            counted: null,
-          },
-          expiresAt: new Date(now() + SESSION_MS),
-        });
-      options.onStep?.("counted");
+    if (session.state === "exchanging")
+      throw new ApiError(409, "link_open", new store.LinkBusy().message);
+    if (session.details.repair) {
+      const { environment } = ready();
+      const live = store.liveSession(db, new Date(now()));
+      if (live && live.id !== sessionId)
+        throw new ApiError(409, "link_open", new store.LinkBusy().message);
+      if (session.details.environment !== environment)
+        throw new ApiError(
+          409,
+          "wrong_environment",
+          "This link was started with a different PLAID_ENV.",
+        );
+      if (!session.connectionId)
+        throw new ApiError(404, "not_found", "That connection does not exist.");
+      store.completeRepair(db, sessionId, session.connectionId);
+      completed(session.connectionId);
+      return { status: "repaired", connectionId: session.connectionId };
     }
+    if (!result.publicToken)
+      throw new ApiError(400, "validation_error", "Enter publicToken.");
+    if (
+      exchanges.size === 0 &&
+      store.liveSession(db, new Date(now()))?.state === "exchanging"
+    )
+      throw new ApiError(409, "link_open", new store.LinkBusy().message);
+    // First of all: the Item exists whatever is answered below.
+    store.countSlot(db, {
+      id: sessionId,
+      publicToken: result.publicToken,
+      institutionId: result.institutionId ?? null,
+      details: {
+        environment: session.details.environment,
+        institutionName: result.institutionName ?? null,
+        accounts: result.accounts ?? [],
+        repair: false,
+        counted: null,
+      },
+      expiresAt: new Date(now() + SESSION_MS),
+    });
+    options.onStep?.("counted");
     // Only now may anything refuse: the slot is on record.
+    while (exchanges.size > 0) {
+      await Promise.allSettled(exchanges);
+      const latest = store.readSession(db, sessionId);
+      if (latest?.state === "exchanging")
+        throw new ApiError(409, "link_open", new store.LinkBusy().message);
+      if (latest?.state === "complete" && latest.connectionId)
+        return { status: "linked", connectionId: latest.connectionId };
+      if (latest?.state === "unresolved" && latest.connectionId) {
+        const found = find(latest.connectionId);
+        return {
+          status: "unresolved",
+          connectionId: found.id,
+          message: found.error ?? unresolvedMessage(label(found)),
+        };
+      }
+    }
     const { environment } = ready();
     const counted = store.readSession(db, sessionId)!;
     const live = store.liveSession(db, new Date(now()));
-    if (
-      session.state === "exchanging" ||
-      live?.state === "exchanging" ||
-      (session.details.repair && live && live.id !== sessionId)
-    )
+    if (counted.state === "exchanging" || live?.state === "exchanging")
       throw new ApiError(409, "link_open", new store.LinkBusy().message);
-    if (session.details.environment !== environment)
+    if (counted.details.environment !== environment)
       throw new ApiError(
         409,
         "wrong_environment",
         "This link was started with a different PLAID_ENV.",
       );
-    if (session.details.repair && session.connectionId) {
-      store.completeRepair(db, sessionId, session.connectionId);
-      completed(session.connectionId);
-      return { status: "repaired", connectionId: session.connectionId };
-    }
-    const publicToken = result.publicToken!;
+    const publicToken = result.publicToken;
     const duplicate =
       !result.confirmDuplicate &&
       likelyDuplicate(
@@ -545,12 +581,12 @@ export function createLinking(options: LinkingOptions) {
         unresolved(session.id);
         continue;
       }
+      if (session.details.environment !== plaid?.environment) continue;
       if (Date.parse(session.expiresAt) <= now()) {
         store.closeSession(db, session.id);
         note("expired-before-exchange");
         continue;
       }
-      if (session.details.environment !== plaid?.environment) continue;
       const publicToken = store.readPublicToken(db, key, session.id);
       if (!publicToken) continue;
       note("resuming");

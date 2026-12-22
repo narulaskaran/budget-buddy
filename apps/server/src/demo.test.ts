@@ -190,3 +190,91 @@ test("Plaid belongs to the real data, never to the demo", async () => {
     vi.unstubAllEnvs();
   }
 });
+
+test("demo switch refuses new links while switching and re-checks before swapping", async () => {
+  const fake = fakePlaid();
+  vi.stubGlobal("fetch", ((url, init) =>
+    fake.fetch(url, init)) as typeof fetch);
+  vi.stubEnv("PLAID_CLIENT_ID", "test-client-id");
+  vi.stubEnv("PLAID_SECRET", "test-secret-value");
+  const makeServer = (name: string) =>
+    createServer(
+      config({
+        DATA_DIR: join(root, name),
+        BACKUP_DIR: join(root, name + "-backups"),
+        PLAID_ENV: "sandbox",
+        PLAID_CLIENT_ID: "test-client-id",
+        PLAID_SECRET: "test-secret-value",
+      }),
+    );
+  const req = (
+    server: Awaited<ReturnType<typeof createServer>>,
+    path: string,
+    method = "GET",
+    body?: object,
+  ) =>
+    server.fetch(
+      new Request("http://localhost" + path, {
+        method,
+        headers: headers({
+          origin: "http://localhost",
+          "content-type": "application/json",
+        }),
+        body: body && JSON.stringify(body),
+      }),
+      { incoming: undefined },
+    );
+  try {
+    // 1. New link opened while switching to demo is refused with 409.
+    const first = await makeServer("demo-race-new");
+    try {
+      const callsBefore = fake.requests.length;
+      const demoReq = req(first, "/api/v1/demo", "POST");
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      const linkReq = req(first, "/api/v1/connections/link", "POST", {
+        product: "bank",
+      });
+      const [demoRes, linkRes] = await Promise.all([demoReq, linkReq]);
+      expect(linkRes.status).toBe(409);
+      expect(fake.requests).toHaveLength(callsBefore);
+      expect(demoRes.status).toBe(200);
+    } finally {
+      await first.close();
+    }
+
+    // 2. A link completing while demo is building aborts the swap.
+    const second = await makeServer("demo-race-complete");
+    try {
+      const opened = await req(second, "/api/v1/connections/link", "POST", {
+        product: "bank",
+      });
+      expect(opened.status).toBe(200);
+      const { sessionId } = (await opened.json()) as { sessionId: string };
+      // Cancel so demo switch starts, then complete the old session mid-build.
+      await req(second, "/api/v1/connections/link/" + sessionId, "DELETE");
+      const demoReq = req(second, "/api/v1/demo", "POST");
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      const compReq = req(
+        second,
+        `/api/v1/connections/link/${sessionId}/complete`,
+        "POST",
+        {
+          publicToken: fake.publicToken(),
+          institutionId: "ins_109508",
+          institutionName: "First Platypus Bank",
+          accounts: [{ name: "Plaid Checking", mask: "0000" }],
+        },
+      );
+      const [demoRes, compRes] = await Promise.all([demoReq, compReq]);
+      expect(compRes.status).toBe(200);
+      expect(demoRes.status).toBe(409);
+      const status = await (await req(second, "/api/v1/status")).json();
+      expect(status.dataMode).toBe("sandbox");
+    } finally {
+      await second.close();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});

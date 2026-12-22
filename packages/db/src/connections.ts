@@ -149,8 +149,9 @@ export function openSession(
     // Past its expiry a public token is dead too, so its intent goes with it.
     db.prepare(
       `DELETE FROM exchange_intents WHERE session_id IN
-       (SELECT id FROM link_sessions WHERE link_state='open' AND expires_at<=?)`,
-    ).run(now.toISOString());
+       (SELECT id FROM link_sessions WHERE link_state='open' AND expires_at<=?
+        AND coalesce(json_extract(accounts,'$.environment'),'production')=?)`,
+    ).run(now.toISOString(), session.environment);
     db.prepare(
       "UPDATE link_sessions SET link_state='expired' WHERE link_state='open' AND expires_at<=?",
     ).run(now.toISOString());
@@ -181,7 +182,7 @@ export function closeSession(db: Db, id: string) {
         "UPDATE link_sessions SET link_state='expired' WHERE id=? AND link_state IN ('open','exchanging')",
       )
       .run(id);
-    if (closed.changes)
+    if (closed.changes || readSession(db, id)?.state === "expired")
       db.prepare("DELETE FROM exchange_intents WHERE session_id=?").run(id);
   });
 }
@@ -200,10 +201,9 @@ export function recordIntent(
   credentials(db, key).intent(session.id, session.publicToken, () => {
     // A public token in hand comes first. Another open link gives way, which
     // loses it nothing: it can still be completed later.
-    db.prepare(
-      `DELETE FROM exchange_intents WHERE session_id=? OR session_id IN
-       (SELECT id FROM link_sessions WHERE link_state='open')`,
-    ).run(session.id);
+    db.prepare("DELETE FROM exchange_intents WHERE session_id=?").run(
+      session.id,
+    );
     db.prepare(
       "UPDATE link_sessions SET link_state='expired' WHERE link_state='open' AND id<>?",
     ).run(session.id);
@@ -220,9 +220,12 @@ export function recordIntent(
 /** Step two: from here on, whether Plaid heard us is unknown. */
 export function markSent(db: Db, id: string) {
   durable(db, () => {
+    db.prepare(
+      "UPDATE link_sessions SET link_state='expired' WHERE link_state='open' AND id<>?",
+    ).run(id);
     const changed = db
       .prepare(
-        "UPDATE link_sessions SET link_state='exchanging' WHERE id=? AND link_state='open'",
+        "UPDATE link_sessions SET link_state='exchanging' WHERE id=? AND link_state IN ('open','expired')",
       )
       .run(id);
     if (!changed.changes) throw new LinkBusy();
@@ -249,6 +252,11 @@ export function countSlot(
     .update(session.publicToken)
     .digest("hex");
   durable(db, () => {
+    // A public token in hand comes first. Another open link gives way, which
+    // loses it nothing: it can still be completed later.
+    db.prepare(
+      "UPDATE link_sessions SET link_state='expired' WHERE link_state='open' AND id<>?",
+    ).run(session.id);
     const stored = readSession(db, session.id);
     if (!stored || stored.details.counted === counted) return;
     const { environment, institutionName } = session.details;
@@ -350,8 +358,8 @@ export function interrupted(db: Db): { session: Session; sent: boolean }[] {
   const rows = db
     .prepare(
       sessionSelect +
-        ` WHERE link_state='exchanging' OR (link_state='open' AND id IN
-           (SELECT session_id FROM exchange_intents))`,
+        ` WHERE link_state='exchanging' OR id IN
+           (SELECT session_id FROM exchange_intents)`,
     )
     .all() as SessionRow[];
   return rows.map((row) => ({

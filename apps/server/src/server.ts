@@ -131,12 +131,14 @@ export async function createServer(settings: ReturnType<typeof config>) {
       afterLink: () => backUpAfterLink(backups),
       today,
       secrets: secrets(),
+      blocked: () => switchingToDemo,
     });
     return { store, sync, linking, backups };
   }
 
   // One switch at a time.
   let switching: Promise<void> = Promise.resolve();
+  let switchingToDemo = false;
   function setDemo(demo: boolean) {
     const result = switching.then(async () => {
       if (current.demo === demo) return;
@@ -146,21 +148,34 @@ export async function createServer(settings: ReturnType<typeof config>) {
           "conflict",
           "DATA_MODE=demo keeps this server on demo data.",
         );
-      if (demo && current.hasBank())
-        throw new ApiError(
-          409,
-          "conflict",
-          "A bank is already linked, so demo data is not offered.",
-        );
-      if (demo && current.isLinking())
-        throw new ApiError(
-          409,
-          "conflict",
-          "A bank is being linked. Finish or cancel that first.",
-        );
-      const next = await run(demo);
-      if (demo) writeFileSync(marker, "");
-      else rmSync(marker, { force: true });
+      const guard = () => {
+        if (demo && current.hasBank())
+          throw new ApiError(
+            409,
+            "conflict",
+            "A bank is already linked, so demo data is not offered.",
+          );
+        if (demo && current.isLinking())
+          throw new ApiError(
+            409,
+            "conflict",
+            "A bank is being linked. Finish or cancel that first.",
+          );
+      };
+      guard();
+      if (demo) switchingToDemo = true;
+      let next: Running | undefined;
+      try {
+        next = await run(demo);
+        guard();
+        if (demo) writeFileSync(marker, "");
+        else rmSync(marker, { force: true });
+      } catch (error) {
+        await next?.close();
+        throw error;
+      } finally {
+        if (demo) switchingToDemo = false;
+      }
       const old = current;
       current = next;
       await old.close();

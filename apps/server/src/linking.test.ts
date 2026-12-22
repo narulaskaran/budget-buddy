@@ -273,6 +273,135 @@ describe("one link at a time", () => {
     expect(late.body.status).toBe("linked");
   });
 
+  it("lets two links finishing together both succeed, each slot counted once", async () => {
+    const a = app();
+    let release!: () => void;
+    let entered!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const inExchange = new Promise<void>((resolve) => (entered = resolve));
+    let exchanges = 0;
+    const real = a.fake.fetch;
+    const linking = a.service({
+      plaid: {
+        environment: "production",
+        connector: plaidBank({
+          environment: "production",
+          clientId: CLIENT_ID,
+          secret: SECRET,
+          lock: { confirmed: () => true, keyMatches: () => true },
+          today: () => a.fixture.today,
+          log: () => {},
+          fetch: async (url, init) => {
+            if (
+              String(url).endsWith("/item/public_token/exchange") &&
+              ++exchanges === 1
+            ) {
+              entered();
+              await held;
+            }
+            return real(url, init);
+          },
+        }),
+      },
+    });
+    const first = await linking.createSession("bank");
+    a.clock.now += 31 * 60_000;
+    const second = await linking.createSession("bank");
+    const r1 = a.bankResult({
+      institutionId: "ins_1",
+      institutionName: "Bank One",
+      accounts: [{ name: "Check 1", mask: "1111" }],
+    });
+    const r2 = a.bankResult({
+      institutionId: "ins_2",
+      institutionName: "Bank Two",
+      accounts: [{ name: "Check 2", mask: "2222" }],
+    });
+    const p1 = linking.complete(first.sessionId, r1);
+    await inExchange;
+    const p2 = linking.complete(second.sessionId, r2);
+    release();
+    const [res1, res2] = await Promise.all([p1, p2]);
+    await linking.idle();
+    expect(res1.status).toBe("linked");
+    expect(res2.status).toBe("linked");
+    if (res1.status !== "linked") throw Error("expected linked");
+    expect((await a.list()).used).toBe(2);
+    expect(a.count("connection_slots")).toBe(2);
+    expect(a.count("access_tokens")).toBe(2);
+
+    // A repair completing while another link is exchanging still answers 409 at once.
+    const repair = await linking.createRepair(res1.connectionId);
+    a.clock.now += 31 * 60_000;
+    const third = await linking.createSession("bank");
+    let releaseThird!: () => void;
+    let enteredThird!: () => void;
+    const heldThird = new Promise<void>((resolve) => (releaseThird = resolve));
+    const inThird = new Promise<void>((resolve) => (enteredThird = resolve));
+    const linking2 = a.service({
+      plaid: {
+        environment: "production",
+        connector: plaidBank({
+          environment: "production",
+          clientId: CLIENT_ID,
+          secret: SECRET,
+          lock: { confirmed: () => true, keyMatches: () => true },
+          today: () => a.fixture.today,
+          log: () => {},
+          fetch: async (url, init) => {
+            if (String(url).endsWith("/item/public_token/exchange")) {
+              enteredThird();
+              await heldThird;
+            }
+            return real(url, init);
+          },
+        }),
+      },
+    });
+    const p3 = linking2.complete(
+      third.sessionId,
+      a.bankResult({
+        institutionId: "ins_3",
+        institutionName: "Bank Three",
+        accounts: [{ name: "Check 3", mask: "3333" }],
+      }),
+    );
+    await inThird;
+    await expect(linking2.complete(repair.sessionId, {})).rejects.toMatchObject(
+      { status: 409 },
+    );
+    releaseThird();
+    expect((await p3).status).toBe("linked");
+    await linking2.idle();
+  });
+
+  it("expires another open link even when a public token looks like a duplicate", async () => {
+    const a = app();
+    await a.link();
+    const first = await start(a);
+    a.clock.now += 31 * 60_000;
+    const second = await start(a);
+    const dup = await a.request(
+      "POST",
+      `/link/${first.body.sessionId}/complete`,
+      a.bankResult(),
+    );
+    expect(dup.body.status).toBe("duplicate");
+    expect((await a.list()).session).toBeNull();
+    const other = await a.request(
+      "POST",
+      `/link/${second.body.sessionId}/complete`,
+      a.bankResult({
+        institutionId: "ins_other",
+        institutionName: "Second Bank",
+        accounts: [{ name: "Second Checking", mask: "9999" }],
+      }),
+    );
+    expect(other.body.status).toBe("linked");
+    await a.linking.idle();
+    expect((await a.list()).used).toBe(3);
+  });
+
   it("is freed when Plaid cannot make the link token", async () => {
     const a = app();
     a.fake.on("/link/token/create", () =>
@@ -715,12 +844,43 @@ describe("a change of PLAID_ENV", () => {
       if (step === "intent") throw Error("stopped");
     };
     const a = app({ onStep: stop });
+    const other = a.service({
+      onStep: undefined,
+      plaid: {
+        environment: "sandbox",
+        connector: plaidBank({
+          environment: "sandbox",
+          clientId: CLIENT_ID,
+          secret: SECRET,
+          fetch: a.fake.fetch,
+          today: () => a.fixture.today,
+          log: () => {},
+        }),
+      },
+    });
+    const oldSandbox = await other.createSession("bank");
+    a.clock.now += 31 * 60_000;
     await a.link().catch(() => {});
     expect(a.count("exchange_intents")).toBe(1);
-    await sandbox(a).start();
+    await other.start();
     expect(a.exchanges()).toBe(0);
+    // Completing an older sandbox link must not delete the production intent.
+    const linked = await other.complete(
+      oldSandbox.sessionId,
+      a.bankResult({
+        institutionId: "ins_sandbox",
+        institutionName: "Sandbox Bank",
+        accounts: [{ name: "Sandbox Checking", mask: "8888" }],
+      }),
+    );
+    expect(linked.status).toBe("linked");
+    await other.idle();
+    expect(a.count("exchange_intents")).toBe(1);
     await a.service({ onStep: undefined }).start();
-    expect(a.exchanges()).toBe(1);
+    await a.linking.idle();
+    expect(a.exchanges()).toBe(2);
+    expect(a.count("exchange_intents")).toBe(0);
+    expect(a.count("access_tokens")).toBe(2);
   });
 
   it("gives a late public token its full half hour after a restart", async () => {
