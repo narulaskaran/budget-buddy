@@ -1,7 +1,7 @@
 ---
 id: 50
 title: 'Demo household on the real server'
-state: ready
+state: active
 depends: [8]
 builder:
 verifier:

@@ -1,7 +1,7 @@
 ---
 id: 9
 title: 'Plaid connector, slot protection, token storage'
-state: ready
+state: active
 depends: [8]
 builder:
 verifier:
