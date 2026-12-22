@@ -134,6 +134,7 @@ export function filterFields({
       field: "words",
       label: "Text",
       options: [],
+      negatedOnly: true,
       describe: (value) => `“${value}”`,
       custom: {
         label: "Words to leave out…",
@@ -163,7 +164,9 @@ export function FilterEditor({
   const [low, high] = (current?.value ?? ",").split(",");
   const [from, setFrom] = useState(field === "dates" ? low! : "");
   const [to, setTo] = useState(field === "dates" ? high! : "");
-  const [words, setWords] = useState(field === "words" && current ? low! : "");
+  const [words, setWords] = useState(
+    field === "words" && current ? current.value : "",
+  );
   const spent = !(field === "amount" && Number(low) > 0);
   const [direction, setDirection] = useState<"spent" | "received">(
     spent ? "spent" : "received",
@@ -174,6 +177,15 @@ export function FilterEditor({
       : null;
   const [least, setLeast] = useState(size(spent ? high : low));
   const [most, setMost] = useState(size(spent ? low : high));
+  const [leastBad, setLeastBad] = useState(false);
+  const [mostBad, setMostBad] = useState(false);
+  const maxCents = 999_999_999_999;
+  const amountBad =
+    leastBad ||
+    mostBad ||
+    (most !== null && (most < 1 || most > maxCents)) ||
+    (least !== null && least > maxCents) ||
+    (least !== null && most !== null && least > most);
   const value =
     field === "words"
       ? words.trim()
@@ -181,11 +193,11 @@ export function FilterEditor({
         ? (from || to) && (!from || !to || from <= to)
           ? `${from},${to}`
           : ""
-        : least !== null && most !== null && least > most
+        : amountBad
           ? ""
           : direction === "spent"
-            ? `${most === null ? "" : -most},${least === null ? -1 : -least}`
-            : `${least ?? 1},${most ?? ""}`;
+            ? `${most === null ? "" : -most},${least === null || least === 0 ? -1 : -least}`
+            : `${least === null || least === 0 ? 1 : least},${most ?? ""}`;
   return (
     <Drawer
       open
@@ -241,11 +253,13 @@ export function FilterEditor({
               label="At least"
               defaultCents={least ?? undefined}
               onCents={setLeast}
+              onInvalid={setLeastBad}
             />
             <MoneyField
               label="At most"
               defaultCents={most ?? undefined}
               onCents={setMost}
+              onInvalid={setMostBad}
             />
           </>
         ) : (

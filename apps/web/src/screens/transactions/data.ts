@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { paths } from "@budget-buddy/api-client";
-import { api, keys, unwrap } from "@/lib/api";
+import { api, everyPage, keys, unwrap } from "@/lib/api";
 import type { Address } from "@/lib/address";
 
 type Body<Path extends keyof paths> = paths[Path] extends {
@@ -61,11 +61,13 @@ export function useLikely(enabled: boolean) {
     queryKey: keys.review,
     enabled,
     queryFn: async ({ signal }) => {
-      const { items } = await unwrap(
-        api.GET("/api/v1/review", {
-          signal,
-          params: { query: { limit: 100 } },
-        }),
+      const items = await everyPage((cursor) =>
+        unwrap(
+          api.GET("/api/v1/review", {
+            signal,
+            params: { query: { cursor, limit: 100 } },
+          }),
+        ),
       );
       return new Map(
         items.map((row) => [row.id, row.likelyCategories.map((c) => c.id)]),

@@ -1,9 +1,10 @@
 // A change shows at once, goes back with a message if the server refuses, and
 // can be undone from its toast or with `undo`, as one step on the server.
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { ApiError } from "@budget-buddy/api-client";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { notify, toasts } from "@/components/ui/toast";
-import { api, keys, unwrap } from "./api.ts";
+import { api, unwrap } from "./api.ts";
 
 export interface Change {
   /** Said in the toast: "Marked reviewed". */
@@ -15,106 +16,168 @@ export interface Change {
 }
 
 interface Done {
+  order: number;
   revert: () => void;
   apply: () => () => void;
-  batch: Promise<string | null>;
+  batch?: string | null;
   toast?: string;
 }
 
-/** Kept across screens, so undo still works after looking elsewhere. */
-const history: Done[] = [];
+export interface ChangesDeps {
+  undo: (batchId: string) => Promise<{ skipped: readonly unknown[] }>;
+  notify: typeof notify;
+  closeToast: (id: string) => void;
+}
 
-export function useChanges() {
-  const client = useQueryClient();
-  return useMemo(() => {
-    // A read already on its way would write the old values back.
-    const hold = () =>
-      Promise.all(
-        [keys.transactions, keys.accounts].map((queryKey) =>
-          client.cancelQueries({ queryKey }),
-        ),
-      );
-    /**
-     * One change can move figures anywhere, so every read is stale after it and
-     * those on screen are asked again. Lists wait for their next visit: what
-     * they show was already changed in place, and rows mustn't jump away.
-     */
-    const refresh = () => {
-      const inPlace = (key: QueryKey) =>
-        keys.lists.every((part, i) => key[i] === part);
-      void client.invalidateQueries({ refetchType: "none" });
-      void client.refetchQueries({
-        type: "active",
-        stale: true,
-        predicate: (query) => !inPlace(query.queryKey),
-      });
-    };
-    /** Something went wrong: ask the server what is true. */
-    const reread = () => void client.invalidateQueries();
-    const forget = (entry: Done) => {
-      const at = history.indexOf(entry);
-      if (at >= 0) history.splice(at, 1);
-      if (entry.toast) toasts.close(entry.toast);
-      return at >= 0;
-    };
+export interface Changes {
+  run: (change: Change) => Promise<void>;
+  undo: () => Promise<void>;
+  pending: () => boolean;
+  subscribe: (listener: () => void) => () => void;
+}
 
-    async function undo(entry: Done | undefined = history.at(-1)) {
-      if (!entry || !forget(entry)) return;
-      await hold();
-      entry.revert();
+const defaultDeps: ChangesDeps = {
+  undo: (batchId) => unwrap(api.POST("/api/v1/undo", { body: { batchId } })),
+  notify,
+  closeToast: (id) => toasts.close(id),
+};
+
+/**
+ * Serializes changes and undos for one QueryClient: writes reach the server one
+ * at a time in the order made, reads are cancelled before optimistic updates,
+ * and every query is asked again only once the last waiting write has answered.
+ */
+export function createChanges(
+  client: QueryClient,
+  deps: ChangesDeps = defaultDeps,
+): Changes {
+  const history: Done[] = [];
+  const listeners = new Set<() => void>();
+  let seq = 0;
+  let waiting = 0;
+  let tail: Promise<void> = Promise.resolve();
+
+  const tell = () => {
+    for (const listener of listeners) listener();
+  };
+  const hold = () => void client.cancelQueries();
+  const forget = (entry: Done) => {
+    const at = history.indexOf(entry);
+    if (at >= 0) history.splice(at, 1);
+    if (entry.toast) deps.closeToast(entry.toast);
+    return at >= 0;
+  };
+  const enqueue = (task: () => Promise<void>) => {
+    waiting++;
+    tell();
+    const next = tail.then(task).finally(() => {
+      waiting--;
+      tell();
+      if (waiting === 0) void client.invalidateQueries();
+    });
+    tail = next.catch(() => {});
+    return next;
+  };
+
+  function undo(entry: Done | undefined = history.at(-1)): Promise<void> {
+    if (!entry || !forget(entry)) return Promise.resolve();
+    hold();
+    entry.revert();
+    return enqueue(async () => {
+      // A change the server refused or that changed nothing saved no batch.
+      if (!entry.batch) return;
       try {
-        // A change the server refused saved nothing, so there is nothing to ask.
-        const batchId = await entry.batch.catch(() => null);
-        if (batchId === null) return;
-        const { skipped } = await unwrap(
-          api.POST("/api/v1/undo", { body: { batchId } }),
-        );
+        const { skipped } = await deps.undo(entry.batch);
         if (skipped.length) {
-          notify(
+          deps.notify(
             "Partly undone",
             undefined,
             "Something changed it again since.",
           );
-          reread();
         } else {
-          notify("Undone");
-          refresh();
+          deps.notify("Undone");
         }
-      } catch {
-        history.push({ ...entry, toast: undefined });
-        entry.apply();
-        notify("Couldn’t undo that", undefined, "Nothing changed. Try again.");
-        reread();
-      }
-    }
-
-    async function run(change: Change) {
-      await hold();
-      const entry: Done = {
-        apply: change.apply,
-        revert: change.apply(),
-        batch: change.send().then((result) => result.batch),
-      };
-      history.push(entry);
-      entry.toast = notify(change.title, () => void undo(entry));
-      try {
-        if ((await entry.batch) === null) forget(entry);
-        else refresh();
       } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          deps.notify(
+            "Couldn’t undo that",
+            undefined,
+            "That change is no longer on the server.",
+          );
+          return;
+        }
+        const before = history.findIndex((other) => other.order > entry.order);
+        history.splice(before < 0 ? history.length : before, 0, {
+          ...entry,
+          revert: entry.apply(),
+          toast: undefined,
+        });
+        deps.notify(
+          "Couldn’t undo that",
+          undefined,
+          "Nothing changed. Try again.",
+        );
+      }
+    });
+  }
+
+  function run(change: Change): Promise<void> {
+    hold();
+    const entry: Done = {
+      order: ++seq,
+      apply: change.apply,
+      revert: change.apply(),
+    };
+    history.push(entry);
+    entry.toast = deps.notify(change.title, () => void undo(entry));
+    return enqueue(async () => {
+      try {
+        const { batch } = await change.send();
+        entry.batch = batch;
+        if (batch === null) forget(entry);
+      } catch (error) {
+        entry.batch = null;
         // Already undone by hand: the screen shows the old values.
         if (!forget(entry)) return;
         entry.revert();
-        notify(
+        deps.notify(
           "Couldn’t save that change",
           undefined,
           error instanceof Error && error.name === "Error"
             ? `${error.message} It was put back.`
             : "It was put back. Check your connection and try again.",
         );
-        reread();
       }
-    }
+    });
+  }
 
-    return { run, undo: () => void undo() };
-  }, [client]);
+  return {
+    run,
+    undo: () => undo(),
+    pending: () => waiting > 0,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Kept per QueryClient across screens, so undo still works elsewhere. */
+const stores = new WeakMap<QueryClient, Changes>();
+
+function storeFor(client: QueryClient): Changes {
+  let store = stores.get(client);
+  if (!store) stores.set(client, (store = createChanges(client)));
+  return store;
+}
+
+export function useChanges() {
+  const client = useQueryClient();
+  const store = storeFor(client);
+  const pending = useSyncExternalStore(store.subscribe, store.pending);
+  return {
+    run: store.run,
+    undo: () => void store.undo(),
+    pending,
+  };
 }

@@ -1,6 +1,7 @@
 // What each answer changes: on the screen at once, then on the server.
 import { useQueryClient } from "@tanstack/react-query";
-import { api, unwrap } from "@/lib/api";
+import { useRef } from "react";
+import { api, keys, unwrap } from "@/lib/api";
 import { useChanges } from "@/lib/changes";
 import { patchRows, waiting, type Item, type Patch } from "./data.ts";
 import type { Edit } from "./view.tsx";
@@ -31,6 +32,8 @@ export function useEdits({
 }) {
   const client = useQueryClient();
   const changes = useChanges();
+  /** Tags created before the catalog refetches, keyed by lowercase name. */
+  const created = useRef(new Map<string, { id: string; name: string }>());
 
   function change(
     title: string,
@@ -82,26 +85,50 @@ export function useEdits({
 
   function tag(row: Item, name: string) {
     const wanted = name.trim();
-    const known = tags.find(
-      (t) => t.name.toLowerCase() === wanted.toLowerCase(),
-    );
-    const had = !!known && row.tags.some((t) => t.id === known.id);
+    if (!wanted) return;
+    const key = wanted.toLowerCase();
+    const lookup = (lower: string) =>
+      tags.find((t) => t.name.toLowerCase() === lower) ??
+      client
+        .getQueryData<{ id: string; name: string }[]>(keys.tags)
+        ?.find((t) => t.name.toLowerCase() === lower) ??
+      created.current.get(lower);
+    const known = lookup(key);
+    const matchesTag = (t: { id: string; name: string }) =>
+      (known && t.id === known.id) || t.name.toLowerCase() === key;
+    const had = row.tags.some(matchesTag);
+    const tempId = `new:${key}`;
     const next = had
-      ? row.tags.filter((t) => t.id !== known.id)
-      : [...row.tags, known ?? { id: "new", name: wanted }];
+      ? row.tags.filter((t) => !matchesTag(t))
+      : [...row.tags, known ?? { id: tempId, name: wanted }];
     change(
-      had ? `Removed tag ${known.name}` : `Tagged ${known?.name ?? wanted}`,
+      had
+        ? `Removed tag ${known?.name ?? wanted}`
+        : `Tagged ${known?.name ?? wanted}`,
       [row.id],
       () => ({ tags: next }),
       async () => {
-        // The contract types a new tag as unknown.
-        const made = (known ??
-          (await unwrap(
-            api.POST("/api/v1/tags", { body: { name: wanted } }),
-          ))) as { id: string };
-        return save(row.id, {
-          tags: next.map((t) => (t.id === "new" ? made.id : t.id)),
-        })();
+        const resolved: string[] = [];
+        for (const t of next) {
+          if (!t.id.startsWith("new:")) {
+            if (!resolved.includes(t.id)) resolved.push(t.id);
+            continue;
+          }
+          const lower = t.name.toLowerCase();
+          let real = lookup(lower);
+          if (!real) {
+            const made = (await unwrap(
+              api.POST("/api/v1/tags", { body: { name: t.name } }),
+            )) as { id: string; name: string };
+            real = { id: made.id, name: made.name ?? t.name };
+            created.current.set(lower, real);
+          }
+          patchRows(client, new Set([row.id]), (current) => ({
+            tags: current.tags.map((item) => (item.id === t.id ? real! : item)),
+          }));
+          if (!resolved.includes(real.id)) resolved.push(real.id);
+        }
+        return save(row.id, { tags: resolved })();
       },
     );
   }

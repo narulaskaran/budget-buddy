@@ -277,7 +277,7 @@ test("the review pile is cleared by keyboard alone", async ({
   await page.keyboard.press("k");
   await at(0);
 
-  // A note and a tag stay with the row, which still waits.
+  // A note and two new tags stay with the row, which still waits.
   await page.keyboard.press("n");
   await expect(page.getByRole("textbox", { name: "Note" })).toBeFocused();
   await page.keyboard.type("march share");
@@ -286,24 +286,29 @@ test("the review pile is cleared by keyboard alone", async ({
   await expect(page.getByLabel("Tag name")).toBeFocused();
   await page.keyboard.type("household");
   await page.keyboard.press("Enter");
+  await page.keyboard.press("t");
+  await expect(page.getByLabel("Tag name")).toBeFocused();
+  await page.keyboard.type("shared");
+  await page.keyboard.press("Enter");
   await expect
     .poll(async () => {
       const row = await one(request, url, queue[0]!.id);
       return [row.notes, row.tags.map((t) => t.name)];
     })
-    .toEqual(["march share", ["household"]]);
+    .toEqual(["march share", ["household", "shared"]]);
 
-  // Open and come back.
+  // Open and come back: focus returns to the review bar, so Enter does not reopen it.
   await page.keyboard.press("d");
   await expect(page).toHaveURL(new RegExp(`/transactions/${queue[0]!.id}`));
   const detail = page.getByRole("dialog", { name: queue[0]!.merchant });
   await expect(detail).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(detail).toBeHidden();
+  await expect(bar).toBeFocused();
 
-  // Enter has nothing to accept on a question; S answers it, Z takes it back.
-  await bar.focus();
+  // Enter has nothing to accept on a question (and does not reopen detail); S answers it, Z takes it back.
   await page.keyboard.press("Enter");
+  await expect(detail).toBeHidden();
   await page.keyboard.press("s");
   await left(queue.length - 1);
   await expect
@@ -404,6 +409,133 @@ test.describe("on a phone", () => {
     await expect.poll(() => reviewCount(request, url)).toBe(total);
     await expect(bar).toContainText(`${total} left`);
   });
+});
+
+test("bulk over 100 rows updates page two and undoes as one step", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const totals = await get<{ count: number }>(
+    request,
+    `${url}/api/v1/transactions/totals`,
+  );
+  expect(totals.count).toBeGreaterThan(100);
+  const firstPage = await get<{ nextCursor: string }>(
+    request,
+    `${url}/api/v1/transactions?limit=100`,
+  );
+  const pageTwo = await listed(
+    request,
+    url,
+    `cursor=${encodeURIComponent(firstPage.nextCursor)}`,
+  );
+  const target = pageTwo[10]!;
+  expect(target.excluded).toBe(false);
+
+  await page.goto(url + "/transactions");
+  await expect(page.locator("[data-totals]")).toContainText(
+    `${totals.count.toLocaleString("en-US")} match`,
+  );
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: `All ${totals.count.toLocaleString("en-US")} matches`,
+    })
+    .click();
+  await page
+    .locator("[data-selection-bar]")
+    .getByRole("button", { name: "Exclude" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Exclude" })
+    .getByRole("button", { name: `Apply to ${totals.count}` })
+    .click();
+  await expect
+    .poll(async () => (await one(request, url, target.id)).excluded)
+    .toBe(true);
+
+  const targetRow = page.locator(`[data-txn="${target.id}"]`);
+  await expect(async () => {
+    await page.mouse.wheel(0, 2000);
+    await expect(targetRow).toBeVisible({ timeout: 250 });
+  }).toPass({ timeout: 30_000 });
+  await expect(targetRow).toContainText("Excluded");
+
+  await page.keyboard.press("z");
+  await expect
+    .poll(async () => (await one(request, url, target.id)).excluded)
+    .toBe(false);
+  await expect(targetRow).not.toContainText("Excluded");
+  await sameTotals(page, request, url);
+});
+
+test("d, Escape, Enter accepts a non-question row in review", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  // Split a refunded purchase so its refund enters To Review as a non-question row.
+  const regularInflows = await get<{
+    items: { id: string; merchant: string; typeReason: string | null }[];
+  }>(request, `${url}/api/v1/transactions?minAmount=1&types=regular&limit=50`);
+  const refundItem = regularInflows.items.find(
+    (item) => item.typeReason === "refund",
+  )!;
+  const refundDetail = await get<{ id: string; refundOf: string }>(
+    request,
+    `${url}/api/v1/transactions/${refundItem.id}`,
+  );
+  const purchase = await get<{
+    id: string;
+    amountCents: number;
+    categoryId: string | null;
+  }>(request, `${url}/api/v1/transactions/${refundDetail.refundOf}`);
+  const firstHalf = Math.trunc(purchase.amountCents / 2);
+  const splitRes = await request.put(
+    `${url}/api/v1/transactions/${purchase.id}/splits`,
+    {
+      headers: { origin: url },
+      data: {
+        parts: [
+          { categoryId: purchase.categoryId, amountCents: firstHalf },
+          {
+            categoryId: purchase.categoryId,
+            amountCents: purchase.amountCents - firstHalf,
+          },
+        ],
+      },
+    },
+  );
+  expect(splitRes.ok()).toBe(true);
+
+  const reviewItems = await listed(request, url, "needsReview=1");
+  const idx = reviewItems.findIndex((item) => item.id === refundItem.id);
+  expect(idx).toBeGreaterThanOrEqual(0);
+
+  await page.goto(url + "/transactions?review=1");
+  const bar = page.locator("[data-review-bar]");
+  await expect(bar).toBeFocused();
+  for (let i = 0; i < idx; i++) await page.keyboard.press("j");
+  await expect(page.locator("main [data-selected]")).toHaveAttribute(
+    "data-txn",
+    refundItem.id,
+  );
+
+  await page.keyboard.press("d");
+  const detail = page.getByRole("dialog", { name: refundItem.merchant });
+  await expect(detail).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeHidden();
+  await expect(bar).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(detail).toBeHidden();
+  await expect
+    .poll(async () => (await one(request, url, refundItem.id)).reviewed)
+    .toBe(true);
 });
 
 test("a change the server refuses goes back, with a message", async ({

@@ -61,10 +61,15 @@ export type TransactionsProps = Status & {
   tags?: string[];
   /** How many match, and their net. Unknown while being asked. */
   count: number | undefined;
+  /** True while `count` is still the previous filter's placeholder. */
+  staleCount?: boolean;
   remaining: number | undefined;
   net: number | undefined;
   /** More matches are still on their way. */
   more?: boolean;
+  /** Loading another page failed after rows were already shown. */
+  moreError?: boolean;
+  onRetryMore?: () => void;
   virtual?: Virtual;
   onQuery: (q: Query) => void;
   onOpen: (t: Txn) => void;
@@ -260,7 +265,7 @@ export function Transactions(p: TransactionsProps) {
               <Button
                 size="sm"
                 variant="quiet"
-                disabled={p.count === undefined}
+                disabled={p.count === undefined || p.staleCount}
                 onClick={() => select("all")}
               >
                 All {total.toLocaleString("en-US")} matches
@@ -429,6 +434,16 @@ export function Transactions(p: TransactionsProps) {
               }
             />
           )}
+          {p.moreError && (
+            <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-5">
+              <p role="alert" className="text-small text-ink-2">
+                Couldn’t load more transactions. Your data is fine.
+              </p>
+              <Button size="sm" onClick={p.onRetryMore}>
+                Try again
+              </Button>
+            </Panel>
+          )}
         </div>
       </Content>
       <Drawer
@@ -457,6 +472,11 @@ export function Transactions(p: TransactionsProps) {
             className={stack}
             onSubmit={(event) => {
               event.preventDefault();
+              if (
+                selection === "all" &&
+                (p.count === undefined || p.staleCount)
+              )
+                return;
               if (shown === "Category") {
                 if (value.trim() && choices[0]) apply(shown, choices[0].id);
               } else if (shown !== "Tag" || value.trim()) apply(shown, value);
@@ -493,6 +513,10 @@ export function Transactions(p: TransactionsProps) {
                   <li key={c.id}>
                     <Button
                       variant="quiet"
+                      disabled={
+                        selection === "all" &&
+                        (p.count === undefined || p.staleCount)
+                      }
                       className={
                         "w-full justify-start! px-2 text-ink" +
                         (value.trim() && i === 0 ? " bg-accent-wash" : "")
@@ -515,7 +539,14 @@ export function Transactions(p: TransactionsProps) {
               </ul>
             ) : (
               <>
-                <Button type="submit" variant="primary">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={
+                    selection === "all" &&
+                    (p.count === undefined || p.staleCount)
+                  }
+                >
                   {selection ? `Apply to ${count}` : "Apply"}
                 </Button>
                 {shown === "Tag" && !!p.tags?.length && (

@@ -29,6 +29,8 @@ export interface FilterField {
   custom?: { label: string; onSelect: (current?: Filter) => void };
   /** Names a value that is not among the options. */
   describe?: (value: string) => string | undefined;
+  /** Only supports "is not", so it cannot be switched to "is". */
+  negatedOnly?: boolean;
 }
 
 export interface FilterSearch {
@@ -53,8 +55,8 @@ export function FilterBar({
   onChange: (filters: Filter[]) => void;
   search?: FilterSearch;
 }) {
-  const same = (a: Filter, b: { field: string; value: string }) =>
-    a.field === b.field && a.value === b.value;
+  const same = (a: Filter, b: Filter) =>
+    a.field === b.field && a.value === b.value && a.negated === b.negated;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       {search && (
@@ -110,7 +112,7 @@ export function FilterBar({
           "something removed";
         return (
           <span
-            key={`${filter.field}:${filter.value}`}
+            key={`${filter.field}:${filter.negated ? "not" : "is"}:${filter.value}`}
             role="group"
             aria-label={`${label} ${filter.negated ? "is not" : "is"} ${name}`}
             className={cn(
@@ -121,30 +123,36 @@ export function FilterBar({
             )}
           >
             <span className="shrink-0 pl-3 text-ink-3">{label}</span>
-            <button
-              type="button"
-              title="Switch between is and is not"
-              onClick={() =>
-                onChange(
-                  filters.map((other) =>
-                    same(other, filter)
-                      ? { ...other, negated: !other.negated }
-                      : other,
-                  ),
-                )
-              }
-              className={cn(
-                "mx-1.5 min-h-11 min-w-9 shrink-0 rounded-tag px-1.5 font-semibold md:min-h-6",
-                filter.negated
-                  ? "text-accent-ink md:bg-accent-wash"
-                  : "text-ink-2 hover:bg-sunken",
-              )}
-            >
-              {filter.negated ? "is not" : "is"}
-              <span className="sr-only">
-                , switch to {filter.negated ? "is" : "is not"}
+            {field?.negatedOnly ? (
+              <span className="mx-1.5 shrink-0 rounded-tag px-1.5 font-semibold text-accent-ink md:bg-accent-wash">
+                is not
               </span>
-            </button>
+            ) : (
+              <button
+                type="button"
+                title="Switch between is and is not"
+                onClick={() =>
+                  onChange(
+                    addFilter(
+                      filters,
+                      { ...filter, negated: !filter.negated },
+                      filter,
+                    ),
+                  )
+                }
+                className={cn(
+                  "mx-1.5 min-h-11 min-w-9 shrink-0 rounded-tag px-1.5 font-semibold md:min-h-6",
+                  filter.negated
+                    ? "text-accent-ink md:bg-accent-wash"
+                    : "text-ink-2 hover:bg-sunken",
+                )}
+              >
+                {filter.negated ? "is not" : "is"}
+                <span className="sr-only">
+                  , switch to {filter.negated ? "is" : "is not"}
+                </span>
+              </button>
+            )}
             {option?.category && (
               <CategoryMark
                 category={option.category}
@@ -177,7 +185,7 @@ export function FilterBar({
             )}
             <button
               type="button"
-              aria-label={`Remove filter: ${label} ${name}`}
+              aria-label={`Remove filter: ${label} ${filter.negated ? "is not" : "is"} ${name}`}
               onClick={() =>
                 onChange(filters.filter((other) => !same(other, filter)))
               }

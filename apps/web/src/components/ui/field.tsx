@@ -70,11 +70,13 @@ export function MoneyField({
   hint,
   defaultCents,
   onCents,
+  onInvalid,
 }: {
   label: string;
   hint?: string;
   defaultCents?: number;
   onCents?: (cents: number | null) => void;
+  onInvalid?: (invalid: boolean) => void;
 }) {
   const [text, setText] = useState(
     defaultCents === undefined ? "" : fieldText(defaultCents),
@@ -90,8 +92,11 @@ export function MoneyField({
       value={text}
       error={invalid ? "Enter an amount like 250 or 19.99" : undefined}
       onChange={(event) => {
-        setText(event.target.value);
-        onCents?.(parseCents(event.target.value));
+        const next = event.target.value;
+        const cents = parseCents(next);
+        setText(next);
+        onCents?.(cents);
+        onInvalid?.(next !== "" && cents === null);
       }}
     />
   );

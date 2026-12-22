@@ -61,6 +61,11 @@ export default function TransactionsScreen() {
     () => list.data?.pages.flatMap((page) => page.items) ?? [],
     [list.data],
   );
+  // An answered row leaves the queue before the server is asked again.
+  const visible = useMemo(
+    () => (review ? items.filter(waiting) : items),
+    [items, review],
+  );
   const rows = useMemo(() => {
     const account = new Map(accounts.data?.map((a) => [a.id, a.name]));
     const txn = (row: Item): Txn => {
@@ -94,27 +99,29 @@ export default function TransactionsScreen() {
         currency: row.currency === "USD" ? undefined : row.currency,
       };
     };
-    // An answered row leaves the queue before the server is asked again.
-    return (review ? items.filter(waiting) : items).map(txn);
-  }, [items, accounts.data, categories.data, likely.data, review]);
+    return visible.map(txn);
+  }, [visible, accounts.data, categories.data, likely.data]);
 
+  const staleCount =
+    totals.isPlaceholderData || asked !== search || totals.data === undefined;
   const onEdit = useEdits({
-    rows: items,
-    matches: totals.isPlaceholderData ? undefined : totals.data,
+    rows: visible,
+    matches: staleCount ? undefined : totals.data,
     tags: tags.data ?? [],
     categoryName: (id) => categories.data?.byId.get(id)?.name,
   });
 
   const { hasNextPage, isFetching, isError, fetchNextPage } = list;
   const onEnd = useCallback(() => {
-    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [hasNextPage, isFetching, isError, fetchNextPage]);
+    if (hasNextPage && !isFetching && !isError && !changes.pending)
+      void fetchNextPage();
+  }, [hasNextPage, isFetching, isError, changes.pending, fetchNextPage]);
   // A queue worked down past what was loaded reads on.
   useEffect(() => {
     if (review && rows.length < 30) onEnd();
   }, [review, rows.length, onEnd]);
 
-  // Closing the detail puts the keys back on its row.
+  // Closing the detail puts the keys back on the review bar or its row.
   const { id } = useParams({ strict: false });
   const opened = useRef<string>(undefined);
   useEffect(() => {
@@ -122,12 +129,15 @@ export default function TransactionsScreen() {
     opened.current = id;
     if (!was || id) return;
     const frame = requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(`[data-txn="${was}"] button`)
-        ?.focus({ preventScroll: true }),
+      (
+        (review
+          ? document.querySelector<HTMLElement>("[data-review-bar]")
+          : null) ??
+        document.querySelector<HTMLElement>(`[data-txn="${was}"] button`)
+      )?.focus({ preventScroll: true }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [id]);
+  }, [id, review]);
 
   const [editing, setEditing] = useState<Editing>();
   function onQuery(next: Query) {
@@ -172,9 +182,12 @@ export default function TransactionsScreen() {
         categories={categories.data?.categories ?? []}
         tags={tags.data?.map((t) => t.name)}
         count={totals.data?.count}
+        staleCount={staleCount}
         net={totals.data?.netCents}
         remaining={queue.data?.count}
         more={hasNextPage}
+        moreError={list.isFetchNextPageError || (isError && !!list.data)}
+        onRetryMore={() => void fetchNextPage()}
         virtual={{ restoreKey: JSON.stringify(query), onEnd }}
         onQuery={onQuery}
         onOpen={(t) =>
