@@ -419,7 +419,8 @@ export function undo(
         const changed = derived
           ? seq === undefined ||
             editedSince.get(entity, rowId, row.logId, batch)
-          : seq !== JSON.parse(row.after);
+          : seq !== JSON.parse(row.after) &&
+            !carriedTag(db, entity, rowId, batch, row.logId, rows);
         if (changed) {
           skip(seq === undefined ? "missing row" : "changed since creation");
           continue;
@@ -517,4 +518,52 @@ export function undo(
       }),
     };
   });
+}
+
+/**
+ * A tag link added to a pending row is moved onto its posted row by sync,
+ * which bumps `sync_seq`. Allow undoing it while nothing else changed the link.
+ */
+function carriedTag(
+  db: Db,
+  entity: string,
+  rowId: string,
+  batch: string,
+  logId: number,
+  rows: readonly {
+    entity: string;
+    rowId: string;
+    field: string;
+    after: string;
+  }[],
+) {
+  if (entity !== "transaction_tags") return false;
+  const later = db
+    .prepare(
+      `SELECT 1 FROM audit_log WHERE entity='transaction_tags' AND row_id=? AND rowid>? AND batch_id<>? LIMIT 1`,
+    )
+    .get(rowId, logId, batch);
+  if (later) return false;
+  const field = (name: string) =>
+    rows.find(
+      (r) => r.entity === entity && r.rowId === rowId && r.field === name,
+    );
+  const txRow = field("transaction_id");
+  const tagRow = field("tag_id");
+  if (!txRow || !tagRow) return false;
+  const live = db
+    .prepare(
+      `SELECT tt.tag_id AS tagId, tt.deleted_at AS deletedAt, t.pending_transaction_id AS pendingId
+ FROM transaction_tags tt JOIN transactions t ON t.id=tt.transaction_id
+ WHERE tt.id=?`,
+    )
+    .get(rowId) as
+    | { tagId: string; deletedAt: string | null; pendingId: string | null }
+    | undefined;
+  return (
+    !!live &&
+    live.deletedAt === null &&
+    live.tagId === JSON.parse(tagRow.after) &&
+    live.pendingId === JSON.parse(txRow.after)
+  );
 }

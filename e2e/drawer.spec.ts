@@ -20,6 +20,8 @@ interface Row {
   splits: { categoryId: string | null; amountCents: number }[];
   tags: { name: string }[];
   pair: { partnerId: string } | null;
+  refundOf: string | null;
+  refunds: { id: string }[];
 }
 
 async function get<T>(api: APIRequestContext, url: string): Promise<T> {
@@ -102,7 +104,14 @@ test("opens from the list, steps without closing, follows the pair, and every ed
     .poll(async () => (await server()).merchant)
     .toBe(row.description);
 
-  await choose(page, "Category", "Coffee");
+  const currentCategory = await drawer(page)
+    .getByRole("combobox", { name: "Category" })
+    .textContent();
+  await choose(
+    page,
+    "Category",
+    currentCategory?.trim() === "Coffee" ? "Groceries" : "Coffee",
+  );
   await expect(drawer(page)).toContainText("Set by you");
   await expect
     .poll(async () => (await server()).categoryId)
@@ -136,15 +145,25 @@ test("opens from the list, steps without closing, follows the pair, and every ed
   await expect(drawer(page)).toBeVisible();
 
   await tab(page, "History");
+  await expect(
+    drawer(page).getByRole("button", { name: "Undo: Added tag Trip" }),
+  ).toHaveCount(0);
+  await drawer(page)
+    .getByRole("button", { name: "Undo: Removed tag Trip" })
+    .click();
+  await expect
+    .poll(async () => (await server()).tags.map((t) => t.name))
+    .toEqual(["Trip"]);
+  await expect(drawer(page)).toContainText("Restored tag Trip");
   await drawer(page).getByRole("button", { name: "Undo: Note added" }).click();
   await expect.poll(async () => (await server()).notes).toBeNull();
 
-  // The other side of a transfer, with its own figure, and back again.
+  // The other side of a transfer, with its own figure, back again, and Escape closes in one step.
   const transfers = await listed(page.request, url, "types=transfer");
   let paired: Row | undefined;
   for (const candidate of transfers) {
     const full = await one(request, url, candidate.id);
-    if (full.pair) {
+    if (full.pair && full.amountCents < 0) {
       paired = full;
       break;
     }
@@ -159,10 +178,15 @@ test("opens from the list, steps without closing, follows the pair, and every ed
   await expect(link.locator("[data-money] [aria-hidden]")).toHaveText(
     formatMoney(other.amountCents, "flow"),
   );
+  await expect(link.locator("[data-money]")).not.toHaveClass(/text-good/);
   await link.click();
   await shows(page, request, url, other.id);
   await page.goBack();
   await shows(page, request, url, paired!.id);
+  await link.click();
+  await shows(page, request, url, other.id);
+  await page.keyboard.press("Escape");
+  await expect(drawer(page)).toHaveCount(0);
 });
 
 test("a split waits until it adds up, and a spread shows each month first", async ({
@@ -204,26 +228,40 @@ test("a split waits until it adds up, and a spread shows each month first", asyn
     )
     .toEqual([-1234, -(total - 1234)].sort((a, b) => a - b));
 
-  // By percentage, to the cent.
-  for (const part of [1, 2]) {
+  // Details shows the split's categories instead of editing the parent's, and C opens Split.
+  await tab(page, "Details");
+  await expect(
+    drawer(page).getByRole("combobox", { name: "Category" }),
+  ).toHaveCount(0);
+  await expect(drawer(page)).toContainText("Split into 2 parts");
+  await page.keyboard.press("c");
+  await expect(save).toBeVisible();
+
+  // Three-way thirds by percentage, to the cent, sharing the parent's sign.
+  await drawer(page).getByRole("button", { name: "Add a part" }).click();
+  for (const [part, pct] of [
+    [1, "33.33"],
+    [2, "33.33"],
+    [3, "33.34"],
+  ] as const) {
     await drawer(page)
       .getByRole("button", { name: `Part ${part} as a percentage` })
       .click();
     await drawer(page)
       .getByLabel("Percent", { exact: true })
       .nth(part - 1)
-      .fill("50");
+      .fill(pct);
   }
   await expect(left).toHaveText("$0");
   await save.click();
   await expect
-    .poll(async () =>
-      (await one(request, url, row.id)).splits.reduce(
-        (sum, s) => sum + s.amountCents,
-        0,
-      ),
-    )
-    .toBe(row.amountCents);
+    .poll(async () => (await one(request, url, row.id)).splits)
+    .toHaveLength(3);
+  const thirds = (await one(request, url, row.id)).splits;
+  expect(thirds.every((s) => s.amountCents < 0)).toBe(true);
+  expect(thirds.reduce((sum, s) => sum + s.amountCents, 0)).toBe(
+    row.amountCents,
+  );
 
   await drawer(page).getByRole("button", { name: "Remove split" }).click();
   await expect
@@ -354,6 +392,145 @@ test("a refused change goes back, and a row that is gone says so", async ({
 
   await page.goto(`${url}/transactions/nothing-here`);
   await expect(drawer(page)).toContainText("This transaction isn’t here");
+});
+
+test("Undo for all reverts a shared edit, refund links work, positive splits keep their sign, and flagged splits say so", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const rows = await listed(page.request, url);
+  const pair = rows.filter((r) => !r.excluded).slice(0, 2);
+  const bulk = await request.post(`${url}/api/v1/transactions/bulk`, {
+    headers: { origin: url },
+    data: { ids: pair.map((r) => r.id), count: 2, excluded: true },
+  });
+  expect(bulk.ok()).toBe(true);
+
+  await page.goto(`${url}/transactions/${pair[0]!.id}`);
+  await tab(page, "History");
+  await drawer(page)
+    .getByRole("button", { name: "Undo for all: Left out of totals" })
+    .click();
+  await expect
+    .poll(async () => (await one(request, url, pair[0]!.id)).excluded)
+    .toBe(false);
+  await expect
+    .poll(async () => (await one(request, url, pair[1]!.id)).excluded)
+    .toBe(false);
+
+  // Positive (refund) split preserves positive sign and links to its purchase.
+  const positive = rows.find((r) => r.amountCents > 200 && !r.splits.length)!;
+  let refund: Row | undefined;
+  for (const r of rows.filter((item) => item.amountCents > 0)) {
+    const full = await one(request, url, r.id);
+    if (full.refundOf) {
+      refund = full;
+      break;
+    }
+  }
+  if (refund) {
+    await page.goto(`${url}/transactions/${refund.id}`);
+    await shows(page, request, url, refund.id);
+    const toPurchase = drawer(page).getByRole("button", { name: /Refund of/ });
+    await toPurchase.click();
+    await shows(page, request, url, refund.refundOf!);
+    await expect(
+      drawer(page).getByRole("button", { name: /Refunded/ }),
+    ).toBeVisible();
+  }
+
+  await page.goto(`${url}/transactions/${positive.id}`);
+  await tab(page, "Split");
+  await drawer(page).getByLabel("Amount", { exact: true }).first().fill("1.00");
+  await drawer(page)
+    .getByRole("button", { name: "The rest goes here" })
+    .last()
+    .click();
+  await drawer(page).getByRole("button", { name: "Save split" }).click();
+  await expect
+    .poll(async () => (await one(request, url, positive.id)).splits)
+    .toHaveLength(2);
+  const posSplits = (await one(request, url, positive.id)).splits;
+  expect(posSplits.every((s) => s.amountCents > 0)).toBe(true);
+  expect(posSplits.reduce((sum, s) => sum + s.amountCents, 0)).toBe(
+    positive.amountCents,
+  );
+
+  // A flagged split after posting says so and can be confirmed directly.
+  const target = rows.find((r) => r.amountCents < -2000 && !r.splits.length)!;
+  const real = await one(request, url, target.id);
+  const half = Math.trunc(real.amountCents / 2);
+  const diff = real.amountCents - half;
+  await page.route(`**/api/v1/transactions/${target.id}`, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          status: 200,
+          json: {
+            ...real,
+            splits: [
+              {
+                id: "s1",
+                categoryId: real.categoryId,
+                amountCents: half,
+                excluded: false,
+                flagged: false,
+              },
+              {
+                id: "s2",
+                categoryId: null,
+                amountCents: diff,
+                excluded: false,
+                flagged: true,
+              },
+            ],
+          },
+        })
+      : route.continue(),
+  );
+  await page.goto(`${url}/transactions/${target.id}`);
+  await expect(drawer(page)).toContainText(
+    "The bank amount changed after you split this.",
+  );
+  await drawer(page).getByRole("button", { name: "Review split" }).click();
+  await expect(drawer(page)).toContainText(
+    "Added for the difference when the bank amount changed",
+  );
+  await expect(
+    drawer(page).getByRole("button", { name: "Save split" }),
+  ).toBeEnabled();
+});
+
+test("History undo updates the list rows behind the drawer", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const pair = (await listed(page.request, url))
+    .filter((r) => !r.excluded)
+    .slice(0, 2);
+  const bulk = await request.post(`${url}/api/v1/transactions/bulk`, {
+    headers: { origin: url },
+    data: { ids: pair.map((r) => r.id), count: 2, excluded: true },
+  });
+  expect(bulk.ok()).toBe(true);
+
+  await page.goto(url + "/transactions");
+  await page.locator(`[data-txn="${pair[0]!.id}"] button`).click();
+  await tab(page, "History");
+  await drawer(page)
+    .getByRole("button", { name: "Undo for all: Left out of totals" })
+    .click();
+  await expect
+    .poll(async () => (await one(request, url, pair[1]!.id)).excluded)
+    .toBe(false);
+  await page.keyboard.press("Escape");
+  for (const row of pair)
+    await expect(
+      page.locator(`[data-txn="${row.id}"]`).getByText("Excluded"),
+    ).toHaveCount(0);
 });
 
 for (const [width, scheme] of [

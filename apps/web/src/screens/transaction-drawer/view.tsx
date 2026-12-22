@@ -49,7 +49,13 @@ export interface Detail {
   /** When the card was used, if the bank says it was another day. */
   boughtOn: string | null;
   /** The other side of a transfer or refund. */
-  links: { id: string; label: string; detail: string; cents: number }[];
+  links: {
+    id: string;
+    label: string;
+    detail: string;
+    cents: number;
+    neutral?: boolean;
+  }[];
   bill: { name: string; detail: string } | null;
   history: {
     id: string;
@@ -61,6 +67,8 @@ export interface Detail {
   }[];
   /** The saved split, sizes without sign. Null when its parts pull both ways. */
   parts: Part[] | null;
+  /** The posted amount differed from a saved split, leaving a flagged part. */
+  splitChanged?: boolean;
 }
 
 export type Action =
@@ -114,6 +122,15 @@ export function TransactionDrawer(p: DetailProps) {
   });
 
   const jump = (key: string) => {
+    if (key === "c" && d?.txn.splits) {
+      show("Split");
+      requestAnimationFrame(() =>
+        body.current
+          ?.querySelector<HTMLElement>('fieldset [role="combobox"]')
+          ?.focus(),
+      );
+      return;
+    }
     show("Details");
     requestAnimationFrame(() =>
       body.current
@@ -217,7 +234,16 @@ export function TransactionDrawer(p: DetailProps) {
             </div>
             {d ? (
               <>
-                <States txn={d.txn} />
+                <States txn={d.txn} splitChanged={d.splitChanged} />
+                {d.splitChanged && (
+                  <div className="grid gap-2 rounded-panel bg-accent-wash p-3">
+                    <p className="font-medium">
+                      The bank amount changed after you split this. Check the
+                      parts and save them again.
+                    </p>
+                    <Button onClick={() => show("Split")}>Review split</Button>
+                  </div>
+                )}
                 {d.txn.needsReview && <Question d={d} act={p.onAction} />}
                 <SegmentedControl
                   label="Transaction tools"
@@ -228,7 +254,14 @@ export function TransactionDrawer(p: DetailProps) {
                 />
                 {/* Keyed, so that drafts never cross from one row to another. */}
                 <div key={d.txn.id} className={stack}>
-                  {tab === "Details" && <Details {...p} d={d} rest={rest} />}
+                  {tab === "Details" && (
+                    <Details
+                      {...p}
+                      d={d}
+                      rest={rest}
+                      onEditSplit={() => show("Split")}
+                    />
+                  )}
                   {tab === "Split" && <Split {...p} d={d} />}
                   {tab === "Spread" && <Spread {...p} d={d} />}
                   {tab === "History" && <History {...p} d={d} />}
@@ -260,10 +293,10 @@ export function TransactionDrawer(p: DetailProps) {
   );
 }
 
-function States({ txn }: { txn: Txn }) {
+function States({ txn, splitChanged }: { txn: Txn; splitChanged?: boolean }) {
   const states = [
     txn.pending && "Pending",
-    txn.needsReview && "To review",
+    (txn.needsReview || splitChanged) && "To review",
     txn.transfer && "Transfer",
     txn.refund && "Refund",
     txn.income && "Income",
@@ -362,7 +395,9 @@ function Under({ children }: { children: ReactNode }) {
 
 const linkButton = "-mr-3";
 
-function Details(p: DetailProps & { d: Detail; rest: () => void }) {
+function Details(
+  p: DetailProps & { d: Detail; rest: () => void; onEditSplit: () => void },
+) {
   const { d, onAction: act } = p;
   const kinds = [
     { value: "regular", label: "Spending" },
@@ -391,30 +426,58 @@ function Details(p: DetailProps & { d: Detail; rest: () => void }) {
           </Button>
         </Under>
       )}
-      <div data-key="c">
-        <Select
-          label="Category"
-          value={d.categoryId}
-          options={[
-            ...(d.categoryId ? [] : [{ value: "", label: "Uncategorised" }]),
-            ...p.categories.map((c) => ({ value: c.id, label: c.name })),
-          ]}
-          onChange={(value) => value && act({ do: "category", value })}
-        />
-      </div>
-      <Under>
-        <span>{d.txn.splits ? "Split into parts" : d.categoryFrom}</span>
-        {d.categoryChanged && !d.txn.splits && (
-          <Button
-            size="sm"
-            variant="quiet"
-            className={linkButton}
-            onClick={() => act({ do: "category", value: null })}
-          >
-            Use the bank’s category
-          </Button>
-        )}
-      </Under>
+      {d.txn.splits ? (
+        <div className="flex flex-col gap-1">
+          <span className="text-small font-medium text-ink-2">Category</span>
+          <div className="flex min-h-11 items-center justify-between gap-3 rounded-control border border-line bg-sunken px-3 md:min-h-10">
+            <span className="min-w-0 truncate text-ink-2">
+              {d.txn.splits
+                .map((part) => part.category?.name ?? "Uncategorised")
+                .join(", ")}
+            </span>
+            <Button
+              size="sm"
+              variant="quiet"
+              className={linkButton}
+              onClick={p.onEditSplit}
+            >
+              Edit split
+            </Button>
+          </div>
+          <p className="text-small text-ink-3">
+            Split into {d.txn.splits.length} parts
+          </p>
+        </div>
+      ) : (
+        <>
+          <div data-key="c">
+            <Select
+              label="Category"
+              value={d.categoryId}
+              options={[
+                ...(d.categoryId
+                  ? []
+                  : [{ value: "", label: "Uncategorised" }]),
+                ...p.categories.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              onChange={(value) => value && act({ do: "category", value })}
+            />
+          </div>
+          <Under>
+            <span>{d.categoryFrom}</span>
+            {d.categoryChanged && (
+              <Button
+                size="sm"
+                variant="quiet"
+                className={linkButton}
+                onClick={() => act({ do: "category", value: null })}
+              >
+                Use the bank’s category
+              </Button>
+            )}
+          </Under>
+        </>
+      )}
       <Select
         label="Type"
         value={d.kind}
@@ -511,7 +574,11 @@ function Details(p: DetailProps & { d: Detail; rest: () => void }) {
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
-                  <MoneyAmount cents={link.cents} kind="flow" />
+                  <MoneyAmount
+                    cents={link.cents}
+                    kind="flow"
+                    neutral={link.neutral}
+                  />
                   <ChevronRightIcon className="text-ink-3" />
                 </span>
               </button>
@@ -559,7 +626,7 @@ function Details(p: DetailProps & { d: Detail; rest: () => void }) {
 function Split(p: DetailProps & { d: Detail }) {
   const { d, onAction: act } = p;
   const total = Math.abs(d.txn.amountCents);
-  const blank = { category: "", text: "", percent: false };
+  const blank: Part = { category: "", text: "", percent: false };
   const saved = d.parts?.length ? d.parts : null;
   const starting = saved ?? [{ ...blank, category: d.categoryId }, blank];
   // Until something is typed, the parts are whatever is saved.
@@ -571,7 +638,7 @@ function Split(p: DetailProps & { d: Detail }) {
     { value: "", label: "Uncategorised" },
     ...p.categories.map((c) => ({ value: c.id, label: c.name })),
   ];
-  const ready = left === 0 && amounts.every((n) => !!n);
+  const ready = left === 0 && amounts.every((n) => n !== null && n > 0);
   if (!total) return <p className={meta}>There is nothing here to split.</p>;
   if (d.parts === null)
     return (
@@ -608,6 +675,11 @@ function Split(p: DetailProps & { d: Detail }) {
         return (
           <fieldset key={i} className="grid gap-2 border-t border-line pt-3">
             <legend className="sr-only">Part {i + 1}</legend>
+            {part.flagged && (
+              <p className="text-small font-medium text-accent-ink">
+                Added for the difference when the bank amount changed
+              </p>
+            )}
             <Select
               label={`Part ${i + 1} category`}
               value={part.category}
@@ -668,7 +740,7 @@ function Split(p: DetailProps & { d: Detail }) {
       <Button onClick={() => split([...parts, blank])}>Add a part</Button>
       <Button
         variant="primary"
-        disabled={!ready || !draft}
+        disabled={!ready || (!draft && !d.splitChanged)}
         onClick={() => {
           act({
             do: "split",

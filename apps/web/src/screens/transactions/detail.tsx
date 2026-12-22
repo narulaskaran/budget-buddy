@@ -1,12 +1,7 @@
 // The drawer, connected. It has an address of its own, steps through the rows
 // behind it, and saves each change as it is made.
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  useCanGoBack,
-  useNavigate,
-  useParams,
-  useRouter,
-} from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { use, useEffect, useRef } from "react";
 import { ApiError } from "@budget-buddy/api-client";
 import { notify } from "@/components/ui/toast";
@@ -51,9 +46,7 @@ const categoryFrom: Record<string, string> = {
 export default function TransactionDetail() {
   const { id = "" } = useParams({ strict: false });
   const client = useQueryClient();
-  const router = useRouter();
   const navigate = useNavigate();
-  const canGoBack = useCanGoBack();
   const changes = useChanges();
   const detail = useQuery(oneQuery(id));
   const categories = useCategories();
@@ -228,7 +221,7 @@ export default function TransactionDetail() {
     const refunded = row.typeReason === "refund";
     const sign = Math.sign(row.amountCents);
     const splits = row.splits.length ? row.splits : null;
-    const link = (to: string | undefined, label: string) => {
+    const link = (to: string | undefined, label: string, neutral = false) => {
       const other = partners.find((q) => q.data?.id === to)?.data;
       return to && other
         ? [
@@ -237,6 +230,7 @@ export default function TransactionDetail() {
               label,
               detail: `${other.merchant} · ${account.get(other.accountId) ?? "Account"} · ${shortDate(other.date)}`,
               cents: other.amountCents,
+              neutral,
             },
           ]
         : [];
@@ -281,7 +275,7 @@ export default function TransactionDetail() {
           ? row.authorizedDate
           : null,
       links: [
-        ...link(row.pair?.partnerId, "Other side of this transfer"),
+        ...link(row.pair?.partnerId, "Other side of this transfer", true),
         ...link(row.refundOf ?? undefined, "Refund of"),
         ...row.refunds.flatMap((r) => link(r.id, "Refunded")),
       ],
@@ -297,8 +291,10 @@ export default function TransactionDetail() {
               category: part.categoryId ?? "",
               text: fieldText(Math.abs(part.amountCents)),
               percent: false,
+              flagged: part.flagged,
             }))
           : null,
+      splitChanged: row.splits.some((part) => part.flagged),
     };
   }
 
@@ -322,10 +318,13 @@ export default function TransactionDetail() {
       detail={ready ? view(data) : null}
       categories={categories.data?.categories ?? []}
       knownTags={tags.data?.map((t) => t.name) ?? []}
-      onClose={() => {
-        if (canGoBack) router.history.back();
-        else void navigate({ to: "/transactions", search: true });
-      }}
+      onClose={() =>
+        void navigate({
+          to: "/transactions",
+          search: true,
+          resetScroll: false,
+        })
+      }
       previous={previous ? () => go(previous, true) : undefined}
       next={next ? () => go(next, true) : undefined}
       onLink={(to) => go(to, false)}

@@ -330,8 +330,11 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
       .prepare(
         `SELECT a.batch_id AS batchId, b.created_at AS at, a.actor, a.entity,
  a.row_id AS rowId, a.field, a.before, a.after,
- EXISTS(SELECT 1 FROM audit_log o WHERE o.batch_id=a.batch_id
-  AND o.entity='transactions' AND o.row_id<>@id) AS shared
+ EXISTS(SELECT 1 FROM audit_log o WHERE o.batch_id=a.batch_id AND (
+  (o.entity='transactions' AND o.row_id<>@id)
+  OR (o.entity='transaction_tags' AND o.row_id IN (SELECT id FROM transaction_tags WHERE transaction_id<>@id))
+  OR (o.entity='transaction_splits' AND o.row_id IN (SELECT id FROM transaction_splits WHERE transaction_id<>@id))
+ )) AS shared
  FROM audit_log a JOIN audit_batches b ON b.id=a.batch_id
  WHERE (a.entity='transactions' AND a.row_id=@id)
  OR (a.entity='transaction_splits' AND a.row_id IN (SELECT id FROM transaction_splits WHERE transaction_id=@id))

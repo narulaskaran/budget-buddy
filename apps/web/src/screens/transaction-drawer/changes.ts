@@ -1,5 +1,5 @@
 // The audit log of one transaction, said in plain words.
-import { fullDate } from "@/lib/date";
+import { fullDate } from "../../lib/date.ts";
 import type { Detail } from "./view.tsx";
 
 export interface Logged {
@@ -54,7 +54,11 @@ export function changeList(
       .map((c) => [c.rowId, JSON.parse(c.after) as string]),
   );
   const last = new Map<string, string>();
-  const key = (c: Logged) => `${c.entity} ${c.rowId} ${c.field}`;
+  // Tag links are created once and soft-deleted; any later change supersedes creation.
+  const key = (c: Logged) =>
+    c.entity === "transaction_tags"
+      ? `${c.entity} ${c.rowId}`
+      : `${c.entity} ${c.rowId} ${c.field}`;
   for (const c of log) last.set(key(c), c.batchId);
 
   function say(c: Logged): string | undefined {
@@ -63,7 +67,8 @@ export function changeList(
     const tag = () => tagName(tagOf.get(c.rowId) ?? "") ?? "a tag";
     if (c.entity === "transaction_tags") {
       if (c.field === "tag_id") return `Added tag ${tag()}`;
-      if (c.field === "deleted_at" && after) return `Removed tag ${tag()}`;
+      if (c.field === "deleted_at")
+        return after ? `Removed tag ${tag()}` : `Restored tag ${tag()}`;
       return;
     }
     switch (c.field) {
