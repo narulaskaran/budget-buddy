@@ -638,16 +638,18 @@ export default function Gallery() {
               />
             </div>
           </Case>
-          <Case name="Keyboard hints">
-            <KeyHints
-              hints={[
-                { keys: ["J", "K"], action: "move" },
-                { keys: ["C"], action: "category" },
-                { keys: ["E"], action: "exclude" },
-                { keys: ["↵"], action: "open" },
-              ]}
-            />
-          </Case>
+          <div className="pointer-coarse:hidden">
+            <Case name="Keyboard hints">
+              <KeyHints
+                hints={[
+                  { keys: ["J", "K"], action: "move" },
+                  { keys: ["C"], action: "category" },
+                  { keys: ["E"], action: "exclude" },
+                  { keys: ["↵"], action: "open" },
+                ]}
+              />
+            </Case>
+          </div>
         </Group>
 
         <Group name="Overlays">

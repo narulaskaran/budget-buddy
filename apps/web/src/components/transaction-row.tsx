@@ -108,7 +108,8 @@ export function TransactionRow({
           <span
             title={txn.merchant}
             className={cn(
-              "min-w-0 flex-1 truncate font-medium",
+              // A phone gives a long name a second line before cutting it.
+              "line-clamp-2 min-w-0 flex-1 font-medium break-words sm:line-clamp-1",
               quiet && "text-ink-3",
             )}
           >
