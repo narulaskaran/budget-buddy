@@ -23,7 +23,7 @@ import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
 import { ErrorSchema, PageQuery } from "./common.ts";
 
-const FilterQuery = PageQuery.extend({
+export const FilterQuery = PageQuery.extend({
   filters: z.string().optional(),
   search: z.string().optional(),
   from: z.string().optional(),
@@ -566,7 +566,7 @@ export function registerTransactions(
   });
 }
 
-function asApi(error: unknown): never {
+export function asApi(error: unknown): never {
   if (error instanceof ApiError) throw error;
   if (error instanceof CursorError)
     throw new ApiError(

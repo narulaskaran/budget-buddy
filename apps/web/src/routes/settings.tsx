@@ -1,9 +1,9 @@
 import { BackupsSection } from "@/components/backups";
+import { ExportsSection } from "@/components/exports";
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Kbd } from "@/components/ui/kbd";
 import { Panel, Section } from "@/components/ui/panel";
-import { EmptyState } from "@/components/ui/states";
 import { PageHeader } from "@/shell/page-header";
 import { setTheme, useThemeChoice } from "@/theme/theme";
 
@@ -15,6 +15,9 @@ export function SettingsScreen() {
       <div className="flex max-w-2xl flex-col gap-8">
         <Section title="Backups" aside="A copy every day, on your own server.">
           <BackupsSection />
+        </Section>
+        <Section title="Exports" aside="Your data, in files you can open.">
+          <ExportsSection />
         </Section>
         <Section title="Appearance">
           <Panel className="flex flex-col gap-3 p-4 md:p-6">
@@ -37,14 +40,6 @@ export function SettingsScreen() {
             <p className="text-small text-ink-3 pointer-coarse:hidden">
               Press <Kbd>?</Kbd> anywhere for keyboard shortcuts.
             </p>
-          </Panel>
-        </Section>
-        <Section title="Keys and exports">
-          <Panel>
-            <EmptyState headingLevel={3} title="Nothing to manage yet">
-              Bank keys, exports and access for agents will be managed here.
-              Your data stays on your own server.
-            </EmptyState>
           </Panel>
         </Section>
       </div>

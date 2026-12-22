@@ -2814,6 +2814,105 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/exports/transactions.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          filters?: string;
+          search?: string;
+          from?: string;
+          to?: string;
+          date?: string;
+          accounts?: string;
+          categories?: string;
+          groups?: string;
+          tags?: string;
+          minAmount?: string;
+          maxAmount?: string;
+          types?: string;
+          pending?: string;
+          excluded?: string;
+          needsReview?: string;
+          uncategorised?: string;
+          "not.search"?: string;
+          "not.accounts"?: string;
+          "not.categories"?: string;
+          "not.groups"?: string;
+          "not.tags"?: string;
+          "not.types"?: string;
+          "not.pending"?: string;
+          "not.excluded"?: string;
+          "not.needsReview"?: string;
+          "not.uncategorised"?: string;
+          "not.dates"?: string;
+          "not.amount"?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "text/csv": string;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/exports/everything.json": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": string;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/healthz": {
     parameters: {
       query?: never;
