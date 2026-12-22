@@ -186,6 +186,19 @@ describe("conversion", () => {
       merchant: "SHOP 123",
       description: "SHOP 123",
     });
+    const blank = {
+      ...transaction,
+      merchant_name: "",
+      original_description: " ",
+    };
+    expect(toTransaction(blank)).toMatchObject({
+      merchant: "SHOP 123",
+      description: "SHOP 123",
+    });
+    expect(toTransaction({ ...blank, name: "" })).toMatchObject({
+      merchant: "Unknown",
+      description: "Unknown",
+    });
   });
 
   it("negates debt balances only, and keeps unknown unknown", () => {

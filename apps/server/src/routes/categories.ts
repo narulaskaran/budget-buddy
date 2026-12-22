@@ -322,7 +322,7 @@ const usageRoute = createRoute({
       intoId: z.string().min(1).optional(),
       month: z
         .string()
-        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])$/)
         .optional(),
     }),
   },

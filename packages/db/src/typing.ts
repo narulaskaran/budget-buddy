@@ -60,17 +60,21 @@ const ACTIVE = `(t.deleted_at IS NULL AND t.voided=0 AND NOT (t.pending=1 AND EX
 const SUGGESTED = `EXISTS(SELECT 1 FROM ai_suggestions s WHERE s.transaction_id=t.id
  AND s.deleted_at IS NULL AND s.decision='suggested') AS suggested`;
 
+/** The bank's amount moved away from the parts, and nobody has filed the rest. */
+const UNEVEN = `EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id
+ AND s.deleted_at IS NULL AND s.flagged=1) AS uneven`;
+
 const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${ACTIVE} AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, ${ACTIVE} AS active
  FROM transactions t`;
 const CANDIDATE_SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, 1 AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, 1 AS active
  FROM transactions t`;
 
 /** The stored result of typing one row, in the order of the UPDATE below. */
@@ -102,6 +106,7 @@ interface Row extends Derived {
   excluded: number;
   pending_ask: number;
   suggested: number;
+  uneven: number;
   reviewed: number;
   active: number;
 }
@@ -137,10 +142,13 @@ function toDomain(r: Row): Transaction {
 function derived(
   typing: Typing | undefined,
   candidate: boolean,
-  row?: Pick<Row, "pending_ask" | "suggested" | "reviewed">,
+  row?: Pick<Row, "pending_ask" | "suggested" | "uneven" | "reviewed">,
 ): Derived {
   const inherits = typing?.inheritedCategoryId !== undefined;
-  const asked = Boolean(row?.pending_ask || row?.suggested) && !row?.reviewed;
+  const asked =
+    typing !== undefined &&
+    Boolean(row?.pending_ask || row?.suggested || row?.uneven) &&
+    !row?.reviewed;
   return {
     type: typing?.type ?? null,
     type_reason: typing?.reason ?? null,

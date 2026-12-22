@@ -54,7 +54,7 @@ const cursor = z
   .describe("next_cursor from the call before, with the same arguments.");
 const month = z
   .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "give a month as YYYY-MM")
+  .regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])$/, "give a month as YYYY-MM")
   .optional()
   .describe("YYYY-MM. This month when left out.");
 const BANK_TEXT =
@@ -212,6 +212,7 @@ const monthSummary = tool({
       {
         kind: "query",
         measure: "income",
+        date: "cash",
         range: { from: `${asked}-01`, to: monthEnd(asked) },
       },
       today,
@@ -572,23 +573,32 @@ const holdings = tool({
       ][],
     );
     const usd = items.filter((h) => currency.get(h.accountId) === "USD");
+    const leftOut = [
+      usd.length < items.length && "other currencies",
+      usd.some((h) => h.valueCents === null) &&
+        "holdings whose value the bank did not give",
+    ].filter(Boolean);
     return paged(
       {
-        total_value: dollars(usd.reduce((sum, h) => sum + h.valueCents, 0)),
-        ...(usd.length < items.length && {
-          note: "The total leaves out other currencies.",
+        total_value: dollars(
+          usd.reduce((sum, h) => sum + (h.valueCents ?? 0), 0),
+        ),
+        ...(leftOut.length > 0 && {
+          note: `The total leaves out ${leftOut.join(" and ")}.`,
         }),
       },
       "holdings",
       items
-        .toSorted((a, b) => b.valueCents - a.valueCents)
+        .toSorted(
+          (a, b) => (b.valueCents ?? -Infinity) - (a.valueCents ?? -Infinity),
+        )
         .map((h) =>
           brief({
             name: h.name ?? "Unnamed",
             ticker: h.ticker,
             quantity: h.quantity,
             price: dollarsOr(h.priceCents),
-            value: dollars(h.valueCents),
+            value: dollarsOr(h.valueCents),
             cost: dollarsOr(h.costBasisCents),
             gain: dollarsOr(h.gainCents),
             as_of: h.date,

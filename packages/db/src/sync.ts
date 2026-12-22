@@ -997,6 +997,12 @@ function adjustSplits(db: Db, txId: string, amountCents: number) {
     return;
   }
   replaceSplits(db, txId, next);
+  // The difference is news, whatever was reviewed before.
+  if (next.some((part) => part.flagged))
+    cached(
+      db,
+      "UPDATE transactions SET reviewed=0 WHERE id=? AND reviewed=1",
+    ).run(txId);
 }
 
 function carryPending(
@@ -1452,6 +1458,13 @@ function backfill(
     .pluck()
     .get(accountId) as string | null;
   if (!first || first >= today) return;
+  /** What the bank said for a day beats walking back past it. */
+  const said = (day: string, walked: number) => {
+    const snap = byDay.get(day);
+    return snap?.estimated === 0 && snap.balanceCents !== null
+      ? snap.balanceCents
+      : walked;
+  };
 
   // When earlier snapshots already reach `first`, check if walking back only to
   // the snapshot right before `minTouched` lands on that snapshot's balance.
@@ -1485,6 +1498,7 @@ function backfill(
       while (day > anchor.date) {
         running -= deltaByDay.get(day) ?? 0;
         day = addDays(day, -1);
+        running = said(day, running);
         pending.push([day, running]);
       }
       if (running === anchor.balanceCents) {
@@ -1508,6 +1522,7 @@ function backfill(
   while (day > first) {
     running -= deltaByDay.get(day) ?? 0;
     day = addDays(day, -1);
+    running = said(day, running);
     put(day, running, true);
   }
 }

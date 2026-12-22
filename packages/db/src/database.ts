@@ -2,8 +2,14 @@ import SQLite from "better-sqlite3";
 import { randomUUIDv7 } from "node:crypto";
 export type Db = SQLite.Database;
 /** `wal: false` leaves the file's journal mode as it is. */
-export function open(path: string, readonly = false, wal = true) {
-  const db = new SQLite(path, { readonly, timeout: 5000 });
+export function open(
+  path: string,
+  readonly = false,
+  wal = true,
+  /** How long to wait for another writer. */
+  timeout = 5000,
+) {
+  const db = new SQLite(path, { readonly, timeout });
   try {
     db.function("uuid7", () => randomUUIDv7());
     db.pragma("foreign_keys=ON");

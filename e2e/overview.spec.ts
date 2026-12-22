@@ -236,7 +236,7 @@ test("a question is answered in place by keyboard, moves the number, and can be 
   const after = await sameFigures(page, request, url);
   expect(after.summary.netSpendCents).not.toBe(before.summary.netSpendCents);
 
-  await toast(page, "Counted as spending")
+  await toast(page, "Counted as money from someone else")
     .getByRole("button", { name: "Undo" })
     .click();
   await expect(row).toBeVisible();

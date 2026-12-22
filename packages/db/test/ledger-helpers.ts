@@ -224,7 +224,24 @@ export const viewLines = (db: Db, month?: string) =>
 /** The view and the saved typing agree with the domain run from scratch. */
 export function matchesDomain(db: Db) {
   const facts = factsFromDb(db);
-  assert.deepEqual(viewLines(db), ledgerLines(facts));
+  // The domain asks about the leftover part alone. To Review lists whole
+  // transactions, so the stored flag covers the parent until it is reviewed.
+  const uneven = new Set(
+    db
+      .prepare(
+        `SELECT s.transaction_id FROM transaction_splits s
+ JOIN transactions t ON t.id=s.transaction_id
+ WHERE s.deleted_at IS NULL AND s.flagged=1 AND t.reviewed=0`,
+      )
+      .pluck()
+      .all() as string[],
+  );
+  assert.deepEqual(
+    viewLines(db),
+    ledgerLines(facts).map((line) =>
+      uneven.has(line.transactionId) ? { ...line, needsReview: true } : line,
+    ),
+  );
 
   const typings = typeTransactions(facts);
   const stored = db
@@ -242,7 +259,9 @@ export function matchesDomain(db: Db) {
         type: want?.type ?? null,
         type_reason: want?.reason ?? null,
         refund_of: want?.refundOf ?? null,
-        needs_review: Number(want?.needsReview ?? false),
+        needs_review: Number(
+          want !== undefined && (want.needsReview || uneven.has(row.id)),
+        ),
         inherits_category: Number(want?.inheritedCategoryId !== undefined),
         inherited_category_id: want?.inheritedCategoryId ?? null,
         inherited_excluded: Number(want?.inheritedExcluded ?? false),

@@ -467,6 +467,18 @@ test("holdings stay off net worth, blank missing fields, and combine on request"
     (row) => row.securityId === frac,
   );
   expect(tenths!.quantity).toBe("0.3");
+  expect(tenths!.valueCents).toBe(30);
+  // An unknown value is not zero, and hides the gain rather than inventing one.
+  db.prepare(
+    "UPDATE holding_snapshots SET value_cents=NULL, cost_basis_cents=5 WHERE account_id=?",
+  ).run(tenthsA);
+  const [unknown] = listHoldings(db, { accountId: tenthsA }).items;
+  expect([unknown!.valueCents, unknown!.gainCents]).toEqual([null, null]);
+  expect(
+    listHoldings(db, { combined: true }).items.find(
+      (row) => row.securityId === frac,
+    )!.valueCents,
+  ).toBeNull();
 
   db.prepare("UPDATE accounts SET deleted_at='2026-03-10' WHERE id=?").run(
     tenthsB,
@@ -499,6 +511,27 @@ test("investment transactions stay off the spending list", () => {
   expect(listed.items).toHaveLength(1);
   expect(listed.items[0]!.amountCents).toBe(-25000);
   expect(listed.items[0]!.action).toBe("buy");
+});
+
+test("net worth stops at today however far ahead it is asked", () => {
+  const { db } = setup();
+  db.prepare(
+    "INSERT INTO accounts(id,kind,name,balance_cents,currency) VALUES(uuid7(),'cash','Wallet',100,'USD')",
+  ).run();
+  db.prepare(
+    "INSERT INTO balance_snapshots(account_id,date,balance_cents) SELECT id,'2026-03-01',100 FROM accounts",
+  ).run();
+  const ahead = netWorthHistory(db, { to: "9999-12-31", today: "2026-03-09" });
+  expect(ahead.to).toBe("2026-03-09");
+  expect(ahead.points).toHaveLength(9);
+  const [wallet] = db.prepare("SELECT id FROM accounts").pluck().all();
+  expect(
+    listBalances(db, String(wallet), {
+      to: "9999-12-31",
+      interval: "day",
+      today: "2026-03-09",
+    }).items,
+  ).toHaveLength(9);
 });
 
 test("rejects impossible dates and fractional cents", () => {

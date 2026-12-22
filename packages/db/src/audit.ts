@@ -72,7 +72,7 @@ function read(db: Db, { entity, rowId, field }: Omit<Change, "value">) {
 
   return value;
 }
-import { replaceSplits, splitState } from "./split-store.ts";
+import { replaceSplits, sameSplits, splitState } from "./split-store.ts";
 import type { Split } from "@budget-buddy/domain";
 export type Creation = {
   entity: string;
@@ -564,7 +564,7 @@ export function undo(
           continue;
         }
         if (
-          JSON.stringify(splitState(db, rowId)) !== row.after ||
+          !sameSplits(JSON.stringify(splitState(db, rowId)), row.after) ||
           (parts.length &&
             parts.reduce((n, p) => n + p.amountCents, 0) !== amount)
         ) {
@@ -606,6 +606,7 @@ export function undo(
         }
       }
     }
+    keepUsed(db, changes, removedBills, skipped);
     for (const change of changes)
       if ("value" in change && change.field === "matched_transaction_id")
         if (typeof change.value === "string") releaseMatch(db, change.value);
@@ -629,6 +630,98 @@ export function undo(
       }),
     };
   });
+}
+
+/** Where a category, a group or a view can be in use: table and column. */
+const USES: [entity: string, uses: [table: string, column: string][]][] = [
+  [
+    "categories",
+    [
+      ["transactions", "category_id"],
+      ["transaction_splits", "category_id"],
+      ["budget_baselines", "category_id"],
+      ["budget_overrides", "category_id"],
+      ["recurrings", "category_id"],
+      ["recurring_occurrences", "category_id"],
+      ["ai_suggestions", "category_id"],
+      ["rules", "conditions"],
+      ["rules", "actions"],
+      ["saved_views", "filters"],
+    ],
+  ],
+  // After the categories: one that stays keeps its group.
+  [
+    "category_groups",
+    [
+      ["categories", "group_id"],
+      ["rules", "conditions"],
+      ["saved_views", "filters"],
+    ],
+  ],
+  ["saved_views", [["dashboard_widgets", "config"]]],
+];
+/**
+ * Takes out of `changes` the removal of anything still used by a row that this
+ * undo neither removes nor puts back.
+ */
+function keepUsed(
+  db: Db,
+  changes: Mutation[],
+  removedBills: ReadonlySet<string>,
+  skipped: Skip[],
+) {
+  const removes = (c: Mutation) =>
+    "value" in c && c.field === "deleted_at" && c.value !== null;
+  const going = changes.filter(
+    (c) => removes(c) && USES.some(([entity]) => entity === c.entity),
+  );
+  if (!going.length) return;
+  const key = (table: string, rowId: string, column: string) =>
+    `${table} ${rowId} ${column}`;
+  const handled = new Set(
+    changes.map((c) =>
+      key(c.entity, c.rowId, "field" in c ? c.field : "$splits"),
+    ),
+  );
+  for (const [entity, uses] of USES)
+    for (const change of going) {
+      if (change.entity !== entity) continue;
+      const { rowId } = change;
+      const used = uses.some(([table, column]) => {
+        const json = !column.endsWith("_id");
+        const parent =
+          table === "transaction_splits"
+            ? "transaction_id"
+            : table === "recurring_occurrences"
+              ? "recurring_id"
+              : "NULL";
+        const rows = db
+          .prepare(
+            `SELECT id, ${parent} parent FROM "${table}" WHERE deleted_at IS NULL
+ AND ${json ? `instr("${column}",?)>0` : `"${column}"=?`}`,
+          )
+          .all(rowId) as { id: string; parent: string | null }[];
+        return rows.some(
+          ({ id, parent }) =>
+            !handled.has(key(table, id, "deleted_at")) &&
+            !handled.has(key(table, id, column)) &&
+            !(
+              parent &&
+              (handled.has(key("transactions", parent, "$splits")) ||
+                removedBills.has(parent))
+            ),
+        );
+      });
+      if (!used) continue;
+      changes.splice(changes.indexOf(change), 1);
+      handled.delete(key(entity, rowId, "deleted_at"));
+      skipped.push({
+        entity,
+        rowId,
+        field: "$created",
+        reason: "still in use",
+      });
+    }
 }
 
 /**

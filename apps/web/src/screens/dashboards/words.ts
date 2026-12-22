@@ -19,6 +19,24 @@ export const SIZES: { value: Size; label: string; part: number }[] = [
 export const sizeName = (size: Size) =>
   SIZES.find((s) => s.value === size)!.label.toLowerCase();
 
+/**
+ * Between a phone and a wide screen there are two columns. A card that would
+ * sit in a row alone takes the whole of it, so no hole is left.
+ */
+export function fullRows(widgets: readonly Widget[]) {
+  const full = new Set<string>();
+  let left: string | undefined;
+  for (const { id, size } of widgets) {
+    if (size === "large" || size === "full") {
+      if (left) full.add(left);
+      left = undefined;
+      full.add(id);
+    } else left = left ? undefined : id;
+  }
+  if (left) full.add(left);
+  return full;
+}
+
 /** The size nearest to a part of the whole width. */
 export const sizeAt = (part: number): Size =>
   SIZES.reduce((best, size) =>

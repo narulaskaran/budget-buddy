@@ -17,7 +17,7 @@ import { fromCatalog } from "./catalog.ts";
 const MonthQuery = z.object({
   month: z
     .string()
-    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])$/)
     .openapi({ description: "Calendar month as YYYY-MM" }),
 });
 

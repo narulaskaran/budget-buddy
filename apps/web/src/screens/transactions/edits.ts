@@ -1,4 +1,5 @@
 // What each answer changes: on the screen at once, then on the server.
+import { transferWords } from "@/lib/question";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { api, keys, unwrap } from "@/lib/api";
@@ -61,7 +62,7 @@ export function useEdits({
       categoryId
         ? `Spending, under ${categoryName(categoryId)}`
         : spending
-          ? "Counted as spending"
+          ? transferWords(row.amountCents).done
           : "Kept as your own transfer",
       [row.id],
       () => ({

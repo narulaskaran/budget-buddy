@@ -46,7 +46,7 @@ const summaryRoute = createRoute({
   path: "/api/v1/months/{month}",
   request: {
     params: z.object({
-      month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+      month: z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])$/),
     }),
   },
   responses: {

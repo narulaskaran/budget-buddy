@@ -467,6 +467,7 @@ export const activeAgents = (db: Db) =>
 
 const REASONS: Record<string, string> = {
   "missing row": "it is no longer there",
+  "still in use": "it is in use elsewhere",
   "tag still in use": "the tag is in use elsewhere",
   "splits or parent changed": "its split or amount changed since",
   "conflict with current data": "something newer is in its place",

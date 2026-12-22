@@ -13,7 +13,7 @@ export type HoldingRow = {
   date: string;
   quantity: string | null;
   priceCents: number | null;
-  valueCents: number;
+  valueCents: number | null;
   costBasisCents: number | null;
   gainCents: number | null;
 };
@@ -110,7 +110,9 @@ function withGain(row: Omit<HoldingRow, "gainCents">): HoldingRow {
   return {
     ...row,
     gainCents:
-      row.costBasisCents === null ? null : row.valueCents - row.costBasisCents,
+      row.costBasisCents === null || row.valueCents === null
+        ? null
+        : row.valueCents - row.costBasisCents,
   };
 }
 
@@ -128,10 +130,8 @@ function combine(rows: HoldingRow[]) {
     const first = list[0]!;
     if (list.length === 1) return first;
     const quantity = sumQuantity(list.map((row) => row.quantity));
-    const valueCents = list.reduce((sum, row) => sum + row.valueCents, 0);
-    const costBasisCents = list.every((row) => row.costBasisCents !== null)
-      ? list.reduce((sum, row) => sum + (row.costBasisCents ?? 0), 0)
-      : null;
+    const valueCents = sumKnown(list.map((row) => row.valueCents));
+    const costBasisCents = sumKnown(list.map((row) => row.costBasisCents));
     const priceCents = list.every((row) => row.priceCents !== null)
       ? list.every((row) => row.priceCents === first.priceCents)
         ? first.priceCents
@@ -155,6 +155,12 @@ function combine(rows: HoldingRow[]) {
     });
   });
 }
+
+/** One unknown part makes the sum unknown. */
+const sumKnown = (values: (number | null)[]) =>
+  values.reduce((sum, value) =>
+    sum === null || value === null ? null : sum + value,
+  ) ?? null;
 
 function sumQuantity(values: (string | null)[]) {
   if (values.some((value) => value === null)) return null;

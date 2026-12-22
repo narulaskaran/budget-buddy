@@ -11,7 +11,7 @@ export function buildOpenApi() {
       db,
       today: () => "2026-01-01",
       allowedHosts: [],
-      version: "0.0.0",
+      version: "1.0.0",
       dataMode: "mock",
       plaidKeysSet: false,
       secretKeySet: false,

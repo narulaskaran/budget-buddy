@@ -91,6 +91,8 @@ test("backup, restore, missing key, wrong key, locked server and corruption", as
   expect(readFileSync(p.file).equals(original)).toBe(true);
   const aside = restore(p, file)!;
   expect(readFileSync(aside).equals(original)).toBe(true);
+  chmodSync(p.file, 0o644);
+  expect(statSync(restore(p, file)!).mode & 0o777).toBe(0o600);
   unlinkSync(keyFile);
   expect(() => start(p)).toThrow("Missing encryption key");
   expect(existsSync(keyFile)).toBe(false);

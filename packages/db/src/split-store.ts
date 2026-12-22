@@ -34,6 +34,15 @@ export function replaceSplits(db: Db, id: string, parts: Split[]) {
   });
 }
 
+/** Whether two states hold the same parts. Undo rewrites rows, so `sync_seq` moves. */
+export function sameSplits(a: string, b: string) {
+  const plain = (state: string) =>
+    JSON.stringify(JSON.parse(state), (key, value: unknown) =>
+      key === "sync_seq" ? undefined : value,
+    );
+  return a === b || plain(a) === plain(b);
+}
+
 export function splitState(db: Db, id: string) {
   return db
     .prepare(
