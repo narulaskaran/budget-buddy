@@ -364,6 +364,70 @@ test.describe("on a phone", () => {
   });
 });
 
+test("what was set on one can be done for all with its name, and undone as one", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const tacos = await listed(request, url, "search=taco");
+  const row = tacos[0]!;
+  const name = row.merchant;
+  const types = async () =>
+    (await listed(request, url, "search=taco"))
+      .filter((r) => r.merchant === name)
+      .map((r) => r.type);
+  const before = await types();
+  const others = before.length - 1;
+  expect(others).toBeGreaterThan(1);
+  const offer = drawer(page).getByRole("region", { name: "Same for all" });
+
+  await page.goto(`${url}/transactions/${row.id}`);
+  await shows(page, request, url, row.id);
+  await expect(offer).toHaveCount(0);
+  await choose(page, "Type", "Transfer");
+  await expect(offer).toContainText(`Same for every “${name}”?`);
+  await expect(offer).toContainText("Count it as a transfer");
+  await waitForTransitions(page);
+  const axe = await new AxeBuilder({ page }).include(".drawer-popup").analyze();
+  expect(axe.violations).toEqual([]);
+
+  // Something else changed since the count was shown: nothing is written.
+  await page.route("**/api/v1/rules", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 409,
+          json: { error: { code: "conflict", message: "It has changed." } },
+        })
+      : route.continue(),
+  );
+  const go = offer.getByRole("button", {
+    name: `Do the same for ${others} others`,
+  });
+  await go.click();
+  await expect(
+    page.getByText("Couldn’t save that change").first(),
+  ).toBeVisible();
+  await page.unroute("**/api/v1/rules");
+
+  await go.click();
+  await expect(offer).toHaveCount(0);
+  await expect.poll(types).toEqual(before.map(() => "transfer"));
+
+  // One undo takes back the rule and all it changed, but not the first choice.
+  await drawer(page).locator("[data-detail]").focus();
+  await page.keyboard.press("z");
+  await expect
+    .poll(async () => (await types()).filter((t) => t === "transfer").length)
+    .toBe(1);
+  await expect(offer).toBeVisible();
+
+  // With that choice gone too, there is nothing left to repeat.
+  await page.keyboard.press("z");
+  await expect.poll(types).toEqual(before);
+  await expect(offer).toHaveCount(0);
+});
+
 test("a refused change goes back, and a row that is gone says so", async ({
   demo,
   page,

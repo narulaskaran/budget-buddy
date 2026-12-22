@@ -128,3 +128,57 @@ test("rules can be written, previewed, applied, undone and removed", async () =>
     api.close();
   }
 });
+
+test("a rule saved with a preview's token changes the past in the same step", async () => {
+  const api = withApp({ seed });
+  try {
+    const post = async (path: string, body: unknown) => {
+      const response = await api.app.request("/api/v1" + path, {
+        method: "POST",
+        headers: write,
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+    const row = () =>
+      api.db
+        .prepare("SELECT rule_type type, reviewed FROM transactions")
+        .get() as { type: string | null; reviewed: number };
+    const rules = () =>
+      api.db
+        .prepare("SELECT count(*) FROM rules WHERE deleted_at IS NULL")
+        .pluck()
+        .get();
+    const rule = {
+      name: "Cafe is a transfer",
+      conditions: { all: [{ field: "merchant", op: "eq", value: "Cafe" }] },
+      actions: { type: "transfer", reviewed: true },
+    };
+    const { token } = (await post("/rules/preview", { rule })).body as {
+      token: string;
+    };
+
+    // A token for something else writes nothing, not even the rule.
+    expect(await post("/rules", { ...rule, token: "old" })).toMatchObject({
+      status: 409,
+      body: { error: { code: "conflict" } },
+    });
+    expect(rules()).toBe(0);
+    expect(row()).toEqual({ type: null, reviewed: 0 });
+
+    const made = await post("/rules", { ...rule, token });
+    expect(made).toMatchObject({ status: 200, body: { count: 1 } });
+    expect(rules()).toBe(1);
+    expect(row()).toEqual({ type: "transfer", reviewed: 1 });
+
+    const { batch } = made.body as { batch: string };
+    expect(await post("/undo", { batchId: batch })).toMatchObject({
+      status: 200,
+      body: { skipped: [] },
+    });
+    expect(rules()).toBe(0);
+    expect(row()).toEqual({ type: null, reviewed: 0 });
+  } finally {
+    api.close();
+  }
+});

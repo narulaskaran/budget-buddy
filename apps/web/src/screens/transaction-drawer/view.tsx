@@ -100,6 +100,8 @@ export type DetailProps = Status & {
   onBills: () => void;
   onUndo: () => void;
   onAction: (action: Action) => void;
+  /** Offered once something was set by hand: the same for the rest. */
+  offer?: ReactNode;
 };
 
 const tabs = ["Details", "Split", "Spread", "History"] as const;
@@ -251,6 +253,9 @@ export function TransactionDrawer(p: DetailProps) {
                   </div>
                 )}
                 {d.txn.needsReview && <Question d={d} act={p.onAction} />}
+                <div aria-live="polite" className="empty:hidden">
+                  {p.offer}
+                </div>
                 <SegmentedControl
                   label="Transaction tools"
                   value={tab}

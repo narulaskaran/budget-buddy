@@ -1,10 +1,6 @@
 // The Rules screen on the server's data. The address says which rule is open,
 // so a transaction can link to a rule made from it: /rules?from=<id>.
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { ApiError } from "@budget-buddy/api-client";
@@ -12,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { ErrorState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { api, everyPage, keys, unwrap } from "@/lib/api";
+import { api, keys, unwrap } from "@/lib/api";
 import { useChanges } from "@/lib/changes";
 import { useAccounts, useCategories, useTags } from "@/lib/queries";
 import { useSettled } from "@/lib/use-settled";
+import { listKey, usePreview, useRules } from "./data.ts";
 import { RuleEditor } from "./editor.tsx";
 import { PreviewList, PreviewSkeleton, times } from "./preview.tsx";
 import { Rules } from "./view.tsx";
@@ -32,22 +29,6 @@ import {
   type Rule,
 } from "./words.ts";
 
-const listKey = [...keys.rules, "list"];
-
-function useRules() {
-  return useQuery({
-    queryKey: listKey,
-    queryFn: ({ signal }) =>
-      everyPage((cursor) =>
-        unwrap(
-          api.GET("/api/v1/rules", {
-            signal,
-            params: { query: { cursor, limit: 100 } },
-          }),
-        ),
-      ),
-  });
-}
 const useCounts = () =>
   useQuery({
     queryKey: [...keys.rules, "counts"],
@@ -58,21 +39,6 @@ const useCounts = () =>
       return new Map(items.map(({ id, ...count }) => [id, count]));
     },
   });
-
-/** What applying would do: of a draft, or with none of the rules as saved. */
-function usePreview(rule: object | null | undefined) {
-  return useQuery({
-    queryKey: [...keys.rules, "preview", rule ?? "saved"],
-    enabled: rule !== null,
-    placeholderData: keepPreviousData,
-    retry: (count, error) =>
-      count < 2 && !(error instanceof ApiError && error.status < 500),
-    queryFn: ({ signal }) =>
-      unwrap(
-        api.POST("/api/v1/rules/preview", { signal, body: { rule } as object }),
-      ),
-  });
-}
 
 export default function RulesScreen() {
   const navigate = useNavigate();
