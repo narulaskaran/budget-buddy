@@ -392,6 +392,7 @@ export type TransactionDetail = {
   amountCents: number;
   merchant: string;
   merchantSource: string;
+  bankMerchant: string;
   description: string;
   notes: string | null;
   accountId: string;

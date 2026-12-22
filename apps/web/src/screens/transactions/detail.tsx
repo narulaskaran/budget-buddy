@@ -130,7 +130,7 @@ export default function TransactionDetail() {
         if (action.value === null)
           return save(
             "Back to the bank’s name",
-            { merchant: row.description, merchantSource: "provider" },
+            { merchant: row.bankMerchant, merchantSource: "provider" },
             send({ merchant: null }),
           );
         return save(

@@ -100,9 +100,7 @@ test("opens from the list, steps without closing, follows the pair, and every ed
   await drawer(page)
     .getByRole("button", { name: "Use the bank’s name" })
     .click();
-  await expect
-    .poll(async () => (await server()).merchant)
-    .toBe(row.description);
+  await expect.poll(async () => (await server()).merchant).toBe(row.merchant);
 
   const currentCategory = await drawer(page)
     .getByRole("combobox", { name: "Category" })

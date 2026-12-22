@@ -167,6 +167,9 @@ const TransactionDetail = z
     amountCents: z.number().int(),
     merchant: z.string(),
     merchantSource: z.string(),
+    bankMerchant: z.string().openapi({
+      description: "What the bank calls the merchant, whatever name is shown.",
+    }),
     description: z.string(),
     notes: z.string().nullable(),
     accountId: z.string(),

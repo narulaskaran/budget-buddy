@@ -208,6 +208,8 @@ export type TransactionDetail = {
   amountCents: number;
   merchant: string;
   merchantSource: string;
+  /** What the bank calls the merchant, whatever name is shown. */
+  bankMerchant: string;
   description: string;
   notes: string | null;
   accountId: string;
@@ -266,8 +268,10 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
   const row = db
     .prepare(
       `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
- t.merchant_source AS merchantSource, t.description, t.notes, t.account_id AS accountId,
- a.currency, t.category_id AS categoryId, t.category_source AS categorySource,
+ t.merchant_source AS merchantSource,
+ CASE WHEN t.merchant_source='provider' THEN t.merchant
+  ELSE coalesce(t.bank_merchant, nullif(t.description,''), t.merchant) END AS bankMerchant,
+ t.description, t.notes, t.account_id AS accountId, a.currency, t.category_id AS categoryId, t.category_source AS categorySource,
  t.user_type AS userType, t.rule_type AS ruleType, t.type, t.type_reason AS typeReason,
  t.pending, t.excluded, t.needs_review AS needsReview, t.reviewed,
  t.spread_months AS spreadMonths, t.refund_of AS refundOf, t.plaid_primary AS plaidPrimary,
@@ -282,6 +286,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
         amountCents: number;
         merchant: string;
         merchantSource: string;
+        bankMerchant: string;
         description: string;
         notes: string | null;
         accountId: string;
@@ -367,6 +372,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
     amountCents: row.amountCents,
     merchant: row.merchant,
     merchantSource: row.merchantSource,
+    bankMerchant: row.bankMerchant,
     description: row.description,
     notes: row.notes,
     accountId: row.accountId,
