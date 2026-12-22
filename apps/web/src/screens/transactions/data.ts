@@ -91,7 +91,8 @@ export function patchRows(
     client.setQueriesData<InfiniteData<Page>>(
       { queryKey: keys.lists },
       (data) =>
-        data && {
+        // Other screens keep short, unpaged lists under the same key.
+        data?.pages && {
           ...data,
           pages: data.pages.map((page) => ({
             ...page,

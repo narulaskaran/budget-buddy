@@ -17,6 +17,16 @@ import { useEdits } from "./edits.ts";
 import { FilterEditor, filterFields, type Editing } from "./filters.tsx";
 import { Transactions, type Query } from "./view.tsx";
 
+/** `value`, once it has stopped changing for `wait` milliseconds. */
+function useSettled(value: string, wait: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), wait);
+    return () => clearTimeout(timer);
+  }, [value, wait]);
+  return wait ? settled : value;
+}
+
 export default function TransactionsScreen() {
   const navigate = useNavigate();
   const address = useSearch({ strict: false }) as Address;
@@ -30,9 +40,11 @@ export default function TransactionsScreen() {
       setSearch(address.search ?? "");
   }, [address.search]);
 
+  // The server is asked once the typing pauses; a newer question drops the old.
+  const asked = useSettled(search, search ? 200 : 0);
   const query: Address = {
     ...writeFilters(filters),
-    ...(search && { search }),
+    ...(asked && { search: asked }),
     ...(review && { needsReview: "1" }),
   };
   const status = useStatus();

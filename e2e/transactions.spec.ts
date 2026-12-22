@@ -122,10 +122,58 @@ test("every figure is the API's, filtered or not, and only rows in view are draw
   expect(await page.locator("main [data-txn]").count()).toBeLessThan(60);
 
   await page.evaluate(() => scrollTo(0, 0));
-  await page.getByRole("searchbox").pressSequentially("coffee");
+  const searches: string[] = [];
+  page.on("request", (sent) => {
+    const asked = new URL(sent.url());
+    if (asked.pathname === "/api/v1/transactions")
+      searches.push(asked.searchParams.get("search") ?? "");
+  });
+  await page.getByRole("searchbox").pressSequentially("coffee", { delay: 40 });
   await expect(page).toHaveURL(/search=coffee/);
   await sameTotals(page, request, url, "search=coffee");
   await sameRows(page, request, url, "search=coffee");
+  // One question, asked when the typing paused.
+  expect(searches).toEqual(["coffee"]);
+});
+
+test("an account's link from elsewhere opens its ledger", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const { items } = await get<{ items: { id: string; name: string }[] }>(
+    request,
+    `${url}/api/v1/accounts`,
+  );
+  const account = items[0]!;
+  await page.goto(`${url}/transactions?accounts=${account.id}`);
+  await expect(
+    page.getByRole("group", { name: `Account is ${account.name}` }),
+  ).toBeVisible();
+  await sameTotals(page, request, url, `accounts=${account.id}`);
+  await sameRows(page, request, url, `accounts=${account.id}`);
+});
+
+test("a category wears its own colour", async ({ demo, page, request }) => {
+  const url = await demo();
+  const { items } = await get<{
+    items: { categories: { id: string; name: string }[] }[];
+  }>(request, `${url}/api/v1/category-groups?limit=100`);
+  const coffee = items
+    .flatMap((g) => g.categories)
+    .find((c) => c.name === "Coffee")!;
+  const mark = page.locator("main [data-txn] [data-category]").first();
+  const worn = async (colour: string) => {
+    await request.patch(`${url}/api/v1/categories/${coffee.id}`, {
+      data: { colour },
+      headers: { origin: url },
+    });
+    await page.goto(`${url}/transactions?categories=${coffee.id}`);
+    return mark.getAttribute("style");
+  };
+  expect(await worn("#c23933")).toContain("--chart-8");
+  expect(await worn("#517d15")).toContain("--chart-6");
 });
 
 test("filters are added, negated, edited and removed, and survive a reload and going back", async ({

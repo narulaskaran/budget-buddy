@@ -1,7 +1,8 @@
 // What nearly every screen needs: today, and the names behind the ids.
 import { useQuery } from "@tanstack/react-query";
-import type { Category, ChartColor } from "@/types";
+import type { Category } from "@/types";
 import { api, everyPage, keys, unwrap } from "./api.ts";
+import { chartColor } from "./colour.ts";
 
 const HOUR = 60 * 60_000;
 
@@ -22,8 +23,8 @@ export interface CatalogCategory extends Category {
 
 export function useCategories() {
   return useQuery({
+    // Read again each visit, so a rename or recolour elsewhere shows.
     queryKey: keys.categories,
-    staleTime: HOUR,
     queryFn: async ({ signal }) => {
       const groups = await everyPage((cursor) =>
         unwrap(
@@ -34,15 +35,13 @@ export function useCategories() {
         ),
       );
       const categories: CatalogCategory[] = [];
-      for (const [index, group] of groups.entries()) {
-        // A group's place picks the colour, so its categories share one.
-        const color: ChartColor = index < 8 ? ((index + 1) as 1) : "other";
+      for (const group of groups) {
         for (const c of group.categories)
           categories.push({
             id: c.id,
             name: c.name,
             emoji: c.emoji ?? group.emoji ?? "🏷️",
-            color,
+            color: chartColor(c.colour),
             groupId: group.id,
             groupName: group.name,
             excluded: c.excluded || group.excluded,
