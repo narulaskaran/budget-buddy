@@ -1,7 +1,7 @@
 ---
 id: 27
 title: 'CSV and JSON exports'
-state: ready
+state: active
 depends: [22]
 builder:
 verifier:

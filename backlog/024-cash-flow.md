@@ -1,7 +1,7 @@
 ---
 id: 24
 title: 'Cash flow'
-state: ready
+state: active
 depends: [7, 22]
 builder:
 verifier:

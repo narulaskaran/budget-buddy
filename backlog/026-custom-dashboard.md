@@ -1,7 +1,7 @@
 ---
 id: 26
 title: 'Custom dashboard'
-state: ready
+state: active
 depends: [25]
 builder:
 verifier:

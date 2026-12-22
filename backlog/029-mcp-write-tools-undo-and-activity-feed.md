@@ -1,7 +1,7 @@
 ---
 id: 29
 title: 'MCP write tools, undo and activity feed'
-state: ready
+state: active
 depends: [28, 18]
 builder:
 verifier:

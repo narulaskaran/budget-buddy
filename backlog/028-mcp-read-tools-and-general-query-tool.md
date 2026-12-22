@@ -1,7 +1,7 @@
 ---
 id: 28
 title: 'MCP read tools and general query tool'
-state: ready
+state: active
 depends: [22, 20]
 builder:
 verifier:
