@@ -1,5 +1,6 @@
 import { basename, dirname, join } from "node:path";
 import { randomUUIDv7 } from "node:crypto";
+import { Worker } from "node:worker_threads";
 import {
   copyFileSync,
   existsSync,
@@ -18,9 +19,8 @@ import { seedStarterCategories } from "./starter.ts";
 import { clearStage, flush } from "./files.ts";
 import {
   describeFailure,
-  localDay,
+  hasToday,
   overview,
-  parseName,
   readCopies,
   retention,
   type Attempt,
@@ -62,8 +62,14 @@ function version(db: Db, count: number) {
 }
 function publish(temp: string, destination: string) {
   flush(temp);
-  using(temp, inspect);
-  flush(temp);
+  // Nothing is written, so the copy stays one plain file that opens anywhere.
+  // Not opened read only: SQLite then passes over broken CHECK constraints.
+  const copy = open(temp, false, false);
+  try {
+    inspect(copy);
+  } finally {
+    copy.close();
+  }
   renameSync(temp, destination);
   flush(dirname(destination));
 }
@@ -119,34 +125,26 @@ export function backup(
     throw failure(folder, error);
   }
 }
-export function dailyBackup(db: Db, paths: Paths, now = new Date()) {
-  const folder = folderFor(paths);
-  if (existsSync(folder)) {
-    for (const file of readdirSync(folder)) {
-      const copy = parseName(file);
-      if (!copy || copy.upgrade || localDay(copy.at) !== localDay(now))
-        continue;
-      const path = join(folder, file);
-      try {
-        if (
-          statSync(path).size &&
-          using(path, (copy) => {
-            inspect(copy);
-            return (
-              copy.pragma("user_version", { simple: true }) ===
-                db.pragma("user_version", { simple: true }) &&
-              copy.prepare("SELECT digest FROM key_check").pluck().get() ===
-                db.prepare("SELECT digest FROM key_check").pluck().get()
-            );
-          })
-        )
-          return;
-      } catch {
-        // An unreadable or damaged copy cannot satisfy today's scheduled backup.
-      }
-    }
-  }
-  return backup(db, paths, now);
+function backupInWorker(paths: Paths, now: Date) {
+  return new Promise<string>((resolve, reject) => {
+    const worker = new Worker(new URL("./backup-worker.ts", import.meta.url), {
+      // The worker copies the file; it has no use for the key.
+      workerData: {
+        paths: { file: paths.file, backups: paths.backups },
+        now: now.getTime(),
+      },
+    });
+    worker.once(
+      "message",
+      (result: { file?: string; message?: string; why?: string }) => {
+        if (result.file) resolve(result.file);
+        else reject(Object.assign(Error(result.message), { why: result.why }));
+      },
+    );
+    worker.once("error", reject);
+    // Settling twice does nothing, so this only catches a silent death.
+    worker.once("exit", () => reject(Error("Backup worker stopped")));
+  });
 }
 // Kept beside the database: the backup folder may be the thing that's broken.
 function attempts(paths: Paths) {
@@ -174,14 +172,15 @@ function attempts(paths: Paths) {
   }
   return {
     last: () => last,
-    /** Runs a backup and remembers how it went. Nothing to do is no news. */
-    of<T>(now: Date, run: () => T): T {
+    /** Runs a backup and remembers how it went. */
+    async of<T>(now: Date, run: () => Promise<T>): Promise<T> {
       try {
-        const result = run();
-        if (result !== undefined) record(true, now, null);
+        const result = await run();
+        record(true, now, null);
         return result;
       } catch (error) {
-        record(false, now, describeFailure(error));
+        const why = (error as { why?: string }).why;
+        record(false, now, why ?? describeFailure(error));
         throw error;
       }
     },
@@ -344,15 +343,27 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
       throw error;
     }
     const status = attempts(paths);
-    const save = (now = new Date()) =>
-      status.of(now, () => backup(db, paths, now));
+    // One copy at a time. One asked for meanwhile runs afterwards, so it holds
+    // whatever was written before it was asked for.
+    let queue: Promise<unknown> = Promise.resolve();
+    const queued = <T>(job: () => Promise<T>) => {
+      const next = queue.then(job);
+      queue = next.catch(() => {});
+      return next;
+    };
+    const copy = (now: Date) =>
+      status.of(now, () => backupInWorker(paths, now));
     return {
       db,
       key,
+      /** Today's copy, if there isn't one yet. */
       daily: (now = new Date()) =>
-        status.of(now, () => dailyBackup(db, paths, now)),
-      backup: save,
-      afterBankLinked: save,
+        queued(async () =>
+          hasToday(folderFor(paths), now) ? undefined : copy(now),
+        ),
+      backup: (now = new Date()) => queued(() => copy(now)),
+      /** Resolves when no copy is being made. */
+      idle: () => queue.then(() => {}),
       backups: (now = new Date()) =>
         overview(folderFor(paths), status.last(), now),
       close() {
@@ -375,7 +386,9 @@ export function restore(paths: Paths, source: string) {
     copySnapshot(source, stage);
     using(stage, (db) => {
       inspect(db);
-      version(db, migrations().length);
+      // An emptied file is a sound database with nothing in it.
+      if (!version(db, migrations().length))
+        throw Error("Database integrity check failed: the file holds nothing");
       verifyKey(db, key);
       durable(db, () => {
         db.exec("UPDATE settings SET epoch=uuid7()");

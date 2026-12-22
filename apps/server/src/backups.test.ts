@@ -83,7 +83,7 @@ test("without a store the routes say so", async () => {
   }
 });
 
-test("backing up after a link reports failure without throwing", () => {
+test("backing up after a link reports failure without rejecting", async () => {
   const t = withApp();
   const folder = join(t.dir, "linked");
   const store = start({
@@ -93,10 +93,14 @@ test("backing up after a link reports failure without throwing", () => {
   const service = backupService(store);
   const logs: string[] = [];
   try {
-    expect(backUpAfterLink(service, (line) => logs.push(line))).toBe(true);
+    expect(await backUpAfterLink(service, (line) => logs.push(line))).toBe(
+      true,
+    );
     expect(service.overview().items).toHaveLength(1);
     chmodSync(service.overview().folder, 0o500);
-    expect(backUpAfterLink(service, (line) => logs.push(line))).toBe(false);
+    expect(await backUpAfterLink(service, (line) => logs.push(line))).toBe(
+      false,
+    );
     expect(logs).toEqual([expect.stringMatching(/can't be written/)]);
   } finally {
     chmodSync(service.overview().folder, 0o700);

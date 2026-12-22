@@ -135,6 +135,30 @@ export function readCopies(folder: string) {
   return copies.sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
+/**
+ * Whether the server still owes today a copy. It lists the folder and, for
+ * today's files only, glances at the header, so a truncated one doesn't count.
+ */
+export function hasToday(folder: string, now: Date) {
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return false; // The backup itself will say what's wrong.
+  }
+  return names.some((name) => {
+    const parsed = parseName(name);
+    if (!parsed || parsed.upgrade || localDay(parsed.at) !== localDay(now))
+      return false;
+    try {
+      const path = join(folder, name);
+      return !looksDamaged(path, statSync(path).size);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export type Attempt = { ok: boolean; at: string; message: string | null };
 export type Listed = {
   name: string;

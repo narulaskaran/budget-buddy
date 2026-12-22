@@ -308,7 +308,7 @@ docker run --rm -i --network none --tmpfs /full:size=64k,mode=1777 "$image" node
 import assert from 'node:assert/strict'
 import {start} from './packages/db/src/storage.ts'
 const store=start({file:'/tmp/full/budget-buddy.db',backups:'/full'})
-assert.throws(()=>store.backup(),/free disk space/)
+await assert.rejects(store.backup(),/free disk space/)
 const list=store.backups()
 assert.match(list.lastAttempt.message,/disk is full/)
 assert.deepEqual(list.items,[])

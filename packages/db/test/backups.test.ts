@@ -18,6 +18,7 @@ import {
 } from "../src/backups.ts";
 import { backup, restore, start } from "../src/storage.ts";
 import { paths, seed } from "./helpers.ts";
+import { open } from "../src/database.ts";
 
 // Local noon, so the test reads the same in any TZ.
 const noon = (day: number, hour = 12) => new Date(2030, 0, day, hour);
@@ -91,7 +92,7 @@ test.each([
     daily: [...range(15, 20), 400],
     weekly: [6, 13, 14],
   },
-])("retention over a moving clock: $when", ({ on, daily, weekly }) => {
+])("retention over a moving clock: $when", async ({ on, daily, weekly }) => {
   const result = run(on);
   const want = (days: (number | string)[]) =>
     days.map((d) => (typeof d === "string" ? d : date(noon(d)))).sort();
@@ -100,7 +101,7 @@ test.each([
   expect(result.copies).toHaveLength(daily.length + weekly.length);
 });
 
-test("several a day keep the newest, and the first of the last two days", () => {
+test("several a day keep the newest, and the first of the last two days", async () => {
   const result = run(range(1, 3), { every: [8, 13, 19] });
   expect(result.copies.map((copy) => copy.name)).toEqual([
     "1-19",
@@ -121,7 +122,7 @@ const copy = (name: string, day: number, more: Partial<Copy> = {}): Copy => ({
 const kept = (copies: Copy[], day: number) =>
   [...retention(copies, noon(day, 13)).keep.keys()].sort();
 
-test("upgrade copies never push out daily ones, and keep three of their own", () => {
+test("upgrade copies never push out daily ones, and keep three of their own", async () => {
   const daily = range(1, 7).map((d) => copy("d" + d, d));
   const upgrades = range(1, 5).map((d) =>
     copy("u" + d, d, { upgrade: true, at: noon(d, 14) }),
@@ -131,7 +132,7 @@ test("upgrade copies never push out daily ones, and keep three of their own", ()
   );
 });
 
-test("damaged copies take no place, and go after a week", () => {
+test("damaged copies take no place, and go after a week", async () => {
   const copies = [
     copy("good", 1),
     copy("old-damaged", 2, { damaged: true }),
@@ -147,7 +148,7 @@ test("damaged copies take no place, and go after a week", () => {
   expect(retention([], noon(1)).remove).toEqual([]);
 });
 
-test("the newest good copy is never removed, whatever surrounds it", () => {
+test("the newest good copy is never removed, whatever surrounds it", async () => {
   // Every mix of pool, damage and age for three copies beside a full shelf.
   const shelf = range(1, 40).map((d) => copy("s" + d, d));
   const kinds = [{}, { upgrade: true }, { damaged: true }];
@@ -172,10 +173,10 @@ test.each([
   ],
   ["cut to less than a header", (file: string) => truncateSync(file, 40)],
   ["given an impossible page size", (file: string) => patch(file, 16, "\0\0")],
-])("a copy %s is marked damaged", (_, harm) => {
+])("a copy %s is marked damaged", async (_, harm) => {
   const s = start(paths());
   try {
-    const file = s.backup(noon(1));
+    const file = await s.backup(noon(1));
     expect(s.backups(noon(1)).items[0].damaged).toBe(false);
     harm(file);
     expect(s.backups(noon(1)).items[0].damaged).toBe(true);
@@ -184,13 +185,13 @@ test.each([
   }
 });
 
-test("other files in the backup folder are left alone", () => {
+test("other files in the backup folder are left alone", async () => {
   const s = start(paths());
   try {
-    const folder = dirname(s.backup(noon(1)));
+    const folder = dirname(await s.backup(noon(1)));
     const others = ["notes.db", "2030-99-99T99-99-99-999Z-aa.db"];
     for (const name of others) writeFileSync(join(folder, name), "keep");
-    s.backup(noon(30));
+    await s.backup(noon(30));
     expect(readdirSync(folder)).toEqual(expect.arrayContaining(others));
     expect(s.backups(noon(30)).items).toHaveLength(2);
   } finally {
@@ -198,7 +199,7 @@ test("other files in the backup folder are left alone", () => {
   }
 });
 
-test("copies dated in the future take no one's place", () => {
+test("copies dated in the future take no one's place", async () => {
   const future = range(100, 110).map((d) => copy("f" + d, d));
   const past = range(1, 7).map((d) => copy("d" + d, d));
   const result = retention([...future, ...past], noon(7, 13));
@@ -206,15 +207,15 @@ test("copies dated in the future take no one's place", () => {
   expect(result.keep.get("d1")).toBe("daily");
 });
 
-test("the server catches up after being off, once a day", () => {
+test("the server catches up after being off, once a day", async () => {
   const p = paths();
   let store = start(p);
-  expect(store.daily(noon(1))).toBeTruthy();
-  expect(store.daily(noon(1, 20))).toBeUndefined();
+  expect(await store.daily(noon(1))).toBeTruthy();
+  expect(await store.daily(noon(1, 20))).toBeUndefined();
   store.close();
   store = start(p);
   try {
-    expect(store.daily(noon(9, 3))).toBeTruthy();
+    expect(await store.daily(noon(9, 3))).toBeTruthy();
     const list = store.backups(noon(9, 4));
     expect(list.items.map((item) => date(new Date(item.at)))).toEqual([
       "01-09",
@@ -239,17 +240,17 @@ const listing = (folder: string) =>
         `${name} ${readFileSync(join(folder, name)).toString("base64")}`,
     );
 
-test("a read-only folder gives a clear message and harms nothing", () => {
+test("a read-only folder gives a clear message and harms nothing", async () => {
   const p = paths(),
     s = start(p);
   try {
     seed(s.db)();
-    const folder = dirname(s.backup(noon(1)));
+    const folder = dirname(await s.backup(noon(1)));
     expect(s.backups(noon(1, 13)).warning).toBeNull();
     const before = listing(folder);
     chmodSync(folder, 0o500);
     try {
-      expect(() => s.backup(noon(2))).toThrow(folder);
+      await expect(s.backup(noon(2))).rejects.toThrow(folder);
       const list = s.backups(noon(2, 13));
       expect(list.warning).toBe("failed");
       expect(list.lastAttempt?.message).toMatch(/can't be written/);
@@ -265,13 +266,13 @@ test("a read-only folder gives a clear message and harms nothing", () => {
   }
 });
 
-test("a failure is remembered across a restart until a copy succeeds", () => {
+test("a failure is remembered across a restart until a copy succeeds", async () => {
   const p = paths();
   let store = start(p);
-  const folder = dirname(store.backup(noon(1)));
+  const folder = dirname(await store.backup(noon(1)));
   chmodSync(folder, 0o500);
   try {
-    expect(() => store.backup(noon(2))).toThrow();
+    await expect(store.backup(noon(2))).rejects.toThrow();
   } finally {
     chmodSync(folder, 0o700);
   }
@@ -282,7 +283,7 @@ test("a failure is remembered across a restart until a copy succeeds", () => {
     // A copy made by the command line, which records nothing, answers it too.
     backup(store.db, p, noon(2, 14));
     expect(store.backups(noon(2, 15)).warning).toBeNull();
-    store.backup(noon(2, 16));
+    await store.backup(noon(2, 16));
     expect(store.backups(noon(2, 17)).lastAttempt?.ok).toBe(true);
     writeFileSync(join(dirname(p.file), "backup-status.json"), "{nonsense");
   } finally {
@@ -306,19 +307,19 @@ test.each([
   ["SQLITE_BUSY", "database is locked", /busy/],
   ["SQLITE_IOERR_WRITE", "disk I/O error", /disk reported/],
   ["", "something else /secret/path", /couldn't be written/],
-])("failure %s %s is explained without paths", (code, text, want) => {
+])("failure %s %s is explained without paths", async (code, text, want) => {
   const cause = Object.assign(Error(text), code ? { code } : {});
   const message = describeFailure(Error("/data/x — " + text, { cause }));
   expect(message).toMatch(want);
   expect(message).not.toContain("/");
 });
 
-test("a full disk leaves the database and earlier copies as they were", () => {
+test("a full disk leaves the database and earlier copies as they were", async () => {
   const p = paths(),
     s = start(p);
   try {
     seed(s.db)();
-    const folder = dirname(s.backup(noon(1)));
+    const folder = dirname(await s.backup(noon(1)));
     const before = listing(folder);
     const real = s.db.prepare.bind(s.db);
     s.db.prepare = ((sql: string) => {
@@ -332,23 +333,22 @@ test("a full disk leaves the database and earlier copies as they were", () => {
         },
       };
     }) as typeof s.db.prepare;
-    expect(() => s.backup(noon(20))).toThrow(/free disk space/);
+    expect(() => backup(s.db, p, noon(20))).toThrow(/free disk space/);
     s.db.prepare = real;
     expect(listing(folder)).toEqual(before);
-    expect(s.backups(noon(20)).lastAttempt?.message).toMatch(/disk is full/i);
     expect(s.db.pragma("integrity_check", { simple: true })).toBe("ok");
   } finally {
     s.close();
   }
 });
 
-test("damaged copies are marked, never restored, and never the latest", () => {
+test("damaged copies are marked, never restored, and never the latest", async () => {
   const p = paths(),
     s = start(p);
-  const good = s.backup(noon(1));
-  const cut = s.backup(noon(2));
-  const empty = s.backup(noon(3));
-  const junk = s.backup(noon(4));
+  const good = await s.backup(noon(1));
+  const cut = await s.backup(noon(2));
+  const empty = await s.backup(noon(3));
+  const junk = await s.backup(noon(4));
   truncateSync(cut, statSync(cut).size - 4096);
   truncateSync(empty, 0);
   writeFileSync(junk, "x".repeat(8192));
@@ -363,7 +363,7 @@ test("damaged copies are marked, never restored, and never the latest", () => {
     good.split("/").pop(),
   );
   // The next backup keeps the good copy and the recent damaged ones.
-  s.backup(noon(5));
+  await s.backup(noon(5));
   expect(existsSync(good)).toBe(true);
   expect(existsSync(junk)).toBe(true);
   s.close();
@@ -375,7 +375,7 @@ test("damaged copies are marked, never restored, and never the latest", () => {
   expect(readFileSync(p.file).equals(live)).toBe(true);
 });
 
-test("a folder that isn't there or can't be read does not break the list", () => {
+test("a folder that isn't there or can't be read does not break the list", async () => {
   const p = paths();
   expect(overview(join(p.backups, "none"), null, noon(1)).warning).toBe(
     "missing",
@@ -384,4 +384,88 @@ test("a folder that isn't there or can't be read does not break the list", () =>
   const list = overview(join(p.backups, "x"), null, noon(1));
   expect(list.warning).toBe("failed");
   expect(list.items).toEqual([]);
+});
+
+test("copying leaves the request thread free and lets writes through", async () => {
+  const s = start(paths());
+  try {
+    const add = seed(s.db);
+    s.db.exec("CREATE TABLE padding(bytes)");
+    const pad = s.db.prepare("INSERT INTO padding VALUES(randomblob(1000000))");
+    for (let i = 0; i < 40; i++) pad.run();
+    let done = false;
+    const copying = s.backup().finally(() => (done = true));
+    let turns = 0;
+    // A writer in the middle of its transaction, as a bank sync would be.
+    const other = open(s.db.name);
+    other.exec("BEGIN IMMEDIATE; INSERT INTO padding VALUES(1)");
+    while (!done) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (++turns === 3) {
+        other.exec("COMMIT");
+        other.close();
+      } else if (turns > 3) add();
+    }
+    // A copy made on this thread would have allowed no turns at all.
+    expect(turns).toBeGreaterThan(3);
+    const file = await copying;
+    expect(s.backups().lastAttempt?.ok).toBe(true);
+    const copy = open(file, true);
+    try {
+      expect(copy.pragma("integrity_check", { simple: true })).toBe("ok");
+    } finally {
+      copy.close();
+    }
+  } finally {
+    s.close();
+  }
+});
+
+test("a copy is a plain file that opens from a read-only folder", async () => {
+  const s = start(paths());
+  try {
+    const file = await s.backup();
+    // Bytes 18 and 19 of the header are 2 for a database in WAL mode.
+    expect([...readFileSync(file).subarray(18, 20)]).toEqual([1, 1]);
+    chmodSync(dirname(file), 0o500);
+    try {
+      const copy = open(file, true);
+      expect(copy.prepare("SELECT count(*) FROM settings").pluck().get()).toBe(
+        1,
+      );
+      copy.close();
+      expect(readdirSync(dirname(file))).toHaveLength(1);
+    } finally {
+      chmodSync(dirname(file), 0o700);
+    }
+  } finally {
+    s.close();
+  }
+});
+
+test("copies asked for together run one after another", async () => {
+  const s = start(paths());
+  try {
+    const [first, today, second] = await Promise.all([
+      s.backup(noon(1, 8)),
+      s.daily(noon(1, 9)),
+      s.backup(noon(1, 10)),
+    ]);
+    expect(today).toBeUndefined();
+    expect(existsSync(first) && existsSync(second)).toBe(true);
+    await s.idle();
+  } finally {
+    s.close();
+  }
+});
+
+test("restoring an emptied copy says it is damaged", async () => {
+  const p = paths(),
+    s = start(p);
+  const file = await s.backup();
+  s.close();
+  const live = readFileSync(p.file);
+  truncateSync(file, 0);
+  expect(() => restore(p, file)).toThrow(/damaged and was not restored/);
+  expect(readFileSync(p.file).equals(live)).toBe(true);
 });

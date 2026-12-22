@@ -1,6 +1,6 @@
 // Upgrade rehearsal: a database made at every earlier migration, filled with
-// sample rows, upgraded as the server would, must keep its money. The old
-// databases come from the migration files each run.
+// sample rows, upgraded as the server would, must keep every value it had. The
+// old databases come from the migration files each run.
 //
 //   node packages/db/rehearse-upgrade.ts
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { open, type Db } from "./src/database.ts";
 import { credentials, loadKey } from "./src/secrets.ts";
 import { migrate, migrations, start, type Paths } from "./src/storage.ts";
+import { retype } from "./src/typing.ts";
 
 const token = "sample-access-" + randomBytes(8).toString("hex");
 
@@ -73,7 +74,7 @@ function sample(db: Db, key: Buffer) {
   const out = txn(checking, "2026-03-03", -80000),
     into = txn(card, "2026-03-05", 80000);
   add("transfer_pairs", { out_id: out, in_id: into });
-  txn(checking, "2026-02-27", 500000);
+  txn(checking, "2026-02-27", 500000, { user_type: "income" });
   txn(card, "2026-03-07", -4200, { pending: 1 });
   txn(card, "2026-03-08", -1999, { excluded: 1 });
   txn(card, "2026-03-09", -10000, { spread_months: 3 });
@@ -99,12 +100,17 @@ function sample(db: Db, key: Buffer) {
   });
 }
 
-// Bookkeeping the app may rewrite, and the search index's own tables.
-const skipped = /^(sqlite_|transaction_search_|typing_queue$|sync_clock$)/;
-// What a person would miss. Derived typing may rightly change in an upgrade.
-const kept =
-  /(^id$|_id$|_cents$|(^|_)date$|month$|^quantity$|^deleted_at$|^pending$|^excluded$|^spread_months$|^description$|^notes$|^ciphertext$|^digest$)/;
+// The app's own bookkeeping, and the search index, which is checked by count.
+const skipped = /^(sqlite_|transaction_search|typing_queue$|sync_clock$)/;
+// The one column every write moves, and those typing fills in where the old
+// schema left them blank. A value that was there may not change.
+const moves = new Set(["sync_seq"]);
+const fillable = new Set(["type", "type_reason"]);
 
+const has = (db: Db, name: string) =>
+  Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(name));
+
+/** Every table and column of the old schema. */
 function columns(db: Db) {
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -116,30 +122,54 @@ function columns(db: Db) {
       table,
       names: (db.pragma(`table_info(${table})`) as { name: string }[])
         .map((column) => column.name)
-        .filter(
-          (name) => kept.test(name) && !name.startsWith("inherited_category"),
-        ),
-    }))
-    .filter((entry) => entry.names.length);
+        .filter((name) => !moves.has(name)),
+    }));
 }
 
-/** Every kept value, plus the totals a person would check by eye. */
-export function totals(db: Db, shape: ReturnType<typeof columns>) {
-  const sum = (sql: string) => db.prepare(sql).pluck().get() as number;
-  return {
-    netWorth: sum(
-      "SELECT sum(balance_cents) FROM accounts WHERE deleted_at IS NULL",
-    ),
-    transactions: sum(
-      "SELECT sum(amount_cents) FROM transactions WHERE deleted_at IS NULL AND voided=0",
-    ),
-    rows: Object.fromEntries(
-      shape.map(({ table, names }) => [
-        table,
-        db.prepare(`SELECT ${names} FROM ${table} ORDER BY ${names}`).all(),
-      ]),
-    ),
-  };
+type Row = Record<string, unknown>;
+
+function read(db: Db, shape: ReturnType<typeof columns>) {
+  return shape.map(({ table, names }) => {
+    const list = names.map((name) => `"${name}"`);
+    const order = list.filter((_, i) => !fillable.has(names[i]));
+    return {
+      table,
+      rows: db
+        .prepare(`SELECT ${list} FROM ${table} ORDER BY ${order}`)
+        .all() as Row[],
+    };
+  });
+}
+
+/** What budgets and cash flow add up to, where the old schema could say. */
+function ledger(db: Db) {
+  if (!has(db, "v_ledger_lines")) return;
+  return db
+    .prepare(
+      `SELECT substr(budget_date,1,7) AS month, type, counts_as_spending,
+        count(*) AS lines, sum(amount_cents) AS cents
+       FROM v_ledger_lines GROUP BY 1,2,3 ORDER BY 1,2,3`,
+    )
+    .all();
+}
+
+function compare(
+  before: ReturnType<typeof read>,
+  after: ReturnType<typeof read>,
+  from: string,
+) {
+  for (const [i, { table, rows }] of before.entries()) {
+    const now = after[i].rows;
+    assert.equal(now.length, rows.length, `${table} rows after ${from}`);
+    for (const [n, row] of rows.entries())
+      for (const [name, value] of Object.entries(row))
+        if (value !== null || !fillable.has(name))
+          assert.deepStrictEqual(
+            now[n][name],
+            value,
+            `${table}.${name} after ${from}`,
+          );
+  }
 }
 
 export function rehearse(steps = migrations()) {
@@ -157,11 +187,23 @@ export function rehearse(steps = migrations()) {
       const key = loadKey(join(dir, "secret.key"), undefined, true);
       migrate(paths, key, steps.slice(0, version));
       let db = open(paths.file);
-      let shape: ReturnType<typeof columns>, before: ReturnType<typeof totals>;
+      let shape: ReturnType<typeof columns>,
+        before: ReturnType<typeof read>,
+        sums: ReturnType<typeof ledger>,
+        total: unknown;
       try {
         sample(db, key);
+        // As the old app did after its writes, where it had typing.
+        if (has(db, "typing_queue")) retype(db);
         shape = columns(db);
-        before = totals(db, shape);
+        before = read(db, shape);
+        sums = ledger(db);
+        total = db
+          .prepare(
+            "SELECT sum(amount_cents) FROM transactions WHERE deleted_at IS NULL AND voided=0",
+          )
+          .pluck()
+          .get();
       } finally {
         db.close();
       }
@@ -173,7 +215,9 @@ export function rehearse(steps = migrations()) {
           steps.length,
           from,
         );
-        assert.deepStrictEqual(totals(db, shape), before, `after ${from}`);
+        compare(before, read(db, shape), from);
+        if (sums)
+          assert.deepStrictEqual(ledger(db), sums, `ledger after ${from}`);
         assert.equal(
           credentials(db, store.key).accessToken(
             db.prepare("SELECT id FROM connections").pluck().get() as string,
@@ -193,19 +237,14 @@ export function rehearse(steps = migrations()) {
           `search after ${from}`,
         );
         // Split parts stand in for their parent; spread lines add back up.
-        if (
+        assert.equal(
           db
-            .prepare("SELECT 1 FROM sqlite_master WHERE name='v_ledger_lines'")
-            .get()
-        )
-          assert.equal(
-            db
-              .prepare("SELECT sum(amount_cents) FROM v_ledger_lines")
-              .pluck()
-              .get(),
-            before.transactions,
-            `ledger after ${from}`,
-          );
+            .prepare("SELECT sum(amount_cents) FROM v_ledger_lines")
+            .pluck()
+            .get(),
+          total,
+          `ledger total after ${from}`,
+        );
       } finally {
         store.close();
       }

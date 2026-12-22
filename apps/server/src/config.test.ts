@@ -25,19 +25,19 @@ test("invalid startup configuration fails with the field name", () => {
   ).toBe("https://budget.test");
   expect(config({}).port).toBe(8420);
 });
-test("backup on start and on each new local day", () => {
+test("backup on start and on each new local day", async () => {
   let count = 0;
   const save = daily(() => count++);
-  for (const hour of [0, 1, 23, 24, 25]) save(new Date(2026, 0, 1, hour));
+  for (const hour of [0, 1, 23, 24, 25]) await save(new Date(2026, 0, 1, hour));
   expect(count).toBe(2);
 });
-test("failed daily backup retries the same day", () => {
+test("failed daily backup retries the same day", async () => {
   let attempts = 0;
   const run = daily(() => {
     if (++attempts === 1) throw Error("disk full");
   });
-  run();
-  run();
-  run();
+  await run();
+  await run();
+  await run();
   expect(attempts).toBe(2);
 });

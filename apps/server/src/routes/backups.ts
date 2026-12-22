@@ -63,10 +63,10 @@ export function registerBackups(
     throw new ApiError(404, "not_found", "Backups are not available.");
   };
   app.openapi(listRoute, (c) => c.json(service().overview(), 200));
-  app.openapi(backUpRoute, (c) => {
+  app.openapi(backUpRoute, async (c) => {
     const backups = service();
     try {
-      backups.backUpNow();
+      await backups.backUpNow();
     } catch {
       throw new ApiError(
         500,
