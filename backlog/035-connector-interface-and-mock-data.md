@@ -1,11 +1,11 @@
 ---
 id: 35
 title: 'Connector interface and mock bank data'
-state: active
+state: merged
 depends: [1, 3]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-6
+verifier: grok-4.7
+commit: 3ce5984924fcc9cc9c6a7c9084979caafe014472
 ---
 
 ## Acceptance

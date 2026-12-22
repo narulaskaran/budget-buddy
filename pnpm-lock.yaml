@@ -273,6 +273,9 @@ importers:
 
   packages/connectors:
     dependencies:
+      '@budget-buddy/domain':
+        specifier: workspace:*
+        version: link:../domain
       plaid:
         specifier: 53.0.0
         version: 53.0.0(debug@4.4.3)
