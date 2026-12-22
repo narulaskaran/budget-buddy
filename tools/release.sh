@@ -2,7 +2,6 @@
 set -eu
 tmp=$(mktemp -d)
 project="buddy-$(node -p 'crypto.randomUUID()')"
-warn_pid=
 compose() {
   docker compose -p "$project" -f "$tmp/repo/docker-compose.yml" "$@"
 }
