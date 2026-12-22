@@ -27,7 +27,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { fullDate, monthAndYear } from "@/lib/date";
 import { fieldText } from "@/lib/money";
-import type { Category, Txn } from "@/types";
+import type { Category, Suggestion, Txn } from "@/types";
+import { SuggestionWords } from "../transactions/suggestion";
 import { meta, row, stack, type Status } from "../shared";
 import { partCents, type Part } from "./split.ts";
 
@@ -163,6 +164,8 @@ export function TransactionDrawer(p: DetailProps) {
     if (key === "z") return press(p.onUndo);
     if (fields.includes(key)) return press(() => jump(key));
     if (key === "x") return press(() => p.onAction({ do: "exclude" }));
+    if (d.txn.needsReview && d.txn.suggestion && key === "a")
+      return press(() => accept(d.txn.suggestion!, p.onAction));
     if (d.txn.question && (key === "o" || key === "s"))
       return press(() => p.onAction({ do: "answer", spending: key === "s" }));
     if (
@@ -318,8 +321,28 @@ function States({ txn, splitChanged }: { txn: Txn; splitChanged?: boolean }) {
   ) : null;
 }
 
+const accept = (suggestion: Suggestion, act: DetailProps["onAction"]) =>
+  act({ do: "category", value: suggestion.category.id });
+
 /** The same question the review queue asks, answered in place. */
 function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
+  const { suggestion } = d.txn;
+  if (suggestion && !d.txn.question)
+    return (
+      <div className="grid gap-2 rounded-panel bg-accent-wash p-3">
+        <p className="text-ink-2">
+          <SuggestionWords {...suggestion} />
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="primary" onClick={() => accept(suggestion, act)}>
+            Accept
+          </Button>
+          <Button onClick={() => act({ do: "reviewed", value: true })}>
+            Keep as is
+          </Button>
+        </div>
+      </div>
+    );
   if (!d.txn.question)
     return (
       <Button

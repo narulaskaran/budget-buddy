@@ -118,6 +118,7 @@ const creatable = new Set([
   "budget_overrides",
   "recurrings",
   "recurring_occurrences",
+  "ai_suggestions",
 ]);
 /** Columns that say who set a transaction's value, filled in by `edit`. */
 const SOURCED = new Map([
@@ -169,6 +170,44 @@ function withSources(who: Actor, changes: Mutation[]): Mutation[] {
   });
 }
 /**
+ * Choosing a category, splitting or marking reviewed answers an agent's
+ * suggestion. The answer joins the batch, so that Undo takes back both.
+ */
+function withAnswers(db: Db, who: Actor, changes: Mutation[]): Mutation[] {
+  if (who.actor !== "user" && who.actor !== "agent") return changes;
+  const answered = new Set<string>();
+  const chosen = new Map<string, Change["value"]>();
+  for (const change of changes) {
+    if (change.entity !== "transactions" || "create" in change) continue;
+    const { rowId } = change;
+    if ("parts" in change) answered.add(rowId);
+    else if (change.field === "category_id") chosen.set(rowId, change.value);
+    // Merging categories moves rows without saying who chose.
+    else if (change.field === "category_source") answered.add(rowId);
+    else if (change.field === "reviewed" && change.value) answered.add(rowId);
+  }
+  if (!answered.size) return changes;
+  const open = cached(
+    db,
+    `SELECT id, transaction_id transactionId, category_id categoryId
+ FROM ai_suggestions WHERE deleted_at IS NULL AND decision='suggested'
+ AND transaction_id IN (SELECT value FROM json_each(?))`,
+  ).all(JSON.stringify([...answered])) as {
+    id: string;
+    transactionId: string;
+    categoryId: string;
+  }[];
+  return changes.concat(
+    open.map(({ id, transactionId, categoryId }) => ({
+      entity: "ai_suggestions",
+      rowId: id,
+      field: "decision",
+      value:
+        chosen.get(transactionId) === categoryId ? "confirmed" : "dismissed",
+    })),
+  );
+}
+/**
  * `then` runs after the changes and adds more to the same batch, so that one
  * undo takes back both. What it returns says for itself who set each value.
  */
@@ -178,7 +217,8 @@ export function edit(
   changes: Mutation[],
   then?: () => Mutation[],
 ) {
-  return apply(db, who, withSources(who, changes), undefined, then);
+  const all = withAnswers(db, who, withSources(who, changes));
+  return apply(db, who, all, undefined, then);
 }
 type Skip = { entity: string; rowId: string; field: string; reason: string };
 function apply(

@@ -43,6 +43,8 @@ export interface ReviewItem {
   txn: Txn;
   /** The likely category. Without one the row asks about a transfer. */
   suggested?: Category;
+  /** The agent that suggested it, if not Budget Buddy. */
+  agent?: string;
   /** Why it needs more than one tap; the row then opens the transaction. */
   why?: string;
 }
@@ -121,7 +123,7 @@ export function ReviewList({
       <Panel className="overflow-hidden py-1">
         <ul ref={list} aria-label="Transactions to review">
           {items.map((item, index) => {
-            const { txn, suggested, why } = item;
+            const { txn, suggested, agent, why } = item;
             const question = !suggested && !why;
             const name = txn.merchant;
             return (
@@ -208,7 +210,9 @@ export function ReviewList({
                         {relativeDay(txn.date, today)} ·{" "}
                         {why ??
                           (suggested
-                            ? `${suggested.name}?`
+                            ? agent
+                              ? `${agent} suggests ${suggested.name}`
+                              : `${suggested.name}?`
                             : "Transfer or spending?")}
                       </p>
                     </div>

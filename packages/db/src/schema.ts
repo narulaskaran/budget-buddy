@@ -534,13 +534,22 @@ export const rules = table("rules", {
   enabled: integer({ mode: "boolean" }).notNull().default(true),
   offReason: text("off_reason"),
 });
-export const suggestions = table("ai_suggestions", {
-  ...sync(),
-  transactionId: tx().notNull(),
-  categoryId: category(),
-  decision: text().notNull().default("suggested"),
-  reason: text(),
-});
+export const suggestions = sqliteTable(
+  "ai_suggestions",
+  {
+    ...sync(),
+    transactionId: tx().notNull(),
+    categoryId: category(),
+    decision: text().notNull().default("suggested"),
+    reason: text(),
+    /** The agent that suggested it: a row of `mcp_tokens`. */
+    agentId: text("agent_id"),
+  },
+  (t) => [
+    ...constraints(t),
+    index("suggestion_transaction").on(t.transactionId),
+  ],
+);
 export const views = table("saved_views", {
   ...named(),
   /** The whole question and how to show it, as JSON, not only its filters. */

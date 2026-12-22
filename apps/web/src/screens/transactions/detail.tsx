@@ -18,6 +18,7 @@ import {
 } from "../transaction-drawer/view.tsx";
 import { patchRows, type Detail as Row, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
+import { suggestionOf } from "./suggestion.tsx";
 import { Neighbors } from "./neighbors.ts";
 
 const isGone = (error: unknown) =>
@@ -259,6 +260,7 @@ export default function TransactionDetail() {
           category: categories.data?.byId.get(part.categoryId ?? "") ?? null,
         })),
         note: row.notes ?? undefined,
+        suggestion: suggestionOf(row.suggestion, categories.data?.byId),
         currency: row.currency === "USD" ? undefined : row.currency,
       },
       kind: refunded ? "refund" : ((row.type ?? "regular") as Detail["kind"]),

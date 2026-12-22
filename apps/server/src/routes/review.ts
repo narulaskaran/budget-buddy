@@ -5,7 +5,7 @@ import { answerReview, listReview } from "@budget-buddy/db/review";
 import { TransactionError } from "@budget-buddy/db/transactions";
 import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
-import { ErrorSchema, PageQuery } from "./common.ts";
+import { ErrorSchema, PageQuery, SuggestionSchema } from "./common.ts";
 
 export const ReviewItem = z
   .object({
@@ -28,6 +28,7 @@ export const ReviewItem = z
       }),
     ),
     question: z.literal("own-account-or-spending").nullable(),
+    suggestion: SuggestionSchema.nullable(),
   })
   .openapi("ReviewItem");
 

@@ -1004,7 +1004,10 @@ export function overviewPage(db: Db, today: string): OverviewPage {
       suggestedCategoryId:
         item.question || item.why.some((why) => why !== PLAIN_REASON)
           ? null
-          : (item.categoryId ?? item.likelyCategories[0]?.id ?? null),
+          : (item.suggestion?.categoryId ??
+            item.categoryId ??
+            item.likelyCategories[0]?.id ??
+            null),
     }));
     const odd = unusual(db, today).items.slice(0, UNUSUAL_ROWS);
     const ids = new Set([

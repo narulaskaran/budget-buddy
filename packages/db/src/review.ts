@@ -4,6 +4,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { edit, type Actor } from "./audit.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
+import { suggestionsFor, type Suggestion } from "./suggestions.ts";
 import { TransactionError } from "./transactions.ts";
 
 export type ReviewItem = {
@@ -20,6 +21,8 @@ export type ReviewItem = {
   why: string[];
   likelyCategories: { id: string; name: string; count: number }[];
   question: "own-account-or-spending" | null;
+  /** What an agent would file it under. Counts for nothing until accepted. */
+  suggestion: Suggestion | null;
 };
 
 /** The rows of `transactions t` that are waiting in To Review. */
@@ -55,7 +58,7 @@ export function listReview(db: Db, page: { cursor?: string; limit: number }) {
       SELECT_WAITING + after.sql + " ORDER BY t.date DESC, t.id ASC LIMIT ?",
     )
     .all(...after.params, page.limit + 1) as Record<string, unknown>[];
-  const items = rows.map((row) => reviewItem(db, row));
+  const items = reviewItems(db, rows);
   return takePage(items, page.limit, (row) => row.date);
 }
 
@@ -67,7 +70,7 @@ export function questionsFirst(db: Db, limit: number): ReviewItem[] {
  ORDER BY coalesce(t.type_reason,'')='unpaired-transfer' DESC, t.date DESC, t.id LIMIT ?`,
     )
     .all(limit) as Record<string, unknown>[];
-  return rows.map((row) => reviewItem(db, row));
+  return reviewItems(db, rows);
 }
 
 export function answerReview(
@@ -217,7 +220,21 @@ export function answerReview(
   return { id, batch, ruleId: ruleId ?? null };
 }
 
-function reviewItem(db: Db, row: Record<string, unknown>): ReviewItem {
+function reviewItems(db: Db, rows: Record<string, unknown>[]): ReviewItem[] {
+  const suggestions = suggestionsFor(
+    db,
+    rows.map((row) => String(row.id)),
+  );
+  return rows.map((row) =>
+    reviewItem(db, row, suggestions.get(String(row.id)) ?? null),
+  );
+}
+
+function reviewItem(
+  db: Db,
+  row: Record<string, unknown>,
+  suggestion: Suggestion | null,
+): ReviewItem {
   const why = reasons(db, row);
   const unanswered = row.typeReason === "unpaired-transfer";
   return {
@@ -234,6 +251,7 @@ function reviewItem(db: Db, row: Record<string, unknown>): ReviewItem {
     why,
     likelyCategories: likely(db, String(row.merchant), String(row.id)),
     question: unanswered ? "own-account-or-spending" : null,
+    suggestion,
   };
 }
 

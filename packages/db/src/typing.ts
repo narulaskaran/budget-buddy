@@ -56,17 +56,21 @@ const ACTIVE = `(t.deleted_at IS NULL AND t.voided=0 AND NOT (t.pending=1 AND EX
  SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
  AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0)))`;
 
+/** An agent has suggested a category that nobody has answered. */
+const SUGGESTED = `EXISTS(SELECT 1 FROM ai_suggestions s WHERE s.transaction_id=t.id
+ AND s.deleted_at IS NULL AND s.decision='suggested') AS suggested`;
+
 const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${ACTIVE} AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${ACTIVE} AS active
  FROM transactions t`;
 const CANDIDATE_SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, 1 AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, 1 AS active
  FROM transactions t`;
 
 /** The stored result of typing one row, in the order of the UPDATE below. */
@@ -97,6 +101,7 @@ interface Row extends Derived {
   rule_type: string | null;
   excluded: number;
   pending_ask: number;
+  suggested: number;
   reviewed: number;
   active: number;
 }
@@ -132,10 +137,10 @@ function toDomain(r: Row): Transaction {
 function derived(
   typing: Typing | undefined,
   candidate: boolean,
-  row?: Pick<Row, "pending_ask" | "reviewed">,
+  row?: Pick<Row, "pending_ask" | "suggested" | "reviewed">,
 ): Derived {
   const inherits = typing?.inheritedCategoryId !== undefined;
-  const asked = Boolean(row?.pending_ask) && !row?.reviewed;
+  const asked = Boolean(row?.pending_ask || row?.suggested) && !row?.reviewed;
   return {
     type: typing?.type ?? null,
     type_reason: typing?.reason ?? null,

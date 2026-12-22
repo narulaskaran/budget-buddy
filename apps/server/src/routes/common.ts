@@ -20,3 +20,14 @@ export const PageQuery = z.object({
 });
 
 export const Money = z.number().int().nullable();
+
+export const SuggestionSchema = z
+  .object({
+    categoryId: z.string(),
+    reason: z.string().nullable(),
+    agent: z.string(),
+  })
+  .openapi("Suggestion", {
+    description:
+      "A category an agent suggests. It counts for nothing until accepted.",
+  });

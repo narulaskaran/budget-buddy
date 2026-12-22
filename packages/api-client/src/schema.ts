@@ -30,6 +30,14 @@ export type AccountNotice = {
   foreignCurrencies: boolean;
 };
 
+export type Agent = {
+  id: string;
+  name: string;
+  scope: "read" | "suggest" | "write";
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
 export type AnalyticsResult =
   | AnalyticsQueryResult
   | AnalyticsCashFlow
@@ -443,6 +451,12 @@ export type OverviewPage = {
   } | null;
 };
 
+export type Suggestion = {
+  categoryId: string;
+  reason: string | null;
+  agent: string;
+} | null;
+
 export type ReviewItem = {
   id: string;
   date: string;
@@ -457,6 +471,7 @@ export type ReviewItem = {
   why: string[];
   likelyCategories: { id: string; name: string; count: number }[];
   question: "own-account-or-spending" | null;
+  suggestion: Suggestion;
 };
 
 export type Recurring = {
@@ -683,6 +698,7 @@ export type TransactionDetail = {
   } | null;
   authorizedDate: string | null;
   refunds: { id: string }[];
+  suggestion: Suggestion;
   history: {
     batchId: string;
     at: string;
@@ -1030,6 +1046,105 @@ export interface paths {
     };
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/agents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { items: Agent[] };
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            name: string;
+            scope: "read" | "suggest" | "write";
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { agent: Agent; token: string };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/agents/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { id: string };
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
     options?: never;
     head?: never;
     patch?: never;

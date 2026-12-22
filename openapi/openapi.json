@@ -141,6 +141,29 @@
           "foreignCurrencies"
         ]
       },
+      "Agent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["read", "suggest", "write"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "name", "scope", "createdAt", "lastUsedAt"]
+      },
       "AnalyticsResult": {
         "anyOf": [
           {
@@ -1901,6 +1924,24 @@
           "backups"
         ]
       },
+      "Suggestion": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "agent": {
+            "type": "string"
+          }
+        },
+        "required": ["categoryId", "reason", "agent"],
+        "description": "A category an agent suggests. It counts for nothing until accepted."
+      },
       "ReviewItem": {
         "type": "object",
         "properties": {
@@ -1965,6 +2006,9 @@
             "type": "string",
             "nullable": true,
             "enum": ["own-account-or-spending"]
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/Suggestion"
           }
         },
         "required": [
@@ -1980,7 +2024,8 @@
           "pending",
           "why",
           "likelyCategories",
-          "question"
+          "question",
+          "suggestion"
         ]
       },
       "Recurring": {
@@ -2854,6 +2899,9 @@
               "required": ["id"]
             }
           },
+          "suggestion": {
+            "$ref": "#/components/schemas/Suggestion"
+          },
           "history": {
             "type": "array",
             "items": {
@@ -2932,6 +2980,7 @@
           "recurring",
           "authorizedDate",
           "refunds",
+          "suggestion",
           "history"
         ]
       },
@@ -3574,6 +3623,126 @@
           },
           "404": {
             "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The agents that can connect, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Agent"
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": ["read", "suggest", "write"]
+                  }
+                },
+                "required": ["name", "scope"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added. This is the only time the token is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "agent": {
+                      "$ref": "#/components/schemas/Agent"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["agent", "token"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its token no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing",
             "content": {
               "application/json": {
                 "schema": {

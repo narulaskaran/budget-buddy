@@ -1,11 +1,11 @@
 ---
 id: 28
 title: 'MCP read tools and general query tool'
-state: active
+state: merged
 depends: [22, 20]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 233d2cc56775227b29d422976c8f3f40dda26579
 ---
 
 ## Acceptance

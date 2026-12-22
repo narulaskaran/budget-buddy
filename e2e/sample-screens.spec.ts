@@ -66,6 +66,7 @@ test.describe("review on a phone", () => {
     await bar.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("menuitem", { name: "Note" })).toBeVisible();
     await page.keyboard.press("Escape");
+    await bar.getByRole("button", { name: "Accept" }).click();
     await bar.getByRole("button", { name: "Spending" }).click();
     await bar.getByRole("button", { name: "Mark reviewed" }).click();
     await expect(bar).toContainText("2 left");

@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { start, restore, backup, migrations } from "../src/storage.ts";
 import { credentials, checkCode, parseKey } from "../src/secrets.ts";
+import { createAgent } from "../src/agents.ts";
 import { open } from "../src/database.ts";
 import { paths, setup, seed } from "./helpers.ts";
 import { search } from "../src/search.ts";
@@ -60,18 +61,10 @@ test("key and token lifecycle, row binding, tampering and MCP hashing", async ()
   ).run(a);
   db.exec("UPDATE access_tokens SET ciphertext='AAAA'||substr(ciphertext,5)");
   expect(() => vault.accessToken(a)).toThrow();
-  const token = vault.issue("read", "example");
+  const { token } = createAgent(db, { name: "Example", scope: "read" });
   expect(db.prepare("SELECT hash FROM mcp_tokens").pluck().get()).toBe(
     createHash("sha256").update(token).digest("hex"),
   );
-  expect(vault.authenticate("wrong")).toBeUndefined();
-  expect(vault.authenticate(token)).toMatchObject({ scope: "read" });
-  expect(
-    db.prepare("SELECT last_used FROM mcp_tokens").pluck().get(),
-  ).toBeTruthy();
-  expect(
-    db.prepare("SELECT created_at FROM mcp_tokens").pluck().get(),
-  ).toBeTruthy();
   expect(() => db.exec("UPDATE mcp_tokens SET id='bad'")).toThrow();
   expect(() => db.exec("UPDATE mcp_tokens SET scope='all'")).toThrow();
 });

@@ -66,6 +66,7 @@ export function toView(page: Page): OverviewData {
         transfer: row.question !== null,
       },
       suggested: category(row.suggestedCategoryId) ?? undefined,
+      agent: row.suggestion?.agent,
       why:
         row.question || row.suggestedCategoryId ? undefined : row.why.join(" "),
     })),
