@@ -67,6 +67,8 @@ const creatable = new Set([
   "transfer_pairs",
   "transaction_provider_links",
   "dashboard_widgets",
+  "accounts",
+  "balance_snapshots",
 ]);
 export function edit(db: Db, who: Actor, changes: Mutation[]) {
   return apply(db, who, changes);

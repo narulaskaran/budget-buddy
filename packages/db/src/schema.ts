@@ -163,6 +163,7 @@ export const accounts = sqliteTable(
     currency: text().notNull().default("USD"),
     balanceCents: integer("balance_cents"),
     asOf: text("as_of"),
+    hidden: flag("hidden"),
   },
   (t) => [
     ...constraints(t),

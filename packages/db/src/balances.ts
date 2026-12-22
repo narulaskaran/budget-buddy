@@ -1,0 +1,358 @@
+import { netWorth, type Account, type AccountKind } from "@budget-buddy/domain";
+import type { Db } from "./database.ts";
+import { AccountError, requireDate } from "./accounts.ts";
+
+const CURRENCY = "USD";
+
+export type HistoryInterval = "day" | "week" | "month";
+
+export type NetWorthNow = {
+  totalCents: number;
+  byKind: Record<string, number>;
+  unknownAccountIds: string[];
+  foreignAccountIds: string[];
+  estimated: boolean;
+  estimatedAccountIds: string[];
+  notice: string | null;
+};
+
+export type NetWorthPoint = {
+  date: string;
+  totalCents: number;
+  byKind: Record<string, number>;
+  unknownAccountIds: string[];
+  foreignAccountIds: string[];
+  estimated: boolean;
+  estimatedAccountIds: string[];
+  joinedAccountIds: string[];
+};
+
+type LiveAccount = {
+  id: string;
+  kind: string;
+  currency: string;
+  balanceCents: number | null;
+  asOf: string | null;
+  estimated: number;
+};
+
+type Snapshot = {
+  accountId: string;
+  date: string;
+  balanceCents: number | null;
+  estimated: number;
+};
+
+export function netWorthNow(db: Db): NetWorthNow {
+  const accounts = liveAccounts(db);
+  const worth = netWorth(
+    accounts.map((account): Account => ({
+      id: account.id,
+      kind: account.kind as AccountKind,
+      currency: account.currency,
+      balanceCents: account.balanceCents,
+    })),
+  );
+  const estimatedAccountIds = accounts
+    .filter(
+      (account) =>
+        account.currency === CURRENCY &&
+        account.balanceCents !== null &&
+        account.estimated,
+    )
+    .map((account) => account.id);
+  return {
+    totalCents: worth.totalCents,
+    byKind: totalsByKind(accounts),
+    unknownAccountIds: worth.unknownAccountIds,
+    foreignAccountIds: worth.foreignAccountIds,
+    estimated: estimatedAccountIds.length > 0,
+    estimatedAccountIds,
+    notice: noticeText(worth.foreignAccountIds, worth.unknownAccountIds),
+  };
+}
+
+export function netWorthHistory(
+  db: Db,
+  query: {
+    from?: string;
+    to?: string;
+    interval?: HistoryInterval;
+    today: string;
+  },
+) {
+  const interval = query.interval ?? "day";
+  if (!["day", "week", "month"].includes(interval))
+    throw new AccountError(400, "Check the highlighted fields.", {
+      interval: "Enter day, week or month.",
+    });
+  const to = query.to ?? query.today;
+  requireDate(to, "to");
+  if (query.from) requireDate(query.from, "from");
+  if (query.from && query.from > to)
+    throw new AccountError(400, "Check the highlighted fields.", {
+      from: "Enter a start date on or before the end date.",
+    });
+  const accounts = liveAccounts(db);
+  const snapshots = loadSnapshots(db, to, accounts);
+  const first = firstKnownDate(snapshots);
+  if (!first)
+    return {
+      interval,
+      from: query.from ?? null,
+      to,
+      points: [] as NetWorthPoint[],
+      notice: noticeText(
+        accounts.filter((a) => a.currency !== CURRENCY).map((a) => a.id),
+        accounts
+          .filter((a) => a.currency === CURRENCY && a.balanceCents === null)
+          .map((a) => a.id),
+      ),
+    };
+  const from = query.from && query.from > first ? query.from : first;
+  if (from > to)
+    return {
+      interval,
+      from,
+      to,
+      points: [] as NetWorthPoint[],
+      notice: null,
+    };
+  const days = walkDays(accounts, snapshots, first, from, to);
+  const points = bucket(days, interval, to);
+  const foreignAccountIds = accounts
+    .filter((account) => account.currency !== CURRENCY)
+    .map((account) => account.id);
+  return {
+    interval,
+    from,
+    to,
+    points,
+    notice: noticeText(foreignAccountIds, []),
+  };
+}
+
+export function listBalances(
+  db: Db,
+  accountId: string,
+  query: { from?: string; to?: string },
+) {
+  const account = db
+    .prepare("SELECT id FROM accounts WHERE id=? AND deleted_at IS NULL")
+    .pluck()
+    .get(accountId);
+  if (!account) throw new AccountError(404, "That account does not exist.");
+  if (query.from) requireDate(query.from, "from");
+  if (query.to) requireDate(query.to, "to");
+  let sql = `SELECT date, balance_cents AS balanceCents, estimated
+    FROM balance_snapshots WHERE account_id=? AND deleted_at IS NULL`;
+  const params: (string | number)[] = [accountId];
+  if (query.from) {
+    sql += " AND date >= ?";
+    params.push(query.from);
+  }
+  if (query.to) {
+    sql += " AND date <= ?";
+    params.push(query.to);
+  }
+  sql += " ORDER BY date";
+  const items = (
+    db.prepare(sql).all(...params) as {
+      date: string;
+      balanceCents: number | null;
+      estimated: number;
+    }[]
+  ).map((row) => ({
+    date: row.date,
+    balanceCents: row.balanceCents,
+    estimated: Boolean(row.estimated),
+  }));
+  return { items };
+}
+
+function liveAccounts(db: Db) {
+  return db
+    .prepare(
+      `SELECT a.id, a.kind, a.currency, a.balance_cents AS balanceCents, a.as_of AS asOf,
+        COALESCE((
+          SELECT s.estimated FROM balance_snapshots s
+          WHERE s.account_id = a.id AND s.deleted_at IS NULL
+          ORDER BY s.date DESC LIMIT 1
+        ), 0) AS estimated
+       FROM accounts a WHERE a.deleted_at IS NULL`,
+    )
+    .all() as LiveAccount[];
+}
+
+function loadSnapshots(db: Db, to: string, accounts: LiveAccount[]) {
+  const rows = db
+    .prepare(
+      `SELECT account_id AS accountId, date, balance_cents AS balanceCents, estimated
+       FROM balance_snapshots WHERE deleted_at IS NULL AND date <= ?
+       ORDER BY account_id, date`,
+    )
+    .all(to) as Snapshot[];
+  const byAccount = new Map<string, Snapshot[]>();
+  for (const row of rows) {
+    const list = byAccount.get(row.accountId) ?? [];
+    list.push(row);
+    byAccount.set(row.accountId, list);
+  }
+  for (const account of accounts) {
+    if (!account.asOf || account.asOf > to) continue;
+    const list = byAccount.get(account.id) ?? [];
+    if (!list.some((row) => row.date === account.asOf)) {
+      list.push({
+        accountId: account.id,
+        date: account.asOf,
+        balanceCents: account.balanceCents,
+        estimated: account.estimated,
+      });
+      list.sort((a, b) => (a.date < b.date ? -1 : 1));
+      byAccount.set(account.id, list);
+    }
+  }
+  return byAccount;
+}
+
+function firstKnownDate(snapshots: Map<string, Snapshot[]>) {
+  let first: string | undefined;
+  for (const list of snapshots.values())
+    for (const row of list) if (!first || row.date < first) first = row.date;
+  return first;
+}
+
+function walkDays(
+  accounts: LiveAccount[],
+  snapshots: Map<string, Snapshot[]>,
+  start: string,
+  from: string,
+  to: string,
+) {
+  const state = accounts.map((account) => ({
+    account,
+    list: snapshots.get(account.id) ?? [],
+    index: 0,
+    balanceCents: null as number | null,
+    estimated: false,
+    joined: false,
+  }));
+  const points: NetWorthPoint[] = [];
+  for (let date = start; date <= to; date = addDays(date, 1)) {
+    const joinedAccountIds: string[] = [];
+    for (const row of state) {
+      while (row.index < row.list.length && row.list[row.index]!.date <= date) {
+        const snap = row.list[row.index]!;
+        row.balanceCents = snap.balanceCents;
+        row.estimated = Boolean(snap.estimated);
+        if (!row.joined && snap.balanceCents !== null) {
+          row.joined = true;
+          if (snap.date === date) joinedAccountIds.push(row.account.id);
+        }
+        row.index++;
+      }
+    }
+    if (date < from) continue;
+    let totalCents = 0;
+    const byKind: Record<string, number> = {};
+    const unknownAccountIds: string[] = [];
+    const foreignAccountIds: string[] = [];
+    const estimatedAccountIds: string[] = [];
+    for (const row of state) {
+      if (row.account.currency !== CURRENCY) {
+        foreignAccountIds.push(row.account.id);
+        continue;
+      }
+      if (row.balanceCents === null) {
+        unknownAccountIds.push(row.account.id);
+        continue;
+      }
+      totalCents += row.balanceCents;
+      byKind[row.account.kind] =
+        (byKind[row.account.kind] ?? 0) + row.balanceCents;
+      if (row.estimated) estimatedAccountIds.push(row.account.id);
+    }
+    points.push({
+      date,
+      totalCents,
+      byKind,
+      unknownAccountIds,
+      foreignAccountIds,
+      estimated: estimatedAccountIds.length > 0,
+      estimatedAccountIds,
+      joinedAccountIds,
+    });
+  }
+  return points;
+}
+
+function bucket(days: NetWorthPoint[], interval: HistoryInterval, to: string) {
+  if (interval === "day") return days;
+  const points: NetWorthPoint[] = [];
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i]!;
+    const next = days[i + 1];
+    const end = interval === "week" ? weekEnd(day.date) : monthEnd(day.date);
+    if (!next || next.date > end || day.date === to) {
+      const start =
+        interval === "week" ? weekStart(day.date) : monthStart(day.date);
+      const joinedAccountIds = days
+        .filter((point) => point.date >= start && point.date <= day.date)
+        .flatMap((point) => point.joinedAccountIds);
+      points.push({ ...day, joinedAccountIds: [...new Set(joinedAccountIds)] });
+    }
+  }
+  return points;
+}
+
+function totalsByKind(
+  accounts: { kind: string; currency: string; balanceCents: number | null }[],
+) {
+  const byKind: Record<string, number> = {};
+  for (const account of accounts) {
+    if (account.currency !== CURRENCY || account.balanceCents === null)
+      continue;
+    byKind[account.kind] = (byKind[account.kind] ?? 0) + account.balanceCents;
+  }
+  return byKind;
+}
+
+function noticeText(foreign: string[], unknown: string[]) {
+  const parts: string[] = [];
+  if (foreign.length)
+    parts.push("Accounts in other currencies are left out of totals.");
+  if (unknown.length) parts.push("Some balances are unknown.");
+  return parts.length ? parts.join(" ") : null;
+}
+
+function addDays(date: string, count: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day! + count))
+    .toISOString()
+    .slice(0, 10);
+}
+
+function weekday(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
+}
+
+function weekStart(date: string) {
+  const day = weekday(date);
+  const back = day === 0 ? 6 : day - 1;
+  return addDays(date, -back);
+}
+
+function weekEnd(date: string) {
+  return addDays(weekStart(date), 6);
+}
+
+function monthStart(date: string) {
+  return date.slice(0, 7) + "-01";
+}
+
+function monthEnd(date: string) {
+  const start = monthStart(date);
+  const next = addDays(start.slice(0, 8) + "28", 4).slice(0, 7);
+  return addDays(next + "-01", -1);
+}
