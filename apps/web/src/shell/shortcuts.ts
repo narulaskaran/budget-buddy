@@ -21,6 +21,18 @@ export function useShortcuts(handlers: {
   latest.current = handlers;
   useEffect(() => {
     let awaiting = 0;
+    // The letter after "g" belongs to navigation, whatever has focus: take it
+    // before a focused row can read it as an answer.
+    const onSecondKey = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (Date.now() - awaiting >= 1500 || !/^[a-z]$/.test(key)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || isBusy(event))
+        return;
+      awaiting = 0;
+      event.preventDefault();
+      event.stopPropagation();
+      latest.current.go(key);
+    };
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
       if ((event.metaKey || event.ctrlKey) && key === "k") {
@@ -30,11 +42,7 @@ export function useShortcuts(handlers: {
       }
       if (event.metaKey || event.ctrlKey || event.altKey || isBusy(event))
         return;
-      if (Date.now() - awaiting < 1500 && /^[a-z]$/.test(key)) {
-        awaiting = 0;
-        event.preventDefault();
-        latest.current.go(key);
-      } else if (key === "g") {
+      if (key === "g") {
         awaiting = Date.now();
       } else if (key === "/") {
         event.preventDefault();
@@ -44,7 +52,11 @@ export function useShortcuts(handlers: {
         latest.current.help();
       }
     };
+    window.addEventListener("keydown", onSecondKey, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onSecondKey, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 }

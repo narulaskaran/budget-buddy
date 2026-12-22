@@ -186,3 +186,37 @@ test("To Review is cleared with J, K and Enter, and can be undone", async ({
   await page.getByRole("button", { name: "Undo" }).press("Enter");
   await expect(rows).toHaveCount(4);
 });
+
+test("a transfer question is only answered on purpose", async ({ page }) => {
+  await open(page, sample);
+  const rows = page.locator("[data-review]");
+  const question = rows.first();
+  await expect(question).toContainText("Transfer or spending?");
+  await question.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  // Neither chose for us: give a wrong answer time to show before looking.
+  await page.waitForTimeout(500);
+  await expect(rows).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+
+  await page.keyboard.press("s");
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByText("Counted as spending")).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).press("Enter");
+  await question.focus();
+  await page.keyboard.press("o");
+  await expect(page.getByText("Marked as a transfer")).toBeVisible();
+});
+
+test("G then a letter navigates even from a row that takes that letter", async ({
+  page,
+}) => {
+  await open(page, sample);
+  await page.locator("[data-review]").first().focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("s");
+  await expect(page).toHaveTitle("Settings · Budget Buddy");
+  await expect(page.getByText("Counted as spending")).toHaveCount(0);
+});

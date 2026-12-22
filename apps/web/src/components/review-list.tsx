@@ -12,6 +12,30 @@ import { Skeleton } from "./ui/skeleton.tsx";
 
 export type Answer = "confirm" | "own-account" | "spending";
 
+function Hints({
+  question,
+  className,
+}: {
+  question: boolean;
+  className?: string;
+}) {
+  return (
+    <KeyHints
+      className={cn("mt-2 px-1", className)}
+      hints={[
+        { keys: ["J", "K"], action: "move" },
+        { keys: ["↵"], action: "accept" },
+        ...(question
+          ? [
+              { keys: ["O"], action: "own account" },
+              { keys: ["S"], action: "spending" },
+            ]
+          : []),
+      ]}
+    />
+  );
+}
+
 export interface ReviewItem {
   txn: Txn;
   /** The likely category. Without one the row asks about a transfer. */
@@ -20,7 +44,8 @@ export interface ReviewItem {
 
 /**
  * To Review: a short queue cleared one decision at a time. J and K (or arrows)
- * move, Enter accepts the suggestion.
+ * move and Enter accepts a suggestion. A question has no suggestion, so Enter
+ * does nothing there: it takes O (own account) or S (spending).
  */
 export function ReviewList({
   items,
@@ -43,6 +68,7 @@ export function ReviewList({
   };
 
   const answer = (item: ReviewItem, choice: Answer) => {
+    if (leaving) return;
     const all = rows();
     const index = all.findIndex((row) => row.dataset.review === item.txn.id);
     const next = (all[index + 1] ?? all[index - 1])?.dataset.review;
@@ -105,16 +131,27 @@ export function ReviewList({
                     tabIndex={0}
                     role="group"
                     aria-label={`${name}, review ${index + 1} of ${items.length}`}
+                    aria-keyshortcuts={suggested ? "Enter" : "o s"}
                     onKeyDown={(event) => {
                       const row = event.currentTarget;
-                      if (event.target !== row) return;
-                      if (event.key === "j" || event.key === "ArrowDown")
-                        move(row, 1);
-                      else if (event.key === "k" || event.key === "ArrowUp")
-                        move(row, -1);
-                      else if (event.key === "Enter")
-                        answer(item, suggested ? "confirm" : "own-account");
-                      else return;
+                      if (
+                        event.target !== row ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.altKey
+                      )
+                        return;
+                      const key = event.key.toLowerCase();
+                      const choice = suggested
+                        ? key === "enter" && "confirm"
+                        : (key === "o" && "own-account") ||
+                          (key === "s" && "spending");
+                      if (key === "j" || key === "arrowdown") move(row, 1);
+                      else if (key === "k" || key === "arrowup") move(row, -1);
+                      else if (choice) {
+                        // A held key must not clear the whole queue.
+                        if (!event.repeat) answer(item, choice);
+                      } else return;
                       event.preventDefault();
                     }}
                     className={cn(
@@ -189,13 +226,7 @@ export function ReviewList({
           })}
         </ul>
       </Panel>
-      <KeyHints
-        className="mt-2 px-1"
-        hints={[
-          { keys: ["J", "K"], action: "move" },
-          { keys: ["↵"], action: "accept" },
-        ]}
-      />
+      <Hints question={items.some((item) => !item.suggested)} />
     </div>
   );
 }
@@ -206,28 +237,34 @@ export function ReviewList({
  */
 export function ReviewListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <Panel className="overflow-hidden py-1">
-      {Array.from({ length: rows }, (_, i) => (
-        <div
-          key={i}
-          className={cn(
-            "flex flex-col justify-center gap-4 border-b border-line px-4 last:border-0 md:px-5",
-            i === 0
-              ? "h-[7.375rem] md:h-[6.625rem]"
-              : "h-[4.3125rem] md:h-[4.125rem]",
-          )}
-        >
-          <div className="flex items-center gap-3">
-            <Skeleton className="size-10 rounded-full" />
-            <span className="flex-1">
-              <Skeleton className="mb-2 h-3.5 w-2/5" />
-              <Skeleton className="h-3 w-3/5" />
-            </span>
-            <Skeleton className="h-3.5 w-14" />
+    <div>
+      <Panel className="overflow-hidden py-1">
+        {Array.from({ length: rows }, (_, i) => (
+          <div
+            key={i}
+            className={cn(
+              "flex flex-col justify-center gap-4 border-b border-line px-4 last:border-0 md:px-5",
+              i === 0
+                ? "h-[7.375rem] md:h-[6.625rem]"
+                : "h-[4.3125rem] md:h-[4.125rem]",
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-10 rounded-full" />
+              <span className="flex-1">
+                <Skeleton className="mb-2 h-3.5 w-2/5" />
+                <Skeleton className="h-3 w-3/5" />
+              </span>
+              <Skeleton className="h-3.5 w-14" />
+            </div>
+            {i === 0 && (
+              <Skeleton className="ml-auto h-8 w-52 rounded-control" />
+            )}
           </div>
-          {i === 0 && <Skeleton className="ml-auto h-8 w-52 rounded-control" />}
-        </div>
-      ))}
-    </Panel>
+        ))}
+      </Panel>
+      {/* Holds the room the key hints will take, however they wrap. */}
+      <Hints question className="invisible" />
+    </div>
   );
 }

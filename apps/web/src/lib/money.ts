@@ -67,14 +67,39 @@ export function spokenMoney(cents: number | null, kind: MoneyKind): string {
   return kind === "delta" && cents > 0 ? `plus ${amount}` : amount;
 }
 
+/** `value / unit`, rounded half up, in whole numbers only. */
+const rounded = (value: number, unit: number) => {
+  const shifted = value + unit / 2;
+  return (shifted - (shifted % unit)) / unit;
+};
+
 /** Short form for chart axes only: $900, $1.2k, $3M. */
 export function compactMoney(cents: number): string {
+  if (!Number.isSafeInteger(cents))
+    throw new Error(`Money must be whole cents: ${cents}`);
+  const abs = Math.abs(cents);
   const sign = cents < 0 ? MINUS : "";
-  const dollars = Math.abs(cents) / 100;
-  const short = (value: number) => String(Math.round(value * 10) / 10);
-  if (dollars >= 999_950) return `${sign}$${short(dollars / 1_000_000)}M`;
-  if (dollars >= 1000) return `${sign}$${short(dollars / 1000)}k`;
-  return `${sign}$${Math.round(dollars)}`;
+  const dollars = rounded(abs, 100);
+  // No minus sign on an amount that rounds to nothing.
+  if (dollars < 1000) return `${dollars ? sign : ""}$${dollars}`;
+  const tenths = (unit: number) => {
+    const n = rounded(abs, unit);
+    return `${(n - (n % 10)) / 10}${n % 10 ? `.${n % 10}` : ""}`;
+  };
+  // Tenths of a thousand, or of a million once that would read "1000k".
+  return rounded(abs, 10_000) < 10_000
+    ? `${sign}$${tenths(10_000)}k`
+    : `${sign}$${tenths(10_000_000)}M`;
+}
+
+/**
+ * What a money field starts with. A field takes a size, never a direction: the
+ * screen around it says whether the money goes in or out.
+ */
+export function fieldText(cents: number): string {
+  if (cents < 0) throw new Error(`A money field takes a magnitude: ${cents}`);
+  const { dollars, fraction } = moneyParts(cents);
+  return `${dollars}.${fraction}`;
 }
 
 /** "1,234.5" to 123450 cents, without floating point. Null when not money. */

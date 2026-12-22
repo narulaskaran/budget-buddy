@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { budgetStatus } from "./budget.ts";
-import { dueIn, relativeDay, shortDate } from "./date.ts";
-import { compactMoney, formatMoney, parseCents, spokenMoney } from "./money.ts";
+import { dueIn, parseDate, relativeDay, shortDate } from "./date.ts";
+import {
+  compactMoney,
+  fieldText,
+  formatMoney,
+  parseCents,
+  spokenMoney,
+} from "./money.ts";
 import { presets } from "./range.ts";
 
 describe("money", () => {
@@ -44,8 +50,31 @@ describe("money", () => {
     [120000, "$1.2k"],
     [300000000, "$3M"],
     [-50000, "−$500"],
+    [0, "$0"],
+    [-1, "$0"],
+    [-50, "−$1"],
+    [99949, "$999"],
+    [99999, "$1k"],
+    [-99950, "−$1k"],
+    [99994999, "$999.9k"],
+    [99995000, "$1M"],
+    [125000000, "$1.3M"],
   ])("compact %i", (cents, text) => {
     expect(compactMoney(cents)).toBe(text);
+  });
+
+  test("compact refuses what is not whole cents", () => {
+    for (const bad of [NaN, Infinity, 0.5])
+      expect(() => compactMoney(bad)).toThrow();
+  });
+
+  test("a money field starts with a plain magnitude", () => {
+    expect(fieldText(30000)).toBe("300.00");
+    expect(fieldText(5)).toBe("0.05");
+    // Grouped like everything else, and read back to the same cents.
+    expect(fieldText(123456789)).toBe("1,234,567.89");
+    expect(parseCents(fieldText(123456789))).toBe(123456789);
+    for (const bad of [-100, 0.5, NaN]) expect(() => fieldText(bad)).toThrow();
   });
 
   test("typed amounts become cents without floating point", () => {
@@ -62,6 +91,23 @@ describe("dates", () => {
     expect(shortDate("2026-03-01")).toBe("Mar 1");
     expect(relativeDay("2026-03-09", "2026-03-10")).toBe("Yesterday");
     expect(dueIn("2026-03-14", "2026-03-10")).toBe("in 4 days");
+  });
+
+  test("impossible dates are refused, not rolled over", () => {
+    for (const bad of [
+      "2026-02-30",
+      "2026-02-29",
+      "2026-04-31",
+      "2026-13-01",
+      "2026-00-10",
+      "2026-01-00",
+      "2026-1-05",
+      "2026-01-05T00:00",
+      "",
+    ])
+      expect(() => parseDate(bad), bad).toThrow("Not a YYYY-MM-DD date");
+    expect(shortDate("2028-02-29")).toBe("Feb 29");
+    expect(parseDate("1970-01-01").getTime()).toBe(0);
   });
 
   test("preset ranges cross month and year ends", () => {

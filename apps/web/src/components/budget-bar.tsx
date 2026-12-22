@@ -77,8 +77,9 @@ export function BudgetBar({
         role="meter"
         aria-label={`${category.name} budget`}
         aria-valuemin={0}
-        aria-valuemax={Math.max(total, 0) / 100}
-        aria-valuenow={Math.max(spentCents, 0) / 100}
+        // Over budget, the scale is the spend, so the value stays in range.
+        aria-valuemax={scale}
+        aria-valuenow={Math.max(spentCents, 0)}
         aria-valuetext={`${formatMoney(spentCents)} of ${formatMoney(total)}. ${words}`}
         className="relative mt-2 h-2 rounded-full bg-sunken"
       >

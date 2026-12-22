@@ -1,11 +1,17 @@
 // Dates are calendar dates, `YYYY-MM-DD`, and are never shifted by timezone.
 
 export function parseDate(date: string): Date {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) throw new Error(`Not a YYYY-MM-DD date: ${date}`);
-  return new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
-  );
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Date(`${date}T00:00:00Z`)
+    : undefined;
+  // February 30 would otherwise roll over into March.
+  if (
+    !parsed ||
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== date
+  )
+    throw new Error(`Not a YYYY-MM-DD date: ${date}`);
+  return parsed;
 }
 
 const formatter = (options: Intl.DateTimeFormatOptions) =>

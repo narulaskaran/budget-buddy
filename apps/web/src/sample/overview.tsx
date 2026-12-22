@@ -187,10 +187,7 @@ export default function SampleOverview() {
                   {items ? (
                     <ReviewList items={items} today={TODAY} onAnswer={answer} />
                   ) : (
-                    <>
-                      <ReviewListSkeleton />
-                      <div className="mt-2 h-5 pointer-coarse:hidden" />
-                    </>
+                    <ReviewListSkeleton />
                   )}
                 </div>
               </Section>

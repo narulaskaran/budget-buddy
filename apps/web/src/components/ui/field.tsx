@@ -5,7 +5,7 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { ComponentProps, ReactNode } from "react";
 import { useState } from "react";
 import { CheckIcon, ChevronDownIcon } from "@/components/icons";
-import { parseCents } from "@/lib/money";
+import { fieldText, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { itemClass, popupClass } from "./menu.tsx";
 
@@ -64,6 +64,7 @@ export function TextField({
   );
 }
 
+/** An amount without a sign; `defaultCents` below zero is a mistake. */
 export function MoneyField({
   label,
   hint,
@@ -76,7 +77,7 @@ export function MoneyField({
   onCents?: (cents: number | null) => void;
 }) {
   const [text, setText] = useState(
-    defaultCents === undefined ? "" : (defaultCents / 100).toFixed(2),
+    defaultCents === undefined ? "" : fieldText(defaultCents),
   );
   const invalid = text !== "" && parseCents(text) === null;
   return (

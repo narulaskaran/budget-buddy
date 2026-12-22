@@ -20,6 +20,17 @@ export function UpcomingList({
   bills: UpcomingBill[];
   today: string;
 }) {
+  if (bills.length === 0)
+    return (
+      <Panel className="p-5">
+        <p className="font-serif text-heading font-[560]">
+          No bills on the way
+        </p>
+        <p className="text-small text-ink-3">
+          Recurring charges show here before they’re due.
+        </p>
+      </Panel>
+    );
   return (
     <Panel className="py-1">
       <ul>
