@@ -257,6 +257,13 @@ export default function Gallery() {
       >
         Open the sample Overview
       </Link>
+      <Link
+        to="/gallery/screens/$name"
+        params={{ name: "transactions" }}
+        className={buttonClass({ variant: "quiet" })}
+      >
+        Explore sample screens
+      </Link>
       <nav aria-label="Gallery sections" className="mt-4 mb-10">
         <ul className="flex flex-wrap gap-x-1">
           {sections.map((name) => (

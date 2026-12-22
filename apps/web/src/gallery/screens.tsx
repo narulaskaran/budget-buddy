@@ -1,3 +1,4 @@
+import Connections from "@/screens/connections/sample";
 import CashFlow from "@/screens/cash-flow/sample";
 import Recurring from "@/screens/recurring/sample";
 import Accounts from "@/screens/accounts/sample";
@@ -7,6 +8,7 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import Transactions from "@/screens/transactions/sample";
 const samples = {
+  connections: Connections,
   "cash-flow": CashFlow,
   recurring: Recurring,
   accounts: Accounts,
