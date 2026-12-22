@@ -40,6 +40,8 @@ export type AppDeps = {
   bodyLimitBytes?: number;
   secrets?: readonly string[];
   sync?: SyncService;
+  /** Swaps between the real database and the demo one. */
+  setDemo?: (demo: boolean) => Promise<void>;
 };
 
 export type App = OpenAPIHono<{ Bindings: HttpBindings }>;

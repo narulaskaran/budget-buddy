@@ -1,11 +1,11 @@
 ---
 id: 50
 title: 'Demo household on the real server'
-state: active
+state: merged
 depends: [8]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-6
+verifier: gemini-4-neon
+commit: 931cebc25c00211ce678045c25b7910da70be845
 ---
 
 ## Acceptance

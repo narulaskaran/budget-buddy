@@ -10,7 +10,8 @@
     "zod": "4.6.7",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@budget-buddy/db": "workspace:*",
-    "@budget-buddy/connectors": "workspace:*"
+    "@budget-buddy/connectors": "workspace:*",
+    "@budget-buddy/domain": "workspace:*"
   },
   "devDependencies": {}
 }

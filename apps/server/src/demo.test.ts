@@ -1,0 +1,141 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, expect, test } from "vitest";
+import { readMonthSummary } from "@budget-buddy/db/budgets";
+import { listReview } from "@budget-buddy/db/review";
+import { start } from "@budget-buddy/db/storage";
+import type { Db } from "@budget-buddy/db/database";
+import { config } from "./config.ts";
+import { buildDemo, openDemo } from "./demo.ts";
+import { createServer } from "./server.ts";
+import { headers } from "./test-app.ts";
+
+const root = mkdtempSync(join(tmpdir(), "buddy-demo-test-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const count = (db: Db, where = "1") =>
+  db
+    .prepare(
+      `SELECT count(*) FROM transactions WHERE deleted_at IS NULL AND ${where}`,
+    )
+    .pluck()
+    .get() as number;
+/** What the bank sent, whatever the household then did with it. */
+const rows = (db: Db) =>
+  db
+    .prepare(
+      `SELECT date, amount_cents, merchant, pending FROM transactions
+       WHERE deleted_at IS NULL AND voided=0 ORDER BY 1,2,3,4`,
+    )
+    .all();
+
+async function opened(dir: string, today: string) {
+  const { store, sync } = await openDemo(dir, () => today);
+  return {
+    db: store.db,
+    async close() {
+      await sync.stop();
+      store.close();
+    },
+  };
+}
+
+test("the household has something for every screen", async () => {
+  const demo = await opened(join(root, "one"), "2026-03-18");
+  const month = readMonthSummary(demo.db, "2026-03", "2026-03-18");
+  const used = month.categories
+    .filter((row) => row.budgeted)
+    .map((row) => row.netSpendCents / row.effectiveCents);
+  expect(used.filter((share) => share > 1)).toHaveLength(1);
+  expect(used.filter((share) => share >= 0.9 && share <= 1)).toHaveLength(1);
+  expect(month.freeToSpendCents).toBeGreaterThan(0);
+  expect(listReview(demo.db, { limit: 50 }).items).toHaveLength(4);
+  expect(count(demo.db, "excluded=1")).toBe(1);
+  expect(count(demo.db, "spread_months>1")).toBe(1);
+  expect(
+    demo.db.prepare("SELECT count(*) FROM transaction_splits").pluck().get(),
+  ).toBe(2);
+  await demo.close();
+});
+
+test("a later start carries on from the same data", async () => {
+  const dir = join(root, "later");
+  await buildDemo(dir, "2026-03-18");
+  const first = await opened(dir, "2026-03-18");
+  const before = count(first.db);
+  await first.close();
+
+  const later = await opened(dir, "2026-05-02");
+  expect(count(later.db)).toBeGreaterThan(before + 50);
+  expect(count(later.db, "date>'2026-04-28'")).toBeGreaterThan(0);
+  expect(count(later.db, "excluded=1")).toBe(1);
+  expect(count(later.db, "spread_months>1")).toBe(1);
+  expect(
+    count(later.db, "category_id IS NULL AND category_source='none'"),
+  ).toBe(0);
+  const stepped = rows(later.db);
+  await later.close();
+  // A clock set back changes nothing.
+  const back = await opened(dir, "2026-01-01");
+  expect(rows(back.db)).toEqual(stepped);
+  await back.close();
+
+  // One catch-up and many small ones end in the same place.
+  const daily = join(root, "daily");
+  await buildDemo(daily, "2026-03-18");
+  for (const day of ["2026-03-19", "2026-03-20", "2026-04-09"])
+    await (await opened(daily, day)).close();
+  const end = await opened(daily, "2026-05-02");
+  expect(rows(end.db)).toEqual(stepped);
+  await end.close();
+});
+
+test("switching to demo data leaves the real database alone", async () => {
+  const data = join(root, "server");
+  const env = { DATA_DIR: data, BACKUP_DIR: join(root, "server-backups") };
+  const send = async (
+    server: Awaited<ReturnType<typeof createServer>>,
+    path: string,
+    method = "GET",
+  ) => {
+    const response = await server.fetch(
+      new Request("http://localhost" + path, {
+        method,
+        headers: headers({ origin: "http://localhost" }),
+      }),
+      { incoming: undefined },
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  const mode = async (server: Awaited<ReturnType<typeof createServer>>) =>
+    (await send(server, "/api/v1/status")).body.dataMode;
+
+  let server = await createServer(config(env));
+  // The test has no socket, so no peer address is checked.
+  expect(await mode(server)).toBe("mock");
+  expect((await send(server, "/api/v1/demo", "POST")).status).toBe(200);
+  expect(await mode(server)).toBe("demo");
+  await server.close();
+
+  server = await createServer(config(env));
+  expect(await mode(server)).toBe("demo");
+  expect((await send(server, "/api/v1/demo", "DELETE")).status).toBe(200);
+  expect(await mode(server)).toBe("mock");
+  await server.close();
+
+  const real = start(config(env).paths);
+  expect(count(real.db)).toBe(0);
+  real.db.prepare("INSERT INTO connections(environment) VALUES('mock')").run();
+  real.close();
+  server = await createServer(config(env));
+  expect((await send(server, "/api/v1/demo", "POST")).status).toBe(409);
+  await server.close();
+
+  const only = join(root, "only");
+  server = await createServer(config({ DATA_DIR: only, DATA_MODE: "demo" }));
+  expect(await mode(server)).toBe("demo");
+  expect((await send(server, "/api/v1/demo", "DELETE")).status).toBe(409);
+  expect(existsSync(join(only, "budget-buddy.db"))).toBe(false);
+  await server.close();
+});

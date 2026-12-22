@@ -215,6 +215,9 @@ importers:
       '@budget-buddy/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@budget-buddy/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.27)
