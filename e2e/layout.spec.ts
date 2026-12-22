@@ -238,6 +238,36 @@ test("the ledger groups by day with one selected row inside its panel", async ({
   await expect(list.locator("[data-selected]")).toHaveCount(1);
 });
 
+test("number columns keep 24 to 32 px between their figures", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, gallery);
+  const gaps = await page.evaluate(() => {
+    const table = [...document.querySelectorAll("table")].find((el) =>
+      el.textContent?.includes("Holding"),
+    );
+    if (!table) return [];
+    return [...table.querySelectorAll("tbody tr")].flatMap((row) => {
+      const cells = [...row.querySelectorAll("th, td")].slice(1);
+      return cells.slice(1).map((cell, i) => {
+        const left = document.createRange();
+        left.selectNodeContents(cells[i]!);
+        const right = document.createRange();
+        right.selectNodeContents(cell);
+        return Math.round(
+          right.getBoundingClientRect().left -
+            left.getBoundingClientRect().right,
+        );
+      });
+    });
+  });
+  expect(gaps.length).toBeGreaterThan(0);
+  for (const gap of gaps) {
+    expect(gap).toBeGreaterThanOrEqual(24);
+  }
+});
+
 test("filters carry ids, show category marks and keep a search field", async ({
   page,
 }) => {

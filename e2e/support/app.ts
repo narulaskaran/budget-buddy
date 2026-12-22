@@ -8,17 +8,34 @@ import {
 } from "@playwright/test";
 import { app, serve } from "../../apps/server/src/app.ts";
 
+/** The policy item 6 will send. Tests already hold the app to it. */
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+function withPolicy(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 /**
  * apps/server has no index.html fallback for client routes yet, so a reload of
  * /budgets would 404 there. This adds only that; delete it when the server does.
+ * Every response carries the strict policy, so a violation fails in the browser.
  */
 async function withFallback(request: Request): Promise<Response> {
   const response = await app.fetch(request);
   const page =
     request.method === "GET" &&
     request.headers.get("accept")?.includes("text/html");
-  if (response.status !== 404 || !page) return response;
-  return app.fetch(new Request(new URL("/", request.url), request));
+  if (response.status !== 404 || !page) return withPolicy(response);
+  return withPolicy(
+    await app.fetch(new Request(new URL("/", request.url), request)),
+  );
 }
 
 export const test = base.extend<object, { origin: string }>({
@@ -41,6 +58,18 @@ export const test = base.extend<object, { origin: string }>({
     { scope: "worker" },
   ],
   baseURL: async ({ origin }, use) => use(origin),
+  page: async ({ page }, use) => {
+    await page.addInitScript(() => {
+      const found: string[] = [];
+      Object.assign(window, { __csp: found });
+      document.addEventListener("securitypolicyviolation", (event) => {
+        found.push(
+          `${event.violatedDirective} ${event.blockedURI} ${event.sourceFile ?? ""}`.trim(),
+        );
+      });
+    });
+    await use(page);
+  },
 });
 
 export { expect };
@@ -77,6 +106,9 @@ export async function open(page: Page, path: string) {
     trouble.push(`${request.url()} ${request.failure()?.errorText}`);
   page.on("pageerror", onError).on("requestfailed", onFailed);
   const response = await page.goto(path);
+  expect(response?.headers()["content-security-policy"], `CSP on ${path}`).toBe(
+    CONTENT_SECURITY_POLICY,
+  );
   await page
     .locator("h1")
     .first()
@@ -95,4 +127,13 @@ export async function open(page: Page, path: string) {
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('[data-chart="loading"]')).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __csp?: string[] }).__csp ?? [],
+    ),
+  ).toEqual([]);
 }
+
+/** Violations recorded since the last navigation. */
+export const cspViolations = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);
