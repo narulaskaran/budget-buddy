@@ -1,11 +1,11 @@
 ---
 id: 36
 title: 'Close the test gaps the mutation check found in the money logic'
-state: active
+state: merged
 depends: [5, 37]
-builder:
-verifier:
-commit:
+builder: composer-2.5
+verifier: claude-opus-5-6
+commit: 534b133c3714acaf017c451fc6a6042910351b16
 ---
 
 ## Acceptance
