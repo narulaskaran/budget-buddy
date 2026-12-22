@@ -78,18 +78,57 @@ export function useLikely(enabled: boolean) {
 
 export const waiting = (row: Item) => row.needsReview && !row.reviewed;
 
+export type Detail = Body<"/api/v1/transactions/{id}">;
+
 /**
- * Changes rows wherever they are cached, and the count left to review with
- * them. Returns how to put both back.
+ * Changes rows wherever they are cached, lists and open details alike, and the
+ * count left to review with them. Returns how to put everything back.
  */
 export function patchRows(
   client: QueryClient,
   ids: ReadonlySet<string>,
   change: (row: Item) => Patch,
 ): () => void {
-  const before = new Map<string, Patch>();
-  let answered = 0;
-  const each = (next: (row: Item) => Item) =>
+  const answered = new Set<string>();
+  /** A patcher that remembers what it covered up, one memory per kind of copy. */
+  function patcher<Row extends Pick<Item, "id" | "needsReview" | "reviewed">>(
+    next: (row: Row) => object,
+  ) {
+    const before = new Map<string, object>();
+    return {
+      apply: (row: Row): Row => {
+        if (!ids.has(row.id)) return row;
+        const patch = next(row);
+        const changed = { ...row, ...patch };
+        if (!before.has(row.id)) {
+          before.set(
+            row.id,
+            Object.fromEntries(
+              Object.keys(patch).map((key) => [key, row[key as keyof Row]]),
+            ),
+          );
+          if (waiting(row as never) && !waiting(changed as never))
+            answered.add(row.id);
+        }
+        return changed;
+      },
+      revert: (row: Row): Row => ({ ...row, ...before.get(row.id) }),
+    };
+  }
+  const listed = patcher<Item>(change);
+  const detailed = patcher<Detail>((row) => {
+    const patch: Record<string, unknown> = change(row as unknown as Item);
+    // What the detail knows that a list row doesn't.
+    return {
+      ...patch,
+      ...("categoryId" in patch &&
+        !("categorySource" in patch) && { categorySource: "user" }),
+      ...("merchant" in patch &&
+        !("merchantSource" in patch) && { merchantSource: "user" }),
+      ...(patch.typeReason === "user" && { userType: patch.type }),
+    };
+  });
+  const each = (row: (row: Item) => Item, one: (row: Detail) => Detail) => {
     client.setQueriesData<InfiniteData<Page>>(
       { queryKey: keys.lists },
       (data) =>
@@ -98,10 +137,15 @@ export function patchRows(
           ...data,
           pages: data.pages.map((page) => ({
             ...page,
-            items: page.items.map((row) => (ids.has(row.id) ? next(row) : row)),
+            items: page.items.map(row),
           })),
         },
     );
+    client.setQueriesData<Detail>(
+      { queryKey: keys.details },
+      (data) => data && one(data),
+    );
+  };
   const count = (by: number) =>
     client.setQueriesData<Totals>(
       {
@@ -111,23 +155,10 @@ export function patchRows(
       },
       (totals) => totals && { ...totals, count: totals.count + by },
     );
-  each((row) => {
-    const patch = change(row);
-    const next = { ...row, ...patch };
-    if (!before.has(row.id)) {
-      before.set(
-        row.id,
-        Object.fromEntries(
-          Object.keys(patch).map((key) => [key, row[key as keyof Item]]),
-        ),
-      );
-      if (waiting(row) && !waiting(next)) answered++;
-    }
-    return next;
-  });
-  if (answered) count(-answered);
+  each(listed.apply, detailed.apply);
+  if (answered.size) count(-answered.size);
   return () => {
-    each((row) => ({ ...row, ...before.get(row.id) }));
-    if (answered) count(answered);
+    each(listed.revert, detailed.revert);
+    if (answered.size) count(answered.size);
   };
 }

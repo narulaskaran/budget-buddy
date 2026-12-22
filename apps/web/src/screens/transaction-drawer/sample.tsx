@@ -3,7 +3,7 @@ import { transactions, categories, TODAY } from "@/sample/data";
 import { TransactionList } from "@/components/transaction-list";
 import { notify } from "@/components/ui/toast";
 import { PageHeader } from "@/shell/page-header";
-import { parseCents, fieldText } from "@/lib/money";
+import { fieldText } from "@/lib/money";
 import { state, type Demo } from "../demo";
 import { TransactionDrawer } from "./view";
 export default function Sample(d: Demo) {
@@ -35,74 +35,72 @@ export function SampleDrawer({
   const t = rows[index];
   if (!t) return null;
   const done = () => notify("Sample change");
+  const { status, retry } = state(d);
   return (
     <TransactionDrawer
-      {...state(d)}
-      txn={t}
-      fields={{
-        merchant: t.merchant,
-        category: t.category?.id ?? "",
-        tags: "Weekend",
-        note: "",
-        reviewed: !t.needsReview,
-        excluded: !!t.excluded,
-        type: t.transfer
-          ? "Transfer"
-          : t.income
-            ? "Income"
-            : t.refund
-              ? "Refund"
-              : "Spending",
-      }}
-      bankText={
-        d.example === "awkward"
-          ? "CONTACTLESS PURCHASE AT THE NEIGHBORHOOD COOPERATIVE MARKET AND COMMUNITY KITCHEN · TERMINAL 004"
-          : t.merchant.toUpperCase() + " · POS 004"
+      status={status}
+      retry={retry}
+      detail={
+        status === "ready"
+          ? {
+              txn: t,
+              kind: t.transfer
+                ? "transfer"
+                : t.income
+                  ? "income"
+                  : t.refund
+                    ? "refund"
+                    : "regular",
+              kindChosen: false,
+              renamed: false,
+              categoryFrom: "From your bank",
+              categoryChanged: false,
+              categoryId: t.category?.id ?? "",
+              tags: ["Weekend"],
+              reviewed: !t.needsReview,
+              bankText:
+                d.example === "awkward"
+                  ? "CONTACTLESS PURCHASE AT THE NEIGHBORHOOD COOPERATIVE MARKET AND COMMUNITY KITCHEN · TERMINAL 004"
+                  : t.merchant.toUpperCase() + " · POS 004",
+              boughtOn: null,
+              links: t.refund
+                ? [
+                    {
+                      id: "dinner",
+                      label: "Refund of",
+                      detail: "The original purchase",
+                      cents: t.amountCents,
+                    },
+                  ]
+                : [],
+              bill: null,
+              history: [
+                {
+                  id: "1",
+                  label: "Added tag Weekend",
+                  when: `You · ${TODAY}`,
+                  shared: false,
+                  undoable: true,
+                },
+              ],
+              parts:
+                t.splits?.map((s) => ({
+                  category: s.category?.id ?? "",
+                  text: fieldText(Math.abs(s.amountCents)),
+                  percent: false,
+                })) ?? [],
+            }
+          : null
       }
-      posted={t.pending ? null : TODAY}
-      source="Bank category"
-      history={[
-        { id: "1", label: "You added Weekend", when: "Today · 9:12 am" },
-      ]}
-      links={t.refund ? [{ label: "Original purchase", id: "dinner" }] : []}
       categories={Object.values(categories)}
-      parts={
-        t.splits?.map((s) => ({
-          category: s.category?.id ?? "",
-          text: fieldText(Math.abs(s.amountCents)),
-          percent: false,
-        })) ?? []
-      }
-      resolve={(part) => {
-        const n = parseCents(part.text);
-        return n === null || n > 10000
-          ? null
-          : Math.round((Math.abs(t.amountCents) * n) / 10000);
-      }}
-      spread={Object.fromEntries(
-        [3, 6, 12].map((n) => [
-          n,
-          Array.from({ length: n }, (_, i) => ({
-            month: new Date(Date.UTC(2026, 2 + i)).toLocaleString("en-US", {
-              month: "long",
-              year: "numeric",
-              timeZone: "UTC",
-            }),
-            cents:
-              Math.floor(Math.abs(t.amountCents) / n) +
-              Number(i < Math.abs(t.amountCents) % n),
-          })),
-        ]),
-      )}
+      knownTags={["Weekend", "Trip"]}
       onClose={() => set(-1)}
       previous={index ? () => set(index - 1) : undefined}
       next={index < rows.length - 1 ? () => set(index + 1) : undefined}
-      onSave={done}
-      onRule={done}
-      onSplit={done}
-      onSpread={done}
-      onUndo={done}
       onLink={(id) => set(rows.findIndex((r) => r.id === id))}
+      onBills={done}
+      onUndo={done}
+      onAction={done}
     />
   );
 }

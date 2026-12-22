@@ -767,3 +767,159 @@ test("needing review ends once a row is reviewed, and a row says it is split or 
     ctx.close();
   }
 });
+
+test("detail says when each change was made, what it shared, when it was bought and what was refunded", async () => {
+  let ids!: ReturnType<typeof seedLedger>;
+  const ctx = withApp({
+    seed(db) {
+      ids = seedLedger(db);
+    },
+  });
+  try {
+    const [first, second] = ctx.db
+      .prepare(
+        "SELECT id FROM transactions WHERE account_id=? ORDER BY date LIMIT 2",
+      )
+      .pluck()
+      .all(ids.checking) as string[];
+    const bulk = await ctx.app.request("/api/v1/transactions/bulk", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({ ids: [first, second], count: 2, reviewed: true }),
+    });
+    expect(bulk.status).toBe(200);
+    await ctx.app.request(`/api/v1/transactions/${first}`, {
+      method: "PATCH",
+      headers: write,
+      body: JSON.stringify({ notes: "Mine alone" }),
+    });
+    const connection = ctx.db
+      .prepare(
+        "INSERT INTO connections(environment) VALUES('mock') RETURNING id",
+      )
+      .pluck()
+      .get();
+    const raw = ctx.db
+      .prepare(
+        "INSERT INTO provider_transactions(connection_id,provider_id,payload) VALUES(?,'row',?) RETURNING id",
+      )
+      .pluck()
+      .get(connection, JSON.stringify({ authorized_date: "2026-03-01" }));
+    ctx.db
+      .prepare(
+        "INSERT INTO transaction_provider_links(transaction_id,provider_transaction_id) VALUES(?,?)",
+      )
+      .run(first, raw);
+    ctx.db
+      .prepare("UPDATE transactions SET refund_of=? WHERE id=?")
+      .run(first, second);
+    const detail = await (
+      await ctx.app.request(`/api/v1/transactions/${first}`, {
+        headers: headers(),
+      })
+    ).json();
+    expect(detail.authorizedDate).toBe("2026-03-01");
+    expect(detail.refunds).toEqual([{ id: second }]);
+    expect(
+      detail.history.map((h: { field: string; shared: boolean }) => [
+        h.field,
+        h.shared,
+      ]),
+    ).toEqual([
+      ["reviewed", true],
+      ["notes", false],
+    ]);
+    expect(new Date(detail.history[0].at).getTime()).toBeGreaterThan(0);
+  } finally {
+    ctx.close();
+  }
+});
+
+test("bulk tag edits mark history shared, and a carried-over pending tag can be undone", async () => {
+  let ids!: ReturnType<typeof seedLedger>;
+  const ctx = withApp({
+    seed(db) {
+      ids = seedLedger(db);
+    },
+  });
+  try {
+    const [first, second] = ctx.db
+      .prepare(
+        "SELECT id FROM transactions WHERE account_id=? ORDER BY date LIMIT 2",
+      )
+      .pluck()
+      .all(ids.checking) as string[];
+    const made = await (
+      await ctx.app.request("/api/v1/tags", {
+        method: "POST",
+        headers: write,
+        body: JSON.stringify({ name: "Trip" }),
+      })
+    ).json();
+    const bulk = await ctx.app.request("/api/v1/transactions/bulk", {
+      method: "POST",
+      headers: write,
+      body: JSON.stringify({
+        ids: [first, second],
+        count: 2,
+        tags: [made.id],
+      }),
+    });
+    expect(bulk.status).toBe(200);
+    const bulkBody = await bulk.json();
+    const firstDetail = await (
+      await ctx.app.request(`/api/v1/transactions/${first}`, {
+        headers: headers(),
+      })
+    ).json();
+    expect(
+      firstDetail.history
+        .filter((h: { batchId: string }) => h.batchId === bulkBody.batch)
+        .every((h: { shared: boolean }) => h.shared),
+    ).toBe(true);
+
+    // A tag added on a pending row moves onto the posted row; undoing it still works.
+    const pending = ctx.db
+      .prepare(
+        `INSERT INTO transactions(account_id,date,amount_cents,merchant,description,pending)
+ VALUES(?,'2026-03-08',-4200,'Dinner','DINNER',1) RETURNING id`,
+      )
+      .pluck()
+      .get(ids.checking) as string;
+    const tagged = await (
+      await ctx.app.request(`/api/v1/transactions/${pending}`, {
+        method: "PATCH",
+        headers: write,
+        body: JSON.stringify({ tags: [made.id] }),
+      })
+    ).json();
+    const posted = ctx.db
+      .prepare(
+        `INSERT INTO transactions(account_id,date,amount_cents,merchant,description,pending,pending_transaction_id)
+ VALUES(?,'2026-03-09',-5000,'Dinner','DINNER NYC',0,?) RETURNING id`,
+      )
+      .pluck()
+      .get(ids.checking, pending) as string;
+    ctx.db
+      .prepare(
+        "UPDATE transaction_tags SET transaction_id=? WHERE transaction_id=? AND deleted_at IS NULL",
+      )
+      .run(posted, pending);
+    const undo = await (
+      await ctx.app.request("/api/v1/undo", {
+        method: "POST",
+        headers: write,
+        body: JSON.stringify({ batchId: tagged.batch }),
+      })
+    ).json();
+    expect(undo.skipped).toEqual([]);
+    const postedDetail = await (
+      await ctx.app.request(`/api/v1/transactions/${posted}`, {
+        headers: headers(),
+      })
+    ).json();
+    expect(postedDetail.tags).toEqual([]);
+  } finally {
+    ctx.close();
+  }
+});

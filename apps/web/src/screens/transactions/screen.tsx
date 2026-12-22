@@ -14,6 +14,7 @@ import { useAccounts, useCategories, useStatus, useTags } from "@/lib/queries";
 import type { Txn } from "@/types";
 import { useLedger, useLikely, useTotals, waiting, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
+import { Neighbors } from "./neighbors.ts";
 import { FilterEditor, filterFields, type Editing } from "./filters.tsx";
 import { Transactions, type Query } from "./view.tsx";
 
@@ -121,6 +122,11 @@ export default function TransactionsScreen() {
     if (review && rows.length < 30) onEnd();
   }, [review, rows.length, onEnd]);
 
+  const neighbors = useMemo(
+    () => ({ ids: rows.map((row) => row.id), more: onEnd }),
+    [rows, onEnd],
+  );
+
   // Closing the detail puts the keys back on the review bar or its row.
   const { id } = useParams({ strict: false });
   const opened = useRef<string>(undefined);
@@ -199,6 +205,7 @@ export default function TransactionsScreen() {
           })
         }
         onUndo={changes.undo}
+        openId={id}
         onEdit={onEdit}
         onConnect={() => void navigate({ to: "/connections" })}
       />
@@ -215,7 +222,9 @@ export default function TransactionsScreen() {
           }
         />
       )}
-      <Outlet />
+      <Neighbors value={neighbors}>
+        <Outlet />
+      </Neighbors>
     </>
   );
 }

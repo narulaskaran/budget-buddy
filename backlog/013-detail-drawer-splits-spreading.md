@@ -1,11 +1,11 @@
 ---
 id: 13
 title: 'Detail drawer, splits, spreading'
-state: active
+state: merged
 depends: [12]
-builder:
-verifier:
-commit:
+builder: claude-sonnet-5-5
+verifier: gemini-4-neon
+commit: d102af0712b7680f88d280e4b70b798f6c2f31cb
 ---
 
 ## Acceptance

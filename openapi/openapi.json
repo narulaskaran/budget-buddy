@@ -1590,6 +1590,10 @@
           "merchantSource": {
             "type": "string"
           },
+          "bankMerchant": {
+            "type": "string",
+            "description": "What the bank calls the merchant, whatever name is shown."
+          },
           "description": {
             "type": "string"
           },
@@ -1747,6 +1751,22 @@
               "amountCents"
             ]
           },
+          "authorizedDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": ["id"]
+            }
+          },
           "history": {
             "type": "array",
             "items": {
@@ -1754,6 +1774,12 @@
               "properties": {
                 "batchId": {
                   "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "shared": {
+                  "type": "boolean"
                 },
                 "actor": {
                   "type": "string"
@@ -1776,6 +1802,8 @@
               },
               "required": [
                 "batchId",
+                "at",
+                "shared",
                 "actor",
                 "entity",
                 "rowId",
@@ -1792,6 +1820,7 @@
           "amountCents",
           "merchant",
           "merchantSource",
+          "bankMerchant",
           "description",
           "notes",
           "accountId",
@@ -1814,6 +1843,8 @@
           "tags",
           "pair",
           "recurring",
+          "authorizedDate",
+          "refunds",
           "history"
         ]
       }

@@ -229,9 +229,13 @@ export function AppShell() {
       router.subscribe("onRendered", (event) => {
         if (!event.fromLocation || !event.pathChanged) return;
         // Opening or closing something drawn over a page leaves it where it was.
-        const from = event.fromLocation.pathname;
-        const to = event.toLocation.pathname;
-        if (from.startsWith(`${to}/`) || to.startsWith(`${from}/`)) return;
+        const under = (path: string) =>
+          path.replace(/^(\/transactions)\/[^/]+$/, "$1");
+        if (
+          under(event.fromLocation.pathname) ===
+          under(event.toLocation.pathname)
+        )
+          return;
         document
           .querySelector<HTMLElement>("[data-route-heading]")
           ?.focus({ preventScroll: true });

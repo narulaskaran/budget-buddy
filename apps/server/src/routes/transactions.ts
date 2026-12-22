@@ -167,6 +167,9 @@ const TransactionDetail = z
     amountCents: z.number().int(),
     merchant: z.string(),
     merchantSource: z.string(),
+    bankMerchant: z.string().openapi({
+      description: "What the bank calls the merchant, whatever name is shown.",
+    }),
     description: z.string(),
     notes: z.string().nullable(),
     accountId: z.string(),
@@ -212,9 +215,13 @@ const TransactionDetail = z
         amountCents: z.number().int(),
       })
       .nullable(),
+    authorizedDate: z.string().nullable(),
+    refunds: z.array(z.object({ id: z.string() })),
     history: z.array(
       z.object({
         batchId: z.string(),
+        at: z.string(),
+        shared: z.boolean(),
         actor: z.string(),
         entity: z.string(),
         rowId: z.string(),
