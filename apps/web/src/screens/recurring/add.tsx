@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MoneyField, Select, TextField } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/states";
 import { api, keys, unwrap } from "@/lib/api";
 import { shortDate } from "@/lib/date";
 import { useCategories, useStatus } from "@/lib/queries";
@@ -20,7 +21,8 @@ export default function AddBill() {
   const [how, setHow] = useState<"hand" | "transaction">(
     transaction ? "transaction" : "hand",
   );
-  const today = useStatus().data?.today;
+  const status = useStatus();
+  const today = status.data?.today;
   return (
     <Sheet title="Add bill">
       <div className="grid gap-4">
@@ -37,6 +39,13 @@ export default function AddBill() {
           <FromTransaction chosen={transaction} />
         ) : today ? (
           <ByHand today={today} />
+        ) : status.isError ? (
+          <ErrorState
+            title="Couldn’t load the form"
+            onRetry={() => void status.refetch()}
+          >
+            Your data is safe. Check your connection and try again.
+          </ErrorState>
         ) : (
           <Skeleton className="h-64" />
         )}
@@ -96,8 +105,15 @@ function ByHand({ today }: { today: string }) {
   const [date, setDate] = useState(today);
   const [category, setCategory] = useState("");
   const [share, setShare] = useState<number | null>(null);
+  const [shareBad, setShareBad] = useState(false);
   const tooBig = way === "out" && !!share && !!size && share > size;
-  const ok = !!name.trim() && !!size && !!date && !tooBig && !sent;
+  const ok =
+    !!name.trim() &&
+    !!size &&
+    !!date &&
+    !tooBig &&
+    !(way === "out" && shareBad) &&
+    !sent;
   return (
     <form
       className="grid gap-4"
@@ -158,7 +174,10 @@ function ByHand({ today }: { today: string }) {
         <MoneyField
           label="Roommate’s expected share"
           hint="Leave empty if nobody shares it."
-          onCents={setShare}
+          onCents={(cents, bad) => {
+            setShare(cents);
+            setShareBad(bad);
+          }}
         />
       )}
       {tooBig && (
@@ -244,6 +263,18 @@ function FromTransaction({ chosen }: { chosen?: string }) {
           </li>
         ))}
       </ul>
+      {((found.isError && !found.data) || (one.isError && !one.data)) && (
+        <ErrorState
+          title="Couldn’t load transactions"
+          onRetry={() => {
+            if (found.isError) void found.refetch();
+            if (one.isError) void one.refetch();
+          }}
+        >
+          Your data is safe. Check your connection and try again.
+        </ErrorState>
+      )}
+      {found.isPending && rows.length === 0 && <Skeleton className="h-40" />}
       {found.data && rows.length === 0 && (
         <p className="text-small text-ink-3">No transactions match that.</p>
       )}

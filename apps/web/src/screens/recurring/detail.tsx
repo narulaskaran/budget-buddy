@@ -1,5 +1,6 @@
 // A bill's page: what it costs, what it has charged, and the changes you can
 // make to it.
+import { ApiError } from "@budget-buddy/api-client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { MoneyField, Select, TextField } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/states";
 import { api, unwrap } from "@/lib/api";
 import { dueIn, fullDate, shortDate } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
@@ -31,7 +33,8 @@ import { Sheet, useClose } from "./sheet";
 
 export default function BillDetail() {
   const id = useParams({ strict: false }).id!;
-  const today = useStatus().data?.today;
+  const status = useStatus();
+  const today = status.data?.today;
   const categories = useCategories();
   const bill = useQuery({
     queryKey: billKeys.one(id),
@@ -47,11 +50,30 @@ export default function BillDetail() {
       (await unwrap(api.GET("/api/v1/recurrings/suggestions"))).items,
   });
   const b = bill.data;
-  if (!b || !today || !categories.data)
+  if (!b || !today || !categories.data) {
+    const missing =
+      bill.isError &&
+      bill.error instanceof ApiError &&
+      bill.error.status === 404;
+    const failed =
+      (bill.isError && !b) ||
+      (status.isError && !today) ||
+      (categories.isError && !categories.data);
     return (
       <Sheet title="Bill">
-        {bill.isError ? (
+        {missing ? (
           <p role="alert">That bill isn’t here any more.</p>
+        ) : failed ? (
+          <ErrorState
+            title="Couldn’t load this bill"
+            onRetry={() => {
+              if (bill.isError) void bill.refetch();
+              if (status.isError) void status.refetch();
+              if (categories.isError) void categories.refetch();
+            }}
+          >
+            Your data is safe. Check your connection and try again.
+          </ErrorState>
         ) : (
           <div role="status" aria-label="Loading" className="grid gap-4">
             <Skeleton className="h-10 w-40" />
@@ -62,6 +84,7 @@ export default function BillDetail() {
         )}
       </Sheet>
     );
+  }
   const suggested = suggestions.data?.find((s) => s.id === id);
   return (
     <Sheet
@@ -378,6 +401,7 @@ function Edit({
   const [interval, setInterval] = useState<Interval>(b.interval ?? "monthly");
   const [date, setDate] = useState(b.nextDate ?? "");
   const [share, setShare] = useState<number | null>(b.expectedCreditCents ?? 0);
+  const [shareBad, setShareBad] = useState(false);
   const tooBig = !!share && !!size && share > size;
   const body = {
     ...(name.trim() !== b.name && { name: name.trim() }),
@@ -393,7 +417,12 @@ function Edit({
         expectedCreditCents: share || null,
       }),
   };
-  const ok = !!name.trim() && !!size && !tooBig && Object.keys(body).length > 0;
+  const ok =
+    !!name.trim() &&
+    !!size &&
+    !tooBig &&
+    !shareBad &&
+    Object.keys(body).length > 0;
   return (
     <form
       className="grid gap-4 border-t border-line pt-4"
@@ -467,7 +496,10 @@ function Edit({
             label="Roommate’s expected share"
             hint="Money paid back to you each time."
             defaultCents={b.expectedCreditCents ?? undefined}
-            onCents={(cents) => setShare(cents ?? 0)}
+            onCents={(cents, bad) => {
+              setShare(cents ?? 0);
+              setShareBad(bad);
+            }}
           />
           {tooBig && (
             <p role="alert" className="text-small text-over">

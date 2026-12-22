@@ -214,7 +214,10 @@ test("every change hands back a batch that Undo takes back", async () => {
 
     for (const bad of [
       { amountCents: 0 },
+      { amountCents: -2_000_000_000_000 },
       { amountCents: -2500, expectedCreditCents: -100 },
+      { amountCents: -2500, expectedCreditCents: 3000 },
+      { amountCents: -2500, expectedCreditCents: 2_000_000_000_000 },
       { amountCents: 2500, expectedCreditCents: 100 },
       { amountCents: -2500, nextDate: "2026-02-30" },
       { amountCents: -2500, name: "  " },
@@ -228,12 +231,50 @@ test("every change hands back a batch that Undo takes back", async () => {
       });
       expect(response.status, JSON.stringify(bad)).toBe(400);
     }
-    const share = await send(
-      `/api/v1/recurrings/${rent.id}`,
+    for (const badPatch of [
       { expectedCreditCents: -1 },
-      "PATCH",
-    );
-    expect(share.status).toBe(400);
+      { expectedCreditCents: 200000 },
+      { expectedCreditCents: 2_000_000_000_000 },
+      { amountCents: -2_000_000_000_000 },
+      { name: "   " },
+      { bogus: 1 },
+    ]) {
+      const response = await send(
+        `/api/v1/recurrings/${rent.id}`,
+        badPatch,
+        "PATCH",
+      );
+      expect(response.status, JSON.stringify(badPatch)).toBe(400);
+    }
+    expect(
+      (
+        await send("/api/v1/recurrings", {
+          transactionId: "00000000-0000-7000-8000-000000000099",
+        })
+      ).status,
+    ).toBe(404);
+    const accountId = ctx.db
+      .prepare("SELECT id FROM accounts LIMIT 1")
+      .pluck()
+      .get() as string;
+    const zeroTx = ctx.db
+      .prepare(
+        "INSERT INTO transactions(account_id,date,amount_cents,merchant,description) VALUES(?,'2026-03-05',0,'Zero','Zero') RETURNING id",
+      )
+      .pluck()
+      .get(accountId) as string;
+    const voidTx = ctx.db
+      .prepare(
+        "INSERT INTO transactions(account_id,date,amount_cents,merchant,description,voided) VALUES(?,'2026-03-05',-1000,'Voided','Voided',1) RETURNING id",
+      )
+      .pluck()
+      .get(accountId) as string;
+    expect(
+      (await send("/api/v1/recurrings", { transactionId: zeroTx })).status,
+    ).toBe(400);
+    expect(
+      (await send("/api/v1/recurrings", { transactionId: voidTx })).status,
+    ).toBe(404);
     expect(await list()).toEqual(before);
   } finally {
     ctx.close();

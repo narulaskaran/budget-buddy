@@ -934,7 +934,11 @@ function detect(db: Db, today: string, merchants?: readonly string[]) {
 }
 
 export function detectAll(db: Db, today: string) {
-  const run = () => detect(db, today);
+  const run = () => {
+    retype(db);
+    detect(db, today);
+    retype(db);
+  };
   if (db.inTransaction) return run();
   return write(db, run);
 }
@@ -1005,10 +1009,12 @@ function nextDateOf(db: Db, bill: StoredBill): string | null {
       .prepare(
         `SELECT due_date FROM recurring_occurrences
          WHERE recurring_id=? AND deleted_at IS NULL AND status IN ('expected','overdue')
+           AND (amount_cents < 0) = ?
          ORDER BY due_date LIMIT 1`,
       )
       .pluck()
-      .get(bill.id) as string | undefined) ?? null
+      .get(bill.id, Number((bill.amount_cents ?? 0) < 0)) as
+      string | undefined) ?? null
   );
 }
 
@@ -1321,11 +1327,23 @@ function checkCategory(db: Db, id: string) {
   if (!known) throw new RecurringError(404, "Unknown category");
 }
 
-/** A share is money back, so only a bill can have one. */
+const MAX_CENTS = 1_000_000_000_000;
+
+/** A share is money back, so only a bill can have one, and never more than the bill. */
 function checkAmounts(amountCents: number, share: number | null) {
-  if (!Number.isSafeInteger(amountCents) || amountCents === 0)
+  if (
+    !Number.isSafeInteger(amountCents) ||
+    amountCents === 0 ||
+    Math.abs(amountCents) > MAX_CENTS
+  )
     throw new RecurringError(400, "Bad amount");
-  if (share && (amountCents > 0 || share < 0))
+  if (
+    share !== null &&
+    (!Number.isSafeInteger(share) ||
+      share < 0 ||
+      share > MAX_CENTS ||
+      (share > 0 && (amountCents > 0 || share > Math.abs(amountCents))))
+  )
     throw new RecurringError(400, "Bad share");
 }
 
@@ -1378,7 +1396,11 @@ export function updateRecurring(
   const bill = requireBill(db, id);
   if (patch.nextDate) checkDate(patch.nextDate);
   if (patch.categoryId) checkCategory(db, patch.categoryId);
-  if (patch.amountCents !== undefined || patch.expectedCreditCents)
+  if (
+    patch.amountCents !== undefined ||
+    (patch.expectedCreditCents !== undefined &&
+      patch.expectedCreditCents !== null)
+  )
     checkAmounts(
       patch.amountCents ?? bill.amount_cents ?? 0,
       patch.expectedCreditCents === undefined
@@ -1485,7 +1507,7 @@ export function addFromTransaction(
   const tx = db
     .prepare(
       `SELECT id, merchant, amount_cents AS amountCents, category_id AS categoryId, date
-       FROM transactions WHERE id=? AND deleted_at IS NULL`,
+       FROM transactions WHERE id=? AND deleted_at IS NULL AND voided=0`,
     )
     .get(transactionId) as
     | {
@@ -1497,6 +1519,8 @@ export function addFromTransaction(
       }
     | undefined;
   if (!tx) throw new Error("Unknown transaction");
+  if (!merchantKey(tx.merchant)) throw new RecurringError(400, "Bad name");
+  checkAmounts(tx.amountCents, null);
   const id = randomUUIDv7();
   const anchors = phase(interval, tx.date, null);
   const batch = write(db, () => {

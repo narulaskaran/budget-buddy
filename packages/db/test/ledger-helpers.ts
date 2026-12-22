@@ -189,7 +189,9 @@ export function factsFromDb(db: Db): Facts {
     })),
     occurrences: rows(
       db,
-      "SELECT * FROM recurring_occurrences WHERE deleted_at IS NULL",
+      `SELECT o.*, coalesce(r.amount_cents,0)>0 AS income
+       FROM recurring_occurrences o LEFT JOIN recurrings r ON r.id=o.recurring_id
+       WHERE o.deleted_at IS NULL`,
     ).map((o: any) => ({
       id: o.id,
       recurringId: o.recurring_id,
@@ -197,6 +199,7 @@ export function factsFromDb(db: Db): Facts {
       amountCents: o.amount_cents,
       categoryId: o.category_id,
       skipped: o.status === "skipped",
+      income: Boolean(o.income),
       matchedTransactionId: o.matched_transaction_id ?? undefined,
     })),
     baselines: [],

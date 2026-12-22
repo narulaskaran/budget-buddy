@@ -156,6 +156,7 @@ export function neverRecurring(t: RecurringTx): boolean {
   if (t.userType === "transfer" || t.ruleType === "transfer") return true;
   if (cardPayment(t) || plaidTransfer(t)) return true;
   if (t.amountCents > 0 && t.accountKind === "loan") return true;
+  if (t.refundOf) return true;
   return false;
 }
 
@@ -523,7 +524,7 @@ function confidenceOf(
   if (habit && interval === "weekly" && !identical) return null;
   // Two different amounts coming in are refunds more often than pay.
   if (rows.length < CLEAR_OCCURRENCES)
-    return varying && rows[0]!.amountCents > 0 ? null : "suggestion";
+    return !identical && rows[0]!.amountCents > 0 ? null : "suggestion";
   const smallUncategorised =
     (interval === "weekly" || interval === "biweekly") &&
     rows.every(

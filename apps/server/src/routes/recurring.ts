@@ -250,6 +250,10 @@ const createRouteDef = createRoute({
       description: "Invalid body",
       content: { "application/json": { schema: ErrorSchema } },
     },
+    404: {
+      description: "Unknown transaction or category",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
     409: {
       description: "Already linked",
       content: { "application/json": { schema: ErrorSchema } },
@@ -265,14 +269,16 @@ const patchRoute = createRoute({
     body: {
       content: {
         "application/json": {
-          schema: z.object({
-            name: z.string().min(1).optional(),
-            categoryId: z.string().uuid().nullable().optional(),
-            amountCents: z.number().int().optional(),
-            interval: Interval.optional(),
-            nextDate: z.string().optional(),
-            expectedCreditCents: z.number().int().nullable().optional(),
-          }),
+          schema: z
+            .object({
+              name: z.string().trim().min(1).max(200).optional(),
+              categoryId: z.string().uuid().nullable().optional(),
+              amountCents: z.number().int().optional(),
+              interval: Interval.optional(),
+              nextDate: z.string().optional(),
+              expectedCreditCents: z.number().int().nullable().optional(),
+            })
+            .strict(),
         },
       },
     },
@@ -347,7 +353,7 @@ const INVALID: Record<string, Record<string, string>> = {
   "Bad date": { nextDate: "Enter a valid date." },
   "Bad amount": { amountCents: "Enter an amount." },
   "Bad share": {
-    expectedCreditCents: "Only a bill can have a share.",
+    expectedCreditCents: "Enter a share up to the bill’s amount.",
   },
   "Bad name": { name: "Enter a name." },
 };

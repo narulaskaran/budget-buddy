@@ -201,7 +201,15 @@ test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
   await expect(toast(page, "Home rent saved")).toBeVisible();
   await expect
     .poll(async () => (await bills(request, url)).find((b) => b.id === rent.id))
-    .toMatchObject({ name: "Home rent", expectedCreditCents: 100000 });
+    .toMatchObject({
+      name: "Home rent",
+      expectedCreditCents: 100000,
+      nextDate: "2026-04-01",
+    });
+  await dialog(page).getByLabel("Roommate’s expected share").fill("abc");
+  await expect(
+    dialog(page).getByRole("button", { name: "Save" }),
+  ).toBeDisabled();
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(row(page, "Home rent").first()).toBeVisible();
   await sameFigures(page, request, url);
@@ -380,6 +388,26 @@ test("empty, failed and loading states", async ({ demo, page }) => {
   fail = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Drawer retry on transient error.
+  const withBills = await demo({ date: DATE, bills: true });
+  let failOne = true;
+  await page.route("**/api/v1/recurrings/*", (route) => {
+    if (
+      /\/api\/v1\/recurrings\/[0-9a-f-]{36}$/.test(route.request().url()) &&
+      failOne
+    )
+      return route.abort();
+    return route.continue();
+  });
+  await start(page, withBills);
+  await row(page, "Apartment Rent").click();
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "Couldn’t load this bill",
+  );
+  failOne = false;
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(dialog(page)).toContainText("Charges");
 });
 
 test.describe("on a phone", () => {

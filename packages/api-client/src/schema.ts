@@ -2532,6 +2532,12 @@ export interface paths {
             "application/json": Error;
           };
         };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
         409: {
           headers: { [name: string]: unknown };
           content: {

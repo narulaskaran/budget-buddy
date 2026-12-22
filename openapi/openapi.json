@@ -4950,6 +4950,16 @@
               }
             }
           },
+          "404": {
+            "description": "Unknown transaction or category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Already linked",
             "content": {
@@ -5188,7 +5198,8 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "categoryId": {
                     "type": "string",
@@ -5216,7 +5227,8 @@
                     "type": "integer",
                     "nullable": true
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }

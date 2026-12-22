@@ -1,9 +1,18 @@
 // Recurring bills as derived data: the failures that two reviews confirmed.
 import { summarizeMonth } from "../src/summary.ts";
+import { loadFacts } from "../src/facts.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { addMonths, dueOn, weekday, addDays } from "@budget-buddy/domain";
-import { setup } from "./helpers.ts";
+import {
+  addMonths,
+  dueOn,
+  monthSummary,
+  weekday,
+  addDays,
+} from "@budget-buddy/domain";
+import { paths, setup } from "./helpers.ts";
+import { matchesDomain } from "./ledger-helpers.ts";
+import { migrations, start } from "../src/storage.ts";
 import {
   addFromTransaction,
   confirmRecurring,
@@ -513,15 +522,177 @@ test("a new subscription just after a refused charge is its own bill", () => {
   );
 });
 
-test("expected pay never lowers what bills still cost", () => {
+test("pay (received and expected), bills, roommate credit and refunds agree in domain and SQL", () => {
   const { db, add } = store();
-  monthly("Work Payroll", 2_900_00, 15, 3).forEach(add);
-  monthly("Home Rent", -1_500_00, 28, 3).forEach(add);
-  const today = "2026-04-10";
-  detectAll(db, today);
-  assert.equal(bills(db, today).length, 2);
+  const group = db
+    .prepare("INSERT INTO category_groups(name) VALUES('Home') RETURNING id")
+    .pluck()
+    .get() as string;
+  const cat = db
+    .prepare(
+      "INSERT INTO categories(group_id,name) VALUES(?,'Housing') RETURNING id",
+    )
+    .pluck()
+    .get(group) as string;
+  db.prepare(
+    "INSERT INTO budget_baselines(category_id,from_month,amount_cents) VALUES(?,'2026-01',300000)",
+  ).run(cat);
+
+  // Paycheck (+$2,900 on 15th), rent (-$2,000 on 1st), electric (-$100 on 25th).
+  const payIds = monthly("Work Payroll", 2_900_00, 15, 3, {
+    primary: "INCOME",
+    detailed: "INCOME_WAGES",
+  }).map(add);
+  monthly("Home Rent", -2_000_00, 1, 3).forEach(add);
+  for (const date of ["2025-12-25", "2026-01-25", "2026-02-25"])
+    add({
+      date,
+      amount: -100_00,
+      merchant: "City Electric",
+      primary: "RENT_AND_UTILITIES",
+      detailed: "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY",
+    });
+  // Non-recurring purchase (-$80) and refund (+$25).
+  add({ date: "2026-03-05", amount: -80_00, merchant: "Corner Store" });
+  add({ date: "2026-03-08", amount: 25_00, merchant: "Corner Store" });
+
+  const marchToday = "2026-03-20";
+  detectAll(db, marchToday);
+  retype(db);
+  const rent = bills(db, marchToday).find((b) => b.name === "Home Rent")!;
+  updateRecurring(db, rent.id, { expectedCreditCents: 1_000_00 }, marchToday);
+  // Adding a roommate's share keeps nextDate on the bill's next due date, not an old credit.
+  assert.equal(getRecurring(db, rent.id, marchToday)?.nextDate, "2026-04-01");
+
+  // March: paycheck arrived Mar 15 (stays income), rent paid (-$2,000), roommate credit
+  // expected (+$1,000), electric expected (-$100), store -$80 + $25 refund = $55 spend.
   assert.equal(
-    summarizeMonth(db, { asOf: today }).recurringExpectedCents,
-    1_500_00,
+    db
+      .prepare("SELECT type FROM transactions WHERE id=?")
+      .pluck()
+      .get(payIds[2]),
+    "income",
   );
+  matchesDomain(db);
+  const sqlMar = summarizeMonth(db, { asOf: marchToday, month: "2026-03" });
+  const domMar = monthSummary(loadFacts(db), {
+    asOf: marchToday,
+    month: "2026-03",
+  });
+  assert.deepEqual(sqlMar, domMar);
+  assert.equal(sqlMar.nonRecurringSpendCents, 55_00);
+  assert.equal(sqlMar.recurringPaidCents, 2_000_00);
+  assert.equal(sqlMar.recurringExpectedCents, -900_00);
+  assert.equal(sqlMar.freeToSpendCents, 1_845_00);
+
+  // Roommate's share arrives: Rp drops to $1,000, Rr rises to $100 (electric).
+  add({
+    date: "2026-03-03",
+    amount: 1_000_00,
+    merchant: "Roommate",
+    primary: "TRANSFER_IN",
+    detailed: "TRANSFER_IN_ACCOUNT_TRANSFER",
+  });
+  detectAll(db, marchToday);
+  retype(db);
+  matchesDomain(db);
+  const sqlPaidShare = summarizeMonth(db, {
+    asOf: marchToday,
+    month: "2026-03",
+  });
+  const domPaidShare = monthSummary(loadFacts(db), {
+    asOf: marchToday,
+    month: "2026-03",
+  });
+  assert.deepEqual(sqlPaidShare, domPaidShare);
+  assert.equal(sqlPaidShare.recurringPaidCents, 1_000_00);
+  assert.equal(sqlPaidShare.recurringExpectedCents, 100_00);
+  assert.equal(sqlPaidShare.freeToSpendCents, 1_845_00);
+
+  // April 10: paycheck expected Apr 15 never lowers Rr; overdue Mar electric + Apr rent
+  // minus Apr roommate credit + Apr electric = $1,200.
+  const aprilToday = "2026-04-10";
+  detectAll(db, aprilToday);
+  retype(db);
+  matchesDomain(db);
+  const sqlApr = summarizeMonth(db, { asOf: aprilToday, month: "2026-04" });
+  const domApr = monthSummary(loadFacts(db), {
+    asOf: aprilToday,
+    month: "2026-04",
+  });
+  assert.deepEqual(sqlApr, domApr);
+  assert.equal(sqlApr.recurringExpectedCents, 1_200_00);
+  assert.equal(sqlApr.freeToSpendCents, 1_800_00);
+});
+
+test("refunds are never suggested as recurring income", () => {
+  const { db, add } = store();
+  add({ date: "2025-12-01", amount: -200_00, merchant: "Home Supplies" });
+  add({ date: "2025-12-09", amount: 31_50, merchant: "Home Supplies" });
+  add({ date: "2025-12-22", amount: 64_00, merchant: "Home Supplies" });
+  add({ date: "2026-01-01", amount: -100_00, merchant: "Corner Shop" });
+  add({ date: "2026-01-10", amount: 25_00, merchant: "Corner Shop" });
+  add({ date: "2026-02-10", amount: 25_00, merchant: "Corner Shop" });
+  retype(db);
+  detectAll(db, "2026-03-10");
+  assert.deepEqual(bills(db, "2026-03-10"), []);
+});
+
+test("upgrading past migration 0006 retypes already-matched pay back to income", () => {
+  const p = paths();
+  const old = start(p, migrations().slice(0, 6));
+  const account = old.db
+    .prepare(
+      "INSERT INTO accounts(kind,name) VALUES('checking','Household') RETURNING id",
+    )
+    .pluck()
+    .get() as string;
+  const ids = ["2026-01-15", "2026-02-15", "2026-03-15"].map(
+    (date) =>
+      old.db
+        .prepare(
+          `INSERT INTO transactions(account_id,date,amount_cents,merchant,description,plaid_primary,plaid_detailed)
+           VALUES(?,?,290000,'Work Payroll','Work Payroll','INCOME','INCOME_WAGES') RETURNING id`,
+        )
+        .pluck()
+        .get(account, date) as string,
+  );
+  detectAll(old.db, "2026-03-20");
+  // Simulate pre-0006 typing having stored matched pay as regular/recurring.
+  old.db
+    .prepare(
+      "UPDATE transactions SET type='regular', type_reason='recurring' WHERE merchant='Work Payroll'",
+    )
+    .run();
+  old.db.prepare("DELETE FROM typing_queue").run();
+  old.close();
+
+  const upgraded = start(p);
+  try {
+    for (const id of ids) {
+      assert.equal(
+        upgraded.db
+          .prepare("SELECT type FROM transactions WHERE id=?")
+          .pluck()
+          .get(id),
+        "income",
+      );
+      assert.equal(
+        upgraded.db
+          .prepare(
+            "SELECT recurring FROM v_ledger_lines WHERE transaction_id=?",
+          )
+          .pluck()
+          .get(id),
+        0,
+      );
+    }
+    assert.equal(
+      upgraded.db.prepare("SELECT count(*) FROM typing_queue").pluck().get(),
+      0,
+    );
+    matchesDomain(upgraded.db);
+  } finally {
+    upgraded.close();
+  }
 });
