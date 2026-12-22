@@ -106,7 +106,7 @@ export function paceRemark(data: OverviewData): string {
   if (gap === 0) return `Right on ${pace}`;
   const small = Math.abs(gap) * 20 <= (data.allowanceCents ?? 0);
   return upFirst(
-    `${small ? "a touch " : ""}${gap > 0 ? (data.free ? "ahead of" : "over") : "under"} ${pace}, by ${formatMoney(Math.abs(gap))}`,
+    `${small ? "a touch " : ""}${gap > 0 ? (data.free ? "ahead of" : "above") : "under"} ${pace}, by ${formatMoney(Math.abs(gap))}`,
   );
 }
 
@@ -250,7 +250,7 @@ function Budgets({ data }: { data: OverviewData }) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 basis-48">
-          <p className="text-heading">No budgets yet</p>
+          <p className="text-heading">No budgets in use</p>
           <p className="text-small text-ink-3">
             Pick a few categories and this page will say what’s free to spend.
           </p>
