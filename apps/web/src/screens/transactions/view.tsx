@@ -466,7 +466,17 @@ export function Transactions(p: TransactionsProps) {
                         }
                       />
                     )
-                  : undefined
+                  : (t) => (
+                      <MarkReviewed
+                        txn={t}
+                        onClick={() => {
+                          // The one being asked about keeps its place.
+                          if (query.review && txns.indexOf(t) < at)
+                            move(at - 1);
+                          p.onEdit([t.id], "Mark reviewed");
+                        }}
+                      />
+                    )
               }
               empty={
                 filtered ? (
@@ -663,6 +673,34 @@ function RowsSkeleton() {
         ))}
       </Panel>
     </div>
+  );
+}
+
+/**
+ * Settles a waiting row in place. Beside other rows it leaves its room, so that
+ * the amounts stay in line; a phone needs that room for the names.
+ */
+function MarkReviewed({ txn, onClick }: { txn: Txn; onClick: () => void }) {
+  if (!txn.needsReview)
+    return <span aria-hidden className="-mr-2 size-9 shrink-0 max-md:hidden" />;
+  return (
+    <IconButton
+      label={`Mark reviewed: ${txn.merchant}`}
+      title="Mark reviewed"
+      data-mark-reviewed=""
+      className="-mr-2 border border-line text-accent-ink"
+      onClick={(event) => {
+        // The button goes with the question, so the next one takes the focus.
+        const all = [
+          ...document.querySelectorAll<HTMLElement>("[data-mark-reviewed]"),
+        ];
+        const at = all.indexOf(event.currentTarget);
+        (all[at + 1] ?? all[at - 1])?.focus({ preventScroll: true });
+        onClick();
+      }}
+    >
+      <CheckIcon />
+    </IconButton>
   );
 }
 
