@@ -78,3 +78,58 @@ code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
 echo "Container exit code $code"
 test "$code" = 0
 echo "Clean shutdown"
+
+run() {
+  compose run --rm -T --no-deps app "$@"
+}
+cli() {
+  run node apps/server/src/index.ts "$@"
+}
+checksum() {
+  run sha256sum /data/budget-buddy.db
+}
+run node --input-type=module - <<'JS'
+import assert from 'node:assert/strict'
+import {start,migrations} from './packages/db/src/storage.ts'
+import {credentials} from './packages/db/src/secrets.ts'
+const store=start({file:'/data/budget-buddy.db',backups:'/backups'})
+const {db,key}=store
+assert.equal(db.pragma("user_version",{simple:true}),migrations().length)
+const id=db.prepare("INSERT INTO connections(environment) VALUES('mock') RETURNING id").pluck().get()
+credentials(db,key).commit(id,'fake-release-access')
+store.close()
+console.log("Migrated and saved mock connection")
+JS
+output=$(cli key)
+saved=$(printf '%s\n' "$output" | head -1)
+code=$(printf '%s\n' "$output" | sed -n 's/^Check code: //p')
+test "${#code}" = 8
+file=$(cli backup)
+case "$file" in /backups/budget-buddy.db/*.db) ;; *) exit 1 ;; esac
+run sh -ec 'rm -f /data/budget-buddy.db* /data/secret.key'
+# Supply the key through the disposable env file, never the command line or logs.
+sed -i '/^SECRET_KEY=/d' .env
+echo "SECRET_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" >> .env
+if cli restore "$file" >"$tmp/result" 2>&1; then exit 1; fi
+grep 'Wrong encryption key' "$tmp/result"
+sed -i '/^SECRET_KEY=/d' .env
+printf 'SECRET_KEY=%s\n' "$saved" >> .env
+cli restore "$file"
+test "$(cli key)" = "$output"
+run node --input-type=module - <<'JS'
+import assert from 'node:assert/strict'
+import {start} from './packages/db/src/storage.ts'
+import {credentials} from './packages/db/src/secrets.ts'
+const store=start({file:'/data/budget-buddy.db',backups:'/backups',secret:process.env.SECRET_KEY})
+const id=store.db.prepare("SELECT id FROM connections").pluck().get()
+assert.equal(credentials(store.db,store.key).accessToken(id),'fake-release-access')
+store.close()
+console.log("Backup, wipe, restore and token decryption OK")
+JS
+before=$(checksum)
+next=$(printf '%04d' "$(find packages/db/migrations -name '*.sql' | wc -l)")
+printf 'DROP TABLE access_tokens; INVALID SQL;\n' > "$tmp/broken.sql"
+if compose run --rm -T --no-deps -v "$tmp/broken.sql:/app/packages/db/migrations/${next}_broken.sql:ro" app >"$tmp/result" 2>&1; then exit 1; fi
+grep 'Migration .*broken.sql failed' "$tmp/result"
+test "$(checksum)" = "$before"
+echo "Broken migration refused, database unchanged"

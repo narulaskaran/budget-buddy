@@ -1,11 +1,11 @@
 ---
 id: 4
 title: 'Schema, migrations, search, audit log, encryption key, backup and restore'
-state: active
+state: merged
 depends: [1, 3]
-builder:
-verifier:
-commit:
+builder: gpt-6.3-astra
+verifier: grok-4.7
+commit: f7c7c2b1c635875fce24cdced560e470e79e68c1
 ---
 
 ## Acceptance

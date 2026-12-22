@@ -209,6 +209,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@budget-buddy/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.27)
@@ -276,6 +279,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@budget-buddy/domain':
+        specifier: workspace:*
+        version: link:../domain
       better-sqlite3:
         specifier: 13.2.0
         version: 13.2.0

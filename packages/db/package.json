@@ -4,10 +4,20 @@
   "type": "module",
   "dependencies": {
     "better-sqlite3": "13.2.0",
-    "drizzle-orm": "0.45.4"
+    "drizzle-orm": "0.45.4",
+    "@budget-buddy/domain": "workspace:*"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",
     "drizzle-kit": "0.31.11"
+  },
+  "exports": {
+    "./schema": "./src/schema.ts",
+    "./database": "./src/database.ts",
+    "./secrets": "./src/secrets.ts",
+    "./storage": "./src/storage.ts",
+    "./audit": "./src/audit.ts",
+    "./search": "./src/search.ts",
+    "./splits": "./src/splits.ts"
   }
 }
