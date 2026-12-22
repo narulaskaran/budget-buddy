@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   allowedHost,
+  normalizePath,
   originMatches,
   parseHostHeader,
   parseOrigin,
@@ -109,6 +110,69 @@ test("public peers are refused when the address is visible", () => {
   expect(peerAllowed(undefined)).toBe(true);
 });
 
+test("paths that do not decode cleanly are refused", () => {
+  expect(normalizePath("/%6dcp/x")).toBe("/mcp/x");
+  expect(normalizePath("/%61pi/v1/status")).toBe("/api/v1/status");
+  expect(normalizePath("/%256dcp/x")).toBe("/%6dcp/x");
+  for (const path of [
+    "/%6dcp/%FF",
+    "/%61pi/v1/items/%FF",
+    "/%2Fmcp",
+    "/mcp/%5C",
+    "/mcp/%00",
+    "/mcp/%",
+  ])
+    expect(normalizePath(path), path).toBeNull();
+});
+
+test("undecodable paths are refused on a real socket before routing", async () => {
+  const ctx = withApp();
+  const server = serve({
+    fetch: ctx.app.fetch,
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("port");
+    const mcp = await raw(
+      address.port,
+      "GET /%6dcp/%FF HTTP/1.1\r\nHost: localhost\r\nOrigin: https://example.com\r\nConnection: close\r\n\r\n",
+    );
+    expect(mcp).toMatch(/ 400 /);
+    expect(mcp.toLowerCase()).toContain("cache-control: no-store");
+    expect(mcp).toContain('"code":"bad_request"');
+    expect(mcp).not.toContain("MCP is not available yet.");
+    const api = await raw(
+      address.port,
+      "GET /%61pi/v1/items/%FF HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    expect(api).toMatch(/ 400 /);
+    expect(api.toLowerCase()).toContain("cache-control: no-store");
+    for (const path of ["/mcp/%2F", "/mcp/%5C", "/mcp/%00", "/mcp/%"]) {
+      const response = await raw(
+        address.port,
+        "GET " +
+          path +
+          " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+      );
+      expect(response, path).toMatch(/ 400 /);
+    }
+    const doubled = await raw(
+      address.port,
+      "GET /%256dcp HTTP/1.1\r\nHost: localhost\r\nOrigin: https://example.com\r\nConnection: close\r\n\r\n",
+    );
+    expect(doubled).toMatch(/ 404 /);
+    expect(doubled).not.toContain("MCP is not available yet.");
+    expect(ctx.logs.join("\n")).toContain("[malformed]");
+    expect(ctx.logs.join("\n")).not.toContain("%FF");
+  } finally {
+    server.close();
+    ctx.close();
+  }
+});
+
 test("HTTP/1.0 without Host, duplicate Host and public Host are refused on a real socket", async () => {
   const ctx = withApp();
   const server = serve({
@@ -172,10 +236,6 @@ function raw(port: number, payload: string) {
     let data = "";
     socket.on("data", (chunk) => {
       data += chunk;
-      if (data.includes("\r\n\r\n")) {
-        socket.end();
-        resolve(data);
-      }
     });
     socket.on("end", () => resolve(data));
     socket.on("error", reject);

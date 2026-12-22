@@ -71,25 +71,39 @@ export function createApp(deps: AppDeps) {
     const started = Date.now();
     const path = normalizePath(requestPath(c.req.url));
     let status = 500;
+    let route = "[malformed]";
     try {
+      if (path === null) {
+        status = 400;
+        return finish(
+          Response.json(
+            errorBody("bad_request", "That path could not be read."),
+            { status: 400 },
+          ),
+          "/api",
+        );
+      }
       const denied = checkAccess(c, deps, path, appOrigin ?? undefined);
       if (denied) {
         status = denied.status;
+        route = matchedRoute(c, path);
         return finish(denied, path);
       }
       await next();
       status = c.res.status;
+      route = matchedRoute(c, path);
       c.res = finish(c.res, path);
     } catch (error) {
       const handled = handleError(error, deps, log);
       status = handled.status;
-      return finish(handled, path);
+      route = path === null ? "[malformed]" : matchedRoute(c, path);
+      return finish(handled, path ?? "/api");
     } finally {
       writeLog(
         log,
         {
           method: c.req.method,
-          path,
+          route: path === null ? "[malformed]" : route,
           status,
           ms: Date.now() - started,
         },
@@ -121,7 +135,8 @@ export function createApp(deps: AppDeps) {
 
   app.on(["GET", "HEAD"], "/*", serveStatic({ root: webRoot }));
   app.on(["GET", "HEAD"], "/*", async (c, next) => {
-    if (!clientRoute(normalizePath(c.req.path), c.req.header("accept")))
+    const path = normalizePath(c.req.path);
+    if (path === null || !clientRoute(path, c.req.header("accept")))
       return next();
     if (indexHtml === undefined) {
       const file = resolve(webRoot, "index.html");
@@ -136,10 +151,20 @@ export function createApp(deps: AppDeps) {
   );
   app.onError((error, c) => {
     const handled = handleError(error, deps, log);
-    return finish(handled, normalizePath(requestPath(c.req.url)));
+    return finish(handled, normalizePath(requestPath(c.req.url)) ?? "/api");
   });
 
   return app;
+}
+
+function matchedRoute(
+  c: { req: { matchedRoutes: { path: string }[] } },
+  path: string,
+) {
+  const routes = c.req.matchedRoutes.map((route) => route.path);
+  if (routes.includes(path)) return path;
+  const specific = routes.filter((route) => route !== "/*" && route !== "*");
+  return specific.at(-1) ?? "[unmatched]";
 }
 
 export function openApiDocument(app: App) {

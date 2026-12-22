@@ -198,14 +198,23 @@ export function originMatches(
 }
 
 export function normalizePath(path: string) {
-  let decoded = path;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    decoded = path;
+  const decoded: string[] = [];
+  for (const segment of path.split("/")) {
+    if (segment === "") {
+      decoded.push(segment);
+      continue;
+    }
+    if (/%(?![0-9A-Fa-f]{2})/.test(segment)) return null;
+    let value: string;
+    try {
+      value = decodeURIComponent(segment);
+    } catch {
+      return null;
+    }
+    if (/[\0/\\]/.test(value)) return null;
+    decoded.push(value);
   }
-  const collapsed = "/" + decoded.split("/").filter(Boolean).join("/");
-  return collapsed;
+  return "/" + decoded.filter(Boolean).join("/");
 }
 
 export function requestScheme(encrypted: boolean) {

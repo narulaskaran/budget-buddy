@@ -526,23 +526,40 @@ test("security and cache headers are set on errors, API and static files", async
 });
 
 test("logs redact raw and URL-encoded secrets in paths and errors", async () => {
-  const secret = "planted-access-token-value";
+  const secret = "ab/c+d=";
+  const upper = encodeURIComponent(secret);
+  const lower = upper.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase());
+  const partial = "ab%2Fc+d=";
+  const doubled = encodeURIComponent(upper);
+  const forms = [secret, upper, lower, partial, doubled];
   const ctx = withApp({ secrets: [secret] });
   try {
     ctx.app.get("/boom-secret", () => {
-      throw Error("failed " + encodeURIComponent(secret));
+      throw Error("failed " + lower);
     });
-    expect(
-      (
-        await ctx.app.request("/api/v1/" + secret, {
-          headers: headers(),
-        })
-      ).status,
-    ).toBe(404);
+    for (const [index, form] of forms.entries()) {
+      ctx.app.get("/boom-" + index, () => {
+        throw Error("failed " + form);
+      });
+    }
+    for (const [index, form] of forms.entries()) {
+      expect(
+        (
+          await ctx.app.request("/api/v1/" + form, {
+            headers: headers(),
+          })
+        ).status,
+      ).toBeGreaterThanOrEqual(400);
+      await ctx.app.request("/boom-" + index, {
+        headers: headers(),
+      });
+    }
     await ctx.app.request("/boom-secret", { headers: headers() });
     const text = ctx.logs.join("\n");
-    expect(text).not.toContain(secret);
-    expect(text).not.toContain(encodeURIComponent(secret));
+    for (const form of forms) expect(text).not.toContain(form);
+    expect(text).toContain("[redacted]");
+    expect(text).toContain("[unmatched]");
+    expect(text).not.toContain("/api/v1/");
   } finally {
     ctx.close();
   }
@@ -731,7 +748,9 @@ test("a cursor from another list is refused", async () => {
   const ctx = withApp({
     seed(db) {
       db.prepare("INSERT INTO accounts(kind) VALUES('cash')").run();
+      db.prepare("INSERT INTO accounts(kind) VALUES('checking')").run();
       db.prepare("INSERT INTO category_groups(name) VALUES('Food')").run();
+      db.prepare("INSERT INTO category_groups(name) VALUES('Home')").run();
     },
   });
   try {
@@ -743,15 +762,15 @@ test("a cursor from another list is refused", async () => {
         headers: headers(),
       })
     ).json();
-    if (accounts.nextCursor)
-      expect(
-        (
-          await ctx.app.request(
-            "/api/v1/category-groups?cursor=" + accounts.nextCursor,
-            { headers: headers() },
-          )
-        ).status,
-      ).toBe(400);
+    expect(accounts.nextCursor).toEqual(expect.any(String));
+    expect(
+      (
+        await ctx.app.request(
+          "/api/v1/category-groups?cursor=" + accounts.nextCursor,
+          { headers: headers() },
+        )
+      ).status,
+    ).toBe(400);
     const mixed = await ctx.app.request(
       "/api/v1/accounts?cursor=" +
         Buffer.from(JSON.stringify({ key: 1, id: "x" })).toString("base64url"),
