@@ -16,36 +16,57 @@ interface Purchase {
   places: { pool: Pool<Purchase>; index: number }[];
 }
 
-const merchantAccount = (t: Transaction): string =>
-  JSON.stringify([t.accountId, merchantKey(t.merchant)]);
 const poolKey = (group: string, excluded: boolean, amount?: number): string =>
   `${excluded} ${amount ?? "any"} ${group}`;
+
+function merchantKeyMemo() {
+  const cache = new Map<string, string>();
+  return (raw: string): string => {
+    let key = cache.get(raw);
+    if (key === undefined) {
+      key = merchantKey(raw);
+      cache.set(raw, key);
+    }
+    return key;
+  };
+}
 
 /** A pool per merchant and account, counted or not, overall and by amount. */
 function buildPools(
   purchases: readonly Transaction[],
   isExcluded: (t: Transaction) => boolean,
   taken: ReadonlyMap<string, number>,
+  wantedGroups: ReadonlyMap<string, { minDay: number; maxDay: number }>,
+  wantedAmounts: ReadonlySet<string>,
+  normMerchant: (raw: string) => string,
 ): Map<string, Pool<Purchase>> {
   const members = new Map<string, Purchase[]>();
   for (const t of purchases) {
-    if (!merchantKey(t.merchant)) continue;
+    const mk = normMerchant(t.merchant);
+    if (!mk) continue;
+    const group = `${t.accountId}\0${mk}`;
+    const span = wantedGroups.get(group);
+    if (!span) continue;
+    const day = dayNumber(t.date);
+    if (day < span.minDay - REFUND_WINDOW_DAYS || day > span.maxDay) continue;
     const excluded = isExcluded(t);
-    const purchase = {
+    const purchase: Purchase = {
       transaction: t,
-      day: dayNumber(t.date),
+      day,
       left: -t.amountCents - (taken.get(t.id) ?? 0),
       excluded,
       places: [],
     };
-    const group = merchantAccount(t);
-    for (const key of [
-      poolKey(group, excluded),
-      poolKey(group, excluded, -t.amountCents),
-    ]) {
-      const list = members.get(key);
-      if (list) list.push(purchase);
-      else members.set(key, [purchase]);
+    const anyKey = poolKey(group, excluded);
+    const anyList = members.get(anyKey);
+    if (anyList) anyList.push(purchase);
+    else members.set(anyKey, [purchase]);
+    const exactAmt = -t.amountCents;
+    if (wantedAmounts.has(`${group}\0${exactAmt}`)) {
+      const exactKey = poolKey(group, excluded, exactAmt);
+      const exactList = members.get(exactKey);
+      if (exactList) exactList.push(purchase);
+      else members.set(exactKey, [purchase]);
     }
   }
   const pools = new Map<string, Pool<Purchase>>();
@@ -59,7 +80,8 @@ function buildPools(
       (p) => p.day,
       (p) => p.left,
     );
-    list.forEach((p, index) => p.places.push({ pool, index }));
+    for (let index = 0; index < list.length; index++)
+      list[index]!.places.push({ pool, index });
     pools.set(key, pool);
   }
   return pools;
@@ -77,27 +99,46 @@ export function matchRefunds(
   isExcluded: (t: Transaction) => boolean,
   taken: ReadonlyMap<string, number> = new Map(),
 ): Map<string, { purchase: Transaction; excluded: boolean }> {
-  // Only purchases some inflow could refund are worth indexing.
-  const wanted = new Set(inflows.map(merchantAccount));
-  const pools = buildPools(
-    purchases.filter((p) => wanted.has(merchantAccount(p))),
-    isExcluded,
-    taken,
-  );
   const matches = new Map<
     string,
     { purchase: Transaction; excluded: boolean }
   >();
-  const oldestFirst = [...inflows].sort(
-    (a, b) => compare(a.date, b.date) || compare(a.id, b.id),
-  );
-  for (const t of oldestFirst) {
+  if (!inflows.length || !purchases.length) return matches;
+  const normMerchant = merchantKeyMemo();
+  // Only purchases some inflow could refund (same group, within date span) are worth indexing.
+  const wantedGroups = new Map<string, { minDay: number; maxDay: number }>();
+  const wantedAmounts = new Set<string>();
+  const inflowEntries: { t: Transaction; day: number; group: string }[] = [];
+  for (const t of inflows) {
+    const mk = normMerchant(t.merchant);
+    if (!mk) continue;
     const day = dayNumber(t.date);
-    const group = merchantAccount(t);
+    const group = `${t.accountId}\0${mk}`;
+    inflowEntries.push({ t, day, group });
+    const span = wantedGroups.get(group);
+    if (!span) wantedGroups.set(group, { minDay: day, maxDay: day });
+    else {
+      if (day < span.minDay) span.minDay = day;
+      if (day > span.maxDay) span.maxDay = day;
+    }
+    wantedAmounts.add(`${group}\0${t.amountCents}`);
+  }
+  if (!inflowEntries.length) return matches;
+  const pools = buildPools(
+    purchases,
+    isExcluded,
+    taken,
+    wantedGroups,
+    wantedAmounts,
+    normMerchant,
+  );
+  inflowEntries.sort((a, b) => a.day - b.day || compare(a.t.id, b.t.id));
+  for (const { t, day, group } of inflowEntries) {
     const find = (excluded: boolean, amount?: number) => {
       const pool = pools.get(poolKey(group, excluded, amount));
-      const index = pool?.last(day - REFUND_WINDOW_DAYS, day, t.amountCents);
-      return index === undefined ? undefined : pool?.items[index];
+      if (!pool) return undefined;
+      const index = pool.last(day - REFUND_WINDOW_DAYS, day, t.amountCents);
+      return index < 0 ? undefined : pool.items[index];
     };
     const purchase =
       find(false, t.amountCents) ??

@@ -239,25 +239,43 @@ const rowsById = (db: Db, ids: Iterable<string>): Row[] =>
     .prepare(`${SELECT} WHERE t.id IN (SELECT value FROM json_each(?))`)
     .all(JSON.stringify([...ids])) as Row[];
 
-function splitsOfRows(db: Db, ids: readonly string[]) {
-  return splitsByParent(
-    (
-      db
-        .prepare(
-          `SELECT id,transaction_id transactionId,category_id categoryId,
+function splitsOfRows(db: Db, ids: readonly string[] | null) {
+  if (ids !== null && ids.length === 0) return new Map<string, Split[]>();
+  const raw = (
+    ids === null || ids.length > 256
+      ? db
+          .prepare(
+            `SELECT id,transaction_id transactionId,category_id categoryId,
+ amount_cents amountCents,excluded,flagged FROM transaction_splits
+ WHERE deleted_at IS NULL`,
+          )
+          .all()
+      : db
+          .prepare(
+            `SELECT id,transaction_id transactionId,category_id categoryId,
  amount_cents amountCents,excluded,flagged FROM transaction_splits
  WHERE deleted_at IS NULL AND transaction_id IN (SELECT value FROM json_each(?))`,
-        )
-        .all(JSON.stringify(ids)) as (Omit<Split, "excluded" | "flagged"> & {
-        excluded: number;
-        flagged: number;
-      })[]
-    ).map((s) => ({
-      ...s,
+          )
+          .all(JSON.stringify(ids))
+  ) as (Omit<Split, "excluded" | "flagged"> & {
+    excluded: number;
+    flagged: number;
+  })[];
+  const want = ids === null || ids.length <= 256 ? null : new Set(ids);
+  const splits: Split[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const s = raw[i]!;
+    if (want && !want.has(s.transactionId)) continue;
+    splits.push({
+      id: s.id,
+      transactionId: s.transactionId,
+      categoryId: s.categoryId,
+      amountCents: s.amountCents,
       excluded: Boolean(s.excluded),
       flagged: Boolean(s.flagged),
-    })),
-  );
+    });
+  }
+  return splitsByParent(splits);
 }
 
 /**
@@ -345,11 +363,12 @@ function saveRows(db: Db, rows: Iterable<[Row, Derived]>): number {
     if (group) group.ids.push(id);
     else groups.set(key, { next, ids: [id] });
   }
+  const updateGroup = db.prepare(
+    `UPDATE transactions SET ${DERIVED.map((c) => c + "=?").join(",")}
+     WHERE id IN (SELECT value FROM json_each(?))`,
+  );
   for (const { next, ids } of groups.values()) {
-    db.prepare(
-      `UPDATE transactions SET ${DERIVED.map((c) => c + "=?").join(",")}
-       WHERE id IN (SELECT value FROM json_each(?))`,
-    ).run(...DERIVED.map((c) => next[c]), JSON.stringify(ids));
+    updateGroup.run(...DERIVED.map((c) => next[c]), JSON.stringify(ids));
   }
   return pending.length;
 }
@@ -357,32 +376,46 @@ function saveRows(db: Db, rows: Iterable<[Row, Derived]>): number {
 function typeEverything(db: Db): number {
   const ctx = context(db);
   const rows = db.prepare(SELECT).all() as Row[];
-  const active = rows.filter((r) => r.active === 1);
-  const candidates = new Set(
-    active.filter((r) => isCandidate(ctx, r)).map((r) => r.id),
-  );
-  const pairs = pairsAmong(
-    ctx,
-    active.filter((r) => candidates.has(r.id)),
+  const domain: Transaction[] = [];
+  const candidateRows: Transaction[] = [];
+  const candidates = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    if (r.active !== 1) continue;
+    const t = toDomain(r);
+    domain.push(t);
+    if (!ctx.linked.has(t.id) && mayPair(t, ctx.accounts, ctx.recurring)) {
+      candidates.add(t.id);
+      candidateRows.push(t);
+    }
+  }
+  const pairs = pairRows(
+    {
+      accounts: [...ctx.accounts.values()],
+      occurrences: ctx.occurrences,
+      transactions: [],
+    },
+    candidateRows,
   );
   const partner = partners(ctx, pairs);
-  const domain = active.map(toDomain);
-  const typings = new Map(
-    domain.map((t) => [
-      t.id,
-      baseTyping(t, ctx.accounts, ctx.recurring, partner.get(t.id)),
-    ]),
-  );
-  const purchases = domain.filter((t) => mayBeRefunded(t, typings.get(t.id)!));
-  const refunds = refundTypings(
-    domain.filter((t) => mayRefund(t, typings.get(t.id)!)),
-    purchases,
-    splitsOfRows(
-      db,
-      purchases.map((t) => t.id),
-    ),
-    ctx.hidden,
-  );
+  const typings = new Map<string, Typing>();
+  const purchases: Transaction[] = [];
+  const inflows: Transaction[] = [];
+  for (let i = 0; i < domain.length; i++) {
+    const t = domain[i]!;
+    const typing = baseTyping(
+      t,
+      ctx.accounts,
+      ctx.recurring,
+      partner.get(t.id),
+    );
+    typings.set(t.id, typing);
+    if (mayBeRefunded(t, typing)) purchases.push(t);
+    else if (mayRefund(t, typing)) inflows.push(t);
+  }
+  const refunds = inflows.length
+    ? refundTypings(inflows, purchases, splitsOfRows(db, null), ctx.hidden)
+    : new Map<string, Typing>();
   return (
     savePairs(db, pairs, null).writes +
     saveRows(
@@ -399,8 +432,20 @@ function typeEverything(db: Db): number {
   );
 }
 
-const shiftDate = (db: Db, date: string, days: number): string =>
-  db.prepare("SELECT date(?, ?)").pluck().get(date, `${days} days`) as string;
+const shiftDateStmtCache = new WeakMap<
+  Db,
+  { get(...params: unknown[]): unknown }
+>();
+const shiftDate = (db: Db, date: string, days: number): string => {
+  let stmt = shiftDateStmtCache.get(db);
+  if (!stmt) {
+    stmt = db.prepare("SELECT date(?, ?)").pluck() as {
+      get(...params: unknown[]): unknown;
+    };
+    shiftDateStmtCache.set(db, stmt);
+  }
+  return stmt.get(date, `${days} days`) as string;
+};
 
 /**
  * The rows that could pair differently: for each amount a changed candidate has
@@ -412,17 +457,11 @@ function pairingRows(
   changed: ReadonlyMap<string, Row>,
   candidates: ReadonlySet<string>,
 ): Row[] {
+  if (amounts.size === 0) return [];
   const later = db.prepare(
     `${CANDIDATE_SELECT} WHERE t.pair_candidate=1 AND abs(t.amount_cents)=@amount
  AND t.date>=@reach AND (t.date>=@from OR t.amount_cents>0)`,
   );
-  const locked = db
-    .prepare(
-      `SELECT p.in_id, p.out_id, o.date, abs(o.amount_cents) amount
-     FROM transfer_pairs p JOIN transactions o ON o.id=p.out_id
-     WHERE p.deleted_at IS NULL`,
-    )
-    .all() as { in_id: string; out_id: string; date: string; amount: number }[];
   const byId = db.prepare(`${CANDIDATE_SELECT} WHERE t.id=?`);
   // Changed rows count with their new values, not the stored candidacy.
   const fresh = new Map<number, Row[]>();
@@ -433,16 +472,49 @@ function pairingRows(
     if (list) list.push(row);
     else fresh.set(amount, [row]);
   }
-  const found: Row[] = [];
+  const windows: { amount: number; from: string; rows: Row[] }[] = [];
+  const probeIds = new Set<string>(changed.keys());
   for (const [amount, seeds] of amounts) {
-    const earliest = [...seeds].sort()[0]!;
-    const from = shiftDate(db, earliest, -PAIRING_REACH_DAYS);
+    let earliest: string | undefined;
+    for (const s of seeds)
+      if (earliest === undefined || s < earliest) earliest = s;
+    const from = shiftDate(db, earliest!, -PAIRING_REACH_DAYS);
     const reach = shiftDate(db, from, -TRANSFER_WINDOW_DAYS);
-    const held = new Map(
-      locked
-        .filter((p) => p.amount === amount && p.date < from)
-        .map((p) => [p.in_id, p.out_id] as const),
-    );
+    const rows = later.all({ amount, from, reach }) as Row[];
+    for (let i = 0; i < rows.length; i++) probeIds.add(rows[i]!.id);
+    windows.push({ amount, from, rows });
+  }
+  // Only pairs whose in_id is in changed or a window can ever lock a row we inspect.
+  const lockedByAmount = new Map<
+    number,
+    { in_id: string; out_id: string; date: string }[]
+  >();
+  if (probeIds.size > 0) {
+    const locked = db
+      .prepare(
+        `SELECT p.in_id, p.out_id, o.date, abs(o.amount_cents) amount
+         FROM transfer_pairs p JOIN transactions o ON o.id=p.out_id
+         WHERE p.deleted_at IS NULL AND p.in_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify([...probeIds])) as {
+      in_id: string;
+      out_id: string;
+      date: string;
+      amount: number;
+    }[];
+    for (let i = 0; i < locked.length; i++) {
+      const p = locked[i]!;
+      const list = lockedByAmount.get(p.amount);
+      if (list) list.push(p);
+      else lockedByAmount.set(p.amount, [p]);
+    }
+  }
+  const found: Row[] = [];
+  for (const { amount, from, rows } of windows) {
+    const held = new Map<string, string>();
+    for (const p of lockedByAmount.get(amount) ?? []) {
+      if (p.date < from) held.set(p.in_id, p.out_id);
+    }
     // A changed row cannot stay locked to an earlier partner.
     for (const id of changed.keys()) {
       const out = held.get(id);
@@ -451,10 +523,14 @@ function pairingRows(
       if (!changed.has(out)) found.push(byId.get(out) as Row);
     }
     const own = fresh.get(amount) ?? [];
-    for (const row of later.all({ amount, from, reach }) as Row[])
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
       if (!changed.has(row.id) && !held.has(row.id)) found.push(row);
-    for (const row of own)
+    }
+    for (let i = 0; i < own.length; i++) {
+      const row = own[i]!;
       if (row.date >= from && !held.has(row.id)) found.push(row);
+    }
   }
   return found;
 }
@@ -473,14 +549,25 @@ function regroupRefunds(
   groups: ReadonlyMap<string, Group>,
   overlay: ReadonlyMap<string, { row: Row; typing: Typing | undefined }>,
 ) {
+  const rows = new Map<string, Row>();
+  if (groups.size === 0)
+    return { inflows: rows, refunds: new Map<string, Typing>() };
   const accountsFrom = new Map<string, string>();
-  for (const { accountId, from } of groups.values()) {
+  const byAccount = new Map<string, Map<string, Group>>();
+  for (const group of groups.values()) {
+    const { accountId, merchant, from } = group;
     const earliest = accountsFrom.get(accountId);
     if (earliest === undefined || from < earliest)
       accountsFrom.set(accountId, from);
+    let mMap = byAccount.get(accountId);
+    if (!mMap) {
+      mMap = new Map();
+      byAccount.set(accountId, mMap);
+    }
+    mMap.set(merchant, group);
   }
   const load = db.prepare(
-    `${SELECT} WHERE t.account_id=? AND t.type='regular'
+    `${CANDIDATE_SELECT} WHERE t.account_id=? AND t.type='regular'
  AND t.date>=coalesce(date(?,'-${REFUND_WINDOW_DAYS} days'),'')`,
   );
   const changed = new Map<string, Row[]>();
@@ -491,22 +578,29 @@ function regroupRefunds(
     else changed.set(row.account_id, [row]);
   }
 
+  const merchantCache = new Map<string, string>();
+  const normMerchant = (raw: string): string => {
+    let key = merchantCache.get(raw);
+    if (key === undefined) {
+      key = merchantKey(raw);
+      merchantCache.set(raw, key);
+    }
+    return key;
+  };
+
   const inflows: Transaction[] = [];
-  const purchases: Transaction[] = [];
-  const rows = new Map<string, Row>();
+  const inflowGroups = new Set<Group>();
+  const purchaseEntries: { t: Transaction; group: Group }[] = [];
   const taken = new Map<string, number>();
   for (const [accountId, from] of accountsFrom) {
-    const members = [
-      ...(load.all(accountId, from) as Row[]).filter((r) => !overlay.has(r.id)),
-      ...(changed.get(accountId) ?? []),
-    ];
-    for (const row of members) {
-      const group = groups.get(
-        JSON.stringify([accountId, merchantKey(row.merchant)]),
-      );
-      if (!group) continue;
+    const mMap = byAccount.get(accountId)!;
+    const stored = load.all(accountId, from) as Row[];
+    const extra = changed.get(accountId) ?? [];
+    const processRow = (row: Row, fromOverlay: boolean) => {
+      const group = mMap.get(normMerchant(row.merchant));
+      if (!group) return;
       // What typing already knows about the row: new for a changed one.
-      const typing: Typing = overlay.has(row.id)
+      const typing: Typing = fromOverlay
         ? overlay.get(row.id)!.typing!
         : {
             type: "regular",
@@ -517,12 +611,13 @@ function regroupRefunds(
         row.date < group.from &&
         daysBetween(row.date, group.from) > REFUND_WINDOW_DAYS
       )
-        continue;
+        return;
       const t = toDomain(row);
-      if (mayBeRefunded(t, typing)) purchases.push(t);
+      if (mayBeRefunded(t, typing)) purchaseEntries.push({ t, group });
       else if (mayRefund(t, typing)) {
         if (row.date >= group.from) {
           inflows.push(t);
+          inflowGroups.add(group);
           rows.set(row.id, row);
         } else if (typeof row.refund_of === "string") {
           taken.set(
@@ -531,7 +626,19 @@ function regroupRefunds(
           );
         }
       }
+    };
+    for (let i = 0; i < stored.length; i++) {
+      const row = stored[i]!;
+      if (!overlay.has(row.id)) processRow(row, false);
     }
+    for (let i = 0; i < extra.length; i++) processRow(extra[i]!, true);
+  }
+  if (!inflows.length)
+    return { inflows: rows, refunds: new Map<string, Typing>() };
+  const purchases: Transaction[] = [];
+  for (let i = 0; i < purchaseEntries.length; i++) {
+    const entry = purchaseEntries[i]!;
+    if (inflowGroups.has(entry.group)) purchases.push(entry.t);
   }
   const refunds = refundTypings(
     inflows,
@@ -584,10 +691,17 @@ function typeChanges(db: Db, queue: readonly Queued[]): number {
   // A row that is gone altogether leaves only what it was.
   for (const [id, list] of entries)
     if (!changed.has(id)) for (const e of list) seed(e.amount_cents, e.date);
-  const pairing = pairingRows(db, amounts, changed, candidates);
-  const pairs = pairsAmong(ctx, pairing);
-  const scope = new Set([...pairing.map((r) => r.id), ...changed.keys()]);
-  const saved = savePairs(db, pairs, scope);
+  let pairs: TransferPair[] = [];
+  let saved: { changed: Set<string>; writes: number } = {
+    changed: new Set<string>(),
+    writes: 0,
+  };
+  if (amounts.size > 0) {
+    const pairing = pairingRows(db, amounts, changed, candidates);
+    pairs = pairsAmong(ctx, pairing);
+    const scope = new Set([...pairing.map((r) => r.id), ...changed.keys()]);
+    saved = savePairs(db, pairs, scope);
+  }
 
   // 2. Every row whose own facts or partner changed.
   const repartnered = [...saved.changed].filter((id) => !changed.has(id));
