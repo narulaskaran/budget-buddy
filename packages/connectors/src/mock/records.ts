@@ -19,7 +19,9 @@ export function transactionRecord(
   const [primary, detail] = entry.category.split("/") as [string, string];
   // Banks name no merchant on money moved between accounts and people.
   const moved = /^(TRANSFER|LOAN)/.test(primary);
-  const name = moved ? entry.merchant : `${entry.merchant.toUpperCase()} POS`;
+  // Only a card purchase reads like one: payroll and interest do not.
+  const swiped = !moved && primary !== "INCOME";
+  const name = swiped ? `${entry.merchant.toUpperCase()} POS` : entry.merchant;
   return {
     transaction_id: entry.id + suffix,
     account_id: accountId(entry.account, suffix),

@@ -137,6 +137,31 @@ const account: ProviderAccount = {
   },
 };
 
+const lot = {
+  account_id: "a",
+  security_id: "s",
+  quantity: 1,
+  institution_price: 1,
+  institution_price_as_of: null,
+  institution_value: 1,
+  cost_basis: null,
+  iso_currency_code: "USD",
+};
+const trade = {
+  investment_transaction_id: "t",
+  account_id: "a",
+  security_id: "s",
+  date: "2026-03-01",
+  name: "Buy",
+  amount: 1,
+  quantity: 1,
+  price: 1,
+  fees: null,
+  type: "buy",
+  subtype: null,
+  iso_currency_code: "USD",
+};
+
 describe("conversion", () => {
   it("negates amounts and rounds, leaving the record unchanged", () => {
     const row = toTransaction(transaction);
@@ -251,6 +276,17 @@ describe("conversion", () => {
     });
   });
 
+  it.each(["2026-02-30", "2026-13-01", "yesterday", ""])(
+    "refuses %j as a date",
+    (date) => {
+      expect(() => toTransaction({ ...transaction, date })).toThrow();
+      expect(() =>
+        toHolding({ ...lot, institution_price_as_of: date }),
+      ).toThrow();
+      expect(() => toInvestmentTransaction({ ...trade, date })).toThrow();
+    },
+  );
+
   it("writes quantities without exponents", () => {
     expect(decimalText(12.5)).toBe("12.5");
     expect(decimalText(0)).toBe("0");
@@ -267,10 +303,23 @@ describe("time limit", () => {
 
   it("defaults to thirty seconds", async () => {
     expect(DEFAULT_TIMEOUT_MS).toBe(30_000);
-    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const timeout = vi.spyOn(globalThis, "setTimeout");
     await withDeadline(signal, async () => 1);
-    expect(timeout).toHaveBeenLastCalledWith(30_000);
+    expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 30_000);
     timeout.mockRestore();
+  });
+
+  it("leaves no timer behind, whether the call works or fails", async () => {
+    vi.useFakeTimers();
+    try {
+      await withDeadline(signal, async () => 1);
+      await expect(
+        withDeadline(signal, () => Promise.reject(new Error("no"))),
+      ).rejects.toThrow("no");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ends a hung call as temporarily down", async () => {

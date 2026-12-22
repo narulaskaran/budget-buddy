@@ -38,16 +38,16 @@ export async function pull(
   }
 }
 
-/** Applies pages the way the app's sync will. */
+/** Applies pages in order: a row added on one page can be removed on a later one. */
 export function apply(
   store: Map<string, BankTransaction>,
   pages: readonly Page[],
 ): Map<string, BankTransaction> {
-  for (const page of pages)
+  for (const page of pages) {
     for (const row of page.removed) store.delete(row.providerId);
-  for (const page of pages)
     for (const row of [...page.added, ...page.modified])
       store.set(row.providerId, row);
+  }
   return store;
 }
 

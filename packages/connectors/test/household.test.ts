@@ -258,6 +258,16 @@ describe.each([1, 7, 1234])("household, seed %i", (seed) => {
       expect(data.typings.get(r.providerId)!.reason).toBe("unpaired-transfer");
   });
 
+  it("words only card purchases like card purchases", async () => {
+    const { connector, token } = await open();
+    const rows = added((await pull(connector, token)).pages);
+    const income = rows.filter((row) => row.plaidPrimary === "INCOME");
+    expect(income.length).toBeGreaterThan(24);
+    for (const row of income)
+      expect(row.description.endsWith(" POS")).toBe(false);
+    expect(rows.some((row) => row.description.endsWith(" POS"))).toBe(true);
+  });
+
   it("stays within its income", () => {
     let income = 0;
     let spend = 0;

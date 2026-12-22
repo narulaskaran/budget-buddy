@@ -2,6 +2,7 @@
 // signs and decimals in, cents out. The Plaid connector can use these too.
 import {
   decimalToCents,
+  monthOf,
   plaidAmountToCents,
   plaidBalanceToCents,
   type AccountKind,
@@ -81,6 +82,12 @@ export interface ProviderInvestmentTransaction {
 const cents = (value: number | null): number | null =>
   value === null ? null : decimalToCents(value);
 
+/** The same text, once it is known to be a real calendar date. */
+function calendarDate(date: string): string {
+  monthOf(date);
+  return date;
+}
+
 /** A number as a plain decimal, never in exponent form. */
 export function decimalText(value: number | null): string | null {
   if (value === null) return null;
@@ -127,7 +134,7 @@ export function toTransaction(source: ProviderTransaction): BankTransaction {
   return {
     providerId: source.transaction_id,
     providerAccountId: source.account_id,
-    date: source.date,
+    date: calendarDate(source.date),
     amountCents: plaidAmountToCents(source.amount),
     merchant: source.merchant_name ?? source.name,
     description: source.original_description ?? source.name,
@@ -156,7 +163,10 @@ export const toHolding = (source: ProviderHolding): Holding => ({
   valueCents: cents(source.institution_value),
   costBasisCents: cents(source.cost_basis),
   currency: source.iso_currency_code,
-  asOf: source.institution_price_as_of,
+  asOf:
+    source.institution_price_as_of === null
+      ? null
+      : calendarDate(source.institution_price_as_of),
   raw: record(source),
 });
 
@@ -166,7 +176,7 @@ export const toInvestmentTransaction = (
   providerId: source.investment_transaction_id,
   providerAccountId: source.account_id,
   providerSecurityId: source.security_id,
-  date: source.date,
+  date: calendarDate(source.date),
   name: source.name,
   amountCents: plaidAmountToCents(source.amount),
   quantity: decimalText(source.quantity),

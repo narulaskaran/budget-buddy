@@ -14,7 +14,9 @@ export async function withDeadline<T>(
   ms: number = DEFAULT_TIMEOUT_MS,
 ): Promise<T> {
   signal.throwIfAborted();
-  const stop = AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  const timer = new AbortController();
+  const timeout = setTimeout(() => timer.abort(), ms);
+  const stop = AbortSignal.any([signal, timer.signal]);
   const limit = (): Error =>
     signal.aborted
       ? (signal.reason as Error)
@@ -30,6 +32,7 @@ export async function withDeadline<T>(
     // A request cancelled by the signal fails in its own words; keep ours.
     throw stop.aborted ? limit() : error;
   } finally {
+    clearTimeout(timeout);
     stop.removeEventListener("abort", cancel);
   }
 }
