@@ -95,6 +95,9 @@ export function Chart({
           );
           element.dataset.animation = String(next.animation ?? true);
           chart.setOption(animate ? next : { ...next, animation: false }, true);
+          element.dataset.draws = String(
+            Number(element.dataset.draws ?? 0) + 1,
+          );
         };
         redraw.current();
         let width = element.clientWidth;

@@ -36,6 +36,41 @@ for (const { system, stored, shows } of cases) {
   });
 }
 
+test("charts read the theme once per change and draw once when fonts are in", async ({
+  page,
+}) => {
+  await open(page, "/gallery");
+  await expect(page.locator("[data-chart=ready]")).toHaveCount(5);
+  const draws = await page
+    .locator("[data-chart=ready]")
+    .evaluateAll((all) =>
+      all.map((el) => Number((el as HTMLElement).dataset.draws ?? 0)),
+    );
+  expect(draws.length).toBe(5);
+  for (const n of draws) expect(n).toBe(1);
+
+  const reads = await page.evaluate(async () => {
+    const bag: Record<string, number> = {};
+    const orig = CSSStyleDeclaration.prototype.getPropertyValue;
+    CSSStyleDeclaration.prototype.getPropertyValue = function (name) {
+      bag[name] = (bag[name] ?? 0) + 1;
+      return orig.call(this, name);
+    };
+    const dark = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Dark",
+    );
+    dark!.click();
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    return bag;
+  });
+  expect(reads["--ink"]).toBe(1);
+  expect(reads["--chart-1"]).toBe(1);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("[data-chart=ready]")).toHaveCount(5);
+});
+
 test("a chosen theme is kept, and system follows the device", async ({
   page,
 }) => {

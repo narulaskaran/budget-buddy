@@ -59,7 +59,19 @@ function read(animation: boolean): ChartTheme {
   const font = '"Instrument Sans", system-ui, sans-serif';
   const ink = get("--ink");
   const ink3 = get("--ink-3");
-  const color = (slot: ChartColor) => get(`--chart-${slot}`);
+  // Resolve every slot now, so drawing a chart never reads the page again.
+  const colours: Record<ChartColor, string> = {
+    1: get("--chart-1"),
+    2: get("--chart-2"),
+    3: get("--chart-3"),
+    4: get("--chart-4"),
+    5: get("--chart-5"),
+    6: get("--chart-6"),
+    7: get("--chart-7"),
+    8: get("--chart-8"),
+    other: get("--chart-other"),
+  };
+  const color = (slot: ChartColor) => colours[slot];
   const raised = get("--raised");
   const line = get("--line");
   return {

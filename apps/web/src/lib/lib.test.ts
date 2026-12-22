@@ -42,7 +42,13 @@ describe("money", () => {
   test("direction is spoken in words", () => {
     expect(spokenMoney(-13000, "flow")).toBe("spent $130.00");
     expect(spokenMoney(2500, "flow")).toBe("received $25.00");
+    expect(spokenMoney(0, "flow")).toBe("spent $0.00");
+    expect(spokenMoney(-200000, "balance")).toBe("minus $2,000.00");
+    expect(spokenMoney(200000, "balance")).toBe("$2,000.00");
+    expect(spokenMoney(0, "balance")).toBe("$0.00");
     expect(spokenMoney(-4000, "delta")).toBe("minus $40.00");
+    expect(spokenMoney(4000, "delta")).toBe("plus $40.00");
+    expect(spokenMoney(0, "delta")).toBe("$0.00");
   });
 
   test.each([
