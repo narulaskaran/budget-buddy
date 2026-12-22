@@ -206,7 +206,15 @@ test("a question is answered in place by keyboard, moves the number, and can be 
   page,
   request,
 }) => {
-  const url = await demo();
+  // The demo's open questions are all from earlier months.
+  const url = await demo({
+    seed: (db) =>
+      db
+        .prepare(
+          "UPDATE transactions SET date='2026-03-13' WHERE date='2026-02-13' AND amount_cents=7800",
+        )
+        .run(),
+  });
   await start(page, url);
   const before = await sameFigures(page, request, url);
   const first = before.review[0]!;
