@@ -1,11 +1,11 @@
 ---
 id: 42
 title: 'HTTP compression, per-route web chunks and query defaults'
-state: active
+state: merged
 depends: [12, 15, 17, 21, 50]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 8057aae171486210dd0ed6674b2047265f8e7bfd
 ---
 
 ## Acceptance

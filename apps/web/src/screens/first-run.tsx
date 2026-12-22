@@ -1,5 +1,4 @@
-// The screens before there is data: each says what will be here and what to do
-// next. Each becomes its own file as its backlog item builds it.
+// Two screens before there is data: what will be here and what to do next.
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
@@ -47,7 +46,7 @@ function Empty({
   );
 }
 
-export const OverviewScreen = () => (
+export const OverviewFirstRun = () => (
   <Empty
     page="Overview"
     aside="Am I okay this month?"
@@ -61,9 +60,7 @@ export const OverviewScreen = () => (
   </Empty>
 );
 
-export { BudgetsScreen } from "@/screens/budgets/screen";
-
-export const CashFlowScreen = () => (
+export const CashFlowFirstRun = () => (
   <Empty
     page="Cash flow"
     aside="Where it came from, where it went."

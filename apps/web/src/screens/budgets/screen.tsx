@@ -17,7 +17,7 @@ import type { Change } from "./organise";
 import { predictPage } from "./predict";
 import { Budgets, type GroupLines, type Line } from "./view";
 
-export function BudgetsScreen() {
+export default function BudgetsScreen() {
   const { month: asked } = useSearch({ from: "/budgets" });
   const navigate = useNavigate({ from: "/budgets" });
   const data = useBudgetData(asked);
