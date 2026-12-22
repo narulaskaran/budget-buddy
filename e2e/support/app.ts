@@ -1,49 +1,43 @@
 // The built app on a random loopback port, served by the real server.
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   test as base,
   expect,
   type Page,
   type Request as Request_,
 } from "@playwright/test";
-import { app, serve } from "../../apps/server/src/app.ts";
+import { createApp, serve } from "../../apps/server/src/app.ts";
+import { start } from "../../packages/db/src/storage.ts";
 
-/** The policy item 6 will send. Tests already hold the app to it. */
+/** Written out here, so loosening the server's policy fails a test. */
 export const CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
-
-function withPolicy(response: Response): Response {
-  const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-/**
- * apps/server has no index.html fallback for client routes yet, so a reload of
- * /budgets would 404 there. This adds only that; delete it when the server does.
- * Every response carries the strict policy, so a violation fails in the browser.
- */
-async function withFallback(request: Request): Promise<Response> {
-  const response = await app.fetch(request);
-  const page =
-    request.method === "GET" &&
-    request.headers.get("accept")?.includes("text/html");
-  if (response.status !== 404 || !page) return withPolicy(response);
-  return withPolicy(
-    await app.fetch(new Request(new URL("/", request.url), request)),
-  );
-}
 
 export const test = base.extend<object, { origin: string }>({
   origin: [
     // Playwright wants a destructuring pattern here; we need nothing from it.
     async ({ headless: _unused }, use) => {
+      const dir = mkdtempSync(join(tmpdir(), "buddy-e2e-"));
+      const store = start({
+        file: join(dir, "example.db"),
+        backups: join(dir, "backups"),
+      });
+      const app = createApp({
+        db: store.db,
+        today: () => "2026-03-10",
+        allowedHosts: [],
+        version: "0.0.0",
+        dataMode: "mock",
+        plaidKeysSet: false,
+        secretKeySet: false,
+        webRoot: resolve(import.meta.dirname, "../../apps/web/dist"),
+        log: () => {},
+      });
       const server = serve({
-        fetch: withFallback,
+        fetch: app.fetch,
         hostname: "127.0.0.1",
         port: 0,
       });
@@ -54,6 +48,8 @@ export const test = base.extend<object, { origin: string }>({
       await use(`http://127.0.0.1:${address.port}`);
       if ("closeAllConnections" in server) server.closeAllConnections();
       server.close();
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
     },
     { scope: "worker" },
   ],
