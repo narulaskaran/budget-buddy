@@ -1,11 +1,11 @@
 ---
 id: 56
 title: "Record Plaid's Sandbox from one login"
-state: active
+state: merged
 depends: [55]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 69bc2ae9b06d3ead5c7e5d458100e0b2e7745a25
 ---
 
 ## Acceptance
