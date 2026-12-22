@@ -1,3 +1,4 @@
+import { ActivitySection } from "@/components/activity";
 import { AgentsSection } from "@/components/agents";
 import { BackupsSection } from "@/components/backups";
 import { ExportsSection } from "@/components/exports";
@@ -20,6 +21,7 @@ export function SettingsScreen() {
         <Section title="Agents" aside="Let an assistant answer for you.">
           <AgentsSection />
         </Section>
+        <ActivitySection />
         <Section title="Exports" aside="Your data, in files you can open.">
           <ExportsSection />
         </Section>

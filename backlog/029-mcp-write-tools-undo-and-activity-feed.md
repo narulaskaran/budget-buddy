@@ -1,11 +1,11 @@
 ---
 id: 29
 title: 'MCP write tools, undo and activity feed'
-state: active
+state: merged
 depends: [28, 18]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: gemini-4-neon
+commit: 2bd1279eae18a8c4d20c3a5e8305badaa7206f3b
 ---
 
 ## Acceptance

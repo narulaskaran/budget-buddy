@@ -10,6 +10,7 @@ import {
   transactionTotals,
   TransactionError,
 } from "../src/transactions.ts";
+import { createRule, getRule, updateRule } from "../src/rules.ts";
 import { retype } from "../src/typing.ts";
 import { setup } from "./helpers.ts";
 
@@ -138,4 +139,58 @@ test("voided and replaced pending rows are missing, as in the list", () => {
   expect(() => patchTransaction(db, market, { notes: "no" })).toThrow(
     TransactionError,
   );
+});
+
+function steps() {
+  const made = ledger();
+  const { db } = made;
+  const other = db
+    .prepare(
+      "INSERT INTO categories(name,group_id) SELECT 'Other',group_id FROM categories LIMIT 1 RETURNING id",
+    )
+    .pluck()
+    .get() as string;
+  return { ...made, other };
+}
+
+test("undo steps back one change at a time, and forward again", () => {
+  const { db, market, dining, groceries, other } = steps();
+  const undo2 = (batch: string) => undo(db, { actor: "user" }, batch);
+  const category = () => getTransaction(db, market).categoryId;
+  const first = patchTransaction(db, market, { categoryId: dining }).batch!;
+  const second = patchTransaction(db, market, { categoryId: other }).batch!;
+  // While the second stands, the first is not the user's to lose.
+  expect(undo2(first).skipped.length).toBeGreaterThan(0);
+  expect(category()).toBe(other);
+  const back = undo2(second);
+  expect(back.skipped).toEqual([]);
+  expect(category()).toBe(dining);
+  // Bringing the second back puts it in the way again.
+  const forward = undo2(back.batch);
+  expect(category()).toBe(other);
+  expect(undo2(first).skipped.length).toBeGreaterThan(0);
+  expect(undo2(forward.batch).skipped).toEqual([]);
+  expect(undo2(first).skipped).toEqual([]);
+  expect(getTransaction(db, market)).toMatchObject({
+    categoryId: groceries,
+    categorySource: "provider",
+  });
+  // Twice does nothing.
+  expect(undo2(first).skipped.length).toBeGreaterThan(0);
+  expect(category()).toBe(groceries);
+});
+
+test("a rule that was renamed and named back can be undone", () => {
+  const { db, dining } = steps();
+  const made = createRule(db, {
+    name: "One",
+    conditions: { all: [{ field: "merchant", op: "eq", value: "Market" }] },
+    actions: { categoryId: dining },
+  });
+  const renamed = updateRule(db, made.id, { name: "Two" }).batch!;
+  const user = { actor: "user" } as const;
+  expect(undo(db, user, made.batch).skipped).toHaveLength(1);
+  undo(db, user, renamed);
+  expect(undo(db, user, made.batch).skipped).toEqual([]);
+  expect(() => getRule(db, made.id)).toThrow();
 });

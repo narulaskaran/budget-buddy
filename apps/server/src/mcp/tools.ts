@@ -35,6 +35,7 @@ import {
 import { monthEnd, monthOf } from "@budget-buddy/domain";
 import { day, filters, range, toFilter } from "./filters.ts";
 import type { Tool, ToolContext } from "./index.ts";
+import type { Names } from "./names.ts";
 import {
   brief,
   clip,
@@ -189,7 +190,7 @@ const getOne = tool({
         // The last few: a long history says little more.
         changes: t.history.slice(-10).map((change) => ({
           at: change.at,
-          by: change.actor,
+          by: change.agent ?? change.actor,
           field: change.field.replace(/^\$/, ""),
         })),
       }),
@@ -698,71 +699,82 @@ function flat(
   });
 }
 
+/** What to add up: shared by the query tool and the views agents save. */
+export const question = {
+  measure: z
+    .enum(MEASURES)
+    .describe(
+      "spending, income, net (income less spending), count, or average (spending per month).",
+    ),
+  range,
+  group_by: z
+    .array(z.enum(DIMENSIONS))
+    .max(2)
+    .optional()
+    .describe("None gives only the total."),
+  ...filters,
+  compare: z.enum(COMPARISONS).optional(),
+  sort: z.enum(SORTS).optional().describe("value-desc when left out."),
+  top: z
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .optional()
+    .describe("Keep the first few groups and add the rest up as one."),
+  date: z
+    .enum(["budget", "cash"])
+    .optional()
+    .describe(
+      "budget (the default) spreads a purchase the user spread over months. cash counts it on the day it was paid.",
+    ),
+  include_excluded: z
+    .boolean()
+    .optional()
+    .describe("Also count what the user left out of totals."),
+};
+type Question = z.output<z.ZodObject<typeof question>>;
+
+export function toQuestion(names: Names, given: Question) {
+  const {
+    measure,
+    group_by: groupBy = [],
+    range: asked,
+    compare,
+    sort,
+    top,
+    date,
+    include_excluded: includeExcluded,
+    ...filter
+  } = given;
+  return {
+    measure,
+    range: asked,
+    groupBy,
+    compare,
+    sort,
+    limit: top,
+    date,
+    includeExcluded,
+    filters: toFilter(names, filter),
+  };
+}
+
 const query = tool({
   name: "query",
   title: "Ask any spending question",
   description: `Add up spending, income or counts over any period, grouped by up to two things, with filters and a comparison. Use it for questions such as "spending by category last month", "top merchants this year" or "groceries by month". Values are dollars, or a number of transactions for count. Spending is positive and less refunds; transfers are never spending or income. ${BANK_TEXT}`,
   input: {
-    measure: z
-      .enum(MEASURES)
-      .describe(
-        "spending, income, net (income less spending), count, or average (spending per month).",
-      ),
-    range,
-    group_by: z
-      .array(z.enum(DIMENSIONS))
-      .max(2)
-      .optional()
-      .describe("None gives only the total."),
-    ...filters,
-    compare: z.enum(COMPARISONS).optional(),
-    sort: z.enum(SORTS).optional().describe("value-desc when left out."),
-    top: z
-      .number()
-      .int()
-      .min(1)
-      .max(1000)
-      .optional()
-      .describe("Keep the first few groups and add the rest up as one."),
-    date: z
-      .enum(["budget", "cash"])
-      .optional()
-      .describe(
-        "budget (the default) spreads a purchase the user spread over months. cash counts it on the day it was paid.",
-      ),
-    include_excluded: z
-      .boolean()
-      .optional()
-      .describe("Also count what the user left out of totals."),
+    ...question,
     cursor,
   },
-  run(given, { db, today, names }) {
-    const {
-      measure,
-      group_by: groupBy = [],
-      range: asked,
-      compare,
-      sort,
-      top,
-      date,
-      include_excluded: includeExcluded,
-      cursor: after,
-      ...filter
-    } = given;
+  run({ cursor: after, ...given }, { db, today, names }) {
+    const { measure } = given;
+    const asked = toQuestion(names, given);
+    const { groupBy } = asked;
     const result = analyze(
       db,
-      {
-        kind: "query",
-        measure,
-        range: asked,
-        groupBy,
-        compare,
-        sort,
-        limit: top,
-        date,
-        includeExcluded,
-        filters: toFilter(names, filter),
-      },
+      { kind: "query", ...asked },
       today,
     ) as QueryResult;
     const value = measure === "count" ? (n: number) => n : dollars;

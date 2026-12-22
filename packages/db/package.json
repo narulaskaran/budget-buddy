@@ -18,6 +18,8 @@
     "./storage": "./src/storage.ts",
     "./backups": "./src/backups.ts",
     "./agents": "./src/agents.ts",
+    "./agent-edits": "./src/agent-edits.ts",
+    "./activity": "./src/activity.ts",
     "./audit": "./src/audit.ts",
     "./search": "./src/search.ts",
     "./splits": "./src/splits.ts",

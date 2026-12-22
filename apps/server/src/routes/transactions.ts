@@ -224,6 +224,7 @@ const TransactionDetail = z
         at: z.string(),
         shared: z.boolean(),
         actor: z.string(),
+        agent: z.string().nullable(),
         entity: z.string(),
         rowId: z.string(),
         field: z.string(),
@@ -433,6 +434,18 @@ const undoRoute = createRoute({
                 reason: z.string(),
               }),
             ),
+            left: z
+              .array(
+                z.object({
+                  subject: z.string(),
+                  what: z.string(),
+                  why: z.string(),
+                }),
+              )
+              .openapi({
+                description:
+                  "The first 50 of what was skipped, said for a reader.",
+              }),
           }),
         },
       },

@@ -277,27 +277,87 @@ export function createRule(
   db: Db,
   input: RuleDefinition,
   actor: Actor = { actor: "user" },
+  then?: () => Mutation[],
 ) {
   return write(db, () => {
     const name = checkName(input.name);
     checkDefinition(db, input.conditions, input.actions);
     const id = randomUUIDv7();
-    const batch = edit(db, actor, [
-      {
-        entity: "rules",
-        rowId: id,
-        create: {
-          name,
-          priority: nextPriority(db),
-          conditions: JSON.stringify(input.conditions),
-          actions: JSON.stringify(input.actions),
-          stop: Number(input.stop ?? false),
-          enabled: Number(input.enabled ?? true),
-          off_reason: null,
+    const batch = edit(
+      db,
+      actor,
+      [
+        {
+          entity: "rules",
+          rowId: id,
+          create: {
+            name,
+            priority: nextPriority(db),
+            conditions: JSON.stringify(input.conditions),
+            actions: JSON.stringify(input.actions),
+            stop: Number(input.stop ?? false),
+            enabled: Number(input.enabled ?? true),
+            off_reason: null,
+          },
         },
-      },
-    ]);
+      ],
+      then,
+    );
     return { id, batch };
+  });
+}
+
+/** A rule that does the same, and whether a person removed it. */
+export function sameRule(
+  db: Db,
+  { conditions, actions, stop }: Omit<RuleDefinition, "name">,
+) {
+  const rows = db
+    .prepare(
+      `SELECT r.id, r.name, r.deleted_at IS NULL live, (
+  SELECT a.actor FROM audit_log a WHERE a.entity='rules' AND a.row_id=r.id
+  AND a.field='deleted_at' ORDER BY a.rowid DESC LIMIT 1) removedBy
+ FROM rules r WHERE r.conditions=? AND r.actions=? AND r.stop=?
+ ORDER BY live DESC, r.id DESC LIMIT 1`,
+    )
+    .get(
+      JSON.stringify(conditions),
+      JSON.stringify(actions),
+      Number(stop ?? false),
+    ) as
+    | { id: string; name: string; live: number; removedBy: string | null }
+    | undefined;
+  return (
+    rows && {
+      id: rows.id,
+      name: rows.name,
+      live: rows.live === 1,
+      removedByUser: rows.live === 0 && rows.removedBy === "user",
+    }
+  );
+}
+
+/**
+ * Saves a rule and applies the saved rules to all history, as one batch.
+ * `token` is from the preview of the same rule: it stops when what would be
+ * written is no longer what was previewed.
+ */
+export function createRuleOverHistory(
+  db: Db,
+  input: RuleDefinition,
+  token: string,
+  actor: Actor = { actor: "user" },
+) {
+  return write(db, () => {
+    let count = 0;
+    const made = createRule(db, input, actor, () => {
+      const plans = plan(db, active(loadRules(db)), null);
+      if (tokenFor(plans) !== token) throw stale();
+      const changed = plans.filter(changes);
+      count = changed.length;
+      return mutations(changed);
+    });
+    return { ...made, count };
   });
 }
 
@@ -953,6 +1013,13 @@ function tokenFor(plans: readonly Plan[]) {
   return hash.digest("hex");
 }
 
+const stale = () =>
+  new RuleError(
+    409,
+    "Your data has changed since the preview. Preview again.",
+    "token",
+  );
+
 const rollback = new Error("rollback");
 
 /**
@@ -1111,12 +1178,7 @@ export function applyHistory(
   return write(db, () => {
     const rules = loadRules(db);
     const plans = plan(db, active(rules), null);
-    if (tokenFor(plans) !== token)
-      throw new RuleError(
-        409,
-        "Your data has changed since the preview. Preview again.",
-        "token",
-      );
+    if (tokenFor(plans) !== token) throw stale();
     switchOff(db, rules);
     const changed = plans.filter(changes);
     if (!changed.length) return { count: 0, batch: null };

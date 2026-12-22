@@ -2,6 +2,7 @@
 // summing the transactions table, so splits and spreading count once.
 import { randomUUIDv7 } from "node:crypto";
 import { splitError, type Split } from "@budget-buddy/domain";
+import { skipWords } from "./activity.ts";
 import { edit, undo, type Actor } from "./audit.ts";
 import { ruleChanges, type Cleared } from "./rules.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
@@ -259,6 +260,8 @@ export type TransactionDetail = {
     /** The same change touched other transactions too. */
     shared: boolean;
     actor: string;
+    /** The name of the agent, when one made it. */
+    agent: string | null;
     entity: string;
     rowId: string;
     field: string;
@@ -336,7 +339,8 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
   const history = (
     db
       .prepare(
-        `SELECT a.batch_id AS batchId, b.created_at AS at, a.actor, a.entity,
+        `SELECT a.batch_id AS batchId, b.created_at AS at, a.actor,
+ CASE WHEN a.actor='agent' THEN m.label END AS agent, a.entity,
  a.row_id AS rowId, a.field, a.before, a.after,
  EXISTS(SELECT 1 FROM audit_log o WHERE o.batch_id=a.batch_id AND (
   (o.entity='transactions' AND o.row_id<>@id)
@@ -344,6 +348,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
   OR (o.entity='transaction_splits' AND o.row_id IN (SELECT id FROM transaction_splits WHERE transaction_id<>@id))
  )) AS shared
  FROM audit_log a JOIN audit_batches b ON b.id=a.batch_id
+ LEFT JOIN mcp_tokens m ON m.id=b.actor_id
  -- Who set a value is logged beside it, for Undo; only the values are news.
  WHERE a.field NOT IN (SELECT value FROM json_each('["category_source","merchant_source","notes_source","excluded_source","reviewed_source","tag_source"]'))
  AND a.before IS NOT a.after
@@ -530,7 +535,8 @@ export function undoBatch(
   today?: string,
 ) {
   try {
-    return undo(db, actor, batchId, today);
+    const { batch, skipped } = undo(db, actor, batchId, today);
+    return { batch, skipped, left: skipWords(db, skipped) };
   } catch (error) {
     if (error instanceof Error && error.message === "Cannot undo this batch")
       throw new TransactionError(404, "That change cannot be undone.");

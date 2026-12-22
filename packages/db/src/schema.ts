@@ -575,12 +575,23 @@ export const settings = sqliteTable(
   },
   (t) => [...constraints(t), uniqueIndex("singleton").on(sql`(1)`)],
 );
-export const batches = table("audit_batches", {
-  id: id(),
-  actor: text().notNull(),
-  actorId: text("actor_id"),
-  createdAt: text("created_at").notNull(),
-});
+export const batches = sqliteTable(
+  "audit_batches",
+  {
+    id: id(),
+    actor: text().notNull(),
+    actorId: text("actor_id"),
+    createdAt: text("created_at").notNull(),
+    /** The batch this one took back. */
+    undoes: text(),
+  },
+  (t) => [
+    ...constraints(t),
+    index("undone")
+      .on(t.undoes)
+      .where(sql`undoes is not null`),
+  ],
+);
 export const audit = sqliteTable(
   "audit_log",
   {

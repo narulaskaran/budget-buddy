@@ -7,6 +7,7 @@ export interface Logged {
   at: string;
   shared: boolean;
   actor: string;
+  agent?: string | null;
   entity: string;
   rowId: string;
   field: string;
@@ -109,7 +110,7 @@ export function changeList(
     return {
       id,
       label: said.join(" · ") || "Changed",
-      when: `${actors[first.actor] ?? first.actor} · ${when(first.at)}`,
+      when: `${first.agent ?? actors[first.actor] ?? first.actor} · ${when(first.at)}`,
       shared: first.shared,
       // Worth undoing while something it set is still as it left it.
       undoable: fields.some((c) => last.get(key(c)) === id),

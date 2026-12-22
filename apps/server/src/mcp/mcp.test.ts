@@ -1,17 +1,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createAgent, listAgents, type Scope } from "@budget-buddy/db/agents";
+import { listAgents } from "@budget-buddy/db/agents";
 import type { Db } from "@budget-buddy/db/database";
 import { createApp, type App } from "../app.ts";
 import { openDemo } from "../demo.ts";
 import { headers, withApp } from "../test-app.ts";
 import { MOST } from "./reply.ts";
+import { connect, type Caller, type Row } from "./test-client.ts";
 
-type Row = Record<string, any>;
 const TODAY = "2026-03-18";
 const root = mkdtempSync(join(tmpdir(), "buddy-mcp-"));
 let app: App;
@@ -43,54 +41,6 @@ afterAll(async () => {
   await close();
   rmSync(root, { recursive: true, force: true });
 });
-
-type Caller = Awaited<ReturnType<typeof connect>>;
-let made = 0;
-/** The official client, speaking to the app as an agent would. */
-async function connect(to: App, store: Db, scope: Scope, name?: string) {
-  const { agent, token } = createAgent(store, {
-    name: name ?? `Agent ${++made}`,
-    scope,
-  });
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
-      fetch: async (url, init) => {
-        const sent = new Headers(init?.headers);
-        sent.set("host", "localhost");
-        return to.request(String(url), { ...init, headers: sent });
-      },
-    }),
-  );
-  const raw = async (tool: string, args: Row = {}) => {
-    const result = await client.callTool({ name: tool, arguments: args });
-    const [part] = result.content as { type: string; text: string }[];
-    return { error: Boolean(result.isError), text: part!.text };
-  };
-  return {
-    agent,
-    token,
-    client,
-    raw,
-    async ask(tool: string, args: Row = {}): Promise<Row> {
-      const { error, text } = await raw(tool, args);
-      if (error) throw Error(text);
-      return JSON.parse(text);
-    },
-    /** Every page of a list. */
-    async all(tool: string, list: string, args: Row = {}): Promise<Row[]> {
-      const rows: Row[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await this.ask(tool, { ...args, cursor });
-        rows.push(...page[list]);
-        cursor = page.next_cursor;
-      } while (cursor);
-      return rows;
-    },
-  };
-}
 
 async function web(path: string, body?: unknown): Promise<any> {
   const response = await app.request("/api/v1" + path, {

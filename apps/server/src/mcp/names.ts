@@ -47,6 +47,16 @@ export class Names {
       : (this.all(kind).find((item) => item.id === id)?.name ?? null);
   }
 
+  /** The id if there is one of that name, and undefined if there is none. */
+  find(kind: Kind, value: string) {
+    const wanted = plain(value);
+    return this.all(kind).some(
+      (item) => item.id === value || plain(item.name) === wanted,
+    )
+      ? this.id(kind, value)
+      : undefined;
+  }
+
   id(kind: Kind, value: string): string {
     const list = this.all(kind);
     if (list.some((item) => item.id === value)) return value;
