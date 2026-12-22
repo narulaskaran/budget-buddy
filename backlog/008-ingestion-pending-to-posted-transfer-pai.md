@@ -1,11 +1,11 @@
 ---
 id: 8
 title: 'Ingestion: pending to posted, transfer pairing, serialised idempotent sync'
-state: active
+state: merged
 depends: [5, 6, 35]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: gemini-4-neon
+commit: b704d022a66a467266b76335da02e1111a652c6e
 ---
 
 ## Acceptance

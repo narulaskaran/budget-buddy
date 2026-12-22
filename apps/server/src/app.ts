@@ -7,6 +7,7 @@ import type { HttpBindings } from "@hono/node-server";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Db } from "@budget-buddy/db/database";
+import type { SyncService } from "./sync.ts";
 import {
   allowedHost,
   isMcpPath,
@@ -38,6 +39,7 @@ export type AppDeps = {
   peer?: (c: { env: HttpBindings }) => string | undefined;
   bodyLimitBytes?: number;
   secrets?: readonly string[];
+  sync?: SyncService;
 };
 
 export type App = OpenAPIHono<{ Bindings: HttpBindings }>;
@@ -89,6 +91,8 @@ export function createApp(deps: AppDeps) {
         route = matchedRoute(c, path);
         return finish(denied, path);
       }
+      if (deps.sync && isWrite(c.req.method) && path !== "/api/v1/sync")
+        await deps.sync.waitForWrite();
       await next();
       status = c.res.status;
       route = matchedRoute(c, path);

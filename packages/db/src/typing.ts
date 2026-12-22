@@ -59,13 +59,13 @@ const ACTIVE = `(t.deleted_at IS NULL AND t.voided=0 AND NOT (t.pending=1 AND EX
 const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
- t.needs_review, t.inherits_category, t.inherited_category_id,
+ t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
  t.inherited_excluded, t.pair_candidate, ${ACTIVE} AS active
  FROM transactions t`;
 const CANDIDATE_SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
- t.needs_review, t.inherits_category, t.inherited_category_id,
+ t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
  t.inherited_excluded, t.pair_candidate, 1 AS active
  FROM transactions t`;
 
@@ -96,6 +96,8 @@ interface Row extends Derived {
   user_type: string | null;
   rule_type: string | null;
   excluded: number;
+  pending_ask: number;
+  reviewed: number;
   active: number;
 }
 
@@ -127,13 +129,18 @@ function toDomain(r: Row): Transaction {
 }
 
 /** What to store for a row. A row that no longer counts stores nothing. */
-function derived(typing: Typing | undefined, candidate: boolean): Derived {
+function derived(
+  typing: Typing | undefined,
+  candidate: boolean,
+  row?: Pick<Row, "pending_ask" | "reviewed">,
+): Derived {
   const inherits = typing?.inheritedCategoryId !== undefined;
+  const asked = Boolean(row?.pending_ask) && !row?.reviewed;
   return {
     type: typing?.type ?? null,
     type_reason: typing?.reason ?? null,
     refund_of: typing?.refundOf ?? null,
-    needs_review: Number(typing?.needsReview ?? false),
+    needs_review: Number(Boolean(typing?.needsReview) || asked),
     inherits_category: Number(inherits),
     inherited_category_id: typing?.inheritedCategoryId ?? null,
     inherited_excluded: Number(typing?.inheritedExcluded ?? false),
@@ -382,7 +389,11 @@ function typeEverything(db: Db): number {
       db,
       rows.map((r) => [
         r,
-        derived(refunds.get(r.id) ?? typings.get(r.id), candidates.has(r.id)),
+        derived(
+          refunds.get(r.id) ?? typings.get(r.id),
+          candidates.has(r.id),
+          r,
+        ),
       ]),
     )
   );
@@ -624,6 +635,7 @@ function typeChanges(db: Db, queue: readonly Queued[]): number {
       derived(
         refunds.get(row.id) ?? typing,
         row.active === 1 && candidates.has(row.id),
+        row,
       ),
     ]);
   }
@@ -638,7 +650,7 @@ function typeChanges(db: Db, queue: readonly Queued[]): number {
       reason: "default",
       needsReview: true,
     };
-    results.set(id, [row, derived(typing, row.pair_candidate === 1)]);
+    results.set(id, [row, derived(typing, row.pair_candidate === 1, row)]);
   }
   return saved.writes + saveRows(db, results.values());
 }
@@ -675,6 +687,9 @@ export function retype(db: Db, options: { full?: boolean } = {}): Retyped {
         );
     // Last, so that it also drops what saving the pairs queued.
     db.prepare("DELETE FROM typing_queue").run();
+    db.prepare(
+      "UPDATE transactions SET pending_ask=0 WHERE pending_ask=1 AND reviewed=1",
+    ).run();
     return { full, written };
   });
 }

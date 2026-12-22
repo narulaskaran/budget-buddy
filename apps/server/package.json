@@ -9,7 +9,8 @@
     "@hono/zod-openapi": "1.6.4",
     "zod": "4.6.7",
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@budget-buddy/db": "workspace:*"
+    "@budget-buddy/db": "workspace:*",
+    "@budget-buddy/connectors": "workspace:*"
   },
   "devDependencies": {}
 }
