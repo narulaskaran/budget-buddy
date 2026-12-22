@@ -220,19 +220,31 @@ export function edit(
   const all = withAnswers(db, who, withSources(who, changes));
   return apply(db, who, all, undefined, then);
 }
-type Skip = { entity: string; rowId: string; field: string; reason: string };
+export type Skip = {
+  entity: string;
+  rowId: string;
+  field: string;
+  reason: string;
+};
 function apply(
   db: Db,
   who: Actor,
   changes: Mutation[],
   skipped?: Skip[],
   then?: () => Mutation[],
+  undoes?: string,
 ) {
   return write(db, () => {
     const batch = randomUUIDv7();
     db.prepare(
-      "INSERT INTO audit_batches(id,actor,actor_id,created_at) VALUES(?,?,?,?)",
-    ).run(batch, who.actor, who.actorId ?? null, new Date().toISOString());
+      "INSERT INTO audit_batches(id,actor,actor_id,created_at,undoes) VALUES(?,?,?,?,?)",
+    ).run(
+      batch,
+      who.actor,
+      who.actorId ?? null,
+      new Date().toISOString(),
+      undoes ?? null,
+    );
     const log = db.prepare(
       "INSERT INTO audit_log(batch_id,actor,entity,row_id,field,before,after) VALUES(?,?,?,?,?,?,?)",
     );
@@ -379,6 +391,29 @@ function apply(
     return batch;
   });
 }
+/**
+ * Changes after `batch` that no longer stand between it and today: those taken
+ * back, and the undos that took them back. Taking back an undo makes the change
+ * count again.
+ */
+function cancelled(db: Db, batch: string): string {
+  const undos = db
+    .prepare(
+      `SELECT u.id, u.undoes, b.rowid > (SELECT rowid FROM audit_batches WHERE id=?) later
+ FROM audit_batches u JOIN audit_batches b ON b.id=u.undoes
+ WHERE u.undoes IS NOT NULL`,
+    )
+    .all(batch) as { id: string; undoes: string; later: number }[];
+  const undosOf = Map.groupBy(undos, (u) => u.undoes);
+  const stands = (id: string): boolean =>
+    !undosOf.get(id)?.some((u) => stands(u.id));
+  return JSON.stringify(
+    undos.flatMap((u) => [
+      ...(u.later || !stands(u.id) ? [u.id] : []),
+      ...(stands(u.undoes) ? [] : [u.undoes]),
+    ]),
+  );
+}
 export function undo(
   db: Db,
   who: Actor,
@@ -397,24 +432,38 @@ export function undo(
           who.actorId !== owner.actor_id))
     )
       throw Error("Cannot undo this batch");
+    const gone = cancelled(db, batch);
     const rows = db
       .prepare(
         `SELECT entity,row_id rowId,field,before,after,a.rowid AS logId,
- EXISTS(SELECT 1 FROM audit_log b WHERE b.entity=a.entity AND b.row_id=a.row_id AND b.field=a.field AND b.rowid>a.rowid AND b.batch_id<>a.batch_id) later
+ EXISTS(SELECT 1 FROM audit_log b WHERE b.entity=a.entity AND b.row_id=a.row_id AND b.field=a.field AND b.rowid>a.rowid AND b.batch_id<>a.batch_id
+  AND b.batch_id NOT IN (SELECT value FROM json_each(?))) later
  FROM audit_log a WHERE batch_id=? ORDER BY a.rowid DESC`,
       )
-      .all(batch) as (Change & {
+      .all(gone, batch) as (Change & {
       before: string;
       after: string;
       later: number;
       logId: number;
     })[];
+    const since = `rowid>? AND batch_id<>? AND batch_id NOT IN (SELECT value FROM json_each(?))`;
     const laterOn = db.prepare(
-      `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND field=? AND rowid>? AND batch_id<>?`,
+      `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND field=? AND ${since}`,
     );
     const editedSince = db.prepare(
-      `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND rowid>? AND batch_id<>?`,
+      `SELECT 1 FROM audit_log WHERE entity=? AND row_id=? AND ${since}`,
     );
+    /** Edited after it was made, and every edit taken back. */
+    const asMade = (entity: string, rowId: string, logId: number) =>
+      gone !== "[]" &&
+      !editedSince.get(entity, rowId, logId, batch, gone) &&
+      rows.every(
+        (r) =>
+          r.entity !== entity ||
+          r.rowId !== rowId ||
+          r.field === "$created" ||
+          JSON.stringify(read(db, r)) === r.after,
+      );
     const created = new Set(
       rows.filter((r) => r.field === "$created").map((r) => r.entity + r.rowId),
     );
@@ -444,7 +493,7 @@ export function undo(
       }
       const mate = pairOf(entity, field);
       const mateLater = mate
-        ? laterOn.get(entity, rowId, mate, row.logId, batch)
+        ? laterOn.get(entity, rowId, mate, row.logId, batch, gone)
         : undefined;
       if (row.later || mateLater) {
         skip("later edit");
@@ -460,9 +509,10 @@ export function undo(
         const derived = entity.startsWith("recurring");
         const changed = derived
           ? seq === undefined ||
-            editedSince.get(entity, rowId, row.logId, batch)
+            editedSince.get(entity, rowId, row.logId, batch, gone)
           : seq !== JSON.parse(row.after) &&
-            !carriedTag(db, entity, rowId, batch, row.logId, rows);
+            !carriedTag(db, entity, rowId, batch, row.logId, rows) &&
+            !asMade(entity, rowId, row.logId);
         if (changed) {
           skip(seq === undefined ? "missing row" : "changed since creation");
           continue;
@@ -548,7 +598,7 @@ export function undo(
     for (const change of changes)
       if ("value" in change && change.field === "matched_transaction_id")
         if (typeof change.value === "string") releaseMatch(db, change.value);
-    const inverse = apply(db, who, changes, skipped);
+    const inverse = apply(db, who, changes, skipped, undefined, batch);
     afterUndo(db, changes, removedBills, today);
     // Who set a value is not news when the value itself is already listed.
     const listed = new Set(skipped.map((s) => s.entity + s.rowId + s.field));

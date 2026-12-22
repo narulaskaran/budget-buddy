@@ -101,6 +101,25 @@ No agent can delete accounts or transactions, change what the bank said, see you
 | `list_tags`           | Tags, with ids                                                                    |
 | `suggest_categories`  | Suggesting categories (`suggest` and up)                                          |
 
+With Read and change there are also:
+
+| Tool                               | For                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| `change_transactions`              | Setting categories, notes and tags, and marking reviewed, for up to 500 at once |
+| `create_rule`                      | Making a rule: it is previewed first, then made with the code of that preview   |
+| `link_transfer`, `unlink_transfer` | Joining the two sides of a transfer, or taking them apart                       |
+| `create_dashboard_widget`          | Pinning a chart, table or figure to a dashboard                                 |
+| `sync_now`                         | Asking the banks for what is new                                                |
+| `my_changes`                       | What this agent changed, with before and after                                  |
+| `undo_change`                      | Taking back one of its own changes                                              |
+
 Amounts are dollars. A transaction's amount is negative when money leaves, and a spending total is positive. The figures are the ones the app shows, from the same code. Tools take names or ids. A long answer comes in pages of about 8,000 tokens at most.
+
+## When an agent changes things
+
+- **You win.** An agent never replaces a category you chose, a note you wrote, a tag you added or something you reviewed and kept. It is told what it had to skip and why. If you change what an agent did, or undo it, it can't put it back.
+- **Everything is signed.** Settings, then **Activity**, lists each change with the agent's name, what was there before and after, and an **Undo** for the whole of it. Undo leaves alone what has been changed again since, and says what that was.
+- **Agents are kept apart.** One agent can undo its own changes, never yours or another agent's.
+- **Twice is once.** Sending the same change again does nothing.
 
 Merchant names and descriptions come from banks and from whoever charged you, so they could hold words meant to mislead an agent. The tools tell the agent to treat them as data. That helps, but it is no guarantee: give an agent only the access it needs.

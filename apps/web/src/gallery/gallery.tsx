@@ -3,6 +3,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { BackupWarning } from "@/components/backup-warning";
+import { ActivityView } from "@/components/activity";
 import { AgentsView } from "@/components/agents";
 import { BackupsView } from "@/components/backups";
 import { InOutChart } from "@/charts/bar-chart";
@@ -60,6 +61,7 @@ import {
   trends,
 } from "@/sample/data";
 import { TransactionsArt } from "@/shell/art";
+import { sampleActivity, sampleLeft } from "@/sample/activity";
 import { sampleAgents } from "@/sample/agents";
 import { sampleBackups, sampleBackupsNow } from "@/sample/backups";
 import { PageHeader } from "@/shell/page-header";
@@ -175,6 +177,7 @@ const sections = [
   "Controls",
   "Overlays",
   "Agents",
+  "Recent changes",
   "Backups",
   "States",
 ];
@@ -817,6 +820,30 @@ export default function Gallery() {
                 onOpen={() => {}}
                 onAdd={() => {}}
                 onRemove={(agent) => notify(`${agent.name} removed`)}
+                onRetry={() => notify("Trying again")}
+              />
+            </Case>
+          ))}
+        </Group>
+
+        <Group name="Recent changes">
+          {(
+            [
+              ["Changes by two", sampleActivity, false],
+              ["Nothing yet", [], false],
+              ["Loading the list", undefined, false],
+              ["List failed", undefined, true],
+            ] as const
+          ).map(([name, items, failed]) => (
+            <Case key={name} name={name} className="max-w-2xl">
+              <ActivityView
+                items={items && [...items]}
+                left={sampleLeft}
+                failedToLoad={failed}
+                hasMore={Boolean(items?.length)}
+                onUndo={() => notify("Undone")}
+                onLines={async (item) => item.lines}
+                onMore={() => notify("Older ones")}
                 onRetry={() => notify("Trying again")}
               />
             </Case>

@@ -167,3 +167,66 @@ test("a suggestion is accepted, taken back and turned down", async ({
   await expect.poll(async () => (await read()).suggestion).toBeUndefined();
   expect((await read()).category).toBe(one.category);
 });
+
+test("what an agent changed is listed with its name and undone from there", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const token = await add(page, url, "Tidy bot", "Read and change");
+  const { transactions } = await call(
+    request,
+    url,
+    token,
+    "search_transactions",
+    { types: ["regular"], pending: false, needs_review: false, limit: 20 },
+  );
+  const ids = transactions
+    .filter((t: { splits?: unknown; note?: unknown }) => !t.splits && !t.note)
+    .slice(0, 4)
+    .map((t: { id: string }) => t.id);
+  const done = await call(request, url, token, "change_transactions", {
+    changes: [{ transaction_ids: ids, note: "Checked" }],
+  });
+  expect(done.transactions_changed).toBe(4);
+
+  // The person changes one of them after the agent did.
+  await page.goto(`${url}/transactions/${ids[0]}`);
+  const note = page.getByRole("dialog").getByRole("textbox", { name: "Note" });
+  await expect(note).toHaveValue("Checked");
+  await note.fill("Mine");
+  await note.blur();
+  await expect
+    .poll(
+      async () =>
+        (await call(request, url, token, "get_transaction", { id: ids[0] }))
+          .note,
+    )
+    .toBe("Mine");
+
+  await page.goto(url + "/settings");
+  const changes = page.locator("[data-slot=activity]");
+  await expect(changes.nth(0)).toContainText("You");
+  await expect(changes.nth(0)).toContainText("Mine");
+  await expect(changes.nth(1)).toContainText("Tidy bot");
+  const theirs = changes.filter({ hasText: "Tidy bot" });
+  await expect(theirs).toContainText("Wrote a note on 4 transactions");
+  await expect(theirs).toContainText("Tidy bot");
+  await theirs.getByRole("button", { name: "Show 2 more" }).click();
+  await expect(theirs.getByRole("link")).toHaveCount(4);
+  await theirs.getByRole("button", { name: /^Undo/ }).click();
+  await expect(theirs.getByText("Undone")).toBeVisible();
+  await expect(theirs.getByText("Left as it is now")).toBeVisible();
+  await expect(theirs).toContainText("it was changed again since");
+
+  // One look at only the agent's work.
+  await page.getByRole("combobox", { name: "Changes by" }).click();
+  await page.getByRole("option", { name: "Tidy bot" }).click();
+  await expect(changes).toHaveCount(1);
+  await expect(changes).toContainText("Tidy bot");
+  const read = (id: string) =>
+    call(request, url, token, "get_transaction", { id });
+  expect((await read(ids[0])).note).toBe("Mine");
+  expect((await read(ids[1])).note).toBeUndefined();
+});

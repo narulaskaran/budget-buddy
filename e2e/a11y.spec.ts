@@ -94,7 +94,9 @@ for (const scheme of ["light", "dark"] as const) {
       await clean(page, true);
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Show toast" }).click();
-      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Undo", exact: true }),
+      ).toBeVisible();
       await clean(page, true);
       // Each toggle renames itself once pressed, so keep pressing the first.
       const toggles = page.getByRole("button", { name: "Show as table" });

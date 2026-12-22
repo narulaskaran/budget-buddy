@@ -52,4 +52,5 @@ export const keys = {
   views: ["views"],
   dashboards: ["dashboards"],
   agents: ["agents"],
+  activity: ["activity"],
 } as const;

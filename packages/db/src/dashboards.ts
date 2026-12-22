@@ -4,7 +4,7 @@ import { randomUUIDv7 } from "node:crypto";
 import type { Page } from "./accounts.ts";
 import { edit, type Actor, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
-import type { Db } from "./database.ts";
+import { write, type Db } from "./database.ts";
 import { ViewError, viewChanges, readName, type ViewInput } from "./views.ts";
 
 /** Narrow to full width. */
@@ -184,6 +184,64 @@ export function deleteDashboard(db: Db, id: string, actor = USER) {
       gone("dashboards", id),
     ]),
   };
+}
+
+/**
+ * Saves a view and pins it at the end of a dashboard, as one batch. Without a
+ * dashboard it makes one of that name.
+ */
+export function pinNewView(
+  db: Db,
+  input: ViewInput & {
+    size: string;
+    dashboard: { id: string } | { name: string };
+  },
+  today: string,
+  actor = USER,
+) {
+  return write(db, () => {
+    const view = viewChanges(input, today);
+    if (!SIZES.includes(input.size as Size))
+      throw new ViewError("size", `Enter a size: ${SIZES.join(", ")}.`);
+    const { dashboard: to } = input;
+    const old = "id" in to ? getDashboard(db, to.id) : undefined;
+    const pinned = old?.widgets.some(({ viewId }) => {
+      const stored = db
+        .prepare("SELECT name, filters FROM saved_views WHERE id=?")
+        .get(viewId) as { name: string; filters: string };
+      return (
+        stored.name === view.create.name &&
+        stored.filters === view.create.filters
+      );
+    });
+    if (old && pinned) return { dashboard: old, batch: null };
+    if (old && old.widgets.length >= MOST_WIDGETS)
+      throw new ViewError(
+        "widgets",
+        `That dashboard is full: it holds ${MOST_WIDGETS} views.`,
+      );
+    const id = old?.id ?? randomUUIDv7();
+    const last = db
+      .prepare(
+        "SELECT coalesce(max(position),-1) FROM dashboard_widgets WHERE dashboard_id=? AND deleted_at IS NULL",
+      )
+      .pluck()
+      .get(id) as number;
+    const batch = edit(db, actor, [
+      view,
+      ...("name" in to
+        ? [
+            {
+              entity: "dashboards",
+              rowId: id,
+              create: { name: readName(to.name) },
+            },
+          ]
+        : []),
+      added(id, last + 1, view.rowId, input.size),
+    ]);
+    return { dashboard: getDashboard(db, id), batch };
+  });
 }
 
 // ---- The starter

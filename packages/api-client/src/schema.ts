@@ -30,6 +30,26 @@ export type AccountNotice = {
   foreignCurrencies: boolean;
 };
 
+export type Activity = {
+  id: string;
+  at: string;
+  actor: "user" | "agent";
+  agent: { id: string; name: string } | null;
+  title: string;
+  count: number;
+  lines: ActivityLine[];
+  undo: boolean;
+  undone: boolean;
+};
+
+export type ActivityLine = {
+  transactionId: string | null;
+  subject: string;
+  what: string;
+  before: string | null;
+  after: string | null;
+};
+
 export type Agent = {
   id: string;
   name: string;
@@ -704,6 +724,7 @@ export type TransactionDetail = {
     at: string;
     shared: boolean;
     actor: string;
+    agent: string | null;
     entity: string;
     rowId: string;
     field: string;
@@ -1044,6 +1065,86 @@ export interface paths {
         };
       };
     };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: { cursor?: string; limit?: number; by?: string };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              items: Activity[];
+              nextCursor: string | null;
+              agents: { id: string; name: string }[];
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/activity/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Activity;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -4791,6 +4892,7 @@ export interface paths {
                 field: string;
                 reason: string;
               }[];
+              left: { subject: string; what: string; why: string }[];
             };
           };
         };

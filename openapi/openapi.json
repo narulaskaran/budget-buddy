@@ -141,6 +141,90 @@
           "foreignCurrencies"
         ]
       },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The batch, for Undo."
+          },
+          "at": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "enum": ["user", "agent"]
+          },
+          "agent": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"]
+          },
+          "title": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityLine"
+            }
+          },
+          "undo": {
+            "type": "boolean",
+            "description": "It took back another change."
+          },
+          "undone": {
+            "type": "boolean",
+            "description": "It was taken back since."
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "agent",
+          "title",
+          "count",
+          "lines",
+          "undo",
+          "undone"
+        ]
+      },
+      "ActivityLine": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string",
+            "nullable": true
+          },
+          "after": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["transactionId", "subject", "what", "before", "after"]
+      },
       "Agent": {
         "type": "object",
         "properties": {
@@ -2919,6 +3003,10 @@
                 "actor": {
                   "type": "string"
                 },
+                "agent": {
+                  "type": "string",
+                  "nullable": true
+                },
                 "entity": {
                   "type": "string"
                 },
@@ -2940,6 +3028,7 @@
                 "at",
                 "shared",
                 "actor",
+                "agent",
                 "entity",
                 "rowId",
                 "field",
@@ -3623,6 +3712,131 @@
           },
           "404": {
             "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Opaque cursor from the previous page"
+            },
+            "required": false,
+            "description": "Opaque cursor from the previous page",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "An agent's id, or \"user\". Everyone when left out."
+            },
+            "required": false,
+            "description": "An agent's id, or \"user\". Everyone when left out.",
+            "name": "by",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What people and agents changed, newest first, with a few lines of each",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Activity"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "name"]
+                      },
+                      "description": "Agents that have changed something, removed ones too."
+                    }
+                  },
+                  "required": ["items", "nextCursor", "agents"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One change, with up to 500 lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -9821,9 +10035,28 @@
                         },
                         "required": ["entity", "rowId", "field", "reason"]
                       }
+                    },
+                    "left": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subject": {
+                            "type": "string"
+                          },
+                          "what": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["subject", "what", "why"]
+                      },
+                      "description": "The first 50 of what was skipped, said for a reader."
                     }
                   },
-                  "required": ["batch", "skipped"]
+                  "required": ["batch", "skipped", "left"]
                 }
               }
             }
