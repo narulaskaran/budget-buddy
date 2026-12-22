@@ -65,6 +65,25 @@ test("account routes group, hide, and keep bank names", async () => {
       body: JSON.stringify({ balanceCents: 1 }),
     });
     expect(overwrite.status).toBe(400);
+    expect(await overwrite.json()).toMatchObject({
+      error: { message: "Bank data cannot be overwritten." },
+    });
+    const closed = await ctx.app.request("/api/v1/accounts/" + card.id, {
+      method: "PATCH",
+      headers: writeHeaders(),
+      body: JSON.stringify({ closed: true }),
+    });
+    expect(closed.status).toBe(200);
+    const openOnly = await (
+      await ctx.app.request("/api/v1/account-groups?includeClosed=false", {
+        headers: headers(),
+      })
+    ).json();
+    expect(
+      openOnly.groups.some(
+        (group: { kind: string }) => group.kind === "credit",
+      ),
+    ).toBe(false);
 
     const created = await ctx.app.request("/api/v1/accounts", {
       method: "POST",

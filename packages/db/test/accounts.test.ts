@@ -46,6 +46,7 @@ test("groups accounts by kind and shows unknown, utilisation and as-of", () => {
     .items[0]!;
   expect(unknown.balanceCents).toBeNull();
   expect(grouped.notice.unknownAccountIds).toEqual([unknown.id]);
+  expect(grouped.notice.foreignCurrencies).toBe(false);
 });
 
 test("rename keeps the bank name, hide leaves lists, close keeps history", () => {
@@ -107,6 +108,7 @@ test("manual accounts can be debts, dated, edited and closed", () => {
     today,
   );
   expect(created.account.manual).toBe(true);
+  expect(created.account.hidden).toBe(false);
   expect(created.account.balanceCents).toBe(-1500000);
   setManualBalance(db, created.account.id, {
     date: "2026-02-01",
@@ -193,6 +195,11 @@ test("net worth uses latest known balances, marks estimates, joins and currencie
 
   const now = netWorthNow(db);
   expect(now.totalCents).toBe(300000 - 50000 + 1000000);
+  expect(now.byKind).toEqual({
+    checking: 300000,
+    credit: -50000,
+    investment: 1000000,
+  });
   expect(now.foreignAccountIds).toEqual([foreign]);
   expect(now.unknownAccountIds).toEqual([unknown]);
   expect(now.notice).toMatch(/other currencies/);
@@ -264,7 +271,7 @@ test("holdings stay off net worth, blank missing fields, and combine on request"
     "INSERT INTO holding_snapshots(account_id,date,security_id,quantity,price_cents,value_cents,cost_basis_cents) VALUES(?,'2026-03-01',?,'10',10000,100000,80000)",
   ).run(first, security);
   db.prepare(
-    "INSERT INTO holding_snapshots(account_id,date,security_id,quantity,price_cents,value_cents,cost_basis_cents) VALUES(?,'2026-03-09',?,'12',11000,132000,NULL)",
+    "INSERT INTO holding_snapshots(account_id,date,security_id,quantity,price_cents,value_cents,cost_basis_cents) VALUES(?,'2026-03-09',?,'12',11000,132000,100000)",
   ).run(first, security);
   db.prepare(
     "INSERT INTO holding_snapshots(account_id,date,security_id,quantity,price_cents,value_cents,cost_basis_cents) VALUES(?,'2026-03-09',?,'3',11000,33000,30000)",
@@ -273,16 +280,34 @@ test("holdings stay off net worth, blank missing fields, and combine on request"
   const latest = listHoldings(db, { accountId: first });
   expect(latest.items).toHaveLength(1);
   expect(latest.items[0]!.date).toBe("2026-03-09");
-  expect(latest.items[0]!.costBasisCents).toBeNull();
-  expect(latest.items[0]!.gainCents).toBeNull();
+  expect(latest.items[0]!.costBasisCents).toBe(100000);
+  expect(latest.items[0]!.gainCents).toBe(32000);
+
+  const blank = db
+    .prepare(
+      "INSERT INTO accounts(connection_id,provider_id,kind,name,balance_cents,currency) VALUES(?,'inv-3','investment','Taxable',100,'USD') RETURNING id",
+    )
+    .pluck()
+    .get(connectionId) as string;
+  db.prepare(
+    "INSERT INTO holding_snapshots(account_id,date,security_id,quantity,price_cents,value_cents,cost_basis_cents) VALUES(?,'2026-03-09',?,'1',100,100,NULL)",
+  ).run(blank, security);
+  expect(listHoldings(db, { accountId: blank }).items[0]!.gainCents).toBeNull();
 
   const combined = listHoldings(db, { combined: true });
   expect(combined.items).toHaveLength(1);
-  expect(combined.items[0]!.quantity).toBe("15");
-  expect(combined.items[0]!.valueCents).toBe(165000);
+  expect(combined.items[0]!.quantity).toBe("16");
+  expect(combined.items[0]!.valueCents).toBe(165100);
   expect(combined.items[0]!.costBasisCents).toBeNull();
 
-  expect(netWorthNow(db).totalCents).toBe(1500000);
+  db.prepare(
+    "UPDATE holding_snapshots SET cost_basis_cents=90 WHERE account_id=?",
+  ).run(blank);
+  const priced = listHoldings(db, { combined: true });
+  expect(priced.items[0]!.costBasisCents).toBe(130090);
+  expect(priced.items[0]!.gainCents).toBe(35010);
+
+  expect(netWorthNow(db).totalCents).toBe(1500100);
 });
 
 test("investment transactions stay off the spending list", () => {
