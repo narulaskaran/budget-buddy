@@ -31,12 +31,15 @@ export function Menu({
 export function MenuItem({
   children,
   onSelect,
+  label,
 }: {
   children: ReactNode;
   onSelect?: () => void;
+  /** What typing matches, when the item holds more than its name. */
+  label?: string;
 }) {
   return (
-    <Base.Item className={itemClass} onClick={onSelect}>
+    <Base.Item className={itemClass} onClick={onSelect} label={label}>
       {children}
     </Base.Item>
   );

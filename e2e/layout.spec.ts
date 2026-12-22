@@ -219,3 +219,47 @@ test("on a phone the dates open in a sheet that covers the tab bar", async ({
   }));
   expect(fit).toEqual({ inner: 0, wide: 0, covered: true });
 });
+
+test("the ledger groups by day with one selected row inside its panel", async ({
+  page,
+}) => {
+  await open(page, gallery);
+  const days = page.locator("section:has(> h3) > h3");
+  await expect(days.first()).toHaveText("Yesterday · Mar 9");
+  await expect(days.last()).toHaveText("Sunday, March 1");
+  await expect(days).toHaveCount(9);
+  const list = days.first().locator("xpath=../..");
+  await expect(list.locator("[data-row]")).toHaveCount(13);
+  await expect(list.locator("[data-selected]")).toHaveCount(1);
+  await list.getByRole("button", { name: /Harbor Property Co/ }).click();
+  await expect(list.locator("[data-selected]")).toContainText(
+    "Harbor Property Co",
+  );
+  await expect(list.locator("[data-selected]")).toHaveCount(1);
+});
+
+test("filters carry ids, show category marks and keep a search field", async ({
+  page,
+}) => {
+  await open(page, gallery);
+  const search = page.getByRole("searchbox", { name: "Search transactions" });
+  await search.fill("market");
+  await expect(search).toHaveValue("market");
+  const chosen = page.getByRole("group", { name: "Category is Dining out" });
+  await expect(chosen.locator("[data-category]")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Filter", exact: true })
+    .press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Category" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menuitem", { name: "Groceries" })).toBeFocused();
+  // Typing finds an item by its name, not by the mark in front of it.
+  await page.keyboard.type("ren");
+  const rent = page.getByRole("menuitem", { name: "Rent" });
+  await expect(rent).toBeFocused();
+  await expect(rent.locator("[data-category]")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("group", { name: "Category is Rent" }),
+  ).toBeVisible();
+});

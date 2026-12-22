@@ -37,7 +37,7 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 - Skeletons use `--skeleton`, which stays visible on a panel in both themes.
 - Fills of `accent` carry `on-accent` text. Marigold on paper is too faint to be a meaningful mark alone: pair it with an ink ring or use `accent-ink`.
 
-**Chart palette** `chart-1` … `chart-8`: blue, orange, teal, gold, pink, green, violet, red, plus `chart-other` (grey). The order is the colourblind-safety mechanism: assign in order, never cycle, never generate a ninth (fold into "Other"). A category keeps its colour everywhere. Values and checks: `tokens.css`, `e2e/tokens.spec.ts` (3:1 on page and surface; neighbouring slots ΔE ≥ 8 under protanopia and deuteranopia). Only neighbours are guaranteed apart, so direct labels and gaps carry identity, never hue alone.
+**Chart palette** `chart-1` … `chart-8`: blue, orange, teal, gold, pink, green, violet, red, plus `chart-other` (grey). **Charts colour by position, never by category**: the chart components give the first thing drawn `chart-1`, the next `chart-2`, and fold a ninth into "Other", so a caller cannot put two close colours side by side. A category's own colour is for its mark and chip only; a chart must name what it draws. Checked in `e2e/tokens.spec.ts` (3:1 on page and surface; every pair that can sit side by side stays apart for normal, protan, deutan and tritan vision) and on the rendered SVG in `e2e/charts.spec.ts`.
 
 ## 3. Type
 
@@ -46,17 +46,19 @@ Both bundled in `apps/web/public/fonts` under the SIL Open Font Licence.
 - **Newsreader** (serif, optical sizes): headline money, page and section titles, the italic aside.
 - **Instrument Sans**: everything else, including money in rows, tables and charts.
 
-| Class            | Size / line | Face, weight | Use                                        |
-| ---------------- | ----------- | ------------ | ------------------------------------------ |
-| `text-hero`      | 72–112 / 1  | serif 420    | the one answer on a screen                 |
-| `text-figure-lg` | 36 / 1.1    | serif 460    | a panel's headline number                  |
-| `text-figure`    | 24 / 1.2    | serif 500    | group totals                               |
-| `text-title`     | 30 / 1.15   | serif 500    | page `h1`                                  |
-| `text-heading`   | 19 / 1.3    | serif 560    | section `h2`                               |
-| `text-body`      | 15 / 1.5    | sans 400     | default                                    |
-| `text-small`     | 13 / 1.45   | sans 400     | meta, secondary                            |
-| `text-micro`     | 12 / 1.35   | sans 500     | tags, axis labels. Nothing smaller         |
-| `aside`          | 17 / 1.45   | serif italic | one plain-words remark per screen, at most |
+**A type class is the whole recipe**: size, leading, face and weight. Write `text-title`, not `font-serif text-title font-medium`. Add a `font-*` weight only to depart from it.
+
+| Class            | Size / line | Face, weight       | Use                                        |
+| ---------------- | ----------- | ------------------ | ------------------------------------------ |
+| `text-hero`      | 72–112 / 1  | serif 420          | the one answer on a screen                 |
+| `text-figure-lg` | 36 / 1.1    | serif 460          | a panel's headline number                  |
+| `text-figure`    | 24 / 1.2    | serif 500          | group totals, dialog and state titles      |
+| `text-title`     | 30 / 1.15   | serif 500          | page `h1`                                  |
+| `text-heading`   | 19 / 1.3    | serif 560          | section `h2`                               |
+| `text-aside`     | 17 / 1.45   | serif italic       | one plain-words remark per screen, at most |
+| `text-body`      | 15 / 1.5    | inherits, sans 400 | default                                    |
+| `text-small`     | 13 / 1.45   | inherits, sans 400 | meta, secondary                            |
+| `text-micro`     | 12 / 1.35   | inherits           | tags, axis labels. Nothing smaller         |
 
 **All money and every column of numbers uses lining tabular figures** (`MoneyAmount` or `.tabular`). No all-caps labels, no letter-spaced eyebrows.
 
@@ -89,6 +91,8 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 
 - The minus is U+2212. Screen readers hear "spent", "received" or "minus" as words.
 - **Cents:** always in rows and tables. Headline figures drop `.00` (`$595`) and show other cents smaller (`$290.32`). Never round a number that was asked for exactly. Chart axes may compact (`$1.2k`).
+- **Typing money**: `MoneyField` takes a size, never a sign. The screen says whether it goes in or out. Everything stays in whole cents (`parseCents`, `fieldText`); never divide by 100 to make a number.
+- **Dates** are `YYYY-MM-DD` strings through `lib/date`, which refuses impossible ones.
 - **Unknown** is `—` with "unknown" for screen readers, and a word nearby saying what is unknown. Never `$0`.
 - **Refunds** are `+` amounts with a "Refund" tag. **Income** is `+` with its category. **Transfers** are neutral `ink-2`, tagged "Transfer", never green.
 - **Pending** rows are tagged "Pending". **Excluded** rows are `ink-3` and tagged "Excluded". Don't use opacity (it breaks contrast) or strike-through (it reads as cancelled).
@@ -103,14 +107,67 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 - Reference lines (pace, average) are dashed `ink-3` and named.
 - Text is ink, never the series colour.
 - Every chart has a title, a fixed height, a tooltip and the exact values in text: a **"Show as table"** twin, or a list already beside it (the donut).
-- Legible at 360 px: fewer ticks and labels, never smaller than 12 px.
+- Legible at 360 px: fewer ticks and labels, never smaller than 12 px. Labels never touch (`labelStep`).
+- Series take palette colours in the order passed, so pass the most important first and keep the order steady.
+- With nothing to draw, the chart says what will appear there, at the same height. Don't hide it.
 - A single number is not a chart. Use a figure.
 
-## 8. Density
+## 8. Component map
+
+Look here first; then the gallery. Paths start at `@/`.
+
+| For                             | Use                                                       | From                                       | Key props                                                                      |
+| ------------------------------- | --------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| Page title                      | `PageHeader`                                              | `shell/page-header`                        | `title`, `aside`, `actions`                                                    |
+| A titled part of a page         | `Section`                                                 | `components/ui/panel`                      | `title`, `aside`, `action`                                                     |
+| A surface (never nested)        | `Panel`                                                   | `components/ui/panel`                      | `className` for padding                                                        |
+| Any amount                      | `MoneyAmount`                                             | `components/money-amount`                  | `cents`, `kind`, `size`                                                        |
+| Money in a plain string         | `formatMoney`                                             | `lib/money`                                | `cents`, `kind`, `"auto"`                                                      |
+| The ledger                      | `TransactionList`                                         | `components/transaction-list`              | `txns` (newest first), `today`, `selectedId`, `onSelect`, `empty`              |
+| One transaction                 | `TransactionRow`                                          | `components/transaction-row`               | `txn`, `onSelect`, `selected`, `date`, `action`                                |
+| Questions to answer             | `ReviewList`                                              | `components/review-list`                   | `items`, `today`, `onAnswer`                                                   |
+| Sortable columns of figures     | `DataTable`                                               | `components/data-table`                    | `caption`, `columns`, `rows`, `rowKey`                                         |
+| Search and filters              | `FilterBar`                                               | `components/filter-bar`                    | `fields` (options `{id, label, category?}`), `filters`, `search`               |
+| Date range                      | `DateRangePicker`                                         | `components/date-range`                    | `value`, `today`, `onChange`                                                   |
+| A category                      | `CategoryMark`, `CategoryChip`                            | `components/category`                      | `category`; emoji appear nowhere else                                          |
+| State of a row                  | `Tag`                                                     | `components/tag`                           | `tone`, `icon`                                                                 |
+| Spend against a budget          | `BudgetBar`                                               | `components/budget-bar`                    | `category`, `spentCents`, `budgetCents`, `rolloverCents`, `day`, `daysInMonth` |
+| The month's answer              | `FreeToSpend`                                             | `components/free-to-spend`                 | `month`, cents free, budget, bills, spent; `daysLeft`                          |
+| Money in against out            | `MonthFlow`                                               | `components/month-flow`                    | `inCents`, `outCents`                                                          |
+| Bills to come                   | `UpcomingList`                                            | `components/upcoming-list`                 | `bills`, `today`                                                               |
+| A figure and its change         | `Kpi`                                                     | `components/kpi`                           | `label`, `cents`, `deltaCents` with `versus`                                   |
+| Charts                          | `PaceChart`, `TrendChart`, `InOutChart`                   | `charts/pace-chart`, `trend-`, `bar-`      | cents; months as `YYYY-MM`                                                     |
+| Parts of a whole, flows         | `DonutChart`, `SankeyChart`                               | `charts/donut-chart`, `sankey-chart`       | `slices`, `label`; `nodes`, `links`, `summary`                                 |
+| Actions                         | `Button`, `IconButton`, `buttonClass`                     | `components/ui/button`                     | `variant`, `size`; `label` on icon buttons                                     |
+| Detail beside a list            | `Drawer`                                                  | `components/ui/drawer`                     | `title`, `open`, `onOpenChange`                                                |
+| A short task; a destructive one | `Dialog`, `ConfirmDialog`                                 | `components/ui/dialog`                     | `title`; `confirmLabel`, `onConfirm`                                           |
+| Choices from a button           | `Menu`, `MenuItem`, `SubMenu`, `Popover`, `Tooltip`       | `components/ui/menu`, `popover`, `tooltip` | `trigger`; Tooltip takes `content`                                             |
+| Form fields                     | `TextField`, `MoneyField`, `Select`, `Switch`, `Checkbox` | `components/ui/field`                      | `label`, `hint`, `error`                                                       |
+| A few visible choices           | `SegmentedControl`                                        | `components/ui/segmented-control`          | `label`, `value`, `options`                                                    |
+| Done, with Undo                 | `notify`                                                  | `components/ui/toast`                      | `title`, `undo`, `description`                                                 |
+| Nothing yet; something failed   | `EmptyState`, `ErrorState`                                | `components/ui/states`                     | `title`, `actions`, `onRetry`                                                  |
+| Loading                         | `Skeleton`, and each component's `…Skeleton`              | `components/ui/skeleton`                   | same size as what replaces it                                                  |
+| Code loaded on demand           | `lazyPart`                                                | `components/ui/lazy-part`                  | `loading`, `failed`, `onFail`                                                  |
+
+## 9. Lists, loading and keys
+
+**A list by day** is `TransactionList`: a date heading that sticks while its day scrolls, then one rounded panel of rows with hairlines between them. The selected row is washed and striped inside its panel, and its Review tag turns to surface so it stays visible. Screens own the selection; open its detail in a `Drawer`. It renders every row it is given.
+
+**Filters** are sentences under an optional search field. Options carry ids; filters store the id, never the label.
+
+**Loading and failure**: every block has a skeleton of its own size. Lazy routes show the pending page. A part that cannot load says so where it was asked for, with a way to try again. Nothing is ever a blank page.
+
+**Keys**: J and K move through a queue, Enter accepts a suggestion. A question with two answers has no default: O and S answer it. `g` then a letter navigates from anywhere outside a field or overlay.
+
+**High contrast** (`forced-colors`): a mark drawn as a filled box needs `data-mark` (`track`, `fill`, …) or it disappears; a colour swatch needs `data-swatch`. The rules are at the end of `styles/components.css`.
+
+**The server's security policy** allows scripts, styles and fonts from our own origin only: no inline scripts, `<style>` elements or `style` attributes written into HTML. Styles set from JavaScript are fine.
+
+## 10. Density
 
 Comfortable, not airy. A transaction row is 60 px; on a 390 × 844 phone at least six rows are visible on the list screen. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1160 px wide.
 
-## 9. Voice
+## 11. Voice
 
 Plain, warm, specific, brief. Second person, sentence case, no jargon, no blame.
 
@@ -122,7 +179,7 @@ Plain, warm, specific, brief. Second person, sentence case, no jargon, no blame.
 - **Asides** are honest, not cheerful about bad news: "A touch ahead of pace", never "Uh oh!".
 - At most one exclamation mark in the whole app. Currently none.
 
-## 10. Visual rubric
+## 12. Visual rubric
 
 A reviewer looks at dark, light and phone screenshots. Any **fail** blocks the screen.
 

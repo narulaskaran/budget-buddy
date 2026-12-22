@@ -22,6 +22,7 @@ import {
   TransactionRow,
   TransactionRowSkeleton,
 } from "@/components/transaction-row";
+import { TransactionList } from "@/components/transaction-list";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Drawer } from "@/components/ui/drawer";
@@ -63,6 +64,8 @@ import type { Txn } from "@/types";
 const Palette = lazyPart(() => import("@/components/command-palette"));
 
 const by = (id: string) => transactions.find((t) => t.id === id)!;
+/** The sample month, newest first, as a ledger reads. */
+const ledger = [...transactions].reverse();
 const long =
   "Marigold & Sons Specialty Hardware, Garden Supply and Seasonal Emporium";
 
@@ -207,8 +210,8 @@ export default function Gallery() {
   const router = useRouter();
   const choice = useThemeChoice();
   const [filters, setFilters] = useState<Filter[]>([
-    { field: "category", value: "Dining out", negated: false },
-    { field: "account", value: "Joint checking", negated: true },
+    { field: "category", value: "dining", negated: false },
+    { field: "account", value: "checking", negated: true },
   ]);
   const [range, setRange] = useState<DateRange>({
     from: "2026-03-01",
@@ -219,6 +222,8 @@ export default function Gallery() {
   const [view, setView] = useState<"month" | "year">("month");
   const [account, setAccount] = useState<"all" | "card" | "joint">("all");
   const [selected, setSelected] = useState("coffee");
+  const [picked, setPicked] = useState("books");
+  const [search, setSearch] = useState("");
   const [palette, setPalette] = useState(false);
   const [queue, setQueue] = useState([
     { txn: by("coffee"), suggested: categories.dining },
@@ -325,6 +330,15 @@ export default function Gallery() {
         </Group>
 
         <Group name="Ledger">
+          <Case name="Grouped by day, with one row selected">
+            <TransactionList
+              txns={ledger}
+              today={TODAY}
+              selectedId={picked}
+              onSelect={(txn) => setPicked(txn.id)}
+              headingLevel={3}
+            />
+          </Case>
           {rows.map(({ state, txn }) => (
             <Case key={state} name={state}>
               <Panel className="overflow-hidden">
@@ -559,18 +573,30 @@ export default function Gallery() {
         <Group name="Filtering">
           <Case name="Filters, with NOT">
             <FilterBar
+              search={{
+                value: search,
+                onChange: setSearch,
+                label: "Search transactions",
+              }}
               filters={filters}
               onChange={setFilters}
               fields={[
                 {
                   field: "category",
                   label: "Category",
-                  options: Object.values(categories).map((c) => c.name),
+                  options: Object.values(categories).map((c) => ({
+                    id: c.id,
+                    label: c.name,
+                    category: c,
+                  })),
                 },
                 {
                   field: "account",
                   label: "Account",
-                  options: ["Everyday card", "Joint checking"],
+                  options: [
+                    { id: "card", label: "Everyday card" },
+                    { id: "checking", label: "Joint checking" },
+                  ],
                 },
               ]}
             />

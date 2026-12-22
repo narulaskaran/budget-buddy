@@ -1,35 +1,74 @@
-import { CloseIcon, FilterIcon } from "@/components/icons";
+import { CloseIcon, FilterIcon, SearchIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import type { Category } from "@/types";
+import { CategoryMark } from "./category.tsx";
 import { Menu, MenuItem, SubMenu } from "./ui/menu.tsx";
 import { Button } from "./ui/button.tsx";
 
 export interface Filter {
   field: string;
+  /** The option's id, never its label: two things may share a name. */
   value: string;
   /** NOT: everything except this. */
   negated: boolean;
 }
 
+export interface FilterOption {
+  id: string;
+  label: string;
+  /** Shows the category's mark beside the name, in the menu and the filter. */
+  category?: Category;
+}
+
 export interface FilterField {
   field: string;
   label: string;
-  options: string[];
+  options: FilterOption[];
 }
 
-/** Filters as sentences: "Category is Dining", "Account is not Cash". */
+export interface FilterSearch {
+  value: string;
+  onChange: (value: string) => void;
+  /** Names the field and fills it when empty: "Search transactions". */
+  label: string;
+}
+
+/**
+ * A search field, then filters as sentences: "Category is Dining", "Account is
+ * not Cash".
+ */
 export function FilterBar({
   fields,
   filters,
   onChange,
+  search,
 }: {
   fields: FilterField[];
   filters: Filter[];
   onChange: (filters: Filter[]) => void;
+  search?: FilterSearch;
 }) {
   const same = (a: Filter, b: { field: string; value: string }) =>
     a.field === b.field && a.value === b.value;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {search && (
+        <label className="relative flex w-full sm:w-64">
+          <span className="sr-only">{search.label}</span>
+          <SearchIcon
+            width="16"
+            height="16"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3"
+          />
+          <input
+            type="search"
+            value={search.value}
+            onChange={(event) => search.onChange(event.target.value)}
+            placeholder={search.label}
+            className="min-h-11 w-full min-w-0 rounded-control border border-control bg-surface pr-3 pl-9 text-body text-ink placeholder:text-ink-3 md:min-h-8"
+          />
+        </label>
+      )}
       <Menu
         trigger={
           <Button size="sm">
@@ -40,29 +79,40 @@ export function FilterBar({
       >
         {fields.map((field) => (
           <SubMenu key={field.field} label={field.label}>
-            {field.options.map((value) => (
+            {field.options.map((option) => (
               <MenuItem
-                key={value}
+                key={option.id}
+                label={option.label}
                 onSelect={() => {
-                  const next = { field: field.field, value, negated: false };
+                  const next = {
+                    field: field.field,
+                    value: option.id,
+                    negated: false,
+                  };
                   if (!filters.some((filter) => same(filter, next)))
                     onChange([...filters, next]);
                 }}
               >
-                {value}
+                {option.category && (
+                  <CategoryMark category={option.category} size="sm" />
+                )}
+                {option.label}
               </MenuItem>
             ))}
           </SubMenu>
         ))}
       </Menu>
       {filters.map((filter) => {
-        const label =
-          fields.find((f) => f.field === filter.field)?.label ?? filter.field;
+        const field = fields.find((f) => f.field === filter.field);
+        const label = field?.label ?? filter.field;
+        const option = field?.options.find((o) => o.id === filter.value);
+        // A filter can outlive what it names, such as a deleted category.
+        const name = option?.label ?? "something removed";
         return (
           <span
             key={`${filter.field}:${filter.value}`}
             role="group"
-            aria-label={`${label} ${filter.negated ? "is not" : "is"} ${filter.value}`}
+            aria-label={`${label} ${filter.negated ? "is not" : "is"} ${name}`}
             className={cn(
               "inline-flex max-w-full items-center rounded-control border bg-surface text-small",
               filter.negated
@@ -95,10 +145,17 @@ export function FilterBar({
                 , switch to {filter.negated ? "is" : "is not"}
               </span>
             </button>
-            <span className="min-w-0 truncate font-medium">{filter.value}</span>
+            {option?.category && (
+              <CategoryMark
+                category={option.category}
+                size="sm"
+                className="mr-1.5 size-6"
+              />
+            )}
+            <span className="min-w-0 truncate font-medium">{name}</span>
             <button
               type="button"
-              aria-label={`Remove filter: ${label} ${filter.value}`}
+              aria-label={`Remove filter: ${label} ${name}`}
               onClick={() =>
                 onChange(filters.filter((other) => !same(other, filter)))
               }
