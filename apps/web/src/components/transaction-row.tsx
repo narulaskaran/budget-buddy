@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  ArrowDownIcon,
   ClockIcon,
   EyeOffIcon,
   RecurringIcon,
@@ -93,6 +94,13 @@ export function TransactionRow({
       <CategoryMark
         category={txn.category}
         pending={txn.pending}
+        other={
+          txn.income ? (
+            <ArrowDownIcon />
+          ) : txn.transfer ? (
+            <TransferIcon />
+          ) : undefined
+        }
         className={cn(quiet && "grayscale")}
       />
       <span className="min-w-0 flex-1">

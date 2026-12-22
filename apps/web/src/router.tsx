@@ -41,6 +41,9 @@ const routeTree = root.addChildren([
     "Gallery",
     lazyRouteComponent(() => import("@/gallery/gallery")),
   ),
+  page("/gallery/error", "Error page", () => {
+    throw new Error("This page fails on purpose, to show the error screen.");
+  }),
   page(
     "/gallery/sample-overview",
     "Sample Overview",

@@ -84,7 +84,10 @@ export default function SampleOverview() {
         : choice === "spending"
           ? "Counted as spending"
           : "Marked as a transfer",
-      () => setAnswers(({ [id]: _, ...rest }) => rest),
+      () =>
+        setAnswers((all) =>
+          Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)),
+        ),
       `${item.txn.merchant}, ${formatMoney(Math.abs(item.txn.amountCents))}`,
     );
   };

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Drawer } from "@/components/ui/drawer";
-import { SegmentedControl } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { setTheme, useThemeChoice } from "@/theme/theme";
 import type { Screen } from "./nav.ts";
 import { themeOptions } from "./theme-menu.tsx";

@@ -37,6 +37,15 @@ export function SankeyChart({
   const option = useCallback(
     (t: ChartTheme, width: number) => {
       const narrow = width < 480;
+      // Room on the right for the longest name and amount, within reason.
+      const longest = Math.max(
+        ...nodes.map(
+          (n) =>
+            `${n.name} ${formatMoney(totalOf(n.name), "balance", "auto")}`
+              .length,
+        ),
+      );
+      const labelRoom = Math.min(width * 0.55, longest * 6.6 + 12);
       return {
         ...t.base,
         tooltip: {
@@ -55,11 +64,11 @@ export function SankeyChart({
           {
             type: "sankey",
             left: 2,
-            right: narrow ? 108 : 150,
+            right: labelRoom,
             top: 8,
             bottom: 8,
             nodeWidth: 12,
-            nodeGap: narrow ? 12 : 16,
+            nodeGap: narrow ? 18 : 20,
             draggable: false,
             emphasis: { focus: "adjacency" },
             data: nodes.map((n) => ({
@@ -75,14 +84,14 @@ export function SankeyChart({
               target: l.to,
               value: l.cents / 100,
             })),
-            lineStyle: { color: "target", opacity: 0.32, curveness: 0.5 },
+            lineStyle: { color: "target", opacity: 0.42, curveness: 0.5 },
             label: {
               color: t.ink,
               fontFamily: t.font,
               fontSize: 12,
-              lineHeight: 15,
+              // One line each, so thin flows never stack their names.
               formatter: (p: { name: string }) =>
-                `{n|${p.name}}\n{v|${formatMoney(totalOf(p.name), "balance", "auto")}}`,
+                `{n|${p.name}} {v|${formatMoney(totalOf(p.name), "balance", "auto")}}`,
               rich: {
                 n: {
                   color: t.ink,

@@ -1,5 +1,5 @@
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Kbd } from "@/components/ui/kbd";
 import { Panel, Section } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";

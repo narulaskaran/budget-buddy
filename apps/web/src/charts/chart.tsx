@@ -39,7 +39,10 @@ export function Chart({
   className,
   option,
   children,
+  listed,
 }: ChartProps & {
+  /** The same figures are already listed beside the chart, so no table twin. */
+  listed?: boolean;
   option: (theme: ChartTheme, width: number) => EChartsCoreOption;
   /** Drawn over the plot, such as a donut's total. */
   children?: ReactNode;
@@ -123,7 +126,7 @@ export function Chart({
         )}
         {children}
       </div>
-      <figcaption className="flex justify-end">
+      <figcaption className={cn("flex justify-end", listed && "hidden")}>
         <button
           type="button"
           aria-expanded={table}

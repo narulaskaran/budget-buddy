@@ -32,7 +32,10 @@ export function Kpi({
   const Arrow = up ? ArrowUpIcon : ArrowDownIcon;
   return (
     <div
-      className={cn("flex min-w-0 items-end justify-between gap-4", className)}
+      className={cn(
+        "flex min-w-0 items-start justify-between gap-4",
+        className,
+      )}
     >
       <div className="min-w-0">
         <p className="text-small text-ink-3">{label}</p>
@@ -57,7 +60,7 @@ export function Kpi({
         <Sparkline
           values={trend}
           label={`${label}, last ${trend.length} months: ${trend.map((v) => formatMoney(v, "balance", "auto")).join(", ")}`}
-          className="mb-1 shrink-0"
+          className="shrink-0 self-end"
         />
       )}
     </div>

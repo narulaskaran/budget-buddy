@@ -78,7 +78,7 @@ export function PaceChart(props: PaceProps) {
             interval: (i: number) =>
               i === 0 ||
               i === daysInMonth - 1 ||
-              (!narrow && (i + 1) % 7 === 0 && i < daysInMonth - 3),
+              (!narrow && (i + 1) % 7 === 0 && i < daysInMonth - 5),
             formatter: (value: string) => shortDate(date(Number(value))),
             showMaxLabel: true,
             showMinLabel: true,

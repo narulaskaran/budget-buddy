@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Category, ChartColor } from "@/types";
 
@@ -13,11 +14,14 @@ export function CategoryMark({
   category,
   size = "md",
   pending,
+  other,
   className,
 }: {
   category: Category | null;
   size?: "sm" | "md";
   pending?: boolean;
+  /** For rows that need no category: what to show instead of "?". */
+  other?: ReactNode;
   className?: string;
 }) {
   return (
@@ -26,14 +30,17 @@ export function CategoryMark({
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full leading-none",
         size === "md" ? "size-10 text-[1.125rem]" : "size-7 text-small",
-        !category && "border border-dashed border-control text-ink-3",
+        !category &&
+          (other
+            ? "bg-sunken text-ink-2"
+            : "border border-dashed border-control text-ink-3"),
         pending &&
           "outline-[1.5px] outline-offset-2 outline-control outline-dashed",
         className,
       )}
       style={category ? tint(category.color) : undefined}
     >
-      {category ? category.emoji : "?"}
+      {category ? category.emoji : (other ?? "?")}
     </span>
   );
 }
