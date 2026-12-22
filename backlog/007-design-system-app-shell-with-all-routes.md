@@ -1,11 +1,11 @@
 ---
 id: 7
 title: 'Design system, app shell with all routes, component gallery, visual checks'
-state: active
+state: merged
 depends: [1]
-builder:
-verifier:
-commit:
+builder: grok-4.7
+verifier: claude-opus-5-6
+commit: e9bbcfad1e67846bcb67ae6c94fb758d9683b0a7
 ---
 
 ## Acceptance

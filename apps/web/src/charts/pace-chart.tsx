@@ -1,0 +1,192 @@
+import { useCallback } from "react";
+import { shortDate } from "@/lib/date";
+import { compactMoney, formatMoney } from "@/lib/money";
+import { Chart } from "./chart.tsx";
+import { slot, type ChartTheme } from "./theme.ts";
+
+export interface PaceProps {
+  /** YYYY-MM. */
+  month: string;
+  daysInMonth: number;
+  /** Cumulative non-recurring spend, one entry per day so far. */
+  spentCents: number[];
+  /** The whole month's allowance for that spend. */
+  allowanceCents: number;
+  height?: number;
+}
+
+/** Floor, like the pace rule: the line never rounds up. */
+export const paceOn = (allowance: number, day: number, days: number) =>
+  Math.floor((Math.max(0, allowance) * day) / days);
+
+export function paceSummary({
+  spentCents,
+  allowanceCents,
+  daysInMonth,
+}: PaceProps): string {
+  const day = spentCents.length;
+  const spent = spentCents[day - 1] ?? 0;
+  const gap = spent - paceOn(allowanceCents, day, daysInMonth);
+  if (gap === 0) return "Right on pace";
+  return `${formatMoney(Math.abs(gap))} ${gap > 0 ? "ahead of" : "under"} pace`;
+}
+
+/** What you've spent against an even path through the month. */
+export function PaceChart(props: PaceProps) {
+  const { month, daysInMonth, spentCents, allowanceCents, height } = props;
+  const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+  const today = spentCents.length;
+  const date = (day: number) => `${month}-${String(day).padStart(2, "0")}`;
+  const pace = days.map((d) => paceOn(allowanceCents, d, daysInMonth));
+
+  const option = useCallback(
+    (t: ChartTheme, width: number) => {
+      const narrow = width < 420;
+      return {
+        ...t.base,
+        grid: {
+          left: 4,
+          right: narrow ? 12 : 16,
+          top: 36,
+          bottom: 4,
+          containLabel: true,
+        },
+        tooltip: {
+          ...t.tooltip,
+          trigger: "axis",
+          axisPointer: { type: "line", lineStyle: { color: t.ink3, width: 1 } },
+          formatter: (items: { dataIndex: number }[]) => {
+            const i = items[0]!.dataIndex;
+            const spent = spentCents[i];
+            return [
+              `<b>${shortDate(date(i + 1))}</b>`,
+              spent === undefined
+                ? "Still to come"
+                : `Spent ${formatMoney(spent)}`,
+              `Even pace ${formatMoney(pace[i]!)}`,
+            ].join("<br>");
+          },
+        },
+        xAxis: {
+          type: "category",
+          data: days,
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: t.line } },
+          axisTick: { show: false },
+          axisLabel: {
+            ...t.axisText,
+            interval: (i: number) =>
+              i === 0 ||
+              i === daysInMonth - 1 ||
+              (!narrow && (i + 1) % 7 === 0 && i < daysInMonth - 5),
+            formatter: (value: string) => shortDate(date(Number(value))),
+            showMaxLabel: true,
+            showMinLabel: true,
+            alignMinLabel: "left",
+            alignMaxLabel: "right",
+          },
+        },
+        yAxis: {
+          type: "value",
+          splitNumber: 3,
+          axisLabel: {
+            ...t.axisText,
+            formatter: (v: number) => compactMoney(Math.round(v)),
+          },
+          splitLine: { lineStyle: { color: t.grid } },
+        },
+        series: [
+          {
+            name: "Even pace",
+            type: "line",
+            data: pace,
+            symbol: "none",
+            lineStyle: { color: t.ink3, width: 1.5, type: [5, 4] },
+            emphasis: { disabled: true },
+            endLabel: {
+              show: true,
+              formatter: `Even pace ${formatMoney(allowanceCents, "balance", "auto")}`,
+              color: t.ink2,
+              fontFamily: t.font,
+              fontSize: 12,
+              align: "right",
+              verticalAlign: "bottom",
+              // Clear of the line it names.
+              offset: [0, -10],
+            },
+          },
+          {
+            name: "Spent",
+            type: "line",
+            data: days.map((d) => {
+              const cents = spentCents[d - 1];
+              if (cents === undefined) return null;
+              if (d !== today) return cents;
+              return {
+                value: cents,
+                symbol: "circle",
+                symbolSize: 13,
+                itemStyle: {
+                  color: t.accent,
+                  borderColor: t.ink,
+                  borderWidth: 2.5,
+                },
+                label: {
+                  show: true,
+                  position: "top",
+                  distance: 10,
+                  formatter: `Today ${formatMoney(cents, "balance", "auto")}`,
+                  color: t.ink,
+                  fontFamily: t.font,
+                  fontWeight: 600,
+                  fontSize: 13,
+                  textBorderColor: t.surface,
+                  textBorderWidth: 4,
+                },
+              };
+            }),
+            symbol: "none",
+            showSymbol: true,
+            showAllSymbol: true,
+            lineStyle: {
+              color: t.color(slot(0)),
+              width: 2.75,
+              cap: "round",
+              join: "round",
+            },
+            itemStyle: { color: t.color(slot(0)) },
+            areaStyle: { color: t.color(slot(0)), opacity: 0.11 },
+            z: 3,
+          },
+        ],
+      };
+    },
+    [month, daysInMonth, spentCents, allowanceCents],
+  );
+
+  return (
+    <Chart
+      kind="pace"
+      empty={
+        today === 0
+          ? "Your spending pace appears after the month’s first day."
+          : undefined
+      }
+      height={height}
+      option={option}
+      summary={
+        today === 0
+          ? "Spending pace: nothing yet this month."
+          : `Spending this month through ${shortDate(date(today))}: ${formatMoney(spentCents[today - 1] ?? 0)}, ${paceSummary(props)} of ${formatMoney(allowanceCents, "balance", "auto")} for the month.`
+      }
+      data={{
+        columns: ["Day", "Spent so far", "Even pace"],
+        rows: spentCents.map((cents, i) => [
+          shortDate(date(i + 1)),
+          formatMoney(cents),
+          formatMoney(pace[i]!),
+        ]),
+      }}
+    />
+  );
+}
