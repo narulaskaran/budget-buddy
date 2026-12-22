@@ -333,8 +333,54 @@ function moveField(
   for (const row of rows) changes.push({ entity, rowId: row.id, field, value });
 }
 
-function replaceId(text: string, from: string, to: string) {
-  return text.split(from).join(to);
+const CATEGORY_FIELDS = new Set(["categoryId", "category_id", "category"]);
+
+function replaceCategoryFields(
+  value: unknown,
+  from: string,
+  to: string,
+): unknown {
+  if (Array.isArray(value))
+    return value.map((item) => replaceCategoryFields(item, from, to));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value))
+      out[key] =
+        CATEGORY_FIELDS.has(key) && item === from
+          ? to
+          : replaceCategoryFields(item, from, to);
+    return out;
+  }
+  return value;
+}
+
+function rewriteRuleJson(text: string, from: string, to: string) {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    const next = replaceCategoryFields(parsed, from, to);
+    return JSON.stringify(next) === JSON.stringify(parsed)
+      ? text
+      : JSON.stringify(next);
+  } catch {
+    return text;
+  }
+}
+
+function ruleMentionsCategory(text: string, id: string): boolean {
+  try {
+    const walk = (value: unknown): boolean => {
+      if (Array.isArray(value)) return value.some(walk);
+      if (value && typeof value === "object")
+        return Object.entries(value).some(
+          ([key, item]) =>
+            (CATEGORY_FIELDS.has(key) && item === id) || walk(item),
+        );
+      return false;
+    };
+    return walk(JSON.parse(text));
+  } catch {
+    return false;
+  }
 }
 
 function addCents(a: number, b: number) {
@@ -344,6 +390,44 @@ function addCents(a: number, b: number) {
       amountCents: "The combined budget is too large.",
     });
   return sum;
+}
+
+type BaselineRow = {
+  id: string;
+  category_id: string;
+  from_month: string;
+  amount_cents: number;
+};
+type OverrideRow = {
+  id: string;
+  category_id: string;
+  month: string;
+  amount_cents: number;
+};
+
+function baselineInForce(
+  rows: BaselineRow[],
+  categoryId: string,
+  month: string,
+) {
+  const past = rows
+    .filter((row) => row.category_id === categoryId && row.from_month <= month)
+    .sort((a, b) => (a.from_month < b.from_month ? -1 : 1));
+  return past.at(-1)?.amount_cents ?? 0;
+}
+
+function amountInForce(
+  baselines: BaselineRow[],
+  overrides: OverrideRow[],
+  categoryId: string,
+  month: string,
+) {
+  const override = overrides.find(
+    (row) => row.category_id === categoryId && row.month === month,
+  );
+  return override
+    ? override.amount_cents
+    : baselineInForce(baselines, categoryId, month);
 }
 
 function mergeBudgets(
@@ -357,79 +441,89 @@ function mergeBudgets(
       `SELECT id, category_id, from_month, amount_cents FROM budget_baselines
        WHERE deleted_at IS NULL AND category_id IN (?,?)`,
     )
-    .all(source, target) as {
-    id: string;
-    category_id: string;
-    from_month: string;
-    amount_cents: number;
-  }[];
-  const targetBase = new Map(
-    baselines
-      .filter((b) => b.category_id === target)
-      .map((b) => [b.from_month, b]),
-  );
-  for (const row of baselines.filter((b) => b.category_id === source)) {
-    const other = targetBase.get(row.from_month);
-    if (other) {
-      changes.push({
-        entity: "budget_baselines",
-        rowId: other.id,
-        field: "amount_cents",
-        value: addCents(other.amount_cents, row.amount_cents),
-      });
-      changes.push({
-        entity: "budget_baselines",
-        rowId: row.id,
-        field: "deleted_at",
-        value: now(),
-      });
-    } else {
-      changes.push({
-        entity: "budget_baselines",
-        rowId: row.id,
-        field: "category_id",
-        value: target,
-      });
-    }
-  }
+    .all(source, target) as BaselineRow[];
   const overrides = db
     .prepare(
       `SELECT id, category_id, month, amount_cents FROM budget_overrides
        WHERE deleted_at IS NULL AND category_id IN (?,?)`,
     )
-    .all(source, target) as {
-    id: string;
-    category_id: string;
-    month: string;
-    amount_cents: number;
-  }[];
-  const targetOver = new Map(
-    overrides.filter((o) => o.category_id === target).map((o) => [o.month, o]),
+    .all(source, target) as OverrideRow[];
+  const fromMonths = [
+    ...new Set(baselines.map((row) => row.from_month)),
+  ].sort();
+  const targetBase = new Map(
+    baselines
+      .filter((row) => row.category_id === target)
+      .map((row) => [row.from_month, row]),
   );
-  for (const row of overrides.filter((o) => o.category_id === source)) {
-    const other = targetOver.get(row.month);
-    if (other) {
+  for (const month of fromMonths) {
+    const amount = addCents(
+      baselineInForce(baselines, source, month),
+      baselineInForce(baselines, target, month),
+    );
+    const existing = targetBase.get(month);
+    if (existing)
       changes.push({
-        entity: "budget_overrides",
-        rowId: other.id,
+        entity: "budget_baselines",
+        rowId: existing.id,
         field: "amount_cents",
-        value: addCents(other.amount_cents, row.amount_cents),
+        value: amount,
       });
+    else
       changes.push({
-        entity: "budget_overrides",
-        rowId: row.id,
-        field: "deleted_at",
-        value: now(),
+        entity: "budget_baselines",
+        rowId: randomUUIDv7(),
+        create: {
+          category_id: target,
+          from_month: month,
+          amount_cents: amount,
+        },
       });
-    } else {
-      changes.push({
-        entity: "budget_overrides",
-        rowId: row.id,
-        field: "category_id",
-        value: target,
-      });
-    }
   }
+  for (const row of baselines.filter((item) => item.category_id === source))
+    changes.push({
+      entity: "budget_baselines",
+      rowId: row.id,
+      field: "deleted_at",
+      value: now(),
+    });
+  const overrideMonths = [...new Set(overrides.map((row) => row.month))].sort();
+  const targetOver = new Map(
+    overrides
+      .filter((row) => row.category_id === target)
+      .map((row) => [row.month, row]),
+  );
+  for (const month of overrideMonths) {
+    const amount = addCents(
+      amountInForce(baselines, overrides, source, month),
+      amountInForce(baselines, overrides, target, month),
+    );
+    const existing = targetOver.get(month);
+    if (existing)
+      changes.push({
+        entity: "budget_overrides",
+        rowId: existing.id,
+        field: "amount_cents",
+        value: amount,
+      });
+    else
+      changes.push({
+        entity: "budget_overrides",
+        rowId: randomUUIDv7(),
+        create: {
+          category_id: target,
+          month,
+          amount_cents: amount,
+        },
+      });
+  }
+  for (const row of overrides.filter((item) => item.category_id === source))
+    changes.push({
+      entity: "budget_overrides",
+      rowId: row.id,
+      field: "deleted_at",
+      value: now(),
+    });
 }
 
 function mergeRollover(
@@ -437,6 +531,7 @@ function mergeRollover(
   changes: Mutation[],
   source: string,
   target: string,
+  today: string,
 ) {
   const rows = db
     .prepare(
@@ -448,14 +543,15 @@ function mergeRollover(
   }[];
   const from = rows.find((r) => r.id === source)?.rollover_start_month ?? null;
   const into = rows.find((r) => r.id === target)?.rollover_start_month ?? null;
-  if (!from) return;
-  const start = !into || from < into ? from : into;
-  if (start !== into)
+  if (from === into) return;
+  if (!into) return;
+  const current = today.slice(0, 7);
+  if (into !== current)
     changes.push({
       entity: "categories",
       rowId: target,
       field: "rollover_start_month",
-      value: start,
+      value: current,
     });
 }
 
@@ -473,21 +569,24 @@ function categoryInUse(db: Db, id: string) {
       "SELECT 1 FROM recurring_occurrences WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
     ) ||
     hit(
-      "SELECT 1 FROM category_provider_keys WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
-    ) ||
-    hit(
       "SELECT 1 FROM budget_baselines WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
     ) ||
     hit(
       "SELECT 1 FROM budget_overrides WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
     ) ||
-    Boolean(
+    hit(
+      "SELECT 1 FROM ai_suggestions WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
+    ) ||
+    (
       db
         .prepare(
-          "SELECT 1 FROM rules WHERE deleted_at IS NULL AND (conditions LIKE '%'||?||'%' OR actions LIKE '%'||?||'%') LIMIT 1",
+          "SELECT conditions, actions FROM rules WHERE deleted_at IS NULL",
         )
-        .pluck()
-        .get(id, id),
+        .all() as { conditions: string; actions: string }[]
+    ).some(
+      (rule) =>
+        ruleMentionsCategory(rule.conditions, id) ||
+        ruleMentionsCategory(rule.actions, id),
     )
   );
 }
@@ -497,6 +596,7 @@ function collectCategoryMove(
   changes: Mutation[],
   source: string,
   target: string,
+  today: string,
 ) {
   moveField(
     changes,
@@ -565,8 +665,8 @@ function collectCategoryMove(
       "SELECT id, conditions, actions FROM rules WHERE deleted_at IS NULL",
     )
     .all() as { id: string; conditions: string; actions: string }[]) {
-    const conditions = replaceId(rule.conditions, source, target);
-    const actions = replaceId(rule.actions, source, target);
+    const conditions = rewriteRuleJson(rule.conditions, source, target);
+    const actions = rewriteRuleJson(rule.actions, source, target);
     if (conditions !== rule.conditions)
       changes.push({
         entity: "rules",
@@ -583,7 +683,7 @@ function collectCategoryMove(
       });
   }
   mergeBudgets(db, changes, source, target);
-  mergeRollover(db, changes, source, target);
+  mergeRollover(db, changes, source, target, today);
 }
 
 export function mergeCategories(
@@ -591,6 +691,7 @@ export function mergeCategories(
   sourceId: string,
   targetId: string,
   who: Actor = USER,
+  today = new Date().toISOString().slice(0, 10),
 ) {
   if (sourceId === targetId)
     throw new CatalogError(400, "Choose a different category to merge into.", {
@@ -599,7 +700,7 @@ export function mergeCategories(
   liveCategory(db, sourceId);
   liveCategory(db, targetId);
   const changes: Mutation[] = [];
-  collectCategoryMove(db, changes, sourceId, targetId);
+  collectCategoryMove(db, changes, sourceId, targetId, today);
   changes.push({
     entity: "categories",
     rowId: sourceId,
@@ -615,6 +716,7 @@ export function deleteCategory(
   id: string,
   moveToId: string | undefined,
   who: Actor = USER,
+  today = new Date().toISOString().slice(0, 10),
 ) {
   liveCategory(db, id);
   if (categoryInUse(db, id)) {
@@ -628,20 +730,27 @@ export function deleteCategory(
       throw new CatalogError(400, "Choose a different category.", {
         moveToId: "Choose a different category.",
       });
-    return mergeCategories(db, id, moveToId, who);
+    return mergeCategories(db, id, moveToId, who, today);
   }
-  apply(
+  const changes: Mutation[] = [];
+  for (const key of ids(
     db,
-    [
-      {
-        entity: "categories",
-        rowId: id,
-        field: "deleted_at",
-        value: now(),
-      },
-    ],
-    who,
-  );
+    "SELECT id FROM category_provider_keys WHERE category_id=? AND deleted_at IS NULL",
+    id,
+  ))
+    changes.push({
+      entity: "category_provider_keys",
+      rowId: key.id,
+      field: "deleted_at",
+      value: now(),
+    });
+  changes.push({
+    entity: "categories",
+    rowId: id,
+    field: "deleted_at",
+    value: now(),
+  });
+  apply(db, changes, who);
   return { id, deleted: true };
 }
 

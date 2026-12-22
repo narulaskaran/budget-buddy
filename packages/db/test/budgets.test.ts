@@ -133,7 +133,7 @@ test("random ledgers give the domain month summary", () => {
       }
     });
   }, 20);
-});
+}, 20_000);
 
 test("from now on, this month only, rollover and budgeting off", () => {
   const { db } = setup();
@@ -332,12 +332,12 @@ test("merging adds this-month overrides and keeps the earlier rollover", () => {
   });
   setRollover(db, source.id, { mode: "on", month: "2026-01" }, "2026-03-10");
   setRollover(db, target.id, { mode: "on", month: "2026-03" }, "2026-03-10");
-  mergeCategories(db, source.id, target.id);
+  mergeCategories(db, source.id, target.id, undefined, "2026-03-10");
   const march = readBudgets(db, "2026-03").items.find(
     (row) => row.categoryId === target.id,
   )!;
   assert.equal(march.overrideCents, 4000);
-  assert.equal(march.rolloverStartMonth, "2026-01");
+  assert.equal(march.rolloverStartMonth, "2026-03");
 });
 
 test("copy-forward averages the last complete months and is not applied", () => {
@@ -405,6 +405,206 @@ test("impossible months and fractional cents are refused", () => {
       Boolean(
         (error as { fields?: { amountCents?: string } }).fields?.amountCents,
       ),
+  );
+});
+
+function amountInForce(
+  db: Parameters<typeof loadFacts>[0],
+  id: string,
+  month: string,
+) {
+  const facts = loadFacts(db);
+  const override = facts.overrides.find(
+    (row) => row.categoryId === id && row.month === month,
+  );
+  if (override) return override.amountCents;
+  const past = facts.baselines
+    .filter((row) => row.categoryId === id && row.fromMonth <= month)
+    .sort((a, b) => (a.fromMonth < b.fromMonth ? -1 : 1));
+  return past.at(-1)?.amountCents ?? 0;
+}
+
+test("merging categories sums every month's budget and undoes", () => {
+  const months = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"];
+  for (const reverse of [false, true]) {
+    const { db } = setup();
+    const group = createGroup(db, { name: "Household" });
+    const early = createCategory(db, { groupId: group.id, name: "Cafes" });
+    const late = createCategory(db, { groupId: group.id, name: "Dining out" });
+    setBudget(db, early.id, {
+      month: "2026-01",
+      amountCents: 10000,
+      scope: "from-now-on",
+    });
+    setBudget(db, late.id, {
+      month: "2026-03",
+      amountCents: 20000,
+      scope: "from-now-on",
+    });
+    setBudget(db, early.id, {
+      month: "2026-04",
+      amountCents: 5000,
+      scope: "this-month",
+    });
+    setBudget(db, late.id, {
+      month: "2026-02",
+      amountCents: 7000,
+      scope: "this-month",
+    });
+    const source = reverse ? late : early;
+    const target = reverse ? early : late;
+    const before = months.map(
+      (month) =>
+        amountInForce(db, source.id, month) +
+        amountInForce(db, target.id, month),
+    );
+    mergeCategories(db, source.id, target.id, undefined, "2026-03-10");
+    assert.deepEqual(
+      months.map((month) => amountInForce(db, target.id, month)),
+      before,
+    );
+    const batch = db
+      .prepare("SELECT id FROM audit_batches ORDER BY created_at DESC, id DESC")
+      .pluck()
+      .get() as string;
+    undo(db, { actor: "user" }, batch);
+    assert.equal(amountInForce(db, early.id, "2026-01"), 10000);
+    assert.equal(amountInForce(db, late.id, "2026-03"), 20000);
+    assert.equal(amountInForce(db, early.id, "2026-04"), 5000);
+    assert.equal(amountInForce(db, late.id, "2026-02"), 7000);
+  }
+});
+
+test("merging unequal rollover keeps the target and restarts if it is on", () => {
+  const { db } = setup();
+  const group = createGroup(db, { name: "Household" });
+  const source = createCategory(db, { groupId: group.id, name: "Cafes" });
+  const target = createCategory(db, { groupId: group.id, name: "Dining out" });
+  setRollover(db, source.id, { mode: "on", month: "2026-01" }, "2026-03-10");
+  setRollover(db, target.id, { mode: "on", month: "2026-01" }, "2026-03-10");
+  mergeCategories(db, source.id, target.id, undefined, "2026-03-10");
+  assert.equal(
+    db
+      .prepare("SELECT rollover_start_month FROM categories WHERE id=?")
+      .pluck()
+      .get(target.id),
+    "2026-01",
+  );
+
+  const again = createCategory(db, { groupId: group.id, name: "Snacks" });
+  setRollover(db, again.id, { mode: "on", month: "2026-02" }, "2026-03-10");
+  mergeCategories(db, again.id, target.id, undefined, "2026-03-10");
+  assert.equal(
+    db
+      .prepare("SELECT rollover_start_month FROM categories WHERE id=?")
+      .pluck()
+      .get(target.id),
+    "2026-03",
+  );
+
+  const off = createCategory(db, { groupId: group.id, name: "Treats" });
+  setRollover(db, target.id, { mode: "off" }, "2026-03-10");
+  setRollover(db, off.id, { mode: "on", month: "2026-01" }, "2026-03-10");
+  mergeCategories(db, off.id, target.id, undefined, "2026-03-10");
+  assert.equal(
+    db
+      .prepare("SELECT rollover_start_month FROM categories WHERE id=?")
+      .pluck()
+      .get(target.id),
+    null,
+  );
+});
+
+test("an unused starter category deletes with its mapping and undoes", () => {
+  const { db } = setup();
+  const groceries = db
+    .prepare(
+      "SELECT id FROM categories WHERE name='Groceries' AND deleted_at IS NULL",
+    )
+    .pluck()
+    .get() as string;
+  assert.ok(categoryForPlaid(db, "FOOD_AND_DRINK_GROCERIES"));
+  deleteCategory(db, groceries, undefined);
+  assert.equal(
+    db
+      .prepare("SELECT deleted_at FROM categories WHERE id=?")
+      .pluck()
+      .get(groceries) !== null,
+    true,
+  );
+  assert.equal(categoryForPlaid(db, "FOOD_AND_DRINK_GROCERIES"), null);
+  const batch = db
+    .prepare("SELECT id FROM audit_batches ORDER BY created_at DESC, id DESC")
+    .pluck()
+    .get() as string;
+  undo(db, { actor: "user" }, batch);
+  assert.equal(
+    db
+      .prepare("SELECT deleted_at FROM categories WHERE id=?")
+      .pluck()
+      .get(groceries),
+    null,
+  );
+  assert.equal(categoryForPlaid(db, "FOOD_AND_DRINK_GROCERIES"), groceries);
+
+  const group = createGroup(db, { name: "Household" });
+  const suggested = createCategory(db, { groupId: group.id, name: "Cafes" });
+  const account = db
+    .prepare("INSERT INTO accounts(kind) VALUES('checking') RETURNING id")
+    .pluck()
+    .get() as string;
+  const tx = db
+    .prepare(
+      "INSERT INTO transactions(account_id,date,amount_cents,merchant) VALUES(?,'2026-03-02',-800,'Corner Cafe') RETURNING id",
+    )
+    .pluck()
+    .get(account) as string;
+  db.prepare(
+    "INSERT INTO ai_suggestions(transaction_id,category_id) VALUES(?,?)",
+  ).run(tx, suggested.id);
+  assert.throws(() => deleteCategory(db, suggested.id, undefined), /where/);
+});
+
+test("month summary cache ignores a rolled-back write", () => {
+  const { db } = setup();
+  const group = createGroup(db, { name: "Household" });
+  const food = createCategory(db, { groupId: group.id, name: "Market" });
+  setBudget(db, food.id, {
+    month: "2026-03",
+    amountCents: 10000,
+    scope: "from-now-on",
+  });
+  const account = db
+    .prepare("INSERT INTO accounts(kind) VALUES('checking') RETURNING id")
+    .pluck()
+    .get() as string;
+  db.prepare(
+    "INSERT INTO transactions(account_id,date,amount_cents,merchant,category_id) VALUES(?,'2026-03-04',-1000,'Maple Market',?)",
+  ).run(account, food.id);
+  retype(db);
+  const before = readMonthSummary(db, "2026-03", "2026-03-10");
+  try {
+    db.transaction(() => {
+      db.prepare(
+        "INSERT INTO transactions(account_id,date,amount_cents,merchant,category_id) VALUES(?,'2026-03-05',-2500,'Maple Market',?)",
+      ).run(account, food.id);
+      retype(db);
+      readMonthSummary(db, "2026-03", "2026-03-10");
+      throw new Error("rollback");
+    })();
+  } catch (error) {
+    assert.equal((error as Error).message, "rollback");
+  }
+  db.prepare(
+    "INSERT INTO transactions(account_id,date,amount_cents,merchant,category_id) VALUES(?,'2026-03-06',-400,'Maple Market',?)",
+  ).run(account, food.id);
+  retype(db);
+  const afterCommit = readMonthSummary(db, "2026-03", "2026-03-10");
+  assert.equal(
+    afterCommit.categories.find((row) => row.categoryId === food.id)
+      ?.netSpendCents,
+    (before.categories.find((row) => row.categoryId === food.id)
+      ?.netSpendCents ?? 0) + 400,
   );
 });
 

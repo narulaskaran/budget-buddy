@@ -34,7 +34,7 @@ function monthOrThrow(month: string, field = "month") {
 }
 
 function centsOrThrow(amount: number) {
-  if (!Number.isInteger(amount) || Math.abs(amount) > CENTS_LIMIT)
+  if (!Number.isInteger(amount) || amount < 0 || amount > CENTS_LIMIT)
     throw new CatalogError(400, "Check the highlighted fields.", {
       amountCents: "Enter a whole number of cents.",
     });
@@ -308,7 +308,7 @@ export function budgetSuggestions(db: Db, month: string, asOf: string) {
     }, 0);
     return {
       categoryId: c.id,
-      amountCents: Math.floor(sum / months.length),
+      amountCents: Math.max(0, Math.floor(sum / months.length)),
     };
   });
   return { month, months, items, applied: false };

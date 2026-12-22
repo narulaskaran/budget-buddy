@@ -26,7 +26,9 @@ function seedLedger(db: import("@budget-buddy/db/database").Db) {
     .pluck()
     .get() as string;
   const group = db
-    .prepare("INSERT INTO category_groups(name) VALUES('Food') RETURNING id")
+    .prepare(
+      "INSERT INTO category_groups(name) VALUES('Fixture food') RETURNING id",
+    )
     .pluck()
     .get() as string;
   const groceries = db
@@ -147,7 +149,9 @@ test("lists with a cursor, filters with NOT, and totals from ledger lines", asyn
     expect(rest.items[0].id).not.toBe(page.items[0].id);
 
     const groceries = ctx.db
-      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .prepare(
+        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.name='Groceries' AND g.name='Fixture food'",
+      )
       .pluck()
       .get() as string;
     const notCat = await ctx.app.request(
@@ -218,7 +222,9 @@ test("split totals count children once, not the parent as well", async () => {
     const sum = await totals.json();
     expect(sum.moneyOutCents).toBe(10000 + 2500 + 1800 + 150000);
     const groceries = ctx.db
-      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .prepare(
+        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.name='Groceries' AND g.name='Fixture food'",
+      )
       .pluck()
       .get() as string;
     const filtered = await ctx.app.request(
@@ -297,7 +303,9 @@ test("user category wins, clearing restores the bank, bank fields stay put", asy
       .pluck()
       .get() as string;
     const groceries = ctx.db
-      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .prepare(
+        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.name='Groceries' AND g.name='Fixture food'",
+      )
       .pluck()
       .get() as string;
     ctx.db
@@ -378,7 +386,9 @@ test("splits must sum, spreading accepts 1 3 6 12, bulk refuses a changed count"
       .pluck()
       .get() as string;
     const groceries = ctx.db
-      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .prepare(
+        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.name='Groceries' AND g.name='Fixture food'",
+      )
       .pluck()
       .get() as string;
     const dining = ctx.db
@@ -604,7 +614,9 @@ test("every filter and its NOT survive the canonical query text over HTTP", asyn
   const ctx = withApp({ seed: seedLedger });
   try {
     const groceries = ctx.db
-      .prepare("SELECT id FROM categories WHERE name='Groceries'")
+      .prepare(
+        "SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id WHERE c.name='Groceries' AND g.name='Fixture food'",
+      )
       .pluck()
       .get() as string;
     const checking = ctx.db
@@ -612,7 +624,7 @@ test("every filter and its NOT survive the canonical query text over HTTP", asyn
       .pluck()
       .get() as string;
     const group = ctx.db
-      .prepare("SELECT id FROM category_groups WHERE name='Food'")
+      .prepare("SELECT id FROM category_groups WHERE name='Fixture food'")
       .pluck()
       .get() as string;
     const cases = [

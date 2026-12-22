@@ -49,9 +49,10 @@ function monthlyLines(
   db: Db,
   fromMonth: string,
   toMonth: string,
+  useCache: boolean,
 ): LedgerLine[] {
   const seq = clockSeq(db);
-  const hit = lineCache.get(db);
+  const hit = useCache ? lineCache.get(db) : undefined;
   if (hit && hit.seq === seq && hit.from <= fromMonth && hit.to >= toMonth)
     return hit.lines.filter((line) => {
       const month = line.budgetDate.slice(0, 7);
@@ -87,7 +88,7 @@ function monthlyLines(
     needsReview: false,
     unanswered: false,
   }));
-  lineCache.set(db, { seq, from: fromMonth, to: toMonth, lines });
+  if (useCache) lineCache.set(db, { seq, from: fromMonth, to: toMonth, lines });
   return lines;
 }
 
@@ -109,6 +110,16 @@ function transactionPresent(db: Db, id: string) {
 export function summarizeMonth(
   db: Db,
   options: { asOf: string; month?: string },
+): MonthSummary {
+  const cacheOk = !db.inTransaction;
+  if (cacheOk) return db.transaction(() => readSummary(db, options, true))();
+  return readSummary(db, options, false);
+}
+
+function readSummary(
+  db: Db,
+  options: { asOf: string; month?: string },
+  useCache: boolean,
 ): MonthSummary {
   const facts = loadBudgetFacts(db);
   const { asOf } = options;
@@ -138,7 +149,12 @@ export function summarizeMonth(
   }
   const recurringExpected = total(expected);
 
-  const lines = monthlyLines(db, earliestMonth(facts, month, asOf), month);
+  const lines = monthlyLines(
+    db,
+    earliestMonth(facts, month, asOf),
+    month,
+    useCache,
+  );
   const byCategoryLines = new Map<string, LedgerLine[]>();
   for (const line of lines) {
     if (!line.categoryId) continue;
