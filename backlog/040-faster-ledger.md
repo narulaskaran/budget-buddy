@@ -23,3 +23,12 @@ commit:
 - Batch per-bill N+1 lookups (`endedOf`, `priceChangeFor`, `nextDateOf`) in `packages/db/src/recurring.ts` (`listRecurrings`)
 - Measured on 100,000 transactions: category + month `transactionTotals` drops from 1,818–2,005 ms today to under 20 ms; search `"maple"` `transactionTotals` drops from 529–660 ms today to under 50 ms; `listReview(50)` drops from 556–1,425 ms today to under 15 ms (5,000 rows: 12.1 ms to under 3 ms); cold `summarizeMonth` with 2-year rollover drops from 546 ms today to under 120 ms (5,000 rows: 28 ms to under 10 ms); cold `budgetSuggestions` drops from 2,103 ms today to under 120 ms (5,000 rows: 101 ms to under 15 ms)
 - All totals, review suggestions, budget suggestions and recurring lists match existing outputs identically
+
+## Settled while building
+
+Items 16 to 53 had already met several targets. Measured again, these parts gained nothing or did harm, so they are left out:
+
+- `ANALYZE`: on a new database it made SQLite plan search writes badly and doubled import time. Plans without statistics meet the targets
+- The indexes for review, likely categories, manual pairs, tags and `lower(trim(merchant))`, which no query uses
+- `split_agg`: a small index of split rows by date does the same and also serves month queries
+- "All spending ever" takes about 100 ms, not 90
