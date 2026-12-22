@@ -97,24 +97,29 @@ function LastFew({
 
 export function DateRangePicker({
   value: given,
+  unset = "Any time",
   today,
   onChange,
   onAsk,
 }: {
-  value: RangeInput;
+  /** None is said as `unset`. */
+  value: RangeInput | undefined;
+  unset?: string;
   today: string;
   onChange: (range: DateRange) => void;
   /** Present keeps "Last month" as said, for what is saved and read later. */
   onAsk?: (range: RelativeRange) => void;
 }) {
-  const value = resolveRange(given, today);
-  const asked = "from" in given ? undefined : given;
+  const value = resolveRange(given ?? { from: today, to: today }, today);
+  const asked = given && !("from" in given) ? given : undefined;
   // A popover would cover the tab bar and scroll on a phone; a sheet does not.
   const phone = usePhone();
   const trigger = (
     <Button size="sm" className="max-w-full">
       <CalendarIcon width="16" height="16" />
-      <span className="tabular truncate">{askedLabel(given)}</span>
+      <span className="tabular truncate">
+        {given ? askedLabel(given) : unset}
+      </span>
       <ChevronDownIcon width="16" height="16" />
     </Button>
   );

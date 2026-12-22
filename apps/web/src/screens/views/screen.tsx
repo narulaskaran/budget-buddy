@@ -1,16 +1,12 @@
 // Saved views on the server. A view being changed is kept in the address, so
 // that a reload or Back loses nothing.
-import type { Show } from "@budget-buddy/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartDrawing } from "@/charts/chart";
-import { rangeLabel } from "@/components/date-range";
-import { notify } from "@/components/ui/toast";
 import { addFilter } from "@/lib/address";
 import { api, keys, unwrap } from "@/lib/api";
 import { useChanges } from "@/lib/changes";
-import { download } from "@/lib/download";
 import { useAccounts, useCategories, useStatus, useTags } from "@/lib/queries";
 import { useSettled } from "@/lib/use-settled";
 import {
@@ -18,25 +14,20 @@ import {
   filterFields,
   type Editing,
 } from "../transactions/filters";
-import { refusal, useAnswer, useViews } from "./data.ts";
-import { legendOf } from "./view-chart.tsx";
+import { useArrange, useDashboards } from "../dashboards/data.ts";
+import { sizeFor, type Dashboard } from "../dashboards/words.ts";
+import { problemOf, refusal, useShown, useViews } from "./data.ts";
+import { saveCsv, savePicture } from "./export.ts";
 import { Builder, ViewGone, ViewList } from "./view.tsx";
 import {
-  describe,
-  dimensionName,
-  fileName,
   filtersOf,
   firstDraft,
   fit,
-  formatValue,
-  linesOf,
   measureName,
   nameOf,
   searchOf,
-  toCsv,
   writeQueryFilters,
   type Draft,
-  type Result,
   type SavedQuery,
   type SavedView,
 } from "./words.ts";
@@ -102,6 +93,8 @@ function Editor({ saved, today }: { saved?: SavedView; today: string }) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const changes = useChanges();
+  const arrange = useArrange();
+  const dashboards = useDashboards();
   const search = useSearch({ strict: false }) as { draft?: string };
   const categories = useCategories();
   const accounts = useAccounts();
@@ -153,14 +146,7 @@ function Editor({ saved, today }: { saved?: SavedView; today: string }) {
           },
     [draft.query, words, settledWords],
   );
-  const answer = useAnswer(query);
-  // An old answer is drawn the way it was asked, never the new way.
-  const last = useRef<{ show: Show; query: SavedQuery; result: Result }>(
-    undefined,
-  );
-  if (answer.data && !answer.isPlaceholderData)
-    last.current = { show: draft.show, query, result: answer.data };
-  const shown = last.current;
+  const { answer, shown } = useShown(draft.show, query);
 
   const handle = useRef<ChartDrawing | null>(null);
   const [editing, setEditing] = useState<Editing>();
@@ -235,69 +221,25 @@ function Editor({ saved, today }: { saved?: SavedView; today: string }) {
     void navigate({ to: "/views" });
   }
 
-  const file = () => fileName(nameOf(draft), shown!.result.range);
-
-  async function picture() {
-    const { result, show, query } = shown!;
-    const format = formatValue(result.measure);
-    try {
-      const { drawPicture } = await import("./picture.ts");
-      const blob = await drawPicture({
-        title: nameOf(draft),
-        about: describe({ query }),
-        range: rangeLabel(result.range),
-        total: format(result.total),
-        totalLabel: measureName(result.measure),
-        legend: legendOf(show, result),
-        drawing: handle.current
-          ? {
-              option: handle.current,
-              height:
-                show === "donut"
-                  ? 260
-                  : show === "bars" && result.groupBy.every((d) => !isTime(d))
-                    ? Math.max(120, result.groups.length * 40)
-                    : 360,
-              round: show === "donut",
-            }
-          : undefined,
-        table:
-          show === "table"
-            ? {
-                columns: [
-                  result.groupBy.map(dimensionName).join(", "),
-                  measureName(result.measure),
-                  ...(result.previousRange ? ["Before"] : []),
-                ],
-                rows: linesOf(result, show).map((line) => ({
-                  cells: [
-                    line.keys.length > 1
-                      ? `    ${line.labels[1]}`
-                      : line.labels[0]!,
-                    format(line.value),
-                    ...(result.previousRange
-                      ? [format(line.previous ?? 0)]
-                      : []),
-                  ],
-                  strong: result.groupBy.length > 1 && line.keys.length === 1,
-                })),
-              }
-            : undefined,
-      });
-      download(`${file()}.png`, blob);
-    } catch {
-      notify(
-        "Couldn’t make that picture",
-        undefined,
-        "The CSV has the same figures.",
-      );
-    }
+  /** What is pinned is the view as it was last saved. */
+  function pin(dashboard?: Dashboard) {
+    const { id: viewId, name } = saved!;
+    const size = sizeFor(saved!);
+    if (dashboard) return arrange.pin(dashboard, viewId, size, name);
+    void changes.run({
+      title: "Pinned to a new dashboard",
+      detail: name,
+      apply: () => () => {},
+      send: () =>
+        unwrap(
+          api.POST("/api/v1/dashboards", {
+            body: { name, widgets: [{ viewId, size }] },
+          }),
+        ),
+    });
   }
 
-  const problem = answer.isError
-    ? (refusal(answer.error) ??
-      "Your data is fine. Check your connection and try again.")
-    : undefined;
+  const problem = problemOf(answer.error);
   const names = new Map(saved?.missing.map((m) => [m.id, m.name]));
   const fields = filterFields({
     categories: categories.data?.categories ?? [],
@@ -348,15 +290,12 @@ function Editor({ saved, today }: { saved?: SavedView; today: string }) {
           )
         }
         onDelete={remove}
-        onCsv={() =>
-          download(
-            `${file()}.csv`,
-            new Blob([toCsv(shown!.result, shown!.show)], {
-              type: "text/csv;charset=utf-8",
-            }),
-          )
+        dashboards={dashboards.data ?? []}
+        onPin={pin}
+        onCsv={() => saveCsv(nameOf(draft), shown!)}
+        onPicture={() =>
+          void savePicture(nameOf(draft), shown!, handle.current)
         }
-        onPicture={() => void picture()}
         handle={handle}
       />
       {editing && (
@@ -381,5 +320,3 @@ function Editor({ saved, today }: { saved?: SavedView; today: string }) {
     </>
   );
 }
-
-const isTime = (d: string) => ["day", "week", "month", "year"].includes(d);

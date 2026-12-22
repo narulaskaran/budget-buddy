@@ -82,6 +82,8 @@ export default function Sample(d: Demo) {
       onSave={say(`Saved ${describe(draft)}`)}
       onCopy={say("Copy made")}
       onDelete={say("View deleted")}
+      dashboards={[]}
+      onPin={say("Pinned")}
       onCsv={say("This would be a CSV")}
       onPicture={say("This would be a picture")}
     />

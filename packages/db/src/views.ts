@@ -13,7 +13,7 @@ import {
   type Measure,
   type Query,
 } from "./analytics.ts";
-import { edit, type Actor, type Mutation } from "./audit.ts";
+import { edit, type Actor, type Creation, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { filterText, parseFilter, type DateBasis } from "./filters.ts";
@@ -54,7 +54,7 @@ export class ViewError extends Error {
   }
 }
 
-function readName(name: string) {
+export function readName(name: string) {
   const text = name.trim();
   if (!text) throw new ViewError("name", "Enter a name.");
   if (text.length > 80) throw new ViewError("name", "That name is too long.");
@@ -142,19 +142,27 @@ export function getView(db: Db, id: string): View {
 
 const USER: Actor = { actor: "user" };
 
+/** What saving a new view writes. */
+export function viewChanges(input: ViewInput, today: string): Creation {
+  return {
+    entity: "saved_views",
+    rowId: randomUUIDv7(),
+    create: {
+      name: readName(input.name),
+      filters: readConfig(input.show, input.query, today),
+    },
+  };
+}
+
 export function createView(
   db: Db,
   input: ViewInput,
   today: string,
   actor = USER,
 ) {
-  const id = randomUUIDv7();
-  const create = {
-    name: readName(input.name),
-    filters: readConfig(input.show, input.query, today),
-  };
-  const batch = edit(db, actor, [{ entity: "saved_views", rowId: id, create }]);
-  return { view: getView(db, id), batch };
+  const change = viewChanges(input, today);
+  const batch = edit(db, actor, [change]);
+  return { view: getView(db, change.rowId), batch };
 }
 
 export function updateView(
@@ -178,16 +186,26 @@ export function updateView(
   return { view: getView(db, id), batch };
 }
 
+/** Takes the view off every dashboard too, so that one Undo brings all back. */
 export function deleteView(db: Db, id: string, actor = USER) {
   getView(db, id);
+  const pinned = db
+    .prepare(
+      "SELECT id FROM dashboard_widgets WHERE deleted_at IS NULL AND config->>'viewId'=?",
+    )
+    .pluck()
+    .all(id) as string[];
+  const value = new Date().toISOString();
+  const gone = (entity: string, rowId: string) => ({
+    entity,
+    rowId,
+    field: "deleted_at",
+    value,
+  });
   return {
     batch: edit(db, actor, [
-      {
-        entity: "saved_views",
-        rowId: id,
-        field: "deleted_at",
-        value: new Date().toISOString(),
-      },
+      ...pinned.map((widget) => gone("dashboard_widgets", widget)),
+      gone("saved_views", id),
     ]),
   };
 }

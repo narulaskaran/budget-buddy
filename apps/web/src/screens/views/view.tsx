@@ -2,6 +2,7 @@
 // asked on the right, and on a phone the answer stays in sight above it.
 import { Link } from "@tanstack/react-router";
 import { useRef, type ReactNode } from "react";
+import type { Dashboard } from "@budget-buddy/api-client";
 import { showsFor, type Show } from "@budget-buddy/domain";
 import type { ChartHandle } from "@/charts/chart";
 import { DateRangePicker, rangeLabel } from "@/components/date-range";
@@ -14,7 +15,7 @@ import { MoreIcon, PlusIcon } from "@/components/icons";
 import { Tag } from "@/components/tag";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
 import { Select, Switch, TextField } from "@/components/ui/field";
-import { Menu, MenuItem } from "@/components/ui/menu";
+import { Menu, MenuItem, SubMenu } from "@/components/ui/menu";
 import { Panel, Section } from "@/components/ui/panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -200,7 +201,9 @@ export function Total({
     <div data-slot="total">
       <p className="text-small font-medium text-ink-2">
         {measureName(result.measure)}
-        <span className="text-ink-3">, {rangeLabel(result.range)}</span>
+        <span className="text-ink-3">
+          , <span className="inline-block">{rangeLabel(result.range)}</span>
+        </span>
       </p>
       <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4">
         <Value measure={result.measure} value={result.total} size={size} />
@@ -239,6 +242,9 @@ export interface BuilderProps {
   onSave: () => void;
   onCopy: () => void;
   onDelete: () => void;
+  dashboards: Dashboard[];
+  /** To a new dashboard, when none is given. */
+  onPin: (dashboard?: Dashboard) => void;
   onCsv: () => void;
   onPicture: () => void;
   handle?: ChartHandle;
@@ -431,6 +437,16 @@ export function Builder(p: BuilderProps) {
                   </IconButton>
                 }
               >
+                <SubMenu label="Pin to a dashboard">
+                  {p.dashboards.map((d) => (
+                    <MenuItem key={d.id} onSelect={() => p.onPin(d)}>
+                      <span className="min-w-0 truncate">{d.name}</span>
+                    </MenuItem>
+                  ))}
+                  <MenuItem onSelect={() => p.onPin()}>
+                    A new dashboard
+                  </MenuItem>
+                </SubMenu>
                 <MenuItem onSelect={p.onCopy}>Make a copy</MenuItem>
                 <MenuItem onSelect={p.onDelete}>Delete view</MenuItem>
               </Menu>

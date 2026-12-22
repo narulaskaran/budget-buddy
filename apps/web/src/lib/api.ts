@@ -50,4 +50,5 @@ export const keys = {
   months: ["months"],
   rules: ["rules"],
   views: ["views"],
+  dashboards: ["dashboards"],
 } as const;

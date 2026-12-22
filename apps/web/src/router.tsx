@@ -105,6 +105,17 @@ const view = createRoute({
     typeof search.draft === "string" ? { draft: search.draft } : {},
 });
 
+// Dates that stand in for every view's own are in the address.
+const dashboards = <const Path extends string>(path: Path) =>
+  createRoute({
+    getParentRoute: () => root,
+    path,
+    component: lazyRouteComponent(() => import("@/screens/dashboards/screen")),
+    staticData: { title: "Dashboards" },
+    validateSearch: (search: Record<string, unknown>): { dates?: string } =>
+      typeof search.dates === "string" ? { dates: search.dates } : {},
+  });
+
 const routeTree = root.addChildren([
   page(
     "/",
@@ -142,7 +153,8 @@ const routeTree = root.addChildren([
     ),
   ),
   cashFlow,
-  page("/dashboards", "Dashboards", screen("DashboardsScreen")),
+  dashboards("/dashboards"),
+  dashboards("/dashboards/$dashboardId"),
   page(
     "/views",
     "Views",

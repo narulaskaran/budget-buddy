@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { CashFlowArt, DashboardsArt, OverviewArt } from "@/shell/art";
+import { CashFlowArt, OverviewArt } from "@/shell/art";
 import { WaysIn } from "@/screens/connections/welcome";
 import { PageHeader } from "@/shell/page-header";
 
@@ -73,22 +73,5 @@ export const CashFlowScreen = () => (
   >
     A flow from income to spending, and trends by category, for any dates you
     like. It needs some transactions first.
-  </Empty>
-);
-
-export const DashboardsScreen = () => (
-  <Empty
-    page="Dashboards"
-    aside="Your own view of the numbers."
-    art={<DashboardsArt />}
-    title="Pin the questions you keep asking"
-    actions={
-      <Link to="/views" className={buttonClass()}>
-        See your views
-      </Link>
-    }
-  >
-    Save a question, such as dining by month, and keep it here as a chart or a
-    table.
   </Empty>
 );
