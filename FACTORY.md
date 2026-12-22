@@ -109,18 +109,18 @@ Items 1 and 2 are cross-reviewed and merged by hand, since the CLI doesn't exist
 8. Ingestion: pending to posted, transfer pairing, serialised idempotent sync [5, 6, 35]
 9. Plaid connector, slot protection, token storage [8]
 10. Connections screen, first run, demo mode [9]
-11. Transactions API [8]
+11. Transactions API [5, 6, 35]
 12. Transactions screen and keyboard triage [11]
 13. Detail drawer, splits, spreading [12]
 
 **M2. Money model**
-14. Categories and budgets API [8]
+14. Categories and budgets API [5, 6]
 15. Budgets screen [14]
-16. Recurring detection API [8]
+16. Recurring detection API [5, 6, 35]
 17. Recurring screen [16]
 18. Rules engine [11]
 19. Rules manager [18]
-20. Accounts, balances, holdings and net worth API [8]
+20. Accounts, balances, holdings and net worth API [5, 6, 35]
 21. Accounts screen [20]
 
 **M3. Insight**
