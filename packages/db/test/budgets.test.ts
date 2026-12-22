@@ -11,7 +11,13 @@ import {
 import { facts as randomFacts } from "../../domain/test/generate.ts";
 import { forAllSeeds } from "../../domain/test/random.ts";
 import { undo } from "../src/audit.ts";
-import { readMonthSummary, setBudget, setRollover } from "../src/budgets.ts";
+import {
+  budgetSuggestions,
+  readBudgets,
+  readMonthSummary,
+  setBudget,
+  setRollover,
+} from "../src/budgets.ts";
 import {
   createCategory,
   createGroup,
@@ -307,6 +313,99 @@ test("month summary cache follows later spending", () => {
   const spent = (summary: typeof before) =>
     summary.categories.find((c) => c.categoryId === food.id)!.netSpendCents;
   assert.equal(spent(after), spent(before) + 2500);
+});
+
+test("merging adds this-month overrides and keeps the earlier rollover", () => {
+  const { db } = setup();
+  const group = createGroup(db, { name: "Household" });
+  const source = createCategory(db, { groupId: group.id, name: "Cafes" });
+  const target = createCategory(db, { groupId: group.id, name: "Dining out" });
+  setBudget(db, source.id, {
+    month: "2026-03",
+    amountCents: 1500,
+    scope: "this-month",
+  });
+  setBudget(db, target.id, {
+    month: "2026-03",
+    amountCents: 2500,
+    scope: "this-month",
+  });
+  setRollover(db, source.id, { mode: "on", month: "2026-01" }, "2026-03-10");
+  setRollover(db, target.id, { mode: "on", month: "2026-03" }, "2026-03-10");
+  mergeCategories(db, source.id, target.id);
+  const march = readBudgets(db, "2026-03").items.find(
+    (row) => row.categoryId === target.id,
+  )!;
+  assert.equal(march.overrideCents, 4000);
+  assert.equal(march.rolloverStartMonth, "2026-01");
+});
+
+test("copy-forward averages the last complete months and is not applied", () => {
+  const { db } = setup();
+  db.prepare("UPDATE settings SET history_start_date='2026-01-01'").run();
+  const group = createGroup(db, { name: "Household" });
+  const food = createCategory(db, { groupId: group.id, name: "Market" });
+  const account = db
+    .prepare("INSERT INTO accounts(kind) VALUES('checking') RETURNING id")
+    .pluck()
+    .get() as string;
+  for (const [date, cents] of [
+    ["2026-01-05", -1000],
+    ["2026-02-05", -2000],
+    ["2026-03-05", -4000],
+  ] as const)
+    db.prepare(
+      "INSERT INTO transactions(account_id,date,amount_cents,merchant,category_id) VALUES(?,?,?,'Maple Market',?)",
+    ).run(account, date, cents, food.id);
+  retype(db);
+  const suggestion = budgetSuggestions(db, "2026-04", "2026-04-10");
+  assert.deepEqual(suggestion.months, ["2026-01", "2026-02", "2026-03"]);
+  assert.equal(suggestion.applied, false);
+  assert.equal(
+    suggestion.items.find((row) => row.categoryId === food.id)?.amountCents,
+    2333,
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) FROM budget_baselines WHERE category_id=? AND deleted_at IS NULL",
+      )
+      .pluck()
+      .get(food.id),
+    0,
+  );
+});
+
+test("impossible months and fractional cents are refused", () => {
+  const { db } = setup();
+  const group = createGroup(db, { name: "Household" });
+  const food = createCategory(db, { groupId: group.id, name: "Market" });
+  assert.throws(
+    () =>
+      setBudget(db, food.id, {
+        month: "2026-13",
+        amountCents: 100,
+        scope: "from-now-on",
+      }),
+    (error: unknown) =>
+      error instanceof Error &&
+      "fields" in error &&
+      Boolean((error as { fields?: { month?: string } }).fields?.month),
+  );
+  assert.throws(
+    () =>
+      setBudget(db, food.id, {
+        month: "2026-03",
+        amountCents: 10.5,
+        scope: "this-month",
+      }),
+    (error: unknown) =>
+      error instanceof Error &&
+      "fields" in error &&
+      Boolean(
+        (error as { fields?: { amountCents?: string } }).fields?.amountCents,
+      ),
+  );
 });
 
 test("a category in use cannot be deleted without a destination", () => {
