@@ -1,8 +1,9 @@
 ---
 id: 69
 title: "Net Venmo paybacks against what they pay back"
-state: ready
+state: active
 depends: [68]
+builder: claude-opus-5-6
 ---
 
 ## Acceptance
