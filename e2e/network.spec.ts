@@ -23,6 +23,8 @@ test("every request stays on this server", async ({ page, origin }) => {
   await page.getByRole("button", { name: /Mar 1 – Mar 10/ }).click();
   await expect(page.getByRole("grid")).toBeVisible();
   await page.keyboard.press("Escape");
+  // Shortcuts rest until the calendar, a dialog too, has finished closing.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForLoadState("networkidle");
