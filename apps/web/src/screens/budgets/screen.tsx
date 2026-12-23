@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api, unwrap } from "@/lib/api";
 import { addMonths, monthOf } from "@/lib/months";
 import type { Category } from "@/types";
+import { isTouch } from "@/lib/budget";
 import { chartColor } from "@/lib/colour";
 import {
   monthKeys,
@@ -13,6 +14,7 @@ import {
   type Page,
   type Write,
 } from "./data";
+import { CategoryActivity } from "./activity";
 import type { Change } from "./organise";
 import { predictPage } from "./predict";
 import { Budgets, type GroupLines, type Line } from "./view";
@@ -56,6 +58,7 @@ export default function BudgetsScreen() {
               rolloverCents: item.rolloverInCents,
               effectiveCents: item.effectiveCents,
               spentCents: item.netSpendCents,
+              billsPaidCents: item.recurringSpentCents,
               expectedCents: item.expectedCents,
               leftCents: item.leftCents,
               source: item.source,
@@ -79,6 +82,11 @@ export default function BudgetsScreen() {
       : [];
   });
 
+  // The same question Overview's remark answers, so both pages agree.
+  const gap = summary
+    ? summary.spentToDateCents - (summary.paceCeilingCents ?? Infinity)
+    : 0;
+  const room = summary ? (summary.budgetCents ?? 0) - summary.billsCents : 0;
   const free =
     summary && summary.freeToSpendCents !== null && summary.budgetCents !== null
       ? {
@@ -88,6 +96,7 @@ export default function BudgetsScreen() {
           billsCents: summary.billsCents,
           spentCents: summary.nonRecurringSpendCents,
           daysLeft: summary.daysLeft,
+          ahead: gap > 0 && !isTouch(gap, room),
         }
       : null;
 
@@ -175,6 +184,7 @@ export default function BudgetsScreen() {
         })
       }
       onManage={(change) => write(manage(change, groups ?? []))}
+      activity={(line) => <CategoryActivity line={line} month={month} />}
     />
   );
 }

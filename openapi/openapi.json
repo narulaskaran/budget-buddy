@@ -787,6 +787,9 @@
                 "netSpendCents": {
                   "type": "integer"
                 },
+                "recurringSpentCents": {
+                  "type": "integer"
+                },
                 "expectedCents": {
                   "type": "integer"
                 }
@@ -798,6 +801,7 @@
                 "rolloverInCents",
                 "effectiveCents",
                 "netSpendCents",
+                "recurringSpentCents",
                 "expectedCents"
               ]
             }
@@ -1200,6 +1204,9 @@
           "netSpendCents": {
             "type": "integer"
           },
+          "recurringSpentCents": {
+            "type": "integer"
+          },
           "expectedCents": {
             "type": "integer"
           },
@@ -1239,6 +1246,7 @@
           "rolloverInCents",
           "effectiveCents",
           "netSpendCents",
+          "recurringSpentCents",
           "expectedCents",
           "source",
           "baselineCents",

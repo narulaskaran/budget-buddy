@@ -47,7 +47,7 @@ async function sameTotals(
   );
   const shown = page.locator("[data-totals]");
   await expect(shown).toContainText(
-    `${totals.count.toLocaleString("en-US")} match`,
+    `${totals.count.toLocaleString("en-US")} ${query ? "match" : "transactions"}`,
   );
   await expect(shown.locator("[data-money] [aria-hidden]")).toHaveText(
     formatMoney(totals.netCents, "balance"),
@@ -223,7 +223,7 @@ test("filters are added, negated, edited and removed, and survive a reload and g
   await page.mouse.wheel(0, 3000);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(2000);
   await page.waitForTimeout(300);
-  await page.locator("main [data-txn] button").nth(12).focus();
+  await page.locator("main [data-txn] button:not([data-file])").nth(12).focus();
   const id = await page.evaluate(
     () =>
       document.activeElement!.closest<HTMLElement>("[data-txn]")!.dataset.txn,
@@ -235,7 +235,7 @@ test("filters are added, negated, edited and removed, and survive a reload and g
   await expect(detail).toBeVisible();
   await page.goBack();
   await expect(detail).toBeHidden();
-  await expect(page.locator(`[data-txn="${id}"] button`)).toBeFocused();
+  await expect(page.locator(`[data-txn="${id}"] button`).first()).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(where);
 
   // And from another screen.
@@ -245,7 +245,7 @@ test("filters are added, negated, edited and removed, and survive a reload and g
     .click();
   await expect(page.getByRole("heading", { name: "Budgets" })).toBeVisible();
   await page.goBack();
-  await expect(page.locator(`[data-txn="${id}"] button`)).toBeFocused();
+  await expect(page.locator(`[data-txn="${id}"] button`).first()).toBeFocused();
   expect(Math.abs((await page.evaluate(() => scrollY)) - where)).toBeLessThan(
     2,
   );
@@ -527,7 +527,7 @@ test("bulk over 100 rows updates page two and undoes as one step", async ({
 
   await page.goto(url + "/transactions");
   await expect(page.locator("[data-totals]")).toContainText(
-    `${totals.count.toLocaleString("en-US")} match`,
+    `${totals.count.toLocaleString("en-US")} transactions`,
   );
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page

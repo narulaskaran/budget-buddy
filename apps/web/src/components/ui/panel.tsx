@@ -7,10 +7,7 @@ export function Panel({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-panel=""
-      className={cn(
-        "rounded-panel border border-(--panel-edge) bg-surface shadow-panel",
-        className,
-      )}
+      className={cn("rounded-panel bg-surface shadow-panel", className)}
       {...props}
     />
   );

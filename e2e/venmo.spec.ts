@@ -73,7 +73,9 @@ test("Gmail is connected, names past payments, and is disconnected", async ({
     await expect(
       page.getByRole("heading", { name: "Venmo · Alex Example" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Venmo payment")).toContainText("“Dinner”");
+    await expect(
+      page.getByLabel("Venmo payment", { exact: true }),
+    ).toContainText("“Dinner”");
 
     await page.goto(bank.url + "/connections");
     await page.getByRole("button", { name: "Disconnect Gmail" }).click();
@@ -137,7 +139,7 @@ test("a row says what for, a transfer what it is made of, and a doubt is asked a
   );
 
   await page.locator(`[data-txn="${ids.doubt}"] button`).first().click();
-  const venmo = page.getByLabel("Venmo payment");
+  const venmo = page.getByLabel("Venmo payment", { exact: true });
   await expect(venmo).toContainText("Which Venmo payment is this?");
   await calm(page);
   await venmo.getByRole("button", { name: /You paid Robin Sample/ }).click();

@@ -138,6 +138,43 @@ test("every figure on the screen is the API's", async ({
     .toContain(past.summary.nonRecurringSpendCents);
 });
 
+test("a budget shows where its money went, and the list narrows to what needs a look", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const api = await figures(request, url);
+  const id = api.id("Restaurants");
+  await page.goto(url + "/budgets");
+  // Rent is paid in full on the 1st: that is a bill, not a pace.
+  await expect(line(page, api.id("Rent"))).not.toContainText("running ahead");
+  await page.getByRole("button", { name: /^Needs a look/ }).click();
+  await expect(line(page, id)).toContainText("Over by");
+  await expect(line(page, api.id("Rent"))).toHaveCount(0);
+
+  await page.getByRole("button", { name: "All budgets" }).click();
+  const coffee = api.id("Coffee");
+  await line(page, coffee).click();
+  const query = `categories=${coffee}&from=2026-03-01&to=2026-03-31&date=budget`;
+  const { items } = await (
+    await request.get(`${url}/api/v1/transactions?${query}&limit=5`)
+  ).json();
+  const { count } = await (
+    await request.get(`${url}/api/v1/transactions/totals?${query}`)
+  ).json();
+  const spent = drawer(page).locator("[data-spent]");
+  await expect(spent).toHaveCount(items.length);
+  expect(await amounts(spent)).toEqual(
+    items.map((i: { amountCents: number }) => Math.abs(i.amountCents)),
+  );
+  expect(count).toBeGreaterThan(items.length);
+  await drawer(page)
+    .getByRole("link", { name: `See all ${count} in March` })
+    .click();
+  await expect(page.locator("[data-totals]")).toContainText(`${count} matches`);
+});
+
 test("a budget changes for this month only or from now on, with Undo", async ({
   demo,
   page,

@@ -185,6 +185,7 @@ export type MonthSummary = {
     rolloverInCents: number;
     effectiveCents: number;
     netSpendCents: number;
+    recurringSpentCents: number;
     expectedCents: number;
   }[];
   averageCents: number | null;
@@ -281,6 +282,7 @@ export type CategoryBudget = {
   rolloverInCents: number;
   effectiveCents: number;
   netSpendCents: number;
+  recurringSpentCents: number;
   expectedCents: number;
   source: "this-month" | "from-now-on" | null | null;
   baselineCents: number | null;

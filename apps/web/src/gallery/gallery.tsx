@@ -447,6 +447,17 @@ export default function Gallery() {
                 daysLeft={22}
               />
             </Case>
+            <Case name="Running ahead">
+              <FreeToSpend
+                month={MONTH}
+                freeCents={26000}
+                budgetCents={259000}
+                billsCents={169000}
+                spentCents={64000}
+                daysLeft={22}
+                ahead
+              />
+            </Case>
             <Case name="Over for the month">
               <FreeToSpend
                 month={MONTH}

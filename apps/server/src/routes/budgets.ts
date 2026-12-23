@@ -29,6 +29,7 @@ const CategoryBudgetSchema = z
     rolloverInCents: z.number().int(),
     effectiveCents: z.number().int(),
     netSpendCents: z.number().int(),
+    recurringSpentCents: z.number().int(),
     expectedCents: z.number().int(),
     source: z.enum(["this-month", "from-now-on"]).nullable(),
     baselineCents: z.number().int().nullable(),

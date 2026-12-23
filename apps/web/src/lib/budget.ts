@@ -6,6 +6,8 @@ export type BudgetStatus =
 
 export interface BudgetNumbers {
   spentCents: number;
+  /** The part of it that was bills. They come once, so they have no pace. */
+  billsPaidCents?: number;
   /** Bills still to come less paybacks still expected. */
   expectedCents?: number;
   /** This month's budget before rollover; null when none is set. */
@@ -18,6 +20,10 @@ export interface BudgetNumbers {
   day: number;
   daysInMonth: number;
 }
+
+/** Within a twentieth of the month's allowance, a gap is only "a touch". */
+export const isTouch = (gapCents: number, allowanceCents: number | null) =>
+  Math.abs(gapCents) * 20 <= (allowanceCents ?? 0);
 
 export function budgetStatus(n: BudgetNumbers) {
   const effective =
@@ -33,14 +39,18 @@ export function budgetStatus(n: BudgetNumbers) {
   const left = n.leftCents ?? effective - n.spentCents - expected;
   // Spent for good: a payback on its way is not counted against you.
   const spent = n.spentCents + Math.min(0, expected);
+  // Pace is for what is left to choose, as on Overview: bills come off both.
+  const paid = n.billsPaidCents ?? 0;
+  const chosen = n.spentCents - paid;
+  const room = Math.max(0, effective - paid - expected);
   const status: BudgetStatus =
     left < 0
       ? "over"
       : left === 0 && effective > 0
         ? "used"
-        : spent * 100 >= effective * 85 && spent > 0
+        : chosen > 0 && spent * 100 >= effective * 85
           ? "near"
-          : spent * n.daysInMonth > Math.max(0, effective) * n.day
+          : chosen > 0 && chosen * n.daysInMonth > room * n.day
             ? "fast"
             : "ok";
   return { status, effective, left, spent };

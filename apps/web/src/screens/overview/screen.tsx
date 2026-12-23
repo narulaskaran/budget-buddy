@@ -85,6 +85,7 @@ export function toView(page: Page): OverviewData {
       budgetCents: budgetOf.get(b.categoryId)?.budgetCents ?? b.effectiveCents,
       rolloverCents: budgetOf.get(b.categoryId)?.rolloverInCents,
       spentCents: b.netSpendCents,
+      billsPaidCents: budgetOf.get(b.categoryId)?.recurringSpentCents,
       expectedCents: b.expectedCents,
       leftCents: b.remainingCents,
       day: month.day,

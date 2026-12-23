@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { budgetStatus } from "./budget.ts";
+import { budgetStatus, isTouch } from "./budget.ts";
 import { dueIn, parseDate, relativeDay, shortDate } from "./date.ts";
 import {
   compactMoney,
@@ -162,12 +162,46 @@ describe("budget status", () => {
     expect(of(9500, -4000)).toMatchObject({ status: "over", left: -500 });
     expect(of(0, 5000)).toMatchObject({ status: "used", left: 0 });
     expect(of(1000, 4500)).toMatchObject({ status: "over", left: -500 });
-    // A bill to come takes room, and is no hurry by itself.
+    // A bill to come takes room, so little is left to pace what is chosen by.
     expect(of(100, 4500)).toMatchObject({ status: "ok", left: 400 });
+    expect(of(300, 4500)).toMatchObject({ status: "fast", left: 200 });
+  });
+
+  test("a paid bill has no pace, and what is spent beside it does", () => {
+    const of = (
+      spentCents: number,
+      billsPaidCents: number,
+      expectedCents = 0,
+      budgetCents = 10000,
+    ) =>
+      budgetStatus({
+        spentCents,
+        billsPaidCents,
+        expectedCents,
+        budgetCents,
+        ...month,
+      }).status;
+    expect(of(9000, 9000)).toBe("ok");
+    expect(of(10000, 10000)).toBe("used");
+    expect(of(10001, 10001)).toBe("over");
+    // A shared bill, before and after the other half arrives.
+    expect(of(16000, 16000, -8000)).toBe("ok");
+    expect(of(8000, 8000)).toBe("ok");
+    // $20 is left for ten days in 31: $6.45 by now.
+    expect(of(8645, 8000, 0, 10000)).toBe("near");
+    expect(of(5645, 5000, 0, 7000)).toBe("ok");
+    expect(of(5646, 5000, 0, 7000)).toBe("fast");
   });
 
   test("rollover moves the limit both ways", () => {
     expect(status(9000, 10000, 5000)).toBe("fast");
     expect(status(9000, 10000, -2000)).toBe("over");
   });
+});
+
+test("a gap is only a touch within a twentieth of the month's allowance", () => {
+  expect(isTouch(5_000, 100_000)).toBe(true);
+  expect(isTouch(-5_000, 100_000)).toBe(true);
+  expect(isTouch(5_001, 100_000)).toBe(false);
+  expect(isTouch(1, null)).toBe(false);
 });

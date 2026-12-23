@@ -105,7 +105,7 @@ export const MoonIcon = icon(
 );
 export const SystemIcon = icon("M4 5h16v11H4zM9 20h6M12 16v4");
 
-/** The buddy: a marigold coin that smiles. */
+/** The buddy: a mint coin that smiles. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg
@@ -116,13 +116,13 @@ export function Logo({ className }: { className?: string }) {
       focusable="false"
       className={className}
     >
-      <circle cx="16" cy="16" r="15" fill="var(--accent)" />
-      <circle cx="11.2" cy="13" r="1.9" fill="var(--on-accent)" />
-      <circle cx="20.8" cy="13" r="1.9" fill="var(--on-accent)" />
+      <circle cx="16" cy="16" r="15" fill="var(--answer-good)" />
+      <circle cx="11.2" cy="13" r="1.9" fill="var(--on-answer)" />
+      <circle cx="20.8" cy="13" r="1.9" fill="var(--on-answer)" />
       <path
         d="M9.5 19.2c1.7 3 3.9 4.5 6.5 4.500s4.8-1.500 6.5-4.500"
         fill="none"
-        stroke="var(--on-accent)"
+        stroke="var(--on-answer)"
         strokeWidth="2.4"
         strokeLinecap="round"
       />
