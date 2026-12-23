@@ -1,0 +1,1 @@
+ALTER TABLE `recurrings` ADD `share_out_since` text;

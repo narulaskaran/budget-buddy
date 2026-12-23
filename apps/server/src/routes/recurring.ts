@@ -44,6 +44,10 @@ const RecurringSchema = z
     interval: Interval.nullable(),
     amountCents: z.number().int().nullable(),
     expectedCreditCents: z.number().int().nullable(),
+    shareLeftOut: z.boolean().openapi({
+      description:
+        "The share is split off and left out of spending when the bill is paid, not waited for.",
+    }),
     categoryId: z.string().nullable(),
     decision: z.enum(["suggested", "confirmed", "dismissed"]).nullable(),
     priceChanged: z.boolean(),
@@ -278,6 +282,7 @@ const patchRoute = createRoute({
               interval: Interval.optional(),
               nextDate: z.string().optional(),
               expectedCreditCents: z.number().int().nullable().optional(),
+              shareLeftOut: z.boolean().optional(),
             })
             .strict(),
         },

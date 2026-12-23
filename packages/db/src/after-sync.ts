@@ -2,7 +2,7 @@
 // 0. Which lines are Venmo payments, and who and what they were for
 // 1. Bank category to our category (never replacing a user's, rule's or agent's)
 // 2. Rules
-// 3. Recurring bills
+// 3. Recurring bills, and the shares left out of them
 // 4. Transaction types
 //
 // Reads shared account, category, provider-key and touched transaction rows
@@ -11,7 +11,7 @@
 import type { Account } from "@budget-buddy/domain";
 import { write, type Db } from "./database.ts";
 import { namePayments } from "./payments.ts";
-import { detectAfterSync, detectAll } from "./recurring.ts";
+import { detectAfterSync, detectAll, splitShares } from "./recurring.ts";
 import {
   adoptPendingSources,
   applyRulesShared,
@@ -175,6 +175,7 @@ export function afterSync(
     onStep?.("recurring");
     if (changes.fullRecurring) detectAll(db, today);
     else if (merchantSet.size > 0) detectAfterSync(db, [...merchantSet], today);
+    splitShares(db);
 
     // 4. Transaction types.
     onStep?.("retype");

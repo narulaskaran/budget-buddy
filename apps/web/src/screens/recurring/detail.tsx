@@ -8,7 +8,7 @@ import { CategoryChip } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { MoneyField, Select, TextField } from "@/components/ui/field";
+import { MoneyField, Select, Switch, TextField } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { api, unwrap } from "@/lib/api";
@@ -250,6 +250,7 @@ function Body({
               {b.expectedCreditCents ? (
                 <span className="block text-small font-normal text-ink-2">
                   after the roommate’s share
+                  {b.shareLeftOut && ", which isn’t counted as spending"}
                 </span>
               ) : null}
             </Fact>
@@ -276,6 +277,7 @@ function Body({
               b.interval,
               b.nextDate,
               b.expectedCreditCents,
+              b.shareLeftOut,
             ])}
             bill={b}
             categoryId={categoryId}
@@ -491,6 +493,7 @@ function Edit({
   const [date, setDate] = useState(b.nextDate ?? "");
   const [share, setShare] = useState<number | null>(b.expectedCreditCents ?? 0);
   const [shareBad, setShareBad] = useState(false);
+  const [leaveOut, setLeaveOut] = useState(b.shareLeftOut);
   const tooBig = !!share && !!size && share > size;
   const body = {
     ...(name.trim() !== b.name && { name: name.trim() }),
@@ -505,6 +508,9 @@ function Edit({
       share !== (b.expectedCreditCents ?? 0) && {
         expectedCreditCents: share || null,
       }),
+    ...((!!share && leaveOut) !== b.shareLeftOut && {
+      shareLeftOut: !!share && leaveOut,
+    }),
   };
   const ok =
     !!name.trim() &&
@@ -596,6 +602,14 @@ function Edit({
             <p role="alert" className="text-small text-over">
               The share can’t be more than the bill.
             </p>
+          )}
+          {!!share && (
+            <Switch
+              label="Count only my part"
+              hint="Leaves the share out of spending when the bill is paid, however they pay you back. Also changes past bills of the same amount."
+              checked={leaveOut}
+              onChange={setLeaveOut}
+            />
           )}
         </>
       )}

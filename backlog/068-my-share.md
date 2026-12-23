@@ -1,11 +1,11 @@
 ---
 id: 68
 title: "Count only your part of a shared bill"
-state: active
+state: merged
 depends: [67]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 3db4609ad92a510dd76d86f2547b58c229561b38
 ---
 
 ## Acceptance

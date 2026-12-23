@@ -236,6 +236,9 @@ test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
   await expect(dialog(page).getByLabel("Name")).toBeFocused();
   await dialog(page).getByLabel("Name").fill("Home rent");
   await dialog(page).getByLabel("Roommate’s expected share").fill("1000.00");
+  await dialog(page)
+    .getByRole("switch", { name: /only my part/ })
+    .click();
   await dialog(page).getByRole("button", { name: "Save" }).click();
   await expect(toast(page, "Home rent saved")).toBeVisible();
   await expect
@@ -243,8 +246,12 @@ test("by mouse: confirm, dismiss, skip, edit, stop, each with Undo", async ({
     .toMatchObject({
       name: "Home rent",
       expectedCreditCents: 100000,
+      shareLeftOut: true,
       nextDate: "2026-04-01",
     });
+  await expect(
+    dialog(page).getByText("which isn’t counted as spending"),
+  ).toBeVisible();
   await expect(editBill).toBeFocused();
   await editBill.click();
   await dialog(page).getByLabel("Roommate’s expected share").fill("abc");

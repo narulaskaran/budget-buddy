@@ -524,6 +524,7 @@ export type Recurring = {
     | null;
   amountCents: number | null;
   expectedCreditCents: number | null;
+  shareLeftOut: boolean;
   categoryId: string | null;
   decision: "suggested" | "confirmed" | "dismissed" | null | null;
   priceChanged: boolean;
@@ -4078,6 +4079,7 @@ export interface paths {
               | "yearly";
             nextDate?: string;
             expectedCreditCents?: number | null;
+            shareLeftOut?: boolean;
           };
         };
       };

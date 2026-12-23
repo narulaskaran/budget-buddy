@@ -29,7 +29,8 @@ import {
 } from "../src/recurring.ts";
 import { write, type Db } from "../src/database.ts";
 import { retype } from "../src/typing.ts";
-import { undo } from "../src/audit.ts";
+import { edit, undo } from "../src/audit.ts";
+import { afterSync } from "../src/after-sync.ts";
 import { postedHistory } from "../../connectors/src/mock/ledger.ts";
 
 type Row = {
@@ -706,7 +707,10 @@ test("upgrading past migration 0007 retypes already-matched pay back to income",
         .pluck()
         .get(account, date) as string,
   );
+  // Today's detection reads a column that database didn't have yet.
+  old.db.exec("ALTER TABLE recurrings ADD share_out_since text");
   detectAll(old.db, "2026-03-20");
+  old.db.exec("ALTER TABLE recurrings DROP COLUMN share_out_since");
   // Simulate pre-0007 typing having stored matched pay as regular/recurring.
   old.db
     .prepare(
@@ -755,4 +759,96 @@ test("a charge the bank took back is not a bill's first or a price change", () =
   db.prepare("UPDATE transactions SET deleted_at='x' WHERE id=?").run(ids[0]);
   db.prepare("UPDATE transactions SET voided=1 WHERE id=?").run(ids[1]);
   assert.equal(first(), "2026-03-04");
+});
+
+test("a share left out counts your part alone, from the bill to its payment", () => {
+  const { db, add } = store();
+  const group = db
+    .prepare("INSERT INTO category_groups(name) VALUES('Home') RETURNING id")
+    .pluck()
+    .get() as string;
+  const cat = db
+    .prepare(
+      "INSERT INTO categories(group_id,name) VALUES(?,'Housing') RETURNING id",
+    )
+    .pluck()
+    .get(group) as string;
+  db.prepare(
+    "INSERT INTO budget_baselines(category_id,from_month,amount_cents) VALUES(?,'2026-01',100000)",
+  ).run(cat);
+  const rents = monthly("Home Rent", -2_000_00, 1, 3).map(add);
+  const march = "2026-03-20";
+  detectAll(db, march);
+  retype(db);
+  const rent = bills(db, march).find((b) => b.name === "Home Rent")!;
+  const partsOf = (id: string) =>
+    db
+      .prepare(
+        "SELECT amount_cents, excluded FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL ORDER BY amount_cents, excluded",
+      )
+      .raw()
+      .all(id);
+  const summary = (asOf: string) => {
+    matchesDomain(db);
+    const month = asOf.slice(0, 7);
+    const sql = summarizeMonth(db, { asOf, month });
+    assert.deepEqual(sql, monthSummary(loadFacts(db), { asOf, month }));
+    return [sql.recurringPaidCents, sql.recurringExpectedCents];
+  };
+
+  assert.throws(
+    () => updateRecurring(db, rent.id, { shareLeftOut: true }, march),
+    /Bad share/,
+  );
+  const { batch, shareLeftOut } = updateRecurring(
+    db,
+    rent.id,
+    { expectedCreditCents: 800_00, shareLeftOut: true },
+    march,
+  );
+  assert.equal(shareLeftOut, true);
+  for (const id of rents)
+    assert.deepEqual(partsOf(id), [
+      [-1_200_00, 0],
+      [-800_00, 1],
+    ]);
+  assert.deepEqual(summary(march), [1_200_00, 0]);
+
+  // The money coming back is not counted against the rent as well.
+  add({
+    date: "2026-03-02",
+    amount: 800_00,
+    merchant: "Roommate",
+    primary: "TRANSFER_IN",
+    detailed: "TRANSFER_IN_ACCOUNT_TRANSFER",
+  });
+  const sync = (id: string, today: string) =>
+    afterSync(db, { transactionIds: [id], merchants: ["Home Rent"] }, today);
+  detectAll(db, march);
+  retype(db);
+  assert.deepEqual(summary(march), [1_200_00, 0]);
+
+  // Next month: your part is still to come, then paid.
+  detectAll(db, "2026-04-01");
+  retype(db);
+  assert.deepEqual(summary("2026-04-01"), [0, 1_200_00]);
+  const april = add({
+    date: "2026-04-01",
+    amount: -2_000_00,
+    merchant: "Home Rent",
+  });
+  sync(april, "2026-04-02");
+  assert.deepEqual(summary("2026-04-02"), [1_200_00, 0]);
+
+  // A split the user takes off stays off.
+  edit(db, { actor: "user" }, [
+    { entity: "transactions", rowId: april, parts: [] },
+  ]);
+  sync(april, "2026-04-02");
+  assert.deepEqual(partsOf(april), []);
+
+  undo(db, { actor: "user" }, batch!);
+  assert.deepEqual(partsOf(rents[0]!), []);
+  assert.equal(getRecurring(db, rent.id, "2026-04-02")?.shareLeftOut, false);
+  matchesDomain(db);
 });

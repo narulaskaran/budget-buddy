@@ -2230,6 +2230,10 @@
             "type": "integer",
             "nullable": true
           },
+          "shareLeftOut": {
+            "type": "boolean",
+            "description": "The share is split off and left out of spending when the bill is paid, not waited for."
+          },
           "categoryId": {
             "type": "string",
             "nullable": true
@@ -2291,6 +2295,7 @@
           "interval",
           "amountCents",
           "expectedCreditCents",
+          "shareLeftOut",
           "categoryId",
           "decision",
           "priceChanged",
@@ -8470,6 +8475,9 @@
                   "expectedCreditCents": {
                     "type": "integer",
                     "nullable": true
+                  },
+                  "shareLeftOut": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
