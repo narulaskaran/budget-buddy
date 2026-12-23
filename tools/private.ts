@@ -13,7 +13,7 @@ const PATTERNS: [string, RegExp][] = [
   ["a home folder", /(?:\/home|\/Users)\/(?!you\b|user\b|node\b)[\w.-]+/],
   [
     "an email address",
-    /\b[\w.+-]+@(?!(?:[\w-]+\.)*(?:example|test|invalid)(?:\.(?:com|org|net))?\b|users\.noreply\.github\.com|anthropic\.com)(?:[a-z\d-]+\.)+(?:com|org|net|io|dev|me|co|uk|ca)\b/i,
+    /\b[\w.+-]+@(?!(?:[\w-]+\.)*(?:example|test|invalid)(?:\.(?:com|org|net))?\b|users\.noreply\.github\.com|anthropic\.com|(?:email\.)?venmo\.com(?![\w.-]*\w))(?:[a-z\d-]+\.)+(?:com|org|net|io|dev|me|co|uk|ca)\b/i,
   ],
   ["a tailnet name", /\b[\w-]+\.(?!example\b)[\w-]+\.ts\.net\b/i],
   [

@@ -11,6 +11,8 @@ for (const [line, what] of [
   ["/Users" + "/sam", "a home folder"],
   [at("sam", "mail.com"), "an email address"],
   [`Author: Sam <${at("sam.b+x", "post.co.uk")}>`, "an email address"],
+  [at("sam", "mail.venmo.com"), "an email address"],
+  [at("sam", "venmo.com.mail.net"), "an email address"],
   ["http://box.tail" + "1234.ts.net", "a tailnet name"],
   ["access-production-" + "0123abcd-0123-0123", "a bank token"],
   ["bb_" + "a1".repeat(20), "an agent token"],
@@ -23,6 +25,8 @@ for (const line of [
   "someone@example.com",
   "1+sam@users.noreply.github.com",
   "Co-Authored-By: Claude Code <noreply@anthropic.com>",
+  // Where Venmo's emails come from, for everyone.
+  "Venmo <venmo@venmo.com>",
   "@types/node@24.1.0",
   "http://192.168.1.20:8420",
   "/home/node/app",
