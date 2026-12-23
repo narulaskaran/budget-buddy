@@ -1,4 +1,3 @@
-## item/64-public-sender
 ---
 id: 64
 title: "Venmo's own address isn't private"
