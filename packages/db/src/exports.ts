@@ -89,7 +89,8 @@ function* csvParts(db: Db, filter: Filter) {
  (SELECT group_concat(name,'; ') FROM (SELECT n.name FROM transaction_tags x
   JOIN tags n ON n.id=x.tag_id WHERE x.transaction_id=t.id
   AND x.deleted_at IS NULL AND x.tag_source<>'removed' AND n.deleted_at IS NULL
-  ORDER BY n.name)) tags, t.notes
+  ORDER BY n.name)) tags,
+  coalesce(nullif(t.notes,''), t.bank_note) notes
  FROM v_ledger_lines l
  JOIN transactions t ON t.id=l.transaction_id
  JOIN accounts a ON a.id=l.account_id
@@ -205,6 +206,7 @@ export const PARTS: Part[] = [
       "bankMerchant",
       "description",
       "notes",
+      "bankNote",
       "categoryId",
       "categorySource",
       "plaidPrimary",

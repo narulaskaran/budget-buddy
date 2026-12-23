@@ -1,37 +1,7 @@
 // Made-up people and payments, in the markup Venmo sends.
 import { describe, expect, test } from "vitest";
 import { readVenmo } from "../src/venmo.ts";
-
-const payment = ({
-  preview = "",
-  title,
-  dollars = "7",
-  cents = "00",
-  note = "Pizza",
-  fields = {},
-}: {
-  preview?: string;
-  title: string;
-  dollars?: string;
-  cents?: string;
-  note?: string;
-  fields?: Record<string, string>;
-}) => `<!DOCTYPE html><html><head><title>${preview}</title><style>.title{}</style></head><body>
-<span class="preheader" style="display:none">${preview}</span>
-<p class="profile-image" style="margin:0"><img src="https://example.com/a" alt="image"></p>
-<p class="text-center secondary-text title" style="margin:0">${title}</p>
-<div class="amount-container" style="display:flex"><div class="amount-container__centered"><div class="amount-container__text-high">$</div><div class="amount-container__amount-text">${dollars}</div><span style="display:none">.</span><div class="amount-container__text-high">${cents}</div></div></div>
-<p class="transaction-note secondary-text" style="margin:0">${note}</p>
-<p class="text-center"><a class="venmo-button-v2" href="https://example.com">See transaction</a></p>
-<div class="transaction-detail"><h2 class="transaction-detail__title">Transaction details</h2>
-${Object.entries(fields)
-  .map(([name, value]) =>
-    name === "Payment Method"
-      ? `<h3 style="margin:0">${name}</h3><div class="transaction-value">  ${value}  </div>`
-      : `<h3 style="margin:0">${name}</h3><p class="transaction-value"> ${value} </p>`,
-  )
-  .join("")}
-</div></body></html>`;
+import { payment } from "./gmail/fake.ts";
 
 describe("reading a Venmo email", () => {
   test("a payment made from the bank", () => {

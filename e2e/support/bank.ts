@@ -5,12 +5,20 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { createApp, serve } from "../../apps/server/src/app.ts";
+import { createMail } from "../../apps/server/src/mail.ts";
 import { createLinking } from "../../apps/server/src/linking.ts";
 import { createSync } from "../../apps/server/src/sync.ts";
 import {
+  gmail,
   plaidBank,
   type PlaidEnvironment,
 } from "../../packages/connectors/src/index.ts";
+import {
+  cashOut,
+  fakeGoogle,
+  paid,
+  received,
+} from "../../packages/connectors/test/gmail/fake.ts";
 import {
   fakePlaid,
   readFixture,
@@ -55,6 +63,18 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     log,
     commitRetryMs: 20,
   });
+  const google = fakeGoogle([
+    paid("1", "2026-02-10T12:00:00Z", "Alex Example", 42, "Dinner"),
+    received("2", "2026-02-11T12:00:00Z", "Robin Sample", 30, "Tickets"),
+    cashOut("3", "2026-02-12T12:00:00Z", 30),
+  ]);
+  const mail = createMail({
+    db,
+    key,
+    timeZone: "UTC",
+    gmail: gmail({ fetch: google.fetch }),
+    log,
+  });
   const app = createApp({
     db,
     today,
@@ -68,6 +88,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     secrets,
     sync,
     linking,
+    mail,
   });
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   await once(server, "listening");
@@ -79,11 +100,13 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     db,
     plaid,
     linking,
+    google,
     code: checkCode(key),
     async close() {
       if ("closeAllConnections" in server) server.closeAllConnections();
       server.close();
       await linking.stop();
+      await mail.stop();
       await sync.stop();
       await linking.idle();
       store.close();

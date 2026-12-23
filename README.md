@@ -1,6 +1,6 @@
 # Budget Buddy
 
-Your money, on your own server. Budget Buddy brings in your bank accounts through [Plaid](https://plaid.com), works out what is free to spend this month, and lets your own AI agents answer questions about it. Nothing leaves the machine except the requests to Plaid.
+Your money, on your own server. Budget Buddy brings in your bank accounts through [Plaid](https://plaid.com), works out what is free to spend this month, and lets your own AI agents answer questions about it. Nothing leaves the machine except the requests to Plaid and, if you connect it, to your own Gmail.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
@@ -71,6 +71,17 @@ Plaid's free trial covers ten bank logins, **for life**: removing one doesn't gi
 4. Open **Connections** in a desktop browser, choose **Connect a bank**, type the check code once, and sign in to your bank in Plaid's window. Linking needs a desktop browser; everything else works on a phone.
 
 New transactions arrive every six hours, or when you press Sync.
+
+## Venmo
+
+Your bank only says "Venmo". Connect Gmail from **Connections** and Budget Buddy reads Venmo's own emails, to show who each payment was with and what it was for, for past transactions too. It asks Google for reading only, searches only for emails from Venmo that carry its signature, and keeps just the person, the amount, the note and the time.
+
+1. In [Google Cloud](https://console.cloud.google.com/), choose or make a project and turn on the **Gmail API**.
+2. Under **Google Auth Platform**, publish the app. While it is in testing, Google signs you out every seven days.
+3. Create a client of the type **Desktop app** and download its file.
+4. In **Connections**, choose **Connect Gmail**, pick that file, and follow the two steps. Google warns that it hasn't verified the app: it is your own.
+
+Your Google keys are encrypted in the database like the bank ones, and **Disconnect** ends them at Google too.
 
 ## Open it to your home network
 

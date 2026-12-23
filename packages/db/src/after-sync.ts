@@ -1,4 +1,5 @@
 // What follows every sync, live or demo, in one transaction and one order:
+// 0. Which lines are Venmo payments, and who and what they were for
 // 1. Bank category to our category (never replacing a user's, rule's or agent's)
 // 2. Rules
 // 3. Recurring bills
@@ -9,6 +10,7 @@
 // when replayed.
 import type { Account } from "@budget-buddy/domain";
 import { write, type Db } from "./database.ts";
+import { namePayments } from "./payments.ts";
 import { detectAfterSync, detectAll } from "./recurring.ts";
 import {
   adoptPendingSources,
@@ -102,8 +104,13 @@ export function afterSync(
   onStep?: AfterSyncStep,
 ): AfterSyncResult {
   return write(db, () => {
-    const uniqueIds = [...new Set(changes.transactionIds)];
-    const merchantSet = new Set(changes.merchants.filter(Boolean));
+    const payments = namePayments(db);
+    const uniqueIds = [
+      ...new Set([...changes.transactionIds, ...payments.ids]),
+    ];
+    const merchantSet = new Set(
+      [...changes.merchants, ...payments.merchants].filter(Boolean),
+    );
 
     if (!uniqueIds.length && !merchantSet.size && !changes.fullRecurring) {
       onStep?.("retype");

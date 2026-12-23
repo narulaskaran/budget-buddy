@@ -134,6 +134,7 @@ export function TransactionRow({
         <span className="mt-0.5 flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-small text-ink-3">
             {date && `${date} · `}
+            {txn.about && `“${txn.about}” · `}
             {subtitle(txn)}
             <span className="max-sm:hidden">
               {" · "}

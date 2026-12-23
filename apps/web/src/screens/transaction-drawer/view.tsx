@@ -28,9 +28,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { fullDate, monthAndYear } from "@/lib/date";
 import { fieldText } from "@/lib/money";
+import type { LinePayment } from "@budget-buddy/api-client";
 import type { Category, Suggestion, Txn } from "@/types";
 import { SuggestionWords } from "../transactions/suggestion";
 import { meta, row, stack, type Status } from "../shared";
+import { Venmo } from "./venmo.tsx";
 import { partCents, type Part } from "./split.ts";
 
 export type Kind = "regular" | "income" | "transfer" | "refund";
@@ -49,6 +51,8 @@ export interface Detail {
   categoryId: string;
   tags: string[];
   reviewed: boolean;
+  /** The Venmo payment it is, or could be. */
+  venmo?: LinePayment | null;
   bankText: string;
   /** When the card was used, if the bank says it was another day. */
   boughtOn: string | null;
@@ -86,6 +90,7 @@ export type Action =
   | { do: "answer"; spending: boolean }
   | { do: "split"; parts: { category: string; cents: number }[] }
   | { do: "spread"; months: number }
+  | { do: "venmo"; paymentId: string | null }
   | { do: "undo"; id: string };
 
 export type DetailProps = Status & {
@@ -253,6 +258,15 @@ export function TransactionDrawer(p: DetailProps) {
                   </div>
                 )}
                 {d.txn.needsReview && <Question d={d} act={p.onAction} />}
+                {d.venmo && (
+                  <Venmo
+                    key={`venmo ${d.txn.id}`}
+                    venmo={d.venmo}
+                    onChoose={(paymentId) =>
+                      p.onAction({ do: "venmo", paymentId })
+                    }
+                  />
+                )}
                 <div aria-live="polite" className="empty:hidden">
                   {p.offer}
                 </div>

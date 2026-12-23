@@ -23,12 +23,25 @@ export interface VenmoLine {
 const POSTS_WITHIN_DAYS = 7;
 
 /** What the bank shows for it, or null when the bank never sees it. */
-const atBank = (p: VenmoPayment) =>
+const atBank = (p: Pick<VenmoPayment, "kind" | "amountCents" | "from">) =>
   p.kind === "cash-out"
     ? p.amountCents
     : p.kind === "paid" && p.from === "bank"
       ? -p.amountCents
       : null;
+
+/** Whether the bank could be showing this payment as this line. */
+export function couldBe(
+  p: Pick<VenmoPayment, "kind" | "amountCents" | "from" | "date">,
+  line: Omit<VenmoLine, "id">,
+): boolean {
+  return (
+    atBank(p) === line.amountCents &&
+    // The bank's day can be the one before, across time zones.
+    line.date >= addDays(p.date, -1) &&
+    line.date <= addDays(p.date, POSTS_WITHIN_DAYS)
+  );
+}
 
 /**
  * Each line with the one payment it can be. Every Venmo line comes from some
@@ -49,11 +62,8 @@ export function matchVenmo(
   }
   const open = new Map<string, Set<string>>();
   for (const line of lines) {
-    const fits = (byAmount.get(line.amountCents) ?? []).filter(
-      (p) =>
-        // The bank's day can be the one before, across time zones.
-        line.date >= addDays(p.date, -1) &&
-        line.date <= addDays(p.date, POSTS_WITHIN_DAYS),
+    const fits = (byAmount.get(line.amountCents) ?? []).filter((p) =>
+      couldBe(p, line),
     );
     if (fits.length) open.set(line.id, new Set(fits.map((p) => p.id)));
   }

@@ -1759,6 +1759,49 @@
           "ticker"
         ]
       },
+      "Mail": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "checking": {
+            "type": "boolean"
+          },
+          "mailbox": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "checkedAt": {
+                "type": "string",
+                "nullable": true
+              },
+              "error": {
+                "type": "string",
+                "nullable": true
+              },
+              "signInAgain": {
+                "type": "boolean"
+              },
+              "unsigned": {
+                "type": "integer",
+                "description": "Emails that said they were from Venmo but did not carry its signature. They were not read."
+              }
+            },
+            "required": [
+              "address",
+              "checkedAt",
+              "error",
+              "signInAgain",
+              "unsigned"
+            ]
+          }
+        },
+        "required": ["available", "checking", "mailbox"]
+      },
       "NetWorth": {
         "type": "object",
         "properties": {
@@ -2732,6 +2775,11 @@
             "type": "string",
             "nullable": true
           },
+          "bankNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "What a payment was for, from the payment app’s own email."
+          },
           "spreadMonths": {
             "type": "integer"
           },
@@ -2790,6 +2838,7 @@
           "needsReview",
           "reviewed",
           "notes",
+          "bankNote",
           "spreadMonths",
           "tags",
           "typeReason",
@@ -2860,6 +2909,11 @@
           "notes": {
             "type": "string",
             "nullable": true
+          },
+          "bankNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "What a payment was for, from the payment app’s own email."
           },
           "accountId": {
             "type": "string"
@@ -3027,6 +3081,9 @@
               "required": ["id"]
             }
           },
+          "venmo": {
+            "$ref": "#/components/schemas/LinePayment"
+          },
           "suggestion": {
             "$ref": "#/components/schemas/Suggestion"
           },
@@ -3091,6 +3148,7 @@
           "bankMerchant",
           "description",
           "notes",
+          "bankNote",
           "accountId",
           "currency",
           "categoryId",
@@ -3113,9 +3171,129 @@
           "recurring",
           "authorizedDate",
           "refunds",
+          "venmo",
           "suggestion",
           "history"
         ]
+      },
+      "LinePayment": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "payment": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["paid", "received", "cash-out"]
+              },
+              "person": {
+                "type": "string",
+                "nullable": true
+              },
+              "note": {
+                "type": "string",
+                "nullable": true
+              },
+              "amountCents": {
+                "type": "integer"
+              },
+              "date": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "kind", "person", "note", "amountCents", "date"]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["paid", "received", "cash-out"]
+                },
+                "person": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "note": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "date": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "person",
+                "note",
+                "amountCents",
+                "date"
+              ]
+            },
+            "description": "For money sent from Venmo to the bank: what came in, and was spent, since the time before."
+          },
+          "exact": {
+            "type": "boolean",
+            "description": "Whether the parts add up to it."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["paid", "received", "cash-out"]
+                },
+                "person": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "note": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "date": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "person",
+                "note",
+                "amountCents",
+                "date"
+              ]
+            },
+            "description": "Payments this could be, while that is not settled."
+          },
+          "declined": {
+            "type": "boolean",
+            "description": "The user said it is none of them."
+          }
+        },
+        "required": ["payment", "parts", "exact", "choices", "declined"]
       },
       "SavedView": {
         "type": "object",
@@ -7090,6 +7268,294 @@
         }
       }
     },
+    "/api/v1/mail": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google refused, or the answer could not be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sign-in has run out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mail/sign-in": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "clientSecret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["url"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google refused, or the answer could not be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sign-in has run out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mail/sign-in/finish": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  }
+                },
+                "required": ["address"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google refused, or the answer could not be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sign-in has run out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mail/check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google refused, or the answer could not be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sign-in has run out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mail/disconnect": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [true]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["ok", "message"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google refused, or the answer could not be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sign-in has run out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/months/{month}": {
       "get": {
         "parameters": [
@@ -10036,6 +10502,77 @@
           },
           "404": {
             "description": "Missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/{id}/venmo": {
+      "put": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentId": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "Null says it is none of them."
+                  }
+                },
+                "required": ["paymentId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Which payment this is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The payment is another transaction",
             "content": {
               "application/json": {
                 "schema": {

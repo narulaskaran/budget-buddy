@@ -93,6 +93,7 @@ export default function TransactionsScreen() {
           : undefined,
         tags: row.tags.map((t) => t.name),
         note: row.notes ?? undefined,
+        about: row.bankNote ?? undefined,
         likely: wait?.likelyCategories.map((c) => c.id),
         suggestion: suggestionOf(wait?.suggestion, categories.data?.byId),
         currency: row.currency === "USD" ? undefined : row.currency,

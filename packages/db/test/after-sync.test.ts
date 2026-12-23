@@ -9,6 +9,7 @@ import {
   updateCategory,
 } from "../src/catalog.ts";
 import { write, type Db } from "../src/database.ts";
+import { savePayments } from "../src/payments.ts";
 import { listRecurrings, updateRecurring } from "../src/recurring.ts";
 import { createRule } from "../src/rules.ts";
 import { search } from "../src/search.ts";
@@ -509,6 +510,66 @@ test("updateBankFields writes bank_merchant when renamed and saves a changed ban
       .run(userTxId),
   ).toThrow("Original description is immutable");
   expect(dining).toBeTruthy();
+});
+
+test("a pending line named after its payment is still found by the bank's own name", () => {
+  const { db } = setup();
+  const conn = connection(db);
+  const venmo = { merchant: "Venmo", description: "VENMO PAYMENT" };
+  applySync(
+    db,
+    batch(conn, [page({ added: [tx("p1", { pending: true, ...venmo })] })]),
+  );
+  savePayments(
+    db,
+    {
+      payments: [
+        {
+          messageId: "m1",
+          paymentId: "4001",
+          kind: "paid",
+          person: "Alex Example",
+          note: "Dinner",
+          amountCents: 4200,
+          from: "bank",
+          at: TODAY + "T12:00:00.000Z",
+          date: TODAY,
+        },
+      ],
+      unsigned: 0,
+      readTo: null,
+    },
+    TODAY,
+  );
+  const shown = () =>
+    db
+      .prepare(
+        "SELECT merchant, bank_note AS note, notes FROM transactions WHERE deleted_at IS NULL",
+      )
+      .all();
+  expect(shown()).toEqual([
+    { merchant: "Venmo · Alex Example", note: "Dinner", notes: null },
+  ]);
+  const id = db.prepare("SELECT id FROM transactions").pluck().get() as string;
+  patchTransaction(db, id, { notes: "Ours" });
+  // The bank does not say which pending line this was.
+  applySync(
+    db,
+    batch(
+      conn,
+      [
+        page({
+          added: [tx("t1", venmo)],
+          removed: [{ providerId: "p1", providerAccountId: "acc-checking" }],
+          nextCursor: "c2",
+        }),
+      ],
+      { startCursor: "c1" },
+    ),
+  );
+  expect(shown()).toEqual([
+    { merchant: "Venmo · Alex Example", note: "Dinner", notes: "Ours" },
+  ]);
 });
 
 test("pending to posted keeps user edits through bank categories and rules", () => {

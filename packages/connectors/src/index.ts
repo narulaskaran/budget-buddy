@@ -13,3 +13,12 @@ export type { PlaidBankOptions } from "./plaid/bank.ts";
 export type { PlaidEnvironment, ProductionLock } from "./plaid/host.ts";
 export { readVenmo } from "./venmo.ts";
 export type { VenmoEmail } from "./venmo.ts";
+export {
+  GMAIL_SCOPE,
+  MailError,
+  gmail,
+  signedByVenmo,
+  signInAnswer,
+  signInQuestion,
+} from "./gmail.ts";
+export type { Gmail, MailAccess, MailClient, VenmoMail } from "./gmail.ts";
