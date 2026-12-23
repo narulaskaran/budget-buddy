@@ -158,4 +158,13 @@ test("a row says what for, a transfer what it is made of, and a doubt is asked a
     /Kit Example paid you/,
   ]);
   await calm(page);
+  // Each payment counts in its own category, which can be picked here.
+  const lunch = venmo.getByRole("combobox", { name: /Kit Example.*Lunch/ });
+  await expect(lunch).toContainText("Restaurants");
+  await lunch.click();
+  await page.getByRole("option", { name: "Groceries" }).click();
+  await expect(lunch).toContainText("Groceries");
+  await page.reload();
+  await expect(lunch).toContainText("Groceries");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });

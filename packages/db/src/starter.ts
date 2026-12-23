@@ -688,6 +688,24 @@ export function resolveProviderCategory(
   );
 }
 
+/** The bank's category for a row, unless its payment says what it was for. */
+export const bankCategory = (
+  providerKeys: ReadonlyMap<string, string>,
+  row: {
+    plaidDetailed: string | null;
+    plaidPrimary: string | null;
+    paid: number;
+    paidFor: string | null;
+  },
+): string | null =>
+  row.paid
+    ? row.paidFor
+    : resolveProviderCategory(
+        providerKeys,
+        row.plaidDetailed,
+        row.plaidPrimary,
+      );
+
 /**
  * Maps a Plaid detailed category onto a live category. Unknown keys, and a
  * missing detailed key, stay uncategorized.

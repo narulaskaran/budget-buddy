@@ -336,7 +336,9 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
     try {
       if (
         db
-          .prepare("SELECT 1 FROM sqlite_master WHERE name='typing_queue'")
+          .prepare(
+            "SELECT 1 FROM sqlite_master WHERE name='typing_payment_insert'",
+          )
           .get()
       )
         retype(db);

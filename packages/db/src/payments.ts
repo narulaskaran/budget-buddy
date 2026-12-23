@@ -3,10 +3,18 @@
 // facts are: the row's bank name becomes "Venmo · Alex" and `bank_note` says
 // what for. A name or note the user gave is never touched, and rules, search
 // and bills read these like any other bank fact.
+//
+// A transfer from Venmo to the bank is split into the payments it is made of,
+// each on its own day, so that money paid back lowers what it was paid back for.
+import { randomUUIDv7 } from "node:crypto";
 import {
   couldBe,
   madeOf,
   matchVenmo,
+  noteCategory,
+  noteKey,
+  noteNames,
+  type Split,
   type VenmoLine,
   type VenmoPayment,
 } from "@budget-buddy/domain";
@@ -14,6 +22,8 @@ import { afterSync } from "./after-sync.ts";
 import { durable, write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
 import { seal, unseal, verifyKey } from "./secrets.ts";
+import { replaceSplits } from "./split-store.ts";
+import { loadProviderCategories, resolveProviderCategory } from "./starter.ts";
 
 export class PaymentError extends Error {
   status: number;
@@ -164,13 +174,20 @@ export function savePayments(db: Db, read: MailRead, today: string) {
   });
 }
 
-type Stored = VenmoPayment & { person: string | null; note: string | null };
+type Stored = VenmoPayment & {
+  person: string | null;
+  note: string | null;
+  /** What the user picked for it. */
+  categoryId: string | null;
+};
 type Match = {
   transactionId: string;
   paymentId: string | null;
   chosen: number;
   name: string | null;
   bankName: string | null;
+  categoryId: string | null;
+  filed: number;
 };
 type Named = {
   merchant: string;
@@ -183,13 +200,15 @@ type Named = {
 const VENMO = `${VISIBLE} AND (t.description LIKE '%venmo%'
  OR t.merchant LIKE '%venmo%' OR t.bank_merchant LIKE '%venmo%')`;
 const NAME = "Venmo";
+/** Who set a category that stands for the whole line. */
+const KEPT = new Set(["user", "agent"]);
 const NOTE_PARTS = 10;
 
 const storedPayments = (db: Db) =>
   db
     .prepare(
       `SELECT id, kind, person, note, amount_cents AS amountCents,
- source AS "from", at, date FROM venmo_payments ORDER BY at, id`,
+ source AS "from", at, date, category_id AS categoryId FROM venmo_payments ORDER BY at, id`,
     )
     .all() as Stored[];
 
@@ -197,7 +216,7 @@ const matches = (db: Db) =>
   db
     .prepare(
       `SELECT transaction_id AS transactionId, payment_id AS paymentId, chosen,
- name, bank_name AS bankName FROM venmo_matches`,
+ name, bank_name AS bankName, category_id AS categoryId, filed FROM venmo_matches`,
     )
     .all() as Match[];
 
@@ -268,6 +287,7 @@ function letGo(
 ) {
   const id = match.transactionId;
   db.prepare("DELETE FROM venmo_matches WHERE transaction_id=?").run(id);
+  dropParts(db, id);
   if (match.name === null) return;
   const row = named(db, id);
   const current = bankNameOf(row);
@@ -327,7 +347,8 @@ export function namePayments(db: Db): { ids: string[]; merchants: string[] } {
     if (!wanted.has(id) || wanted.get(id) !== match.paymentId)
       letGo(db, match, touch);
   const save = db.prepare(
-    `INSERT INTO venmo_matches VALUES(?,?,?,?,?) ON CONFLICT(transaction_id) DO UPDATE
+    `INSERT INTO venmo_matches(transaction_id,payment_id,chosen,name,bank_name)
+ VALUES(?,?,?,?,?) ON CONFLICT(transaction_id) DO UPDATE
  SET chosen=excluded.chosen, name=excluded.name, bank_name=excluded.bank_name`,
   );
   for (const [id, paymentId] of wanted) {
@@ -347,7 +368,233 @@ export function namePayments(db: Db): { ids: string[]; merchants: string[] } {
     if (same?.name !== name || same.bankName !== bankName)
       save.run(id, paymentId, chosen, name, bankName);
   }
+  for (const { id, merchant } of fileLines(db, payments)) {
+    ids.push(id);
+    merchants.push(merchant);
+  }
   return { ids, merchants };
+}
+
+// What they were for.
+
+/** The split the app made. One the user made carries no payments. */
+function dropParts(db: Db, id: string) {
+  return db
+    .prepare(
+      `UPDATE transaction_splits SET deleted_at=datetime('now')
+ WHERE transaction_id=@id AND deleted_at IS NULL AND EXISTS(
+  SELECT 1 FROM transaction_splits x WHERE x.transaction_id=@id
+  AND x.deleted_at IS NULL AND x.payment_id IS NOT NULL)`,
+    )
+    .run({ id }).changes;
+}
+
+/**
+ * What a payment was for. What was found before stays, until the user says
+ * otherwise, so that the past doesn't move by itself.
+ */
+function guesser(db: Db, payments: readonly Stored[]) {
+  const live = new Set(
+    db
+      .prepare("SELECT id FROM categories WHERE deleted_at IS NULL")
+      .pluck()
+      .all() as string[],
+  );
+  const picked = new Map<string, string>();
+  const remember = (note: string | null, categoryId: string | null) => {
+    const key = noteKey(note ?? "");
+    if (key && categoryId && live.has(categoryId)) picked.set(key, categoryId);
+  };
+  for (const row of db
+    .prepare(
+      `SELECT p.note, t.category_id AS categoryId FROM venmo_matches m
+ JOIN venmo_payments p ON p.id=m.payment_id
+ JOIN transactions t ON t.id=m.transaction_id
+ WHERE p.kind='paid' AND t.category_source='user' AND t.deleted_at IS NULL
+ ORDER BY p.at, p.id`,
+    )
+    .all() as { note: string | null; categoryId: string | null }[])
+    remember(row.note, row.categoryId);
+  for (const p of payments) remember(p.note, p.categoryId);
+
+  const bills = db
+    .prepare(
+      `SELECT category_id AS categoryId, expected_credit_cents AS share,
+ share_out_since IS NOT NULL AS leftOut FROM recurrings
+ WHERE decision='confirmed' AND deleted_at IS NULL AND amount_cents<0
+  AND expected_credit_cents>0 AND category_id IS NOT NULL ORDER BY id`,
+    )
+    .all() as { categoryId: string; share: number; leftOut: number }[];
+  const providerKeys = loadProviderCategories(db);
+  let shops: { merchant: string; categoryId: string }[] | undefined;
+  /** Every shop money was spent at, with the category it had last. */
+  const shopsOf = () =>
+    (shops ??= db
+      .prepare(
+        `SELECT t.merchant, t.category_id AS categoryId, max(t.date)
+ FROM transactions t WHERE t.type='regular' AND t.amount_cents<0
+  AND t.has_splits=0 AND t.category_id IS NOT NULL AND ${VISIBLE}
+  AND NOT EXISTS(SELECT 1 FROM venmo_matches m WHERE m.transaction_id=t.id)
+ GROUP BY t.merchant ORDER BY 3 DESC, 1`,
+      )
+      .all() as { merchant: string; categoryId: string }[]);
+
+  return (p: Stored, before: string | null) => {
+    const bill =
+      p.kind === "received"
+        ? bills.find((b) => b.share === p.amountCents)
+        : undefined;
+    const note = p.note ?? "";
+    const found = [
+      () => p.categoryId,
+      () => picked.get(noteKey(note)),
+      () => bill?.categoryId,
+      () => before,
+      () => shopsOf().find((s) => noteNames(note, s.merchant))?.categoryId,
+      () => {
+        const key = noteCategory(note);
+        const group = key?.match(
+          /^(RENT_AND_UTILITIES|FOOD_AND_DRINK|GENERAL_MERCHANDISE|[A-Z]+)/,
+        )?.[0];
+        return resolveProviderCategory(providerKeys, key, group);
+      },
+    ];
+    let categoryId: string | null = null;
+    for (const find of found) {
+      const id = find();
+      if (id && live.has(id)) {
+        categoryId = id;
+        break;
+      }
+    }
+    return {
+      categoryId,
+      /** Theirs: the bill already counts without it. */
+      excluded: Boolean(bill?.leftOut) && categoryId === bill?.categoryId,
+      isShare: bill !== undefined,
+    };
+  };
+}
+
+/**
+ * Gives every known payment its category and splits transfers to the bank into
+ * theirs. Returns the lines that changed.
+ */
+function fileLines(db: Db, payments: readonly Stored[]) {
+  const lines = db
+    .prepare(
+      `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
+ t.category_source AS source, m.payment_id AS paymentId,
+ m.category_id AS categoryId, m.filed
+ FROM venmo_matches m JOIN transactions t ON t.id=m.transaction_id
+ WHERE m.payment_id IS NOT NULL AND t.deleted_at IS NULL ORDER BY t.date, t.id`,
+    )
+    .all() as {
+    id: string;
+    date: string;
+    amountCents: number;
+    merchant: string;
+    source: string;
+    paymentId: string;
+    categoryId: string | null;
+    filed: number;
+  }[];
+  const changed: { id: string; merchant: string }[] = [];
+  if (!lines.length) return changed;
+  const byId = new Map(payments.map((p) => [p.id, p]));
+  const guess = guesser(db, payments);
+  const saved = new Map<string, Split[]>();
+  for (const s of db
+    .prepare(
+      `SELECT s.id, s.transaction_id AS transactionId, s.category_id AS categoryId,
+ s.amount_cents AS amountCents, s.excluded, s.flagged, s.date,
+ s.payment_id AS paymentId
+ FROM venmo_matches m JOIN transaction_splits s ON s.transaction_id=m.transaction_id
+ WHERE s.deleted_at IS NULL ORDER BY s.id`,
+    )
+    .all() as Split[])
+    saved.set(s.transactionId, [...(saved.get(s.transactionId) ?? []), s]);
+
+  for (const line of lines) {
+    const payment = byId.get(line.paymentId)!;
+    const own = saved.get(line.id) ?? [];
+    const ours = own.some((s) => s.paymentId);
+    const whole = (categoryId: string | null) => {
+      let writes = ours ? dropParts(db, line.id) : 0;
+      if (categoryId !== line.categoryId)
+        writes += db
+          .prepare(
+            "UPDATE venmo_matches SET category_id=? WHERE transaction_id=?",
+          )
+          .run(categoryId, line.id).changes;
+      if (writes) changed.push(line);
+    };
+    if (payment.kind !== "cash-out") {
+      whole(guess(payment, line.categoryId).categoryId);
+      continue;
+    }
+    const made = madeOf(payment, payments);
+    const parts = [...made.received, ...made.spent].map((id) => byId.get(id)!);
+    if (!parts.length) {
+      whole(null);
+      continue;
+    }
+    // One payment sent on whole needs no split, unless its day or share does.
+    const [only] = parts;
+    if (made.exact && parts.length === 1) {
+      const found = guess(only!, line.categoryId);
+      if (!found.isShare && only!.date.slice(0, 7) === line.date.slice(0, 7)) {
+        whole(found.categoryId);
+        continue;
+      }
+    }
+    // A split the user made, or one they removed, or a category they gave it.
+    if (own.length ? !ours : line.filed || KEPT.has(line.source)) continue;
+    const old = new Map(own.map((s) => [s.paymentId, s]));
+    const wanted = parts.map((p): Split => {
+      const before = old.get(p.id);
+      const { categoryId, excluded } = guess(p, before?.categoryId ?? null);
+      return {
+        id: before?.id ?? randomUUIDv7(),
+        transactionId: line.id,
+        categoryId,
+        amountCents: p.kind === "paid" ? -p.amountCents : p.amountCents,
+        excluded,
+        date: p.date,
+        paymentId: p.id,
+      };
+    });
+    const rest =
+      line.amountCents - wanted.reduce((sum, s) => sum + s.amountCents, 0);
+    // Older money, or money left in Venmo: nobody knows what for.
+    if (rest)
+      wanted.push({
+        id: old.get(payment.id)?.id ?? randomUUIDv7(),
+        transactionId: line.id,
+        categoryId: null,
+        amountCents: rest,
+        excluded: true,
+        date: null,
+        paymentId: payment.id,
+      });
+    const key = (s: Split) =>
+      JSON.stringify([
+        s.id,
+        s.categoryId,
+        s.amountCents,
+        Boolean(s.excluded),
+        s.date ?? null,
+      ]);
+    const have = new Set(own.map(key));
+    if (own.length === wanted.length && wanted.every((s) => have.has(key(s))))
+      continue;
+    replaceSplits(db, line.id, wanted);
+    db.prepare("UPDATE venmo_matches SET filed=1 WHERE transaction_id=?").run(
+      line.id,
+    );
+    changed.push(line);
+  }
+  return changed;
 }
 
 // One bank line.
@@ -360,13 +607,17 @@ export type PaymentPart = {
   amountCents: number;
   date: string;
 };
+/** One of the payments a transfer is made of. */
+export type FiledPart = PaymentPart & { categoryId: string | null };
 export type LinePayment = {
   /** The payment this line is, if that is settled. */
   payment: PaymentPart | null;
   /** For money sent to the bank: what had come in and gone out before it. */
-  parts: PaymentPart[];
+  parts: FiledPart[];
   /** Whether those add up to it. */
   exact: boolean;
+  /** The line is split into the parts, whose categories can be picked. */
+  filed: boolean;
   /** Nothing is settled, and these could be it. */
   choices: PaymentPart[];
   /** The user said it is none of them. */
@@ -405,11 +656,25 @@ export function linePayment(
   if (payment) {
     const made =
       payment.kind === "cash-out" ? madeOf(payment, payments) : undefined;
+    const filed = new Map(
+      (
+        db
+          .prepare(
+            `SELECT payment_id AS id, category_id AS categoryId FROM transaction_splits
+ WHERE transaction_id=? AND deleted_at IS NULL AND payment_id IS NOT NULL`,
+          )
+          .all(line.id) as { id: string; categoryId: string | null }[]
+      ).map((s) => [s.id, s.categoryId]),
+    );
     return {
       payment: part(payment),
       parts: made
-        ? [...made.received, ...made.spent].map((id) => part(byId.get(id)!))
+        ? [...made.received, ...made.spent].map((id) => ({
+            ...part(byId.get(id)!),
+            categoryId: filed.get(id) ?? null,
+          }))
         : [],
+      filed: filed.size > 0,
       exact: made?.exact ?? false,
       choices: [],
       declined: false,
@@ -420,7 +685,14 @@ export function linePayment(
     .filter((p) => !taken.has(p.id) && couldBe(p, line))
     .map(part);
   return choices.length || match
-    ? { payment: null, parts: [], exact: false, choices, declined: !!match }
+    ? {
+        payment: null,
+        parts: [],
+        exact: false,
+        filed: false,
+        choices,
+        declined: !!match,
+      }
     : null;
 }
 
@@ -468,5 +740,37 @@ export function choosePayment(
       "INSERT INTO venmo_matches(transaction_id,payment_id,chosen) VALUES(?,?,1)",
     ).run(id, paymentId);
     afterSync(db, { transactionIds: ids, merchants }, today);
+  });
+}
+
+/** What one payment inside a transfer was for, in the user's word. */
+export function filePart(
+  db: Db,
+  id: string,
+  paymentId: string,
+  categoryId: string,
+  today: string,
+) {
+  write(db, () => {
+    const line = db
+      .prepare(
+        `SELECT t.id, t.date, t.amount_cents AS amountCents FROM transactions t WHERE t.id=? AND ${VENMO}`,
+      )
+      .get(id) as VenmoLine | undefined;
+    const known = line && linePayment(db, line);
+    if (!known?.filed || !known.parts.some((p) => p.id === paymentId))
+      throw new PaymentError(404, "That payment is not part of this.");
+    if (
+      !db
+        .prepare("SELECT 1 FROM categories WHERE id=? AND deleted_at IS NULL")
+        .get(categoryId)
+    )
+      throw new PaymentError(404, "That category does not exist.");
+    // Said again, so that the same note follows the newest word on it.
+    db.prepare(
+      `UPDATE venmo_payments SET category_id=@categoryId WHERE id=@paymentId OR (category_id IS NOT NULL
+ AND note=(SELECT note FROM venmo_payments WHERE id=@paymentId) AND note<>'')`,
+    ).run({ categoryId, paymentId });
+    afterSync(db, { transactionIds: [id], merchants: [] }, today);
   });
 }

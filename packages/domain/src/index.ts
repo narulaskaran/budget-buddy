@@ -98,5 +98,6 @@ export type {
   RuleProblem,
   RuleSubject,
 } from "./rules.ts";
+export { noteCategory, noteKey, noteNames } from "./notes.ts";
 export { couldBe, madeOf, matchVenmo } from "./venmo.ts";
 export type { VenmoLine, VenmoPayment } from "./venmo.ts";

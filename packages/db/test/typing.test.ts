@@ -8,7 +8,7 @@ import { write, type Db } from "../src/database.ts";
 import { unansweredTotals } from "../src/ledger.ts";
 import { migrations, start } from "../src/storage.ts";
 import { retype } from "../src/typing.ts";
-import { paths, setup } from "./helpers.ts";
+import { asToday, paths, setup } from "./helpers.ts";
 import { insert, snapshot } from "./ledger-helpers.ts";
 
 const user = { actor: "user" } as const;
@@ -518,7 +518,7 @@ test("an upgrade finds the rows already split and changes nothing else", () => {
     transaction_id: parts,
     amount_cents: -1000,
   });
-  retype(old.db);
+  asToday(old.db, () => retype(old.db));
   const before = [whole, parts].map(f.get);
   old.close();
   const store = start(p);

@@ -1,9 +1,11 @@
 ---
 id: 69
 title: "Net Venmo paybacks against what they pay back"
-state: active
+state: merged
 depends: [68]
 builder: claude-opus-5-6
+verifier: none
+commit: 7e376b1a96a039f3bc22e10c6a58f12e74a0c041
 ---
 
 ## Acceptance

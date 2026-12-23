@@ -6,6 +6,7 @@ import { ledgerLines, typeTransactions } from "@budget-buddy/domain";
 import type { Facts, Transaction, Split } from "@budget-buddy/domain";
 import type { Db } from "../src/database.ts";
 import { ledgerRows } from "../src/ledger.ts";
+import { PAYMENT } from "../src/payment-sql.ts";
 
 const insertCache = new WeakMap<
   Db,
@@ -117,6 +118,7 @@ export function load(db: Db, facts: Facts): (alias: string) => string {
         amount_cents: s.amountCents,
         excluded: Number(s.excluded ?? false),
         flagged: Number(s.flagged ?? false),
+        date: s.date ?? null,
       });
     for (const o of facts.occurrences) {
       db.prepare(
@@ -157,25 +159,28 @@ export function factsFromDb(db: Db): Facts {
       groupId: c.group_id,
       excluded: !!c.excluded,
     })),
-    transactions: rows(db, "SELECT * FROM transactions").map((t: any) => ({
-      id: t.id,
-      accountId: t.account_id,
-      date: t.date,
-      amountCents: t.amount_cents,
-      merchant: t.merchant,
-      pending: !!t.pending,
-      categoryId: t.category_id,
-      categorySource: t.category_source,
-      plaidPrimary: t.plaid_primary ?? undefined,
-      plaidDetailed: t.plaid_detailed ?? undefined,
-      userType: t.user_type ?? undefined,
-      ruleType: t.rule_type ?? undefined,
-      excluded: !!t.excluded,
-      voided: !!t.voided,
-      deleted: t.deleted_at !== null,
-      spreadMonths: t.spread_months,
-      pendingTransactionId: t.pending_transaction_id ?? undefined,
-    })),
+    transactions: rows(db, `SELECT t.*, ${PAYMENT} FROM transactions t`).map(
+      (t: any) => ({
+        id: t.id,
+        accountId: t.account_id,
+        date: t.date,
+        amountCents: t.amount_cents,
+        merchant: t.merchant,
+        pending: !!t.pending,
+        categoryId: t.category_id,
+        categorySource: t.category_source,
+        plaidPrimary: t.plaid_primary ?? undefined,
+        plaidDetailed: t.plaid_detailed ?? undefined,
+        payment: t.payment ?? undefined,
+        userType: t.user_type ?? undefined,
+        ruleType: t.rule_type ?? undefined,
+        excluded: !!t.excluded,
+        voided: !!t.voided,
+        deleted: t.deleted_at !== null,
+        spreadMonths: t.spread_months,
+        pendingTransactionId: t.pending_transaction_id ?? undefined,
+      }),
+    ),
     splits: rows(
       db,
       "SELECT * FROM transaction_splits WHERE deleted_at IS NULL",
@@ -186,6 +191,7 @@ export function factsFromDb(db: Db): Facts {
       amountCents: s.amount_cents,
       excluded: !!s.excluded,
       flagged: !!s.flagged,
+      date: s.date,
     })),
     occurrences: rows(
       db,

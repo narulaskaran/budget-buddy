@@ -39,6 +39,11 @@ export interface Transaction {
   deleted?: boolean;
   voided?: boolean;
   spreadMonths?: 1 | 3 | 6 | 12;
+  /**
+   * An email says who it was paid to or by, so it is no transfer of one's own.
+   * `unfiled`: some of it has no category yet.
+   */
+  payment?: "filed" | "unfiled";
   /** On a posted row: the pending row it replaces. */
   pendingTransactionId?: string;
 }
@@ -50,6 +55,10 @@ export interface Split {
   amountCents: number;
   excluded?: boolean;
   flagged?: boolean;
+  /** The day it counts on, when that isn't the transaction's. */
+  date?: string | null;
+  /** The payment this part is, if the app split it up. */
+  paymentId?: string | null;
 }
 
 export interface CategoryGroup {
