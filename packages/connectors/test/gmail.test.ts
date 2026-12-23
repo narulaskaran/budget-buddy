@@ -152,3 +152,13 @@ test("an email that isn't signed comes without its text", async () => {
   expect(await read("a2")).toMatchObject({ signed: false, html: "" });
   expect(await read("gone")).toBeNull();
 });
+
+test("signing out ends a wait at once", async () => {
+  const stop = new AbortController();
+  const box = gmail({
+    fetch: () => Promise.resolve(new Response("{}", { status: 503 })),
+  });
+  const listing = box.list(stop.signal, "access-example", 0);
+  setTimeout(() => stop.abort(), 20);
+  await expect(listing).rejects.toThrow(/abort/i);
+});

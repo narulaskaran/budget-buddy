@@ -20,5 +20,12 @@ export {
   signedByVenmo,
   signInAnswer,
   signInQuestion,
+  wait,
 } from "./gmail.ts";
-export type { Gmail, MailAccess, MailClient, VenmoMail } from "./gmail.ts";
+export type {
+  Wait,
+  Gmail,
+  MailAccess,
+  MailClient,
+  VenmoMail,
+} from "./gmail.ts";

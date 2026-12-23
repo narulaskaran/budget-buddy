@@ -6,8 +6,10 @@ import {
   readVenmo,
   signInAnswer,
   signInQuestion,
+  wait,
   type Gmail,
   type MailClient,
+  type Wait,
 } from "@budget-buddy/connectors";
 import type { Db } from "@budget-buddy/db/database";
 import {
@@ -31,7 +33,13 @@ const OVERLAP_MS = 2 * DAY_MS;
 /** A transfer to the bank is made of what came in before it. */
 const BEFORE_FIRST_LINE_MS = 60 * DAY_MS;
 const SIGN_IN_MS = 15 * 60_000;
-const AT_ONCE = 8;
+const AT_ONCE = 5;
+/**
+ * Gmail lets an app read 100 full emails a minute for each user. The first few
+ * go at once, and a long past at 75 a minute.
+ */
+const UNPACED = 20;
+const PACE_MS = 4000;
 
 export interface MailOptions {
   db: Db;
@@ -40,6 +48,7 @@ export interface MailOptions {
   gmail?: Gmail;
   now?: () => number;
   log?: (line: string) => void;
+  wait?: Wait;
   /** Waits for a sync that is writing. */
   waitForWrite?: () => Promise<void>;
 }
@@ -50,6 +59,7 @@ export function createMail(options: MailOptions) {
   const google = options.gmail ?? gmail();
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
+  const pause = options.wait ?? wait;
   const keys = mailKeys(db, options.key);
   /** Emails looked at that were no payment, so that they are read once. */
   const others = new Set<string>();
@@ -86,7 +96,8 @@ export function createMail(options: MailOptions) {
     const seen: string[] = [];
     let unsigned = 0;
     let readTo = box.readTo;
-    for (let i = 0; i < fresh.length; i += AT_ONCE)
+    for (let i = 0; i < fresh.length; i += AT_ONCE) {
+      if (i >= UNPACED) await pause(PACE_MS, signal);
       for (const mail of await Promise.all(
         fresh
           .slice(i, i + AT_ONCE)
@@ -114,6 +125,7 @@ export function createMail(options: MailOptions) {
           date: calendarToday(timeZone, at),
         });
       }
+    }
     await options.waitForWrite?.();
     // Signed out while the emails were on their way.
     if (signal.aborted) return;
@@ -142,6 +154,7 @@ export function createMail(options: MailOptions) {
               : error instanceof Error
                 ? error.name
                 : "unknown",
+            ...(known && error.status && { status: error.status }),
           }),
         );
         mailFailed(
