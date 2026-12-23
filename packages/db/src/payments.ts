@@ -12,7 +12,6 @@ import {
   noteCategory,
   noteKey,
   noteNames,
-  venmoBalance,
   type VenmoLine,
   type VenmoPayment,
 } from "@budget-buddy/domain";
@@ -481,10 +480,7 @@ function handOver(
  * bank lines moved their money. Runs with every sync, before the rules. Running
  * it again changes nothing.
  */
-export function namePayments(
-  db: Db,
-  today: string,
-): { ids: string[]; merchants: string[] } {
+export function namePayments(db: Db): { ids: string[]; merchants: string[] } {
   const ids: string[] = [];
   const merchants: string[] = [];
   const before = new Map(matches(db).map((m) => [m.transactionId, m]));
@@ -566,35 +562,7 @@ export function namePayments(
       save.run(id, paymentId, chosen, name, bankName);
   }
   ids.push(...filePayments(db, payments));
-  saveBalance(db, payments, today);
   return { ids, merchants };
-}
-
-/** Shown as an estimate, until the user says what it is and it goes on from there. */
-function saveBalance(db: Db, payments: readonly Stored[], today: string) {
-  const account = db
-    .prepare("SELECT balance_cents AS balanceCents FROM accounts WHERE id=?")
-    .get(VENMO_ACCOUNT) as { balanceCents: number | null } | undefined;
-  if (!account) return;
-  const known = db
-    .prepare(
-      `SELECT date, balance_cents AS balanceCents FROM balance_snapshots
- WHERE account_id=? AND estimated=0 AND balance_cents IS NOT NULL
- AND deleted_at IS NULL ORDER BY date DESC LIMIT 1`,
-    )
-    .get(VENMO_ACCOUNT) as { date: string; balanceCents: number } | undefined;
-  const balance = venmoBalance(payments, known);
-  if (balance === account.balanceCents) return;
-  db.prepare("UPDATE accounts SET balance_cents=?, as_of=? WHERE id=?").run(
-    balance,
-    today,
-    VENMO_ACCOUNT,
-  );
-  db.prepare(
-    `INSERT INTO balance_snapshots(account_id,date,balance_cents,estimated)
- VALUES(?,?,?,1) ON CONFLICT(account_id,date) WHERE deleted_at IS NULL
- DO UPDATE SET balance_cents=excluded.balance_cents, estimated=1`,
-  ).run(VENMO_ACCOUNT, today, balance);
 }
 
 // What they were for.

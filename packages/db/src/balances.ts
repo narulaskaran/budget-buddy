@@ -1,6 +1,7 @@
 import { netWorth, type Account, type AccountKind } from "@budget-buddy/domain";
 import type { Db } from "./database.ts";
 import { AccountError, requireDate } from "./accounts.ts";
+import { VENMO_ACCOUNT } from "./payment-sql.ts";
 
 const CURRENCY = "USD";
 
@@ -59,7 +60,7 @@ export type NetWorthChange = {
 };
 
 export function netWorthNow(db: Db): NetWorthNow {
-  const accounts = liveAccounts(db);
+  const accounts = countedAccounts(db);
   const worth = netWorth(
     accounts.map((account): Account => ({
       id: account.id,
@@ -111,7 +112,7 @@ export function netWorthHistory(
     });
   // No balance is known after today, and a far date would walk for ages.
   const to = asked < query.today ? asked : query.today;
-  const accounts = liveAccounts(db);
+  const accounts = countedAccounts(db);
   const snapshots = loadSnapshots(db, to, accounts);
   const first = firstKnownDate(accounts, snapshots);
   const foreignAccountIds = accounts
@@ -287,6 +288,10 @@ function carriedBalances(
         : null,
   };
 }
+
+/** Nobody keeps track of what is in Venmo, so it is neither counted nor missing. */
+const countedAccounts = (db: Db) =>
+  liveAccounts(db).filter((account) => account.id !== VENMO_ACCOUNT);
 
 function liveAccounts(db: Db) {
   return db
