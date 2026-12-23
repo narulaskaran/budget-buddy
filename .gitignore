@@ -11,6 +11,5 @@ dist/
 secret.key
 test-results/
 playwright-report/
-.factory/
 *.gen.ts
 *.tsbuildinfo

@@ -78,8 +78,7 @@ packages/db          Drizzle schema, migrations, FTS5, views
 packages/domain      Pure money, budget, recurring, rules and reconciliation logic
 packages/connectors  Connector interface, mock, Plaid
 openapi/openapi.json Checked-in contract
-backlog/             Factory work items
-tools/factory        Factory CLI
+tools/               Release check, tests of the tools, mutation check
 ```
 
 Node 24, pnpm (through corepack), TypeScript, `better-sqlite3`, stable Drizzle. Versions are pinned.

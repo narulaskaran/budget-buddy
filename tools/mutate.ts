@@ -381,17 +381,13 @@ function loadOpts(repo: string) {
     );
     process.exit(0);
   }
-  const cfgPath = path.join(repo, "tools", "factory", "gates.json");
+  const cfgPath = path.join(repo, "tools", "mutate.config.json");
   const cfg = fs.existsSync(cfgPath)
-    ? (
-        JSON.parse(fs.readFileSync(cfgPath, "utf8")) as {
-          mutation?: {
-            include?: string[];
-            exclude?: string[];
-            timeoutSec?: number;
-          };
-        }
-      ).mutation
+    ? (JSON.parse(fs.readFileSync(cfgPath, "utf8")) as {
+        include?: string[];
+        exclude?: string[];
+        timeoutSec?: number;
+      })
     : undefined;
   const split = (xs?: string[]) =>
     (xs ?? []).flatMap((s) => s.split(",")).filter(Boolean);
