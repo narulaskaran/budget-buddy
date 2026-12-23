@@ -1,11 +1,11 @@
 ---
 id: 62
 title: "Mark a row reviewed without opening it"
-state: active
+state: merged
 depends: [60]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 3b7ef7cab7befea959c8ac4bd39eb79cdfabdbaf
 ---
 
 ## Acceptance

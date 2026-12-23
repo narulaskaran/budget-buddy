@@ -366,6 +366,85 @@ test("the review pile is cleared by keyboard alone", async ({
   await expect.poll(() => reviewCount(request, url)).toBe(0);
 });
 
+test("a row is marked reviewed where it stands, and the next one is ready", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const queue = await listed(request, url, "needsReview=1");
+  const button = (id: string) =>
+    page
+      .locator(`main [data-txn="${id}"]`)
+      .getByRole("button", { name: /^Mark reviewed/ });
+  await page.goto(url + "/transactions?review=1");
+  const bar = page.locator("[data-review-bar]");
+
+  // The second and third, leaving the first where it was.
+  await button(queue[1]!.id).click();
+  await expect(bar).toContainText(`${queue.length - 1} left`);
+  await expect(page).toHaveURL(url + "/transactions?review=1");
+  await expect(button(queue[2]!.id)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(bar).toContainText(`${queue.length - 2} left`);
+  await expect(page.locator("main [data-selected]")).toHaveAttribute(
+    "data-txn",
+    queue[0]!.id,
+  );
+  await expect
+    .poll(async () => {
+      const row = await one(request, url, queue[1]!.id);
+      return [row.reviewed, row.type];
+    })
+    .toEqual([true, queue[1]!.type]);
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await expect(bar).toContainText(`${queue.length - 1} left`);
+
+  // In the full list only waiting rows have it, and amounts stay in a column.
+  await page.goto(url + "/transactions?search=");
+  await expect(page.locator("main [data-txn]").first()).toBeVisible();
+  const rights = await page
+    .locator("main [data-txn] [data-money]")
+    .evaluateAll((all) =>
+      all.map((el) => Math.round(el.getBoundingClientRect().right)),
+    );
+  expect(new Set(rights).size).toBe(1);
+});
+
+test("the question being asked stays put when rows around it go", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const [first, second, third, fourth] = await listed(
+    request,
+    url,
+    "needsReview=1",
+  );
+  const button = (id: string) =>
+    page
+      .locator(`main [data-txn="${id}"]`)
+      .getByRole("button", { name: /^Mark reviewed/ });
+  await page.goto(url + "/transactions?review=1");
+  await expect(page.locator("[data-review-bar]")).toBeFocused();
+  await expect(button(fourth!.id)).toBeVisible();
+  await page.keyboard.press("j");
+  const asked = page.locator("main [data-selected]");
+  await expect(asked).toHaveAttribute("data-txn", second!.id);
+
+  // The one above is answered somewhere else, and the list hears of it late.
+  const elsewhere = await request.patch(
+    `${url}/api/v1/transactions/${first!.id}`,
+    { headers: { origin: url }, data: { reviewed: true } },
+  );
+  expect(elsewhere.ok()).toBe(true);
+  await button(third!.id).click();
+  await expect(button(first!.id)).toHaveCount(0);
+  await expect(button(fourth!.id)).toBeVisible();
+  await expect(asked).toHaveAttribute("data-txn", second!.id);
+});
+
 test.describe("on a phone", () => {
   test.use({
     viewport: { width: 360, height: 780 },
@@ -392,6 +471,14 @@ test.describe("on a phone", () => {
     await bar.getByRole("button", { name: "Undo" }).tap();
     await expect(bar).toContainText(`${total} left`);
     await expect.poll(() => reviewCount(request, url)).toBe(total);
+    const inPlace = page
+      .getByRole("button", { name: /^Mark reviewed: / })
+      .first();
+    expect((await inPlace.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await inPlace.tap();
+    await expect(bar).toContainText(`${total - 1} left`);
+    await bar.getByRole("button", { name: "Undo" }).tap();
+    await expect(bar).toContainText(`${total} left`);
 
     // Select all that match; the bar says how many and undoes as one step.
     await page.getByRole("button", { name: "Select", exact: true }).tap();
