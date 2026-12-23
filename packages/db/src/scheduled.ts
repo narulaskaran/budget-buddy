@@ -166,6 +166,29 @@ export function reconcileScheduled(db: Db): number {
   return changed;
 }
 
+/**
+ * After an undo, a match that was made for what the charge said before is let
+ * go, and looked for again. One that a person chose is theirs, and stays.
+ */
+export function rematchAfterUndo(db: Db, ids: ReadonlySet<string>) {
+  const chosen = db
+    .prepare(
+      `SELECT after FROM audit_log WHERE entity='scheduled_charges' AND row_id=?
+        AND field='matched_transaction_id' ORDER BY rowid DESC LIMIT 1`,
+    )
+    .pluck();
+  const release = db.prepare(
+    "UPDATE scheduled_charges SET matched_transaction_id=NULL, status='expected' WHERE id=?",
+  );
+  for (const r of storedScheduled(db)) {
+    if (!ids.has(r.id) || !r.matched_transaction_id) continue;
+    const said = chosen.get(r.id) as string | null | undefined;
+    if (said && said.includes(r.matched_transaction_id)) continue;
+    release.run(r.id);
+  }
+  reconcileScheduled(db);
+}
+
 type BillRow = {
   id: string;
   name: string;

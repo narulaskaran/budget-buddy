@@ -29,11 +29,13 @@ function harness() {
   /** What the receiver does next. */
   const receiver = { answer: async (): Promise<Response> => new Response() };
   const base = withApp();
-  const today = () => new Date(clock.now).toISOString().slice(0, 10);
+  const zone = { hours: 0 };
+  const dateOf = (at: Date) =>
+    new Date(at.getTime() + zone.hours * HOUR).toISOString().slice(0, 10);
   const webhooks = createWebhooks({
     db: base.db,
     key: base.key,
-    today,
+    dateOf,
     now: () => clock.now,
     log: (line) => logs.push(line),
     fetch: (async (url: string, init: RequestInit) => {
@@ -51,6 +53,7 @@ function harness() {
   return {
     db,
     clock,
+    zone,
     sent,
     logs,
     receiver,
@@ -61,7 +64,7 @@ function harness() {
         db,
         { merchant, amountCents: 8_450, dueDate },
         { actor: "user" },
-        today(),
+        dateOf(new Date(clock.now)),
       ).charge,
     bank(state = "active", lastSyncAt = "2026-03-10T11:00:00.000Z") {
       const id = db
@@ -272,6 +275,67 @@ test("silence from a bank that wasn't asked since is no missed charge", async ()
   bank.set("active", "2026-03-10T11:00:00.000Z");
   await h.webhooks.check();
   expect(h.sent).toHaveLength(1);
+});
+
+test("a bank read before midnight where the user lives was read that day", async () => {
+  const h = harness();
+  h.zone.hours = -5;
+  await h.webhooks.connect(URL_);
+  // 8 pm on the 8th there, though already the 9th in UTC.
+  const bank = h.bank("active", "2026-03-09T01:00:00.000Z");
+  h.schedule();
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(0);
+  bank.set("active", "2026-03-09T05:00:00.000Z");
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(1);
+});
+
+test("a retry waits while the charge's bank has gone quiet", async () => {
+  const h = harness();
+  const bank = h.bank("active", "2026-03-09T12:00:00.000Z");
+  await h.webhooks.connect(URL_);
+  h.schedule();
+  h.receiver.answer = async () => new Response(null, { status: 500 });
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(1);
+  bank.set("broken", "2026-03-09T12:00:00.000Z");
+  h.clock.now += 2 * HOUR;
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(1);
+  bank.set("active", new Date(h.clock.now).toISOString());
+  h.receiver.answer = async () => new Response();
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(2);
+  expect(h.sent[1]!.event.type).toBe("charge.missed");
+});
+
+test("what passes while another message is on its way is not told", async () => {
+  const h = harness();
+  await h.webhooks.connect(URL_);
+  h.schedule("Harbor Water");
+  h.schedule("Metro Power");
+  h.receiver.answer = async () => {
+    h.db.prepare("UPDATE scheduled_charges SET status='skipped'").run();
+    return new Response();
+  };
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(1);
+});
+
+test("one that fails does not hold up the others", async () => {
+  const h = harness();
+  await h.webhooks.connect(URL_);
+  h.schedule("Harbor Water");
+  h.schedule("Metro Power");
+  h.receiver.answer = async () =>
+    new Response(null, { status: h.sent.length === 1 ? 400 : 204 });
+  await h.webhooks.check();
+  expect(h.sent.map((m) => m.event.data.merchant).sort()).toEqual([
+    "Harbor Water",
+    "Metro Power",
+  ]);
+  expect(h.webhooks.status()!.waiting).toBe(1);
 });
 
 test("only the charge's own bank is waited for, when it names an account", async () => {

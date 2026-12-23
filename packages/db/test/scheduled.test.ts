@@ -865,3 +865,113 @@ test("a bank line that only moved money for Venmo settles nothing", () => {
   assert.deepEqual(now!.possible, []);
   assert.throws(() => reconcileWith(db, c.id, line, user, TODAY), refused(400));
 });
+
+test("a change cannot make a second one of a charge already scheduled", () => {
+  const { db } = setup();
+  const first = scheduleCharge(db, coned(), user, TODAY).charge;
+  const second = scheduleCharge(
+    db,
+    coned({ dueDate: "2027-01-12" }),
+    user,
+    TODAY,
+  ).charge;
+  const other = scheduleCharge(
+    db,
+    coned({ merchant: "Water Board" }),
+    user,
+    TODAY,
+  ).charge;
+  assert.throws(
+    () =>
+      updateScheduled(db, second.id, { dueDate: "2026-12-28" }, user, TODAY),
+    (e) => refused(409)(e) && (e as ScheduledError).id === first.id,
+  );
+  assert.throws(
+    () => updateScheduled(db, other.id, { merchant: "ConEd" }, user, TODAY),
+    refused(409),
+  );
+  // Moving it a little is no second one of itself.
+  updateScheduled(db, first.id, { dueDate: "2026-12-29" }, user, TODAY);
+});
+
+test("a new name takes the charge from the bill the old one found, not from a named one", () => {
+  const { db } = setup();
+  for (const [name, amountCents] of [
+    ["ConEd", -11_000],
+    ["Water Board", -4_000],
+  ] as const)
+    addByHand(
+      db,
+      { name, amountCents, interval: "monthly", nextDate: "2026-12-28" },
+      "2026-12-01",
+    );
+  const id = (name: string) =>
+    db
+      .prepare("SELECT id FROM recurrings WHERE name=?")
+      .pluck()
+      .get(name) as string;
+  const { charge: c } = scheduleCharge(db, coned(), user, TODAY);
+  assert.equal(c.recurringId, id("ConEd"));
+  const rename = (to: string, chargeId = c.id) =>
+    updateScheduled(db, chargeId, { merchant: to }, user, TODAY);
+  assert.equal(rename("Gas Co").charge.recurringId, null);
+  // Both bills are expected again, beside the charge.
+  assert.equal(
+    summarizeMonth(db, { asOf: TODAY }).recurringExpectedCents,
+    13_452 + 11_000 + 4_000,
+  );
+  assert.equal(rename("Water Board").charge.recurringId, id("Water Board"));
+  const named = scheduleCharge(
+    db,
+    coned({ merchant: "Mystery Co", recurringId: id("ConEd") }),
+    user,
+    TODAY,
+  ).charge;
+  assert.equal(rename("Riddle Co", named.id).charge.recurringId, id("ConEd"));
+});
+
+test("undoing a change lets go of the match it made, but not of a chosen one", () => {
+  const { db } = setup();
+  const acct = account(db);
+  const { charge: c } = scheduleCharge(
+    db,
+    coned({ amountCents: 5_000 }),
+    user,
+    TODAY,
+  );
+  const tx = charge(db, acct, "2026-12-28", -13_452, "ConEd");
+  const changed = updateScheduled(
+    db,
+    c.id,
+    { amountCents: 13_452 },
+    user,
+    TODAY,
+  );
+  assert.equal(changed.charge.state, "matched");
+  undoBatch(db, changed.batch!, user, TODAY);
+  const [back] = listScheduled(db, TODAY);
+  assert.equal(back!.amountCents, -5_000);
+  assert.equal(back!.state, "expected");
+  assert.equal(
+    summarizeMonth(db, { asOf: TODAY }).recurringExpectedCents,
+    5_000,
+  );
+  reconcileWith(db, c.id, tx, user, TODAY);
+  const noted = updateScheduled(db, c.id, { note: "odd" }, user, TODAY);
+  undoBatch(db, noted.batch!, user, TODAY);
+  assert.equal(listScheduled(db, TODAY)[0]!.matched?.transactionId, tx);
+});
+
+test("a charge that turns out to be a transfer has arrived, and is no spending", () => {
+  const { db } = setup();
+  const acct = account(db);
+  scheduleCharge(db, coned(), user, TODAY);
+  charge(db, acct, "2026-12-28", -13_452, "ConEd", { user_type: "transfer" });
+  reconcileScheduled(db);
+  retype(db);
+  const later = "2027-01-05";
+  assert.equal(listScheduled(db, later)[0]!.state, "matched");
+  const s = summarizeMonth(db, { asOf: later, month: "2026-12" });
+  assert.equal(s.recurringExpectedCents, 0);
+  assert.equal(s.recurringPaidCents, 0);
+});

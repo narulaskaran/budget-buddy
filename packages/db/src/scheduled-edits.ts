@@ -129,6 +129,27 @@ function billFor(db: Db, merchant: string, given: string | null | undefined) {
   return named.length === 1 ? named[0]!.id : null;
 }
 
+/** Another charge from the merchant near a date is most likely the same one. */
+const nearby = (db: Db, merchant: string, dueDate: string) =>
+  storedScheduled(db).filter(
+    (r) =>
+      r.status !== "skipped" &&
+      merchantsAlike(r.merchant, merchant) &&
+      Math.abs(daysBetween(r.due_date, dueDate)) <= SAME_CHARGE_DAYS,
+  );
+
+function refuseSecond(other: {
+  id: string;
+  merchant: string;
+  due_date: string;
+}) {
+  throw new ScheduledError(
+    409,
+    `${other.merchant} is already scheduled for ${other.due_date}. Change that one instead of adding another.`,
+    other.id,
+  );
+}
+
 function read(db: Db, id: string, today: string): ScheduledView {
   const view = listScheduled(db, today, {
     states: ["expected", "missed", "matched", "cancelled"],
@@ -162,24 +183,14 @@ export function scheduleCharge(
   const note = checkNote(input.note);
   return write(db, () => {
     const amount = -input.amountCents;
-    const live = storedScheduled(db).filter((r) => r.status !== "skipped");
-    const near = live.filter(
-      (r) =>
-        merchantsAlike(r.merchant, merchant) &&
-        Math.abs(daysBetween(r.due_date, input.dueDate)) <= SAME_CHARGE_DAYS,
-    );
+    const near = nearby(db, merchant, input.dueDate);
     const same = near.find(
       (r) => r.amount_cents === amount && r.due_date === input.dueDate,
     );
     if (same)
       return { charge: read(db, same.id, today), batch: null, already: true };
     const other = near.find((r) => !r.matched_transaction_id);
-    if (other)
-      throw new ScheduledError(
-        409,
-        `${other.merchant} is already scheduled for ${other.due_date}. Change that one instead of adding another.`,
-        other.id,
-      );
+    if (other) refuseSecond(other);
     const recurringId = billFor(db, merchant, input.recurringId);
     const id = randomUUIDv7();
     const batch = edit(db, who, [
@@ -247,7 +258,15 @@ export function updateScheduled(
       );
     if (patch.merchant !== undefined) {
       const merchant = checkMerchant(patch.merchant);
-      if (merchant !== row.merchant) set("merchant", merchant);
+      if (merchant !== row.merchant) {
+        set("merchant", merchant);
+        // A bill found by the old name goes with it. One that was named stays.
+        const bill = liveBills(db).find((b) => b.id === row.recurring_id);
+        if (!bill || merchantsAlike(bill.name, row.merchant)) {
+          const next = billFor(db, merchant, null);
+          if (next !== row.recurring_id) set("recurring_id", next);
+        }
+      }
     }
     if (patch.amountCents !== undefined) {
       checkAmount(patch.amountCents);
@@ -271,6 +290,18 @@ export function updateScheduled(
     if (patch.note !== undefined) {
       const note = checkNote(patch.note);
       if (note !== row.note) set("note", note);
+    }
+    if (
+      changes.some(
+        (c) => "field" in c && ["merchant", "due_date"].includes(c.field),
+      )
+    ) {
+      const other = nearby(
+        db,
+        patch.merchant ?? row.merchant,
+        patch.dueDate ?? row.due_date,
+      ).find((r) => r.id !== id && !r.matched_transaction_id);
+      if (other) refuseSecond(other);
     }
     if (!changes.length)
       return { charge: read(db, id, today), batch: null, already: true };

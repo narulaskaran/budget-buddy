@@ -76,7 +76,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     gmail: gmail({ fetch: google.fetch }),
     log,
   });
-  const webhooks = createWebhooks({ db, key, today, log });
+  const webhooks = createWebhooks({ db, key, dateOf: today, log });
   const app = createApp({
     db,
     today,

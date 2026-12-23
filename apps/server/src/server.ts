@@ -168,7 +168,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
     const webhooks = createWebhooks({
       db: store.db,
       key: store.key,
-      today,
+      dateOf: (at) => calendarToday(settings.timeZone, at),
       waitForWrite: sync.waitForWrite,
     });
     return { store, sync, linking, mail, webhooks, backups };
