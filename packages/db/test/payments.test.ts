@@ -3,7 +3,12 @@ import { expect, test } from "vitest";
 import { afterSync } from "../src/after-sync.ts";
 import type { Db } from "../src/database.ts";
 import { categoryTotals, monthTotals } from "../src/ledger.ts";
-import { getAccount, setManualBalance } from "../src/accounts.ts";
+import {
+  getAccount,
+  listAccountGroups,
+  listAccounts,
+} from "../src/accounts.ts";
+import { listBalances, netWorthHistory, netWorthNow } from "../src/balances.ts";
 import { VENMO_ACCOUNT } from "../src/payment-sql.ts";
 import {
   choosePayment,
@@ -182,11 +187,6 @@ test("a cash-out doesn't count, and its payments count on their own days", () =>
     monthTotals(w.db, "2026-04", TODAY).netSpendCents,
   ];
   expect(counted()).toEqual([-2000, 4500, 500, 500]);
-  expect(getAccount(w.db, VENMO_ACCOUNT)).toMatchObject({
-    balanceCents: 6000,
-    estimated: true,
-    displayName: "Venmo",
-  });
   w.save(w.pay("cash-out", "2026-04-02", 6000));
   expect(counted()).toEqual([-2000, 4500, 500, 500]);
   expect(getTransaction(w.db, cash)).toMatchObject({
@@ -198,7 +198,6 @@ test("a cash-out doesn't count, and its payments count on their own days", () =>
       parts: paid(w.db).map((p) => ({ transactionId: p.id })),
     },
   });
-  expect(getAccount(w.db, VENMO_ACCOUNT).balanceCents).toBe(0);
   matchesDomain(w.db);
   const seq = () => w.db.prepare("SELECT seq FROM sync_clock").pluck().get();
   const at = seq();
@@ -208,18 +207,25 @@ test("a cash-out doesn't count, and its payments count on their own days", () =>
   expect(seq()).toBe(at);
 });
 
-test("the balance goes on from the one the user types in", () => {
+test("Venmo has no balance, and net worth doesn't ask for one", () => {
   const w = world();
+  const worth = () => [
+    netWorthNow(w.db),
+    netWorthHistory(w.db, { today: TODAY }),
+    listAccountGroups(w.db, { includeHidden: true }),
+  ];
+  const before = worth();
   w.save(w.pay("received", "2026-03-04", 3000, "Lunch"));
-  setManualBalance(w.db, VENMO_ACCOUNT, {
-    date: "2026-03-10",
-    balanceCents: 10000,
+  expect(getAccount(w.db, VENMO_ACCOUNT)).toMatchObject({
+    displayName: "Venmo",
+    balanceCents: null,
+    asOf: null,
   });
-  w.save(
-    w.pay("paid", "2026-03-10", 100, "Tea", "balance"),
-    w.pay("paid", "2026-03-11", 700, "Tea", "balance"),
+  expect(worth()).toEqual(before);
+  // Its transactions can still be filtered by it.
+  expect(listAccounts(w.db, { limit: 100 }).items.map((a) => a.id)).toContain(
+    VENMO_ACCOUNT,
   );
-  expect(getAccount(w.db, VENMO_ACCOUNT).balanceCents).toBe(9300);
 });
 
 test("what the user said of a bank line goes to its payment", () => {
@@ -534,6 +540,41 @@ test("an upgrade turns what was split on bank lines into payments, once", () => 
     // Taken back, a line has the bank's own name again.
     choosePayment(store.db, direct, null, TODAY);
     expect(getTransaction(store.db, direct).merchant).toBe("Venmo");
+  } finally {
+    store.close();
+  }
+});
+
+test("an upgrade forgets the balance once kept for Venmo, and no other", () => {
+  const p = paths();
+  const old = start(p, migrations().slice(0, 16));
+  const add = (id: string, name: string) => {
+    old.db
+      .prepare(
+        "INSERT INTO accounts(id,kind,name,balance_cents,as_of) VALUES(?,'cash',?,900,'2026-03-01')",
+      )
+      .run(id, name);
+    old.db
+      .prepare(
+        "INSERT INTO balance_snapshots(account_id,date,balance_cents,estimated) VALUES(?,'2026-03-01',900,1)",
+      )
+      .run(id);
+  };
+  const wallet = "00000000-0000-7000-8000-000000000002";
+  add(VENMO_ACCOUNT, "Venmo");
+  add(wallet, "Wallet");
+  old.close();
+
+  const store = start(p);
+  try {
+    const items = (id: string) => listBalances(store.db, id, {}).items.length;
+    expect(getAccount(store.db, VENMO_ACCOUNT)).toMatchObject({
+      balanceCents: null,
+      asOf: null,
+    });
+    expect(getAccount(store.db, wallet).balanceCents).toBe(900);
+    expect([items(VENMO_ACCOUNT), items(wallet)]).toEqual([0, 1]);
+    expect(netWorthNow(store.db).totalCents).toBe(900);
   } finally {
     store.close();
   }

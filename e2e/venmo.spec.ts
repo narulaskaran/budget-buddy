@@ -75,14 +75,16 @@ test("Gmail is connected, names past payments, and is disconnected", async ({
     ).toBeVisible();
     // The payment is a transaction of its own, one step from the bank's line.
     await page
-      .getByLabel("Venmo payment")
+      .getByLabel("Venmo payment", { exact: true })
       .getByRole("button", { name: /You paid Alex Example/ })
       .click();
     await expect(
       page.getByRole("heading", { name: "Venmo · Alex Example" }),
     ).toBeVisible();
     await page.goto(bank.url + "/accounts");
-    await expect(page.getByText("Venmo", { exact: true })).toBeVisible();
+    // Venmo has no balance to show, and none is said to be missing.
+    await expect(page.getByText("Checking").first()).toBeVisible();
+    await expect(page.getByText("Venmo", { exact: true })).toHaveCount(0);
     await calm(page);
 
     await page.goto(bank.url + "/connections");

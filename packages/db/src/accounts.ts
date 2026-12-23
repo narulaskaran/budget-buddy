@@ -4,6 +4,7 @@ import { edit, type Actor } from "./audit.ts";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
 import { afterCursor, decodeCursor, takePage, type Cursor } from "./cursor.ts";
+import { VENMO_ACCOUNT } from "./payment-sql.ts";
 
 export type Page = { cursor?: string; limit: number };
 
@@ -93,6 +94,7 @@ export function listAccounts(db: Db, page: AccountListQuery) {
   return takePage(mapped, page.limit, (row) => row.id);
 }
 
+/** Accounts by kind, for their balances. Venmo has none, so it isn't among them. */
 export function listAccountGroups(
   db: Db,
   query: { includeClosed?: boolean; includeHidden?: boolean } = {},
@@ -100,8 +102,10 @@ export function listAccountGroups(
   const filters = listFilters(query);
   const rows = (
     db
-      .prepare(accountSelect + filters.sql + " ORDER BY a.kind, a.id")
-      .all(...filters.params) as RawAccount[]
+      .prepare(
+        accountSelect + filters.sql + " AND a.id <> ? ORDER BY a.kind, a.id",
+      )
+      .all(...filters.params, VENMO_ACCOUNT) as RawAccount[]
   ).map(present);
   const groups = ACCOUNT_KINDS.map((kind) => ({
     kind,
