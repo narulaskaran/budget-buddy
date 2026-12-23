@@ -4,6 +4,7 @@ import * as schema from "./schema.ts";
 import { type Db, write } from "./database.ts";
 import { retype } from "./typing.ts";
 import { afterUndo, releaseMatch } from "./recurring.ts";
+import { rematchAfterUndo } from "./scheduled.ts";
 
 export type Actor = {
   actor: "user" | "rule" | "agent" | "sync";
@@ -621,6 +622,15 @@ export function undo(
       )
         releasePairs(db, change.rowId);
     const inverse = apply(db, who, changes, skipped, undefined, batch);
+    const scheduled = new Set(
+      changes.flatMap((c) =>
+        c.entity === "scheduled_charges" ? [c.rowId] : [],
+      ),
+    );
+    if (scheduled.size) {
+      rematchAfterUndo(db, scheduled);
+      retype(db);
+    }
     afterUndo(db, changes, removedBills, today);
     // Who set a value is not news when the value itself is already listed.
     const listed = new Set(skipped.map((s) => s.entity + s.rowId + s.field));

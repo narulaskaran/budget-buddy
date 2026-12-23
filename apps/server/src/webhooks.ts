@@ -3,9 +3,9 @@
 import { createHmac, randomUUIDv7 } from "node:crypto";
 import type { Db } from "@budget-buddy/db/database";
 import {
-  dueEvents,
   eventFailed,
   eventSent,
+  nextEvent,
   noteTrouble,
   readWebhook,
   webhookKeys,
@@ -15,11 +15,14 @@ import { ApiError } from "./errors.ts";
 
 const TICK_MS = 60_000;
 const TIMEOUT_MS = 10_000;
+/** The rest wait for the next round. */
+const AT_ONCE = 20;
 
 export interface WebhookOptions {
   db: Db;
   key: Buffer;
-  today: () => string;
+  /** The calendar date of a moment where the user lives. */
+  dateOf: (at: Date) => string;
   fetch?: typeof fetch;
   now?: () => number;
   log?: (line: string) => void;
@@ -119,12 +122,13 @@ export function createWebhooks(options: WebhookOptions) {
     const { signal } = abort;
     await options.waitForWrite?.();
     if (signal.aborted || !readWebhook(db)) return;
-    noteTrouble(db, options.today(), now());
-    const events = dueEvents(db, now());
-    if (!events.length) return;
     const target = keys.read();
     if (!target) return;
-    for (const event of events) {
+    for (let sent = 0; sent < AT_ONCE; sent++) {
+      // Asked again each time: what waited may have passed during the last one.
+      const held = noteTrouble(db, now(), options.dateOf);
+      const event = nextEvent(db, now(), held);
+      if (!event) return;
       const error = await post(target, event, signal);
       await options.waitForWrite?.();
       // Stopped or removed meanwhile. It goes again later, with the same id.

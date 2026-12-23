@@ -96,7 +96,7 @@ type Wrong = {
  * then its silence says nothing about the charge. A charge that names no account
  * could be in any of them.
  */
-function bankTold(db: Db) {
+function bankTold(db: Db, dateOf: (at: Date) => string) {
   const banks = db
     .prepare(
       `SELECT c.id, c.connection_state AS state, s.last_sync_at AS lastSyncAt
@@ -115,7 +115,7 @@ function bankTold(db: Db) {
         (b) =>
           b.state === "active" &&
           b.lastSyncAt !== null &&
-          daysBetween(dueDate, b.lastSyncAt.slice(0, 10)) >
+          daysBetween(dueDate, dateOf(new Date(b.lastSyncAt))) >
             SCHEDULED_GRACE_DAYS,
       );
   };
@@ -124,10 +124,17 @@ function bankTold(db: Db) {
 /**
  * Compares what is wrong now with what the webhook knows. New trouble becomes
  * an event, and an event whose trouble has passed is closed, or dropped if it
- * was never sent. Writes only what changed.
+ * was never sent. Writes only what changed. `dateOf` is the calendar date of a
+ * moment where the user lives. Returns the subjects to hold for now: charges
+ * whose bank has gone quiet since, so nobody can say they are still missing.
  */
-export function noteTrouble(db: Db, today: string, now: number) {
-  const told = bankTold(db);
+export function noteTrouble(
+  db: Db,
+  now: number,
+  dateOf: (at: Date) => string,
+): string[] {
+  const today = dateOf(new Date(now));
+  const told = bankTold(db, dateOf);
   const missed = missedCharges(db, today);
   const wrong: Wrong[] = missed
     .filter((c) => told(c.accountId, c.dueDate))
@@ -209,18 +216,29 @@ export function noteTrouble(db: Db, today: string, now: number) {
     write(db, () => {
       for (const run of writes) run();
     });
+  return missed
+    .filter((c) => !told(c.accountId, c.dueDate))
+    .map((c) => `charge:${c.id}`);
 }
 
-/** What is to be sent now, oldest first. */
-export function dueEvents(db: Db, now: number): WebhookEvent[] {
-  return (
-    db
-      .prepare(
-        `SELECT id, type, data, created_at AS createdAt FROM webhook_events
-         WHERE sent_at IS NULL AND due_at<=? ORDER BY created_at, id LIMIT 20`,
-      )
-      .all(now) as (Omit<WebhookEvent, "data"> & { data: string })[]
-  ).map((e) => ({ ...e, data: JSON.parse(e.data) as WebhookEvent["data"] }));
+/** What is to be sent now, the oldest first. A failed one is due again later. */
+export function nextEvent(
+  db: Db,
+  now: number,
+  held: string[],
+): WebhookEvent | null {
+  const event = db
+    .prepare(
+      `SELECT id, type, data, created_at AS createdAt FROM webhook_events
+       WHERE sent_at IS NULL AND due_at<=?
+         AND subject NOT IN (SELECT value FROM json_each(?))
+       ORDER BY created_at, id LIMIT 1`,
+    )
+    .get(now, JSON.stringify(held)) as
+    (Omit<WebhookEvent, "data"> & { data: string }) | undefined;
+  return event
+    ? { ...event, data: JSON.parse(event.data) as WebhookEvent["data"] }
+    : null;
 }
 
 export function eventSent(db: Db, id: string, now: number) {
