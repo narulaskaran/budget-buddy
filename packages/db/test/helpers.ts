@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach } from "vitest";
 import { makeTempDir } from "../../../tools/temp-run.ts";
 import { open, type Db } from "../src/database.ts";
-import { start } from "../src/storage.ts";
+import { migrations, start } from "../src/storage.ts";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -91,12 +91,29 @@ export function seed(db: Db) {
       .get(account) as string;
 }
 
+const SCHEDULED_STUB =
+  "CREATE TABLE scheduled_charges(id text, deleted_at text, status text, matched_transaction_id text)";
+
+/**
+ * The first `count` migrations, for a database that today's code opens before
+ * scheduled charges (0017). Drop `scheduled_charges` before upgrading it.
+ */
+export function stepsBefore(count: number) {
+  return migrations()
+    .slice(0, count)
+    .map((step, i) =>
+      i === count - 1
+        ? { ...step, sql: `${step.sql};\n${SCHEDULED_STUB};` }
+        : step,
+    );
+}
+
 /** Runs today's code on a database from before migration 0010. */
 export function asToday<T>(db: Db, run: () => T): T {
   db.exec(`ALTER TABLE recurrings ADD share_out_since text;
  ALTER TABLE transactions ADD has_splits integer NOT NULL DEFAULT 0;
  CREATE TABLE venmo_matches(transaction_id text, payment_id text);
- CREATE TABLE scheduled_charges(id text, deleted_at text, status text, matched_transaction_id text)`);
+ ${SCHEDULED_STUB}`);
   try {
     return run();
   } finally {

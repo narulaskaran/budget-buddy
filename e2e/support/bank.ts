@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { createApp, serve } from "../../apps/server/src/app.ts";
 import { createMail } from "../../apps/server/src/mail.ts";
+import { createWebhooks } from "../../apps/server/src/webhooks.ts";
 import { createLinking } from "../../apps/server/src/linking.ts";
 import { createSync } from "../../apps/server/src/sync.ts";
 import {
@@ -75,6 +76,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     gmail: gmail({ fetch: google.fetch }),
     log,
   });
+  const webhooks = createWebhooks({ db, key, today, log });
   const app = createApp({
     db,
     today,
@@ -89,6 +91,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     sync,
     linking,
     mail,
+    webhooks,
   });
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   await once(server, "listening");
@@ -101,12 +104,14 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     plaid,
     linking,
     google,
+    webhooks,
     code: checkCode(key),
     async close() {
       if ("closeAllConnections" in server) server.closeAllConnections();
       server.close();
       await linking.stop();
       await mail.stop();
+      await webhooks.stop();
       await sync.stop();
       await linking.idle();
       store.close();

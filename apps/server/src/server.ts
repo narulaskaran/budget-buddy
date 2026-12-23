@@ -14,6 +14,7 @@ import { ApiError } from "./errors.ts";
 import { createLinking } from "./linking.ts";
 import { createMail } from "./mail.ts";
 import { createSync } from "./sync.ts";
+import { createWebhooks } from "./webhooks.ts";
 
 interface Running {
   demo: boolean;
@@ -38,11 +39,12 @@ export async function createServer(settings: ReturnType<typeof config>) {
 
   async function run(demo: boolean): Promise<Running> {
     // The demo has no way to reach Plaid or backups: only the real database gets them.
-    const { store, sync, linking, mail, backups } = demo
+    const { store, sync, linking, mail, webhooks, backups } = demo
       ? {
           ...(await openDemo(demoDir, today)),
           linking: undefined,
           mail: undefined,
+          webhooks: undefined,
           backups: undefined,
         }
       : openReal();
@@ -65,6 +67,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
         sync,
         linking,
         mail,
+        webhooks,
         setDemo,
       });
       // Tokens are handed to sync before its first run.
@@ -75,6 +78,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
         );
       sync.start();
       mail?.start();
+      webhooks?.start();
       return {
         demo,
         app,
@@ -90,6 +94,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
           // An exchange under way is saved before the database closes.
           await linking?.stop();
           await mail?.stop();
+          await webhooks?.stop();
           await sync.stop();
           await linking?.idle();
           // A copy being made is finished first.
@@ -160,7 +165,13 @@ export async function createServer(settings: ReturnType<typeof config>) {
       timeZone: settings.timeZone,
       waitForWrite: sync.waitForWrite,
     });
-    return { store, sync, linking, mail, backups };
+    const webhooks = createWebhooks({
+      db: store.db,
+      key: store.key,
+      today,
+      waitForWrite: sync.waitForWrite,
+    });
+    return { store, sync, linking, mail, webhooks, backups };
   }
 
   // One switch at a time.
