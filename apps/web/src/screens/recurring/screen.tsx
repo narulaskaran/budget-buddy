@@ -17,9 +17,12 @@ import {
   intervals,
   useDecide,
   useRecurringData,
+  useScheduledActions,
   type Bill,
   type Due,
+  type ScheduledCharge,
 } from "./data";
+import type { Scheduled } from "./scheduled";
 import { Recurring, type Quiet, type Row, type Show } from "./view";
 
 /** A price change older than this is history, not news. */
@@ -37,6 +40,7 @@ export default function RecurringScreen() {
   const navigate = useNavigate();
   const changes = useChanges();
   const decide = useDecide();
+  const scheduled = useScheduledActions();
   const { id } = useParams({ strict: false });
 
   // Closing a bill puts the keys back on the row it was opened from.
@@ -82,7 +86,14 @@ export default function RecurringScreen() {
       .join(" · "),
   });
 
-  const nothing = data.ready && !confirmed.length && !data.suggestions?.length;
+  const charges = (data.summary?.scheduled ?? []).flatMap((c) =>
+    c.state === "cancelled" ? [] : [scheduledRow(c, category)],
+  );
+  const nothing =
+    data.ready &&
+    !confirmed.length &&
+    !data.suggestions?.length &&
+    !charges.length;
   return (
     <>
       <Recurring
@@ -123,6 +134,22 @@ export default function RecurringScreen() {
             cents: c.amountCents,
           })),
         }))}
+        scheduled={charges}
+        onSchedule={() =>
+          void navigate({
+            to: "/recurring/schedule",
+            search: show === "all" ? {} : { show },
+            resetScroll: false,
+          })
+        }
+        onTakeBack={(chargeId) => {
+          const c = charges.find((x) => x.id === chargeId);
+          if (c) scheduled.takeBack(c);
+        }}
+        onMatch={(chargeId, transactionId) => {
+          const c = charges.find((x) => x.id === chargeId);
+          if (c) scheduled.match(c, transactionId);
+        }}
         show={show}
         onShow={(next) =>
           void navigate({
@@ -159,6 +186,33 @@ export default function RecurringScreen() {
       <Outlet />
     </>
   );
+}
+
+function scheduledRow(
+  c: ScheduledCharge,
+  categoryOf: (id: string | null | undefined) => Scheduled["category"],
+): Scheduled {
+  return {
+    id: c.id,
+    merchant: c.merchant,
+    cents: -c.amountCents,
+    date: c.dueDate,
+    state: c.state === "cancelled" ? "expected" : c.state,
+    category: categoryOf(c.categoryId),
+    note: c.note,
+    billName: c.billName,
+    daysLate: c.daysLate,
+    paid: c.matched
+      ? { cents: -c.matched.amountCents, date: c.matched.date }
+      : null,
+    possible: c.possible.map((p) => ({
+      transactionId: p.transactionId,
+      merchant: p.merchant,
+      cents: -p.amountCents,
+      date: p.date,
+      sameAmount: p.why !== "same-merchant",
+    })),
+  };
 }
 
 function row(

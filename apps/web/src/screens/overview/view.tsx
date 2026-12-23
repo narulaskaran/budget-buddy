@@ -4,6 +4,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { PaceChart } from "@/charts/pace-chart";
 import { BackupWarning, type BackupTrouble } from "@/components/backup-warning";
+import { MissedCharges, type MissedCharge } from "@/components/missed-charges";
 import { BudgetBar, BudgetBarSkeleton } from "@/components/budget-bar";
 import {
   ConnectionWarning,
@@ -95,6 +96,8 @@ export interface OverviewData {
   unusual: Odd[];
   banks: BankTrouble[];
   backups: BackupTrouble | null;
+  /** Scheduled charges that never reached the bank. */
+  missed: MissedCharge[];
 }
 
 const upFirst = (text: string) =>
@@ -445,14 +448,18 @@ export function OverviewView({
             </Panel>
           </section>
 
-          {data && (data.banks.length > 0 || data.backups) && (
-            <div className="flex flex-col gap-3">
-              <ConnectionWarning banks={data.banks} />
-              {data.backups && (
-                <BackupWarning trouble={data.backups} linkToSettings />
-              )}
-            </div>
-          )}
+          {data &&
+            (data.banks.length > 0 ||
+              data.backups ||
+              data.missed.length > 0) && (
+              <div className="flex flex-col gap-3">
+                <MissedCharges charges={data.missed} />
+                <ConnectionWarning banks={data.banks} />
+                {data.backups && (
+                  <BackupWarning trouble={data.backups} linkToSettings />
+                )}
+              </div>
+            )}
 
           {/* On a phone the columns dissolve and `order` sets the reading order. */}
           <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(20rem,5fr)] lg:items-start lg:gap-x-8">

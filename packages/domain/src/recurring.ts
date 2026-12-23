@@ -53,6 +53,10 @@ const INTERVAL_DAYS: Record<RecurringInterval, number> = {
   yearly: 366,
 };
 
+/** How far from a bill's date a charge can be and still be that cycle's: half a cycle. */
+export const billReach = (interval: RecurringInterval): number =>
+  Math.floor(INTERVAL_DAYS[interval] / 2);
+
 export interface RecurringTx {
   id: string;
   accountId: string;

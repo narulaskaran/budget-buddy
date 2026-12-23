@@ -113,6 +113,7 @@ export default function SampleOverview() {
     unusual: [],
     banks: [],
     backups: null,
+    missed: [],
   };
 
   return (

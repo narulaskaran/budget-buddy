@@ -16,6 +16,7 @@ import { isBusy } from "@/shell/shortcuts";
 import { PageHeader } from "@/shell/page-header";
 import type { Category } from "@/types";
 import type { Status } from "../shared";
+import { ScheduledSection, type Scheduled } from "./scheduled";
 
 export type Show = "all" | "due" | "paid";
 
@@ -63,10 +64,15 @@ export type RecurringProps = Status & {
   quiet: Quiet[];
   ended: Quiet[];
   suggestions: Suggestion[];
+  /** Charges somebody knows are coming. */
+  scheduled: Scheduled[];
   show: Show;
   onShow: (show: Show) => void;
   onOpen: (id: string) => void;
   onAdd: () => void;
+  onSchedule: () => void;
+  onTakeBack: (id: string) => void;
+  onMatch: (id: string, transactionId: string) => void;
   onDecide: (id: string, accept: boolean) => void;
   onUndo: () => void;
   /** Nothing is connected yet, so there is nothing to find bills in. */
@@ -252,6 +258,13 @@ export function Recurring(p: RecurringProps) {
           />
         </Section>
         <div className="grid min-w-0 gap-8">
+          <ScheduledSection
+            items={p.scheduled}
+            today={p.today}
+            onSchedule={p.onSchedule}
+            onTakeBack={p.onTakeBack}
+            onMatch={p.onMatch}
+          />
           <div id="suggestions" className="scroll-mt-20">
             <Section
               title="Suggestions"

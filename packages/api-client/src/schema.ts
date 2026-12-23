@@ -158,6 +158,15 @@ export type AnalyticsOverview = {
     amountCents: number;
     status: "expected" | "overdue";
     categoryId: string | null;
+    scheduled: boolean;
+  }[];
+  missedCharges: {
+    id: string;
+    merchant: string;
+    amountCents: number;
+    dueDate: string;
+    daysLate: number;
+    possibleCount: number;
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
 };
@@ -473,6 +482,15 @@ export type OverviewPage = {
     amountCents: number;
     status: "expected" | "overdue";
     categoryId: string | null;
+    scheduled: boolean;
+  }[];
+  missedCharges: {
+    id: string;
+    merchant: string;
+    amountCents: number;
+    dueDate: string;
+    daysLate: number;
+    possibleCount: number;
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
   hasAccounts: boolean;
@@ -557,6 +575,33 @@ export type RecurringOccurrence = {
   status: "expected" | "matched" | "skipped" | "overdue";
   matchedTransactionId: string | null;
   credit: boolean;
+};
+
+export type ScheduledCharge = {
+  id: string;
+  merchant: string;
+  amountCents: number;
+  dueDate: string;
+  state: "expected" | "missed" | "matched" | "cancelled";
+  accountId: string | null;
+  categoryId: string | null;
+  note: string | null;
+  recurringId: string | null;
+  billName: string | null;
+  matched: {
+    transactionId: string;
+    date: string;
+    amountCents: number;
+    merchant: string;
+  } | null;
+  daysLate: number | null;
+  possible: {
+    transactionId: string;
+    why: "same-amount" | "same-merchant" | "both";
+    date: string;
+    amountCents: number;
+    merchant: string;
+  }[];
 };
 
 export type RecurringCharge = {
@@ -3961,6 +4006,7 @@ export interface paths {
                 paidCents: number | null;
                 paidDate: string | null;
               })[];
+              scheduled: ScheduledCharge[];
               stillToComeCents: number;
               yearly: {
                 items: { id: string; name: string; yearlyCostCents: number }[];
@@ -4260,6 +4306,256 @@ export interface paths {
           };
         };
         404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/scheduled-charges": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          state?:
+            "open" | "expected" | "missed" | "matched" | "cancelled" | "all";
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": { items: ScheduledCharge[] };
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            merchant: string;
+            amountCents: number;
+            dueDate: string;
+            accountId?: string | null;
+            categoryId?: string | null;
+            recurringId?: string | null;
+            note?: string | null;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": ScheduledCharge & {
+              batch: string | null;
+              already: boolean;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        409: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/scheduled-charges/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          "application/json": {
+            merchant?: string;
+            amountCents?: number;
+            dueDate?: string;
+            accountId?: string | null;
+            categoryId?: string | null;
+            note?: string | null;
+          };
+        };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": ScheduledCharge & {
+              batch: string | null;
+              already: boolean;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        409: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/api/v1/scheduled-charges/{id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": ScheduledCharge & {
+              batch: string | null;
+              already: boolean;
+            };
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        409: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/scheduled-charges/{id}/reconcile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: { id: string };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: { "application/json": { transactionId: string } };
+      };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": ScheduledCharge & {
+              batch: string | null;
+              already: boolean;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        404: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        409: {
           headers: { [name: string]: unknown };
           content: {
             "application/json": Error;
