@@ -182,6 +182,36 @@ test("a message that fails is tried again later, as the same message", async () 
     h.clock.now += 6 * HOUR;
   }
   expect(h.sent).toHaveLength(15);
+  // And no sooner than that.
+  await h.webhooks.check();
+  h.clock.now += 6 * HOUR - 1;
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(16);
+  h.clock.now += 1;
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(17);
+});
+
+test("a message still waiting says what is true when it gets through", async () => {
+  const h = harness();
+  await h.webhooks.connect(URL_);
+  const charge = h.schedule();
+  h.receiver.answer = async () => new Response(null, { status: 503 });
+  await h.webhooks.check();
+  const amount = (cents: number) =>
+    h.db
+      .prepare("UPDATE scheduled_charges SET amount_cents=? WHERE id=?")
+      .run(cents, charge.id);
+  amount(-9_000);
+  h.receiver.answer = async () => new Response();
+  h.clock.now += MINUTE;
+  await h.webhooks.check();
+  expect(h.sent.map((m) => m.event.data.amountCents)).toEqual([8_450, 9_000]);
+  // Once told, a change to it is not told again.
+  amount(-9_500);
+  h.clock.now += 24 * HOUR;
+  await h.webhooks.check();
+  expect(h.sent).toHaveLength(2);
 });
 
 test("a charge settled before its message got through is not told", async () => {
@@ -340,6 +370,7 @@ test("over the API: connect, test, remove, and refuse a bad address", async () =
     "ftp://receiver.test/x",
     "file:///etc/passwd",
     "https://me:secret@receiver.test/x",
+    "https://me@receiver.test/x",
   ]) {
     const refused = await call("PUT", "", { url });
     expect(refused.status, url).toBe(400);
