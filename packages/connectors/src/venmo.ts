@@ -103,7 +103,9 @@ export function readVenmo(subject: string, html: string): VenmoEmail | null {
   // Two people can't both be right: a title that reads both ways says nothing.
   if (!amountCents || !!paid === !!received) return null;
   const status = under(body, "Status");
-  if (status && !/^complete/i.test(status)) return null;
+  // The bank still takes a pending payment, and no second email follows.
+  if (status && !(paid ? /^(complete|pending)/i : /^complete/i).test(status))
+    return null;
   const method = under(body, "Payment Method");
   return {
     kind: paid ? "paid" : "received",

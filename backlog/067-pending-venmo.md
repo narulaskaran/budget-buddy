@@ -1,11 +1,11 @@
 ---
 id: 67
 title: "Know a Venmo payment that was still pending"
-state: active
+state: merged
 depends: [66]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 251b2f88e3e2fe80c436f13a0867220a3d62f5aa
 ---
 
 ## Acceptance
