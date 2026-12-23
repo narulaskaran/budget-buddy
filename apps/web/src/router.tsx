@@ -81,6 +81,12 @@ const addBill = createRoute({
   component: lazyRouteComponent(() => import("@/screens/recurring/add")),
   staticData: { title: "Add bill" },
 });
+const scheduleCharge = createRoute({
+  getParentRoute: () => recurring,
+  path: "schedule",
+  component: lazyRouteComponent(() => import("@/screens/recurring/schedule")),
+  staticData: { title: "Schedule a charge" },
+});
 const bill = createRoute({
   getParentRoute: () => recurring,
   path: "$id",
@@ -131,7 +137,7 @@ const routeTree = root.addChildren([
         : {},
     staticData: { title: "Budgets" },
   }),
-  recurring.addChildren([addBill, bill]),
+  recurring.addChildren([addBill, scheduleCharge, bill]),
   page(
     "/accounts",
     "Accounts",

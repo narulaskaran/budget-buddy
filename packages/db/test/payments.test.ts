@@ -31,8 +31,8 @@ import {
   patchTransaction,
   setSplits,
 } from "../src/transactions.ts";
-import { migrations, start } from "../src/storage.ts";
-import { paths, setup } from "./helpers.ts";
+import { start } from "../src/storage.ts";
+import { paths, setup, stepsBefore } from "./helpers.ts";
 import { matchesDomain } from "./ledger-helpers.ts";
 
 const TODAY = "2026-04-20";
@@ -432,7 +432,7 @@ test("a line that is none of the payments is a question again, and they still co
 
 test("an upgrade turns what was split on bank lines into payments, once", () => {
   const p = paths();
-  const old = start(p, migrations().slice(0, 15));
+  const old = start(p, stepsBefore(15));
   const db = old.db;
   const one = (sql: string, ...values: unknown[]) =>
     db
@@ -509,6 +509,7 @@ test("an upgrade turns what was split on bank lines into payments, once", () => 
     "Venmo · Alex Example",
     rent!,
   );
+  old.db.exec("DROP TABLE scheduled_charges");
   old.close();
 
   const store = start(p);
@@ -547,7 +548,7 @@ test("an upgrade turns what was split on bank lines into payments, once", () => 
 
 test("an upgrade forgets the balance once kept for Venmo, and no other", () => {
   const p = paths();
-  const old = start(p, migrations().slice(0, 16));
+  const old = start(p, stepsBefore(16));
   const add = (id: string, name: string) => {
     old.db
       .prepare(
@@ -563,6 +564,7 @@ test("an upgrade forgets the balance once kept for Venmo, and no other", () => {
   const wallet = "00000000-0000-7000-8000-000000000002";
   add(VENMO_ACCOUNT, "Venmo");
   add(wallet, "Wallet");
+  old.db.exec("DROP TABLE scheduled_charges");
   old.close();
 
   const store = start(p);

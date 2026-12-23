@@ -1180,6 +1180,10 @@ function copyEdits(db: Db, from: StoredTx, into: StoredTx) {
   ).run(into.txId, from.txId);
   cached(
     db,
+    "UPDATE scheduled_charges SET matched_transaction_id=? WHERE matched_transaction_id=? AND deleted_at IS NULL",
+  ).run(into.txId, from.txId);
+  cached(
+    db,
     "UPDATE transfer_pairs SET out_id=? WHERE out_id=? AND deleted_at IS NULL",
   ).run(into.txId, from.txId);
   cached(

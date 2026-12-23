@@ -11,6 +11,7 @@ import type { SyncService } from "./sync.ts";
 import type { BackupService } from "./backups.ts";
 import type { Linking } from "./linking.ts";
 import type { MailService } from "./mail.ts";
+import type { WebhookService } from "./webhooks.ts";
 import {
   allowedHost,
   connectionsHeaders,
@@ -51,6 +52,7 @@ export type AppDeps = {
   backups?: BackupService;
   linking?: Linking;
   mail?: MailService;
+  webhooks?: WebhookService;
 };
 
 export type App = OpenAPIHono<{ Bindings: HttpBindings }>;

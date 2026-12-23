@@ -97,6 +97,8 @@ To use it from your phone or laptop, set `BIND_ADDRESS` to the server's own addr
 
 In **Settings**, then **Agents**, add an agent, choose whether it may read, suggest or change, and copy the setup shown for Claude Code, Codex, Cursor or any other MCP client. [Connect your agents](docs/mcp.md) has the details and the tools.
 
+Budget Buddy can also speak first. In **Settings**, then **Alerts**, add a webhook to hear when a charge you scheduled never arrives or a bank stops answering. [Alerts to a webhook](docs/webhooks.md) describes the messages.
+
 ## Update
 
 ```sh

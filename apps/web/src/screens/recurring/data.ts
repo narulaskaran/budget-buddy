@@ -24,6 +24,7 @@ export type Suggested = Ok<
   "get"
 >["items"][number];
 export type Detail = Ok<"/api/v1/recurrings/{id}", "get">;
+export type ScheduledCharge = Summary["scheduled"][number];
 export type Interval = NonNullable<Bill["interval"]>;
 
 export const intervals: Record<Interval, string> = {
@@ -208,4 +209,42 @@ export function useDecide() {
       run: (): Promise<{ batch: string | null }> =>
         accept ? confirmBill(id) : dismissBill(id),
     });
+}
+
+export const scheduleCharge = (body: {
+  merchant: string;
+  amountCents: number;
+  dueDate: string;
+  categoryId?: string | null;
+  note?: string | null;
+}) => unwrap(api.POST("/api/v1/scheduled-charges", { body }));
+export const takeBackCharge = (id: string) =>
+  unwrap(
+    api.POST("/api/v1/scheduled-charges/{id}/cancel", {
+      params: { path: { id } },
+    }),
+  );
+export const matchCharge = (id: string, transactionId: string) =>
+  unwrap(
+    api.POST("/api/v1/scheduled-charges/{id}/reconcile", {
+      params: { path: { id } },
+      body: { transactionId },
+    }),
+  );
+
+/** Taking a charge back, or matching it, in one step with Undo. */
+export function useScheduledActions() {
+  const write = useWrite();
+  return {
+    takeBack: (c: { id: string; merchant: string }) =>
+      write({
+        title: `${c.merchant} taken back`,
+        run: () => takeBackCharge(c.id),
+      }),
+    match: (c: { id: string; merchant: string }, transactionId: string) =>
+      write({
+        title: `${c.merchant} matched`,
+        run: () => matchCharge(c.id, transactionId),
+      }),
+  };
 }

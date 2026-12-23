@@ -111,6 +111,7 @@ test("tools say what they are for and only suggest can propose", async () => {
     "budgets",
     "cash_flow",
     "recurring",
+    "scheduled_charges",
     "accounts",
     "net_worth_history",
     "holdings",

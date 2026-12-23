@@ -671,6 +671,10 @@
                 "categoryId": {
                   "type": "string",
                   "nullable": true
+                },
+                "scheduled": {
+                  "type": "boolean",
+                  "description": "A charge somebody scheduled, not a bill's own estimate. It has no `recurringId`."
                 }
               },
               "required": [
@@ -680,9 +684,46 @@
                 "dueDate",
                 "amountCents",
                 "status",
-                "categoryId"
+                "categoryId",
+                "scheduled"
               ]
             }
+          },
+          "missedCharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "merchant": {
+                  "type": "string"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "example": "2026-03-01"
+                },
+                "daysLate": {
+                  "type": "integer"
+                },
+                "possibleCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "merchant",
+                "amountCents",
+                "dueDate",
+                "daysLate",
+                "possibleCount"
+              ]
+            },
+            "description": "Scheduled charges past their date and a few days' grace, with nothing from the bank."
           },
           "net": {
             "type": "object",
@@ -709,6 +750,7 @@
           "reviewCount",
           "budgets",
           "bills",
+          "missedCharges",
           "net"
         ]
       },
@@ -1990,6 +2032,10 @@
                 "categoryId": {
                   "type": "string",
                   "nullable": true
+                },
+                "scheduled": {
+                  "type": "boolean",
+                  "description": "A charge somebody scheduled, not a bill's own estimate. It has no `recurringId`."
                 }
               },
               "required": [
@@ -1999,9 +2045,46 @@
                 "dueDate",
                 "amountCents",
                 "status",
-                "categoryId"
+                "categoryId",
+                "scheduled"
               ]
             }
+          },
+          "missedCharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "merchant": {
+                  "type": "string"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "example": "2026-03-01"
+                },
+                "daysLate": {
+                  "type": "integer"
+                },
+                "possibleCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "merchant",
+                "amountCents",
+                "dueDate",
+                "daysLate",
+                "possibleCount"
+              ]
+            },
+            "description": "Scheduled charges past their date and a few days' grace, with nothing from the bank."
           },
           "net": {
             "type": "object",
@@ -2107,6 +2190,7 @@
           "reviewCount",
           "budgets",
           "bills",
+          "missedCharges",
           "net",
           "hasAccounts",
           "review",
@@ -2373,6 +2457,121 @@
           "status",
           "matchedTransactionId",
           "credit"
+        ]
+      },
+      "ScheduledCharge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string"
+          },
+          "amountCents": {
+            "type": "integer",
+            "description": "What will be charged: negative, money going out."
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "The day the bank takes it."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["expected", "missed", "matched", "cancelled"],
+            "description": "Missed: past its date and a few days' grace, with nothing from the bank."
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recurringId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The bill this is the charge of: it stands in for its estimate."
+          },
+          "billName": {
+            "type": "string",
+            "nullable": true
+          },
+          "matched": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "transactionId": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "amountCents": {
+                "type": "integer"
+              },
+              "merchant": {
+                "type": "string"
+              }
+            },
+            "required": ["transactionId", "date", "amountCents", "merchant"]
+          },
+          "daysLate": {
+            "type": "integer",
+            "nullable": true
+          },
+          "possible": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "transactionId": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string",
+                  "enum": ["same-amount", "same-merchant", "both"]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "merchant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "transactionId",
+                "why",
+                "date",
+                "amountCents",
+                "merchant"
+              ]
+            },
+            "description": "Transactions that might be it, best first. Offered, never matched by themselves."
+          }
+        },
+        "required": [
+          "id",
+          "merchant",
+          "amountCents",
+          "dueDate",
+          "state",
+          "accountId",
+          "categoryId",
+          "note",
+          "recurringId",
+          "billName",
+          "matched",
+          "daysLate",
+          "possible"
         ]
       },
       "RecurringCharge": {
@@ -3456,6 +3655,47 @@
         },
         "required": ["measure", "range"],
         "additionalProperties": false
+      },
+      "Webhook": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "webhook": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Where messages go, without the part after a ?."
+              },
+              "connectedAt": {
+                "type": "string"
+              },
+              "waiting": {
+                "type": "integer",
+                "description": "Messages that have not got through and are tried again."
+              },
+              "lastSentAt": {
+                "type": "string",
+                "nullable": true
+              },
+              "error": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "address",
+              "connectedAt",
+              "waiting",
+              "lastSentAt",
+              "error"
+            ]
+          }
+        },
+        "required": ["available", "webhook"]
       }
     },
     "parameters": {}
@@ -8292,6 +8532,12 @@
                         ]
                       }
                     },
+                    "scheduled": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ScheduledCharge"
+                      }
+                    },
                     "stillToComeCents": {
                       "type": "integer"
                     },
@@ -8354,6 +8600,7 @@
                     "upcoming",
                     "paid",
                     "overdue",
+                    "scheduled",
                     "stillToComeCents",
                     "yearly"
                   ]
@@ -8776,6 +9023,429 @@
           },
           "404": {
             "description": "Unknown occurrence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scheduled-charges": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "expected",
+                "missed",
+                "matched",
+                "cancelled",
+                "all"
+              ],
+              "description": "`open` (the default) is expected and missed. Cancelled ones are listed only by name or in `all`."
+            },
+            "required": false,
+            "description": "`open` (the default) is expected and missed. Cancelled ones are listed only by name or in `all`.",
+            "name": "state",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled charges, soonest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ScheduledCharge"
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "merchant": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "description": "What will be charged, in cents: more than zero."
+                  },
+                  "dueDate": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "nullable": true,
+                    "format": "uuid"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "nullable": true,
+                    "format": "uuid"
+                  },
+                  "recurringId": {
+                    "type": "string",
+                    "nullable": true,
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 1000
+                  }
+                },
+                "required": ["merchant", "amountCents", "dueDate"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Scheduled, or already scheduled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ScheduledCharge"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "already": {
+                          "type": "boolean",
+                          "description": "The same charge was already scheduled, or nothing changed."
+                        }
+                      },
+                      "required": ["batch", "already"]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account, category or bill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another charge from that merchant is scheduled that week",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scheduled-charges/{id}": {
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "merchant": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "description": "What will be charged, in cents: more than zero."
+                  },
+                  "dueDate": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "nullable": true,
+                    "format": "uuid"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "nullable": true,
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 1000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ScheduledCharge"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "already": {
+                          "type": "boolean",
+                          "description": "The same charge was already scheduled, or nothing changed."
+                        }
+                      },
+                      "required": ["batch", "already"]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown charge, account or category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Taken back, or already matched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scheduled-charges/{id}/cancel": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Taken back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ScheduledCharge"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "already": {
+                          "type": "boolean",
+                          "description": "The same charge was already scheduled, or nothing changed."
+                        }
+                      },
+                      "required": ["batch", "already"]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already matched to a transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scheduled-charges/{id}/reconcile": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": ["transactionId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matched to the transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ScheduledCharge"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "already": {
+                          "type": "boolean",
+                          "description": "The same charge was already scheduled, or nothing changed."
+                        }
+                      },
+                      "required": ["batch", "already"]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown charge or transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Taken back, or the transaction is already spoken for",
             "content": {
               "application/json": {
                 "schema": {
@@ -11009,6 +11679,222 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhook": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "That address can't be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": ["url"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string",
+                      "description": "Signs every message. It is shown only this once."
+                    }
+                  },
+                  "required": ["secret"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "That address can't be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "That address can't be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhook/test": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["ok", "error"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "That address can't be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available",
             "content": {
               "application/json": {
                 "schema": {

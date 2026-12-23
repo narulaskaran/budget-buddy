@@ -53,6 +53,7 @@ export {
   SUGGEST_OCCURRENCES,
   addDays,
   billCategory,
+  billReach,
   creditFits,
   detectRecurring,
   dueDatesFor,
@@ -82,6 +83,24 @@ export type {
   RecurringInterval,
   RecurringTx,
 } from "./recurring.ts";
+export {
+  SCHEDULED_EARLY_DAYS,
+  SCHEDULED_GRACE_DAYS,
+  SCHEDULED_LATE_DAYS,
+  amountFits,
+  coveredOccurrences,
+  matchScheduled,
+  merchantsAlike,
+  possibleMatches,
+  scheduledState,
+} from "./scheduled.ts";
+export type {
+  PossibleMatch,
+  ScheduledCandidate,
+  ScheduledCharge,
+  ScheduledState,
+  ScheduledStatus,
+} from "./scheduled.ts";
 export {
   compileRules,
   ruleError,
