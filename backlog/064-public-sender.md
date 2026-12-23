@@ -1,11 +1,11 @@
 ---
 id: 64
 title: "Venmo's own address isn't private"
-state: active
+state: merged
 depends: [63]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: ae3fb0811d223c8b8ab8ef218db5f543cadc9a86
 ---
 
 ## Acceptance
