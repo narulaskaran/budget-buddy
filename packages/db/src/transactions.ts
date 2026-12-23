@@ -4,6 +4,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { splitError, type Split } from "@budget-buddy/domain";
 import { skipWords } from "./activity.ts";
 import { edit, undo, type Actor } from "./audit.ts";
+import { linePayment, type LinePayment } from "./payments.ts";
 import { ruleChanges, type Cleared } from "./rules.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
@@ -46,6 +47,8 @@ export type TransactionListItem = {
   needsReview: boolean;
   reviewed: boolean;
   notes: string | null;
+  /** What a payment was for, from the payment app's email. */
+  bankNote: string | null;
   spreadMonths: number;
   tags: TagRow[];
   /** Why the row has its type: `refund`, `unpaired-transfer`, and so on. */
@@ -67,7 +70,7 @@ export type TransactionTotals = {
 const LIST_COLUMNS = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant,
  t.description, t.account_id AS accountId, a.currency, t.category_id AS categoryId,
  t.category_source AS categorySource, t.type, t.pending, t.excluded,
- t.needs_review AS needsReview, t.reviewed, t.notes, t.spread_months AS spreadMonths,
+ t.needs_review AS needsReview, t.reviewed, t.notes, t.bank_note AS bankNote, t.spread_months AS spreadMonths,
  t.type_reason AS typeReason,
  EXISTS(SELECT 1 FROM recurring_occurrences o WHERE o.matched_transaction_id=t.id
   AND o.deleted_at IS NULL AND o.status<>'skipped') AS recurring
@@ -207,6 +210,8 @@ export type TransactionDetail = {
   bankMerchant: string;
   description: string;
   notes: string | null;
+  /** What a payment was for, from the payment app's email. */
+  bankNote: string | null;
   accountId: string;
   currency: string;
   categoryId: string | null;
@@ -244,6 +249,8 @@ export type TransactionDetail = {
   authorizedDate: string | null;
   /** Money that came back against this purchase. */
   refunds: { id: string }[];
+  /** The Venmo payment it is, or could be. */
+  venmo: LinePayment | null;
   /** What an agent would file it under, if nobody has answered yet. */
   suggestion: Suggestion | null;
   history: {
@@ -270,7 +277,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
  t.merchant_source AS merchantSource,
  CASE WHEN t.merchant_source='provider' THEN t.merchant
   ELSE coalesce(t.bank_merchant, nullif(t.description,''), t.merchant) END AS bankMerchant,
- t.description, t.notes, t.account_id AS accountId, a.currency, t.category_id AS categoryId, t.category_source AS categorySource,
+ t.description, t.notes, t.bank_note AS bankNote, t.account_id AS accountId, a.currency, t.category_id AS categoryId, t.category_source AS categorySource,
  t.user_type AS userType, t.rule_type AS ruleType, t.type, t.type_reason AS typeReason,
  t.pending, t.excluded, t.needs_review AS needsReview, t.reviewed,
  t.spread_months AS spreadMonths, t.refund_of AS refundOf, t.plaid_primary AS plaidPrimary,
@@ -288,6 +295,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
         bankMerchant: string;
         description: string;
         notes: string | null;
+        bankNote: string | null;
         accountId: string;
         currency: string;
         categoryId: string | null;
@@ -381,6 +389,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
     bankMerchant: row.bankMerchant,
     description: row.description,
     notes: row.notes,
+    bankNote: row.bankNote,
     accountId: row.accountId,
     currency: row.currency,
     categoryId: row.categoryId,
@@ -409,6 +418,7 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
     recurring: recurring ?? null,
     authorizedDate: authorizedDate ?? null,
     refunds,
+    venmo: linePayment(db, row),
     suggestion: suggestionsFor(db, [id]).get(id) ?? null,
     history,
   };
@@ -784,6 +794,7 @@ function asListItem(row: Record<string, unknown>): TransactionListItem {
     needsReview: Boolean(row.needsReview),
     reviewed: Boolean(row.reviewed),
     notes: (row.notes as string | null) ?? null,
+    bankNote: (row.bankNote as string | null) ?? null,
     spreadMonths: Number(row.spreadMonths),
     tags: [],
     typeReason: (row.typeReason as string | null) ?? null,

@@ -10,6 +10,7 @@ import type { Db } from "@budget-buddy/db/database";
 import type { SyncService } from "./sync.ts";
 import type { BackupService } from "./backups.ts";
 import type { Linking } from "./linking.ts";
+import type { MailService } from "./mail.ts";
 import {
   allowedHost,
   connectionsHeaders,
@@ -49,6 +50,7 @@ export type AppDeps = {
   setDemo?: (demo: boolean) => Promise<void>;
   backups?: BackupService;
   linking?: Linking;
+  mail?: MailService;
 };
 
 export type App = OpenAPIHono<{ Bindings: HttpBindings }>;

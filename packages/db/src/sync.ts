@@ -544,6 +544,8 @@ interface StoredTx {
   merchant: string;
   merchantSource: string;
   bankMerchant: string | null;
+  /** What the bank itself called a line since named after its payment. */
+  unnamed?: string | null;
   categoryId: string | null;
   categorySource: string;
   notes: string | null;
@@ -566,6 +568,7 @@ interface StoredTx {
 const STORED_COLUMNS = `p.id providerRow, p.provider_id providerId, p.payload,
   p.pending_provider_id pendingProviderId, t.id txId, t.pending,
   t.merchant, t.merchant_source merchantSource, t.bank_merchant bankMerchant,
+  (SELECT m.bank_name FROM venmo_matches m WHERE m.transaction_id=t.id) unnamed,
   t.category_id categoryId, t.category_source categorySource,
   t.notes, t.notes_source notesSource, t.excluded, t.excluded_source excludedSource,
   t.reviewed, t.reviewed_source reviewedSource, t.spread_months spreadMonths,
@@ -809,7 +812,7 @@ function asDomain(row: StoredTx): Transaction {
     accountId: row.accountId,
     date: row.date,
     amountCents: row.amountCents,
-    merchant: row.merchant,
+    merchant: row.unnamed ?? row.merchant,
     pending: row.pending === 1,
     categoryId: row.categoryId,
   };

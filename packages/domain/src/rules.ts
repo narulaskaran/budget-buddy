@@ -67,7 +67,7 @@ export interface RuleSubject {
   /** The user's type if they chose one, else what the bank's facts say. */
   type: TransactionType | null;
   typeByUser: boolean;
-  /** The user's note. Null when they have not written one. */
+  /** The user's note, else what a payment app says it was for. */
   note: string | null;
   noteByUser: boolean;
 }

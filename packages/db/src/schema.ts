@@ -398,6 +398,9 @@ export const transactions = sqliteTable(
     reviewedSource: text("reviewed_source").notNull().default("none"),
     // The bank's merchant name, kept when another name replaces it.
     bankMerchant: text("bank_merchant"),
+    // What a payment was for, from the payment app's email. The user's own note
+    // stays in `notes`.
+    bankNote: text("bank_note"),
     inheritsCategory: flag("inherits_category"),
     inheritedCategoryId: text("inherited_category_id"),
     inheritedExcluded: flag("inherited_excluded"),

@@ -70,7 +70,7 @@ export function verifyKey(db: Db, key: Buffer) {
       "Wrong encryption key. Use the saved SECRET_KEY for this database.",
     );
 }
-function seal(key: Buffer, row: string, value: string) {
+export function seal(key: Buffer, row: string, value: string) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, nonce);
   cipher.setAAD(Buffer.from(row));
@@ -81,7 +81,7 @@ function seal(key: Buffer, row: string, value: string) {
     cipher.getAuthTag(),
   ]).toString("base64");
 }
-function unseal(key: Buffer, row: string, value: string) {
+export function unseal(key: Buffer, row: string, value: string) {
   const bytes = Buffer.from(value, "base64");
   const cipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12), {
     authTagLength: 16,

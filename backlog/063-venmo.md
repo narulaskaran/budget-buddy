@@ -1,11 +1,11 @@
 ---
 id: 63
 title: "Who and what a Venmo payment was for"
-state: active
+state: merged
 depends: [62]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 593115ef554a565d5f0b241f48777b501468580d
 ---
 
 ## Acceptance

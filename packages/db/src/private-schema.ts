@@ -1,6 +1,6 @@
 import { sqliteTable, text, integer, check } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
-import { connections, sessions } from "./schema.ts";
+import { connections, sessions, transactions } from "./schema.ts";
 // Changed rows waiting to be typed, filled by triggers (migration 0002).
 export const typingQueue = sqliteTable("typing_queue", {
   transactionId: text("transaction_id"),
@@ -47,3 +47,63 @@ export const tokens = sqliteTable(
     check("valid_scope", sql`scope in ('read','suggest','write')`),
   ],
 );
+/** The one mailbox payment emails are read from. */
+export const mailbox = sqliteTable(
+  "mailbox",
+  {
+    id: integer().primaryKey(),
+    address: text().notNull(),
+    /** Google's client and the key to the mailbox, encrypted. */
+    ciphertext: text().notNull(),
+    connectedAt: text("connected_at").notNull(),
+    checkedAt: text("checked_at"),
+    /** When the newest email read was received, in milliseconds. */
+    readTo: integer("read_to"),
+    /** Emails that said they were from Venmo but had no valid signature. */
+    unsigned: integer().notNull().default(0),
+    error: text(),
+    signInAgain: integer("sign_in_again", { mode: "boolean" })
+      .notNull()
+      .default(false),
+  },
+  () => [check("one_mailbox", sql`id=1`)],
+);
+/** What payment emails said. The emails themselves are not kept. */
+export const payments = sqliteTable(
+  "venmo_payments",
+  {
+    id: text()
+      .primaryKey()
+      .default(sql`(uuid7())`),
+    messageId: text("message_id").notNull().unique(),
+    paymentId: text("payment_id").unique(),
+    kind: text().notNull(),
+    person: text(),
+    note: text(),
+    amountCents: integer("amount_cents").notNull(),
+    source: text().notNull(),
+    at: text().notNull(),
+    date: text().notNull(),
+  },
+  () => [
+    check("valid_kind", sql`kind in ('paid','received','cash-out')`),
+    check("valid_source", sql`source in ('bank','balance')`),
+    check(
+      "valid_amount",
+      sql`typeof(amount_cents)='integer' and amount_cents>0`,
+    ),
+  ],
+);
+export const paymentMatches = sqliteTable("venmo_matches", {
+  transactionId: text("transaction_id")
+    .primaryKey()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  /** Null once the user has said that it is none of them. */
+  paymentId: text("payment_id")
+    .unique()
+    .references(() => payments.id, { onDelete: "cascade" }),
+  chosen: integer({ mode: "boolean" }).notNull().default(false),
+  /** The name given to the row, and the bank's own to put back. */
+  name: text(),
+  bankName: text("bank_name"),
+});

@@ -11,6 +11,7 @@ import { calendarToday, daily, type config } from "./config.ts";
 import { openDemo } from "./demo.ts";
 import { ApiError } from "./errors.ts";
 import { createLinking } from "./linking.ts";
+import { createMail } from "./mail.ts";
 import { createSync } from "./sync.ts";
 
 interface Running {
@@ -36,10 +37,11 @@ export async function createServer(settings: ReturnType<typeof config>) {
 
   async function run(demo: boolean): Promise<Running> {
     // The demo has no way to reach Plaid or backups: only the real database gets them.
-    const { store, sync, linking, backups } = demo
+    const { store, sync, linking, mail, backups } = demo
       ? {
           ...(await openDemo(demoDir, today)),
           linking: undefined,
+          mail: undefined,
           backups: undefined,
         }
       : openReal();
@@ -61,6 +63,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
         secrets: secrets(),
         sync,
         linking,
+        mail,
         setDemo,
       });
       // Tokens are handed to sync before its first run.
@@ -70,6 +73,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
           console.error("Could not finish an interrupted bank link."),
         );
       sync.start();
+      mail?.start();
       return {
         demo,
         app,
@@ -84,6 +88,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
           clearInterval(timer);
           // An exchange under way is saved before the database closes.
           await linking?.stop();
+          await mail?.stop();
           await sync.stop();
           await linking?.idle();
           // A copy being made is finished first.
@@ -142,7 +147,13 @@ export async function createServer(settings: ReturnType<typeof config>) {
       secrets: secrets(),
       blocked: () => switchingToDemo,
     });
-    return { store, sync, linking, backups };
+    const mail = createMail({
+      db: store.db,
+      key: store.key,
+      timeZone: settings.timeZone,
+      waitForWrite: sync.waitForWrite,
+    });
+    return { store, sync, linking, mail, backups };
   }
 
   // One switch at a time.

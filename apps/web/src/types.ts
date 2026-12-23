@@ -48,6 +48,8 @@ export interface Txn {
   question?: boolean;
   tags?: string[];
   note?: string;
+  /** What a payment was for, in the words sent with it. */
+  about?: string;
   /** Category ids this merchant usually gets, the likeliest first. */
   likely?: string[];
   suggestion?: Suggestion;

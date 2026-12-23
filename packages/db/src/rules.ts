@@ -449,6 +449,8 @@ export type RuleTxRow = {
   categoryId: string | null;
   categorySource: string;
   notes: string | null;
+  /** What a payment was for, from the payment app. */
+  bankNote: string | null;
   notesSource: string;
   excluded: number;
   excludedSource: string;
@@ -469,6 +471,7 @@ const ROW_COLUMNS = `SELECT t.id, t.account_id AS accountId, t.date,
  t.amount_cents AS amountCents, t.description, t.merchant,
  t.merchant_source AS merchantSource, t.bank_merchant AS bankMerchant,
  t.category_id AS categoryId, t.category_source AS categorySource, t.notes,
+ t.bank_note AS bankNote,
  t.notes_source AS notesSource, t.excluded, t.excluded_source AS excludedSource,
  t.reviewed, t.reviewed_source AS reviewedSource, t.user_type AS userType,
  t.rule_type AS ruleType, t.type, t.plaid_primary AS plaidPrimary,
@@ -621,7 +624,7 @@ function subjects(
         accountId: row.accountId,
         type: (row.userType as TransactionType | null) ?? typeOf?.(row) ?? null,
         typeByUser: row.userType !== null,
-        note: noteByUser ? row.notes : null,
+        note: noteByUser && row.notes ? row.notes : row.bankNote,
         noteByUser,
       },
     };

@@ -201,6 +201,20 @@ export default function TransactionDetail() {
             ),
         );
       }
+      case "venmo":
+        return save(
+          action.paymentId ? "Venmo payment chosen" : "Not that payment",
+          {},
+          async () => {
+            await unwrap(
+              api.PUT("/api/v1/transactions/{id}/venmo", {
+                ...path,
+                body: { paymentId: action.paymentId },
+              }),
+            );
+            return { batch: null };
+          },
+        );
       case "undo":
         return void changes.run({
           title: "Change undone",
@@ -266,6 +280,7 @@ export default function TransactionDetail() {
           category: categories.data?.byId.get(part.categoryId ?? "") ?? null,
         })),
         note: row.notes ?? undefined,
+        about: row.bankNote ?? undefined,
         suggestion: suggestionOf(row.suggestion, categories.data?.byId),
         currency: row.currency === "USD" ? undefined : row.currency,
       },
@@ -277,6 +292,7 @@ export default function TransactionDetail() {
       categoryId: row.categoryId ?? "",
       tags: row.tags.map((t) => t.name),
       reviewed: row.reviewed,
+      venmo: row.venmo,
       bankText: row.description,
       boughtOn:
         row.authorizedDate && row.authorizedDate !== row.date

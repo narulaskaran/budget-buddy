@@ -526,7 +526,7 @@ test("an upgrade finds the rows already split and changes nothing else", () => {
     const now = store.db.prepare("SELECT * FROM transactions WHERE id=?");
     assert.deepEqual(
       [whole, parts].map((id) => now.get(id)),
-      before.map((row, i) => ({ ...row, has_splits: i })),
+      before.map((row, i) => ({ ...row, has_splits: i, bank_note: null })),
     );
   } finally {
     store.close();

@@ -78,6 +78,13 @@
       "when": 1797932795517,
       "tag": "0010_faster_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797984789130,
+      "tag": "0011_payments",
+      "breakpoints": true
     }
   ]
 }

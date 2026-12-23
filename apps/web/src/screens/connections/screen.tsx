@@ -11,6 +11,7 @@ import { notify } from "@/components/ui/toast";
 import { api, unwrap } from "@/lib/api";
 import { useDemoSwitch } from "@/lib/demo";
 import { openLink } from "@/lib/plaid";
+import { Mail } from "./mail";
 import { Connections, type ConnectionsProps } from "./view";
 
 const key = ["connections"];
@@ -304,6 +305,7 @@ export default function ConnectionsScreen() {
         )
       }
       onLeaveDemo={() => demo.go(false)}
+      mail={<Mail />}
     />
   );
 }

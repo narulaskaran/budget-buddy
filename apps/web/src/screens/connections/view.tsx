@@ -38,6 +38,8 @@ export type ConnectionsProps = Status & {
   /** Gives up a sign-in left open elsewhere. */
   onStartOver: () => void;
   onLeaveDemo: () => void;
+  /** Where Venmo's emails are connected. */
+  mail?: ReactNode;
 };
 
 const TONES: Record<string, "over" | "warn" | "good" | "neutral"> = {
@@ -517,20 +519,23 @@ export function Connections(p: ConnectionsProps) {
                 )}
               </Panel>
             ) : (
-              <Section title={data.demo ? "Demo bank" : "Your banks"}>
-                <Panel>
-                  <ul className={list}>
-                    {data.banks.map((found) => (
-                      <BankRow
-                        key={found.id}
-                        bank={found}
-                        p={p}
-                        onManage={() => setSheet(found.id)}
-                      />
-                    ))}
-                  </ul>
-                </Panel>
-              </Section>
+              <div className="grid min-w-0 gap-8">
+                <Section title={data.demo ? "Demo bank" : "Your banks"}>
+                  <Panel>
+                    <ul className={list}>
+                      {data.banks.map((found) => (
+                        <BankRow
+                          key={found.id}
+                          bank={found}
+                          p={p}
+                          onManage={() => setSheet(found.id)}
+                        />
+                      ))}
+                    </ul>
+                  </Panel>
+                </Section>
+                {p.mail}
+              </div>
             )}
           </div>
         )}

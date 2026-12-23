@@ -7,6 +7,7 @@ import {
   parseFilter,
   parseFilterQuery,
 } from "@budget-buddy/db/filters";
+import { PaymentError, choosePayment } from "@budget-buddy/db/payments";
 import {
   TransactionError,
   applyBulk,
@@ -56,6 +57,36 @@ export const FilterQuery = PageQuery.extend({
 
 const NoQuery = z.object({}).strict();
 
+const PaymentPart = z.object({
+  id: z.string(),
+  kind: z.enum(["paid", "received", "cash-out"]),
+  person: z.string().nullable(),
+  note: z.string().nullable(),
+  amountCents: z.number().int(),
+  date: z.string(),
+});
+const LinePayment = z
+  .object({
+    payment: PaymentPart.nullable(),
+    parts: z.array(PaymentPart).openapi({
+      description:
+        "For money sent from Venmo to the bank: what came in, and was spent, since the time before.",
+    }),
+    exact: z
+      .boolean()
+      .openapi({ description: "Whether the parts add up to it." }),
+    choices: z.array(PaymentPart).openapi({
+      description: "Payments this could be, while that is not settled.",
+    }),
+    declined: z
+      .boolean()
+      .openapi({ description: "The user said it is none of them." }),
+  })
+  .openapi("LinePayment");
+const bankNote = z.string().nullable().openapi({
+  description: "What a payment was for, from the payment app’s own email.",
+});
+
 const ListItem = z
   .object({
     id: z.string(),
@@ -73,6 +104,7 @@ const ListItem = z
     needsReview: z.boolean(),
     reviewed: z.boolean(),
     notes: z.string().nullable(),
+    bankNote,
     spreadMonths: z.number().int(),
     tags: z.array(z.object({ id: z.string(), name: z.string() })),
     typeReason: z.string().nullable(),
@@ -172,6 +204,7 @@ const TransactionDetail = z
     }),
     description: z.string(),
     notes: z.string().nullable(),
+    bankNote,
     accountId: z.string(),
     currency: z.string(),
     categoryId: z.string().nullable(),
@@ -217,6 +250,7 @@ const TransactionDetail = z
       .nullable(),
     authorizedDate: z.string().nullable(),
     refunds: z.array(z.object({ id: z.string() })),
+    venmo: LinePayment.nullable(),
     suggestion: SuggestionSchema.nullable(),
     history: z.array(
       z.object({
@@ -381,6 +415,44 @@ const splitsRoute = createRoute({
     },
     400: {
       description: "Invalid",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
+const venmoRoute = createRoute({
+  method: "put",
+  path: "/api/v1/transactions/{id}/venmo",
+  request: {
+    params: z.object({ id: z.string() }),
+    query: NoQuery,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z
+            .object({
+              paymentId: z
+                .string()
+                .nullable()
+                .openapi({ description: "Null says it is none of them." }),
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Which payment this is",
+      content: { "application/json": { schema: z.object({ id: z.string() }) } },
+    },
+    404: {
+      description: "Missing",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    409: {
+      description: "The payment is another transaction",
       content: { "application/json": { schema: ErrorSchema } },
     },
   },
@@ -555,6 +627,16 @@ export function registerTransactions(
     }
   });
 
+  app.openapi(venmoRoute, (c) => {
+    try {
+      const { id } = c.req.valid("param");
+      choosePayment(deps.db, id, c.req.valid("json").paymentId, deps.today());
+      return c.json({ id }, 200);
+    } catch (error) {
+      throw asApi(error);
+    }
+  });
+
   app.openapi(clearSplitsRoute, (c) => {
     try {
       return c.json(clearSplits(deps.db, c.req.valid("param").id), 200);
@@ -596,7 +678,7 @@ export function asApi(error: unknown): never {
       "Check the highlighted fields.",
       { [error.field]: error.message },
     );
-  if (error instanceof TransactionError)
+  if (error instanceof TransactionError || error instanceof PaymentError)
     throw new ApiError(
       error.status,
       error.status === 404
@@ -605,7 +687,9 @@ export function asApi(error: unknown): never {
           ? "conflict"
           : "validation_error",
       error.message,
-      error.field ? { [error.field]: error.message } : undefined,
+      error instanceof TransactionError && error.field
+        ? { [error.field]: error.message }
+        : undefined,
     );
   throw error;
 }

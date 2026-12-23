@@ -48,6 +48,7 @@
     "./after-sync": "./src/after-sync.ts",
     "./recurring": "./src/recurring.ts",
     "./rules": "./src/rules.ts",
+    "./payments": "./src/payments.ts",
     "./connections": "./src/connections.ts"
   }
 }

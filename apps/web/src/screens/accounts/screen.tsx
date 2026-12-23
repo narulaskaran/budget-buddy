@@ -449,6 +449,7 @@ function OneAccount({ id }: { id: string }) {
       id: t.id,
       date: t.date,
       merchant: t.merchant,
+      about: t.bankNote ?? undefined,
       amountCents: t.amountCents,
       account: shown!.name,
       category: categories.data!.byId.get(t.categoryId ?? "") ?? null,

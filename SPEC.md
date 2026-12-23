@@ -113,7 +113,7 @@ WAL mode, foreign keys on, `BEGIN IMMEDIATE` for writes, no transaction held acr
 - With no Plaid keys, the first screen offers **demo data** or setup steps. Demo data lives in a separate database and can't mix with real data.
 - Multi-stage image, non-root user, health check, `amd64` and `arm64`, graceful shutdown. Named volume by default, bind mount supported and documented.
 - Configuration: `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV`, `BIND_ADDRESS`, `PORT` (8420), `ALLOWED_HOSTS`, `TZ`, optional `SECRET_KEY`. The app validates it at start and explains what is wrong in plain words.
-- No telemetry. The app's outbound traffic is Plaid, plus merchant logos fetched and cached by the server.
+- No telemetry. The app's outbound traffic is Plaid, Google when the user connects Gmail (read only, for Venmo's signed emails), plus merchant logos fetched and cached by the server.
 
 ## 5. Data and accounting rules
 
