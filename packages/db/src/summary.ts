@@ -7,15 +7,21 @@ import {
   type Facts,
   type LedgerLine,
   type MonthSummary,
+  type Occurrence,
 } from "@budget-buddy/domain";
-import { categoryBudget, daysLeft, paced } from "../../domain/src/budget.ts";
+import {
+  categoryBudget,
+  daysLeft,
+  expectedByCategory,
+  paced,
+} from "../../domain/src/budget.ts";
 import { excludedCategoryIds } from "../../domain/src/ledger.ts";
 import { total } from "../../domain/src/money.ts";
 import { byId, compare } from "../../domain/src/order.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
 import { monthTotals, unansweredTotals } from "./ledger.ts";
-import { endedBills } from "./recurring.ts";
+import { chargeCategory, endedBills } from "./recurring.ts";
 
 const dayOfMonth = (date: string) => Number(date.slice(8, 10));
 const lineCache = new WeakMap<
@@ -162,7 +168,7 @@ function readSummary(
   const excluded = excludedCategoryIds(facts);
   const previousMonth = addMonths(month, -1);
   const ended = endedBills(db, asOf);
-  const expected: number[] = [];
+  const expected: Occurrence[] = [];
   for (const o of byId(facts.occurrences)) {
     const due = monthOf(o.dueDate);
     const carried =
@@ -176,9 +182,9 @@ function readSummary(
     )
       continue;
     if (ended(o.recurringId)) continue;
-    expected.push(-o.amountCents);
+    expected.push(o);
   }
-  const recurringExpected = total(expected);
+  const recurringExpected = total(expected.map((o) => -o.amountCents));
 
   const lines = monthlyLines(
     db,
@@ -194,8 +200,19 @@ function readSummary(
     byCategoryLines.set(line.categoryId, list);
   }
   const counted = byId(facts.categories).filter((c) => !excluded.has(c.id));
+  // A month that is over is what was spent in it.
+  const coming = expectedByCategory(
+    month < currentMonth ? [] : expected,
+    (recurringId) => chargeCategory(db, recurringId),
+  );
   const categories = counted.map((c) =>
-    categoryBudget(facts, byCategoryLines.get(c.id) ?? [], c.id, month),
+    categoryBudget(
+      facts,
+      byCategoryLines.get(c.id) ?? [],
+      c.id,
+      month,
+      coming.get(c.id),
+    ),
   );
   const mode =
     !facts.budgetingOff && categories.some((c) => c.budgeted)

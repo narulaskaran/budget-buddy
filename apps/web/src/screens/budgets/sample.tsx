@@ -16,6 +16,7 @@ export default function Sample(d: Demo) {
   const group = (name: string, keys: CategoryId[]) => {
     const items = keys.map((k) => {
       const spentCents = f.spentIn(k) + (k === "groceries" ? extra : 0);
+      const expectedCents = f.expectedIn(k);
       return {
         category: categories[k],
         budgeted: true,
@@ -23,7 +24,8 @@ export default function Sample(d: Demo) {
         rolloverCents: 0,
         effectiveCents: budgets[k],
         spentCents,
-        leftCents: budgets[k] - spentCents,
+        expectedCents,
+        leftCents: budgets[k] - spentCents - expectedCents,
         source: "from-now-on" as const,
         nextMonthCents: budgets[k],
         nextChangeMonth: null,

@@ -43,6 +43,33 @@ export function paceSummary(props: PaceProps): string {
   return `${formatMoney(Math.abs(gap))} ${gap > 0 ? "ahead of" : "under"} pace`;
 }
 
+/**
+ * Where today's label goes so that it never meets the one naming the pace,
+ * which sits at the right end: over the point, ending at it, or under it.
+ */
+export function todayLabel(
+  width: number,
+  today: number,
+  days: number,
+  spent: number,
+  others: number[],
+): { position: "top" | "bottom"; align: "center" | "right" } {
+  const [mine, pace, axis] = [130, 175, 64];
+  const plot = width - axis;
+  const left = days > 1 ? (plot * (today - 1)) / (days - 1) : 0;
+  const rest = plot - left;
+  const align =
+    left >= mine && rest < pace + mine / 2
+      ? ("right" as const)
+      : ("center" as const);
+  const beside = rest - (align === "right" ? 8 : mine / 2) >= pace;
+  const end = others[0];
+  const level =
+    end !== undefined &&
+    Math.abs(spent - end) < 0.25 * Math.max(spent, ...others);
+  return { position: level && !beside ? "bottom" : "top", align };
+}
+
 /** What you've spent against an even path through the month. */
 export function PaceChart(props: PaceProps) {
   const {
@@ -83,6 +110,13 @@ export function PaceChart(props: PaceProps) {
   const option = useCallback(
     (t: ChartTheme, width: number) => {
       const narrow = width < 420;
+      const label = todayLabel(
+        width,
+        today,
+        daysInMonth,
+        spentCents[today - 1] ?? 0,
+        allowanceCents === null ? [] : [allowanceCents, projectedCents ?? 0],
+      );
       return {
         ...t.base,
         grid: {
@@ -203,7 +237,7 @@ export function PaceChart(props: PaceProps) {
                 },
                 label: {
                   show: true,
-                  position: "top",
+                  ...label,
                   distance: 10,
                   formatter: `Today ${formatMoney(cents, "balance", "auto")}`,
                   color: t.ink,

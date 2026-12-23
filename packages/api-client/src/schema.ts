@@ -147,6 +147,7 @@ export type AnalyticsOverview = {
     name: string;
     effectiveCents: number;
     netSpendCents: number;
+    expectedCents: number;
     remainingCents: number;
   }[];
   bills: {
@@ -184,6 +185,7 @@ export type MonthSummary = {
     rolloverInCents: number;
     effectiveCents: number;
     netSpendCents: number;
+    expectedCents: number;
   }[];
   averageCents: number | null;
   averagePaceCents: number | null;
@@ -279,6 +281,7 @@ export type CategoryBudget = {
   rolloverInCents: number;
   effectiveCents: number;
   netSpendCents: number;
+  expectedCents: number;
   source: "this-month" | "from-now-on" | null | null;
   baselineCents: number | null;
   overrideCents: number | null;
@@ -457,6 +460,7 @@ export type OverviewPage = {
     name: string;
     effectiveCents: number;
     netSpendCents: number;
+    expectedCents: number;
     remainingCents: number;
   }[];
   bills: {

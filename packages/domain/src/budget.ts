@@ -16,7 +16,7 @@ import {
 import type { LedgerLine } from "./ledger.ts";
 import { total } from "./money.ts";
 import { byId, compare } from "./order.ts";
-import type { Facts } from "./types.ts";
+import type { Facts, Occurrence } from "./types.ts";
 import { activeTransactions, typeRows } from "./typing.ts";
 import { checkFacts } from "./validate.ts";
 
@@ -51,6 +51,27 @@ export interface CategoryBudget {
   rolloverInCents: number;
   effectiveCents: number;
   netSpendCents: number;
+  /**
+   * Bills still to come less paybacks still expected: below 0 when more is on
+   * its way back than out. 0 once the month is over.
+   */
+  expectedCents: number;
+}
+
+/**
+ * What is still expected, by category. One without a category of its own goes
+ * where its bill's latest charge went.
+ */
+export function expectedByCategory(
+  open: readonly Occurrence[],
+  chargeCategory: (recurringId: string) => string | null,
+): Map<string, number> {
+  const sums = new Map<string, number>();
+  for (const o of open) {
+    const id = o.categoryId ?? chargeCategory(o.recurringId);
+    if (id !== null) sums.set(id, total([sums.get(id) ?? 0, -o.amountCents]));
+  }
+  return sums;
 }
 
 /**
@@ -63,6 +84,7 @@ export function categoryBudget(
   lines: readonly LedgerLine[],
   categoryId: string,
   month: string,
+  expectedCents = 0,
 ): CategoryBudget {
   const own = lines.filter((line) => line.categoryId === categoryId);
   const rollover = facts.rollovers.find((r) => r.categoryId === categoryId);
@@ -84,6 +106,7 @@ export function categoryBudget(
     rolloverInCents,
     effectiveCents: total([budget ?? 0, rolloverInCents]),
     netSpendCents: netSpend(inMonth(own, month)),
+    expectedCents,
   };
 }
 
@@ -159,7 +182,7 @@ export function monthSummary(
   const excluded = excludedCategoryIds(facts);
   const present = new Set(lines.map((line) => line.transactionId));
   const previousMonth = addMonths(month, -1);
-  const expected: number[] = [];
+  const expected: Occurrence[] = [];
   for (const o of byId(facts.occurrences)) {
     const due = monthOf(o.dueDate);
     // A bill from last month that is still unpaid is carried into this one; a
@@ -174,13 +197,26 @@ export function monthSummary(
       present.has(o.matchedTransactionId)
     )
       continue;
-    expected.push(-o.amountCents);
+    expected.push(o);
   }
-  const recurringExpected = total(expected);
+  const recurringExpected = total(expected.map((o) => -o.amountCents));
 
   const counted = byId(facts.categories).filter((c) => !excluded.has(c.id));
+  const byTransaction = new Map(active.map((t) => [t.id, t]));
+  const chargeCategory = (recurringId: string) =>
+    facts.occurrences
+      .filter((o) => o.recurringId === recurringId)
+      .flatMap((o) => byTransaction.get(o.matchedTransactionId ?? "") ?? [])
+      .filter((t) => t.categoryId !== null)
+      .sort((a, b) => compare(a.date, b.date))
+      .at(-1)?.categoryId ?? null;
+  // A month that is over is what was spent in it.
+  const coming = expectedByCategory(
+    month < currentMonth ? [] : expected,
+    chargeCategory,
+  );
   const categories = counted.map((c) =>
-    categoryBudget(facts, lines, c.id, month),
+    categoryBudget(facts, lines, c.id, month, coming.get(c.id)),
   );
   const mode =
     !facts.budgetingOff && categories.some((c) => c.budgeted)

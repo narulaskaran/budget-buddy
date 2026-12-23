@@ -12,6 +12,7 @@ const CategoryBudgetSchema = z.object({
   rolloverInCents: z.number().int(),
   effectiveCents: z.number().int(),
   netSpendCents: z.number().int(),
+  expectedCents: z.number().int(),
 });
 
 export const MonthSummarySchema = z

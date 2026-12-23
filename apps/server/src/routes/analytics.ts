@@ -181,6 +181,7 @@ export const Overview = z
         name: z.string(),
         effectiveCents: cents,
         netSpendCents: cents,
+        expectedCents: cents,
         remainingCents: cents,
       }),
     ),

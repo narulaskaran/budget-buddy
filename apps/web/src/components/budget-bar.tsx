@@ -20,14 +20,21 @@ const percent = (part: number, whole: number) =>
 
 /**
  * Spend against a budget. Over budget, the track is the spend and the notch is
- * where the budget ended.
+ * where the budget ended. A bill to come is the pale part; a payback on its way
+ * is taken off the fill.
  */
 export function BudgetBar({
   category,
   ...numbers
 }: BudgetNumbers & { category: Category }) {
-  const { status, effective, left } = budgetStatus(numbers);
-  const { spentCents, budgetCents, rolloverCents = 0 } = numbers;
+  const { status, effective, left, spent } = budgetStatus(numbers);
+  const {
+    spentCents,
+    budgetCents,
+    rolloverCents = 0,
+    expectedCents = 0,
+  } = numbers;
+  const toCome = Math.max(0, expectedCents);
   const header = (
     <span className="flex items-center gap-2.5">
       <CategoryMark category={category} size="sm" />
@@ -60,16 +67,21 @@ export function BudgetBar({
 
   const { fill, text, Icon } = look[status];
   const total = effective ?? 0;
-  const scale = Math.max(total, spentCents, 1);
+  const scale = Math.max(total, spent + toCome, 1);
   const remaining = formatMoney(Math.abs(left ?? 0), "balance", "auto");
   const words = {
-    used: "All used",
-    over: `Over by ${remaining}`,
+    used: toCome ? "All spoken for" : "All used",
+    over: `${spent > total ? "Over" : "Heading over"} by ${remaining}`,
     near: `${remaining} left, nearly used`,
     fast: `${remaining} left, running ahead`,
     ok: `${remaining} left`,
   }[status];
-  const rolled = formatMoney(rolloverCents, "delta", "auto");
+  const notes = [
+    expectedCents !== 0 &&
+      `${formatMoney(Math.abs(expectedCents), "balance", "auto")} ${toCome ? "still to come" : "expected back"}`,
+    rolloverCents !== 0 &&
+      `${formatMoney(rolloverCents, "delta", "auto")} rolled over`,
+  ].filter(Boolean);
 
   return (
     <div data-budget={status}>
@@ -80,8 +92,8 @@ export function BudgetBar({
         aria-valuemin={0}
         // Over budget, the scale is the spend, so the value stays in range.
         aria-valuemax={scale}
-        aria-valuenow={Math.max(spentCents, 0)}
-        aria-valuetext={`${formatMoney(spentCents)} of ${formatMoney(total)}. ${words}`}
+        aria-valuenow={Math.max(spent, 0)}
+        aria-valuetext={`${formatMoney(spentCents)} of ${formatMoney(total)}. ${[words, ...notes].join(", ")}`}
         data-mark="track"
         className="relative mt-2 h-2 rounded-full bg-sunken"
       >
@@ -95,10 +107,20 @@ export function BudgetBar({
             }}
           />
         )}
+        {toCome > 0 && (
+          <span
+            data-mark="to-come"
+            className={cn(
+              "absolute inset-y-0 left-0 rounded-full opacity-30",
+              fill,
+            )}
+            style={{ width: percent(spent + toCome, scale) }}
+          />
+        )}
         <span
           data-mark="fill"
           className={cn("grow-x absolute inset-y-0 left-0 rounded-full", fill)}
-          style={{ width: percent(spentCents, scale) }}
+          style={{ width: percent(spent, scale) }}
         />
         {status === "over" && total > 0 && (
           <span
@@ -115,9 +137,9 @@ export function BudgetBar({
           <Icon width="12" height="12" strokeWidth="2.2" />
           {words}
         </span>
-        {rolloverCents !== 0 && (
-          <span className="tabular truncate text-ink-3">
-            {rolled} rolled over
+        {notes.length > 0 && (
+          <span className="tabular text-right text-ink-3">
+            {notes.join(", ")}
           </span>
         )}
       </p>

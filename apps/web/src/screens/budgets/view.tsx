@@ -41,6 +41,8 @@ export type Line = {
   rolloverCents: number;
   effectiveCents: number;
   spentCents: number;
+  /** Bills to come less paybacks expected. */
+  expectedCents: number;
   leftCents: number;
   source: "this-month" | "from-now-on" | null;
   /** What next month starts from, or null with no budget then. */

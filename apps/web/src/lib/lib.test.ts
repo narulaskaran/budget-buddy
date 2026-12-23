@@ -154,6 +154,18 @@ describe("budget status", () => {
     expect(status(0, 0)).toBe("ok");
   });
 
+  test("what is still expected counts", () => {
+    const of = (spentCents: number, expectedCents: number) =>
+      budgetStatus({ spentCents, expectedCents, budgetCents: 5000, ...month });
+    // Over only until the payback comes.
+    expect(of(9000, -4000)).toMatchObject({ status: "used", left: 0 });
+    expect(of(9500, -4000)).toMatchObject({ status: "over", left: -500 });
+    expect(of(0, 5000)).toMatchObject({ status: "used", left: 0 });
+    expect(of(1000, 4500)).toMatchObject({ status: "over", left: -500 });
+    // A bill to come takes room, and is no hurry by itself.
+    expect(of(100, 4500)).toMatchObject({ status: "ok", left: 400 });
+  });
+
   test("rollover moves the limit both ways", () => {
     expect(status(9000, 10000, 5000)).toBe("fast");
     expect(status(9000, 10000, -2000)).toBe("over");

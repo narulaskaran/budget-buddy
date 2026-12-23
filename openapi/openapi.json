@@ -626,6 +626,9 @@
                 "netSpendCents": {
                   "type": "integer"
                 },
+                "expectedCents": {
+                  "type": "integer"
+                },
                 "remainingCents": {
                   "type": "integer"
                 }
@@ -635,6 +638,7 @@
                 "name",
                 "effectiveCents",
                 "netSpendCents",
+                "expectedCents",
                 "remainingCents"
               ]
             }
@@ -782,6 +786,9 @@
                 },
                 "netSpendCents": {
                   "type": "integer"
+                },
+                "expectedCents": {
+                  "type": "integer"
                 }
               },
               "required": [
@@ -790,7 +797,8 @@
                 "budgetCents",
                 "rolloverInCents",
                 "effectiveCents",
-                "netSpendCents"
+                "netSpendCents",
+                "expectedCents"
               ]
             }
           },
@@ -1192,6 +1200,9 @@
           "netSpendCents": {
             "type": "integer"
           },
+          "expectedCents": {
+            "type": "integer"
+          },
           "source": {
             "type": "string",
             "nullable": true,
@@ -1228,6 +1239,7 @@
           "rolloverInCents",
           "effectiveCents",
           "netSpendCents",
+          "expectedCents",
           "source",
           "baselineCents",
           "overrideCents",
@@ -1925,6 +1937,9 @@
                 "netSpendCents": {
                   "type": "integer"
                 },
+                "expectedCents": {
+                  "type": "integer"
+                },
                 "remainingCents": {
                   "type": "integer"
                 }
@@ -1934,6 +1949,7 @@
                 "name",
                 "effectiveCents",
                 "netSpendCents",
+                "expectedCents",
                 "remainingCents"
               ]
             }

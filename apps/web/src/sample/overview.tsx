@@ -104,6 +104,7 @@ export default function SampleOverview() {
       category: categories[id],
       budgetCents: budgets[id],
       spentCents: figures.spentIn(id),
+      expectedCents: figures.expectedIn(id),
       day: figures.day,
       daysInMonth: DAYS_IN_MONTH,
     })),
