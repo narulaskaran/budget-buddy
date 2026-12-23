@@ -10,7 +10,7 @@ import {
   weekday,
   addDays,
 } from "@budget-buddy/domain";
-import { paths, setup } from "./helpers.ts";
+import { asToday, paths, setup } from "./helpers.ts";
 import { matchesDomain } from "./ledger-helpers.ts";
 import { migrations, start } from "../src/storage.ts";
 import {
@@ -707,10 +707,7 @@ test("upgrading past migration 0007 retypes already-matched pay back to income",
         .pluck()
         .get(account, date) as string,
   );
-  // Today's detection reads a column that database didn't have yet.
-  old.db.exec("ALTER TABLE recurrings ADD share_out_since text");
-  detectAll(old.db, "2026-03-20");
-  old.db.exec("ALTER TABLE recurrings DROP COLUMN share_out_since");
+  asToday(old.db, () => detectAll(old.db, "2026-03-20"));
   // Simulate pre-0007 typing having stored matched pay as regular/recurring.
   old.db
     .prepare(

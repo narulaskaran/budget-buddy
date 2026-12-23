@@ -17,8 +17,8 @@ export function replaceSplits(db: Db, id: string, parts: Split[]) {
       "UPDATE transaction_splits SET deleted_at=datetime('now') WHERE transaction_id=? AND deleted_at IS NULL",
     ).run(id);
     const put =
-      db.prepare(`INSERT INTO transaction_splits(id,transaction_id,category_id,amount_cents,excluded,flagged) VALUES(?,?,?,?,?,?)
- ON CONFLICT(id) DO UPDATE SET category_id=excluded.category_id,amount_cents=excluded.amount_cents,excluded=excluded.excluded,flagged=excluded.flagged,deleted_at=NULL WHERE transaction_splits.transaction_id=excluded.transaction_id`);
+      db.prepare(`INSERT INTO transaction_splits(id,transaction_id,category_id,amount_cents,excluded,flagged,date,payment_id) VALUES(?,?,?,?,?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET category_id=excluded.category_id,amount_cents=excluded.amount_cents,excluded=excluded.excluded,flagged=excluded.flagged,date=excluded.date,payment_id=excluded.payment_id,deleted_at=NULL WHERE transaction_splits.transaction_id=excluded.transaction_id`);
     for (const p of parts)
       if (
         !put.run(
@@ -28,17 +28,25 @@ export function replaceSplits(db: Db, id: string, parts: Split[]) {
           p.amountCents,
           Number(!!p.excluded),
           Number(!!p.flagged),
+          p.date ?? null,
+          p.paymentId ?? null,
         ).changes
       )
         throw Error("Split belongs to another transaction");
   });
 }
 
-/** Whether two states hold the same parts. Undo rewrites rows, so `sync_seq` moves. */
+/**
+ * Whether two states hold the same parts. Undo rewrites rows, so `sync_seq`
+ * moves, and changes from before parts had a date or payment don't name them.
+ */
 export function sameSplits(a: string, b: string) {
   const plain = (state: string) =>
     JSON.stringify(JSON.parse(state), (key, value: unknown) =>
-      key === "sync_seq" ? undefined : value,
+      key === "sync_seq" ||
+      (value === null && (key === "date" || key === "paymentId"))
+        ? undefined
+        : value,
     );
   return a === b || plain(a) === plain(b);
 }
@@ -46,7 +54,7 @@ export function sameSplits(a: string, b: string) {
 export function splitState(db: Db, id: string) {
   return db
     .prepare(
-      "SELECT id,transaction_id transactionId,category_id categoryId,amount_cents amountCents,excluded,flagged,sync_seq FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL ORDER BY id",
+      "SELECT id,transaction_id transactionId,category_id categoryId,amount_cents amountCents,excluded,flagged,date,payment_id paymentId,sync_seq FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL ORDER BY id",
     )
     .all(id) as Split[];
 }

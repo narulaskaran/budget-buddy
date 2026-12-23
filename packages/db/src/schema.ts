@@ -476,6 +476,10 @@ export const splits = sqliteTable(
     amountCents: amount(),
     flagged: flag("flagged"),
     excluded: excluded(),
+    /** The day it counts on, when that isn't the transaction's. */
+    date: text(),
+    /** The payment it is (`venmo_payments.id`), on a split the app made. */
+    paymentId: text("payment_id"),
   },
   (t) => [
     ...constraints(t),

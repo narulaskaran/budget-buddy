@@ -138,7 +138,7 @@ export function mayPair(
 ): boolean {
   const chosen = chosenType(t);
   if (chosen) return chosen.type === "transfer";
-  if (isLoanInflow(t, accounts)) return false;
+  if (isLoanInflow(t, accounts) || t.payment) return false;
   if (isCardPayment(t)) return true;
   return !recurring.has(t.id) && (isPlaidTransfer(t) || isBlank(t));
 }
@@ -166,6 +166,12 @@ export function baseTyping(
     };
   if (isLoanInflow(t, accounts))
     return { type: "transfer", reason: "loan-inflow", needsReview: false };
+  if (t.payment && pairedWith === undefined)
+    return {
+      type: "regular",
+      reason: "default",
+      needsReview: t.payment === "unfiled",
+    };
   if (recurring.has(t.id))
     return { type: "regular", reason: "recurring", needsReview: false };
   if (pairedWith !== undefined)
@@ -187,9 +193,10 @@ export function baseTyping(
   };
 }
 
-/** Rows no earlier step explains, so never Plaid income or a transfer. */
+/** Rows nothing explains: not Plaid income, a transfer or a known payment. */
 export const mayRefund = (t: Transaction, typing: Typing): boolean =>
   t.amountCents > 0 &&
+  !t.payment &&
   (typing.reason === "default" || typing.reason === "refund");
 
 /** Rows money can be refunded against. */

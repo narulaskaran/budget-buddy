@@ -226,7 +226,7 @@ export const PARTS: Part[] = [
   part(
     "splits",
     s.splits,
-    ["id", "transactionId", "categoryId", "amountCents", "excluded"],
+    ["id", "transactionId", "categoryId", "amountCents", "excluded", "date"],
     `transaction_id ${SHOWN}`,
   ),
   part(

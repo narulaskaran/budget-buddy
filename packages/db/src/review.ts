@@ -1,5 +1,6 @@
 // Review queue: why a row is waiting, likely categories from this owner's
 // history, and answers to "own account or spending?" that can be remembered.
+import { PAYMENT } from "./payment-sql.ts";
 import { randomUUIDv7 } from "node:crypto";
 import { edit, type Actor } from "./audit.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
@@ -264,7 +265,13 @@ function reasons(db: Db, row: Record<string, unknown>): string[] {
     why.push(
       "This looks like a transfer. Is it your own account, or spending?",
     );
-  if (row.typeReason === "default" && Number(row.amountCents) > 0)
+  const payment = db
+    .prepare(`SELECT ${PAYMENT} FROM transactions t WHERE t.id=?`)
+    .pluck()
+    .get(String(row.id));
+  if (payment === "unfiled")
+    why.push("Its Venmo note doesn’t say what it was for. Choose a category.");
+  if (!payment && row.typeReason === "default" && Number(row.amountCents) > 0)
     why.push("This money in is not marked as income, so it lowers spending.");
   if (row.typeReason === "refund")
     why.push("This refund is for a split purchase. Choose a category.");

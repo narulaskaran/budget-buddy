@@ -34,7 +34,7 @@ import { edit, keepBankMerchant, type Actor, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
-import { loadProviderCategories, resolveProviderCategory } from "./starter.ts";
+import { loadProviderCategories, bankCategory } from "./starter.ts";
 import { retype } from "./typing.ts";
 
 // The server builds its request schema from these.
@@ -464,6 +464,9 @@ export type RuleTxRow = {
   plaidDetailed: string | null;
   pending: number;
   split: number;
+  /** It is a payment an email told of, and what that was for. */
+  paid: number;
+  paidFor: string | null;
 };
 type Row = RuleTxRow;
 
@@ -477,7 +480,11 @@ const ROW_COLUMNS = `SELECT t.id, t.account_id AS accountId, t.date,
  t.rule_type AS ruleType, t.type, t.plaid_primary AS plaidPrimary,
  t.plaid_detailed AS plaidDetailed, t.pending,
  EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id
-  AND s.deleted_at IS NULL) AS split`;
+  AND s.deleted_at IS NULL) AS split,
+ EXISTS(SELECT 1 FROM venmo_matches m WHERE m.transaction_id=t.id
+  AND m.payment_id IS NOT NULL) AS paid,
+ (SELECT m.category_id FROM venmo_matches m WHERE m.transaction_id=t.id
+  AND m.payment_id IS NOT NULL) AS paidFor`;
 
 /** By id, the listed rows are looked up one by one, never by scanning. */
 export function loadRuleRows(db: Db, ids: readonly string[]): RuleTxRow[] {
@@ -678,11 +685,7 @@ function plan(
           set.category_source = "rule";
         }
       } else if (row.categorySource === "rule") {
-        const back = resolveProviderCategory(
-          providerKeys,
-          row.plaidDetailed,
-          row.plaidPrimary,
-        );
+        const back = bankCategory(providerKeys, row);
         set.category_id = back;
         set.category_source = back ? "provider" : "none";
       }

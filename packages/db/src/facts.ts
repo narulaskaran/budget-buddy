@@ -12,6 +12,7 @@ import type {
   Transaction,
 } from "@budget-buddy/domain";
 import type { Db } from "./database.ts";
+import { PAYMENT } from "./payment-sql.ts";
 
 type Row = Record<string, unknown>;
 
@@ -29,7 +30,7 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
     balanceCents: (a.balance_cents as number | null) ?? null,
   }));
   const transactions: Transaction[] = withTransactions
-    ? rows(db, "SELECT * FROM transactions").map((t) => {
+    ? rows(db, `SELECT t.*, ${PAYMENT} FROM transactions t`).map((t) => {
         const row: Transaction = {
           id: String(t.id),
           accountId: String(t.account_id),
@@ -44,6 +45,7 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
           deleted: t.deleted_at !== null,
           spreadMonths: Number(t.spread_months) as Transaction["spreadMonths"],
         };
+        if (t.payment) row.payment = t.payment as Transaction["payment"];
         if (t.plaid_primary) row.plaidPrimary = String(t.plaid_primary);
         if (t.plaid_detailed) row.plaidDetailed = String(t.plaid_detailed);
         if (t.user_type) row.userType = t.user_type as Transaction["userType"];
@@ -62,6 +64,7 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
           amountCents: Number(s.amount_cents),
           excluded: Boolean(s.excluded),
           flagged: Boolean(s.flagged),
+          date: s.date as string | null,
         }),
       )
     : [];

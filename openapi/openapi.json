@@ -3238,6 +3238,10 @@
                 },
                 "date": {
                   "type": "string"
+                },
+                "categoryId": {
+                  "type": "string",
+                  "nullable": true
                 }
               },
               "required": [
@@ -3246,7 +3250,8 @@
                 "person",
                 "note",
                 "amountCents",
-                "date"
+                "date",
+                "categoryId"
               ]
             },
             "description": "For money sent from Venmo to the bank: what came in, and was spent, since the time before."
@@ -3254,6 +3259,10 @@
           "exact": {
             "type": "boolean",
             "description": "Whether the parts add up to it."
+          },
+          "filed": {
+            "type": "boolean",
+            "description": "Whether the transaction is split into the parts, so that each one’s category can be picked."
           },
           "choices": {
             "type": "array",
@@ -3298,7 +3307,14 @@
             "description": "The user said it is none of them."
           }
         },
-        "required": ["payment", "parts", "exact", "choices", "declined"]
+        "required": [
+          "payment",
+          "parts",
+          "exact",
+          "filed",
+          "choices",
+          "declined"
+        ]
       },
       "SavedView": {
         "type": "object",
@@ -10581,6 +10597,74 @@
           },
           "409": {
             "description": "The payment is another transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/{id}/venmo/{paymentId}": {
+      "put": {
+        "description": "What one payment inside a transfer from Venmo was for. Payments with the same note follow.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "paymentId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "categoryId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["categoryId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The category is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing",
             "content": {
               "application/json": {
                 "schema": {

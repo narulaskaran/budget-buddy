@@ -1,5 +1,6 @@
 // What follows every sync, live or demo, in one transaction and one order:
-// 0. Which lines are Venmo payments, and who and what they were for
+// 0. Which lines are Venmo payments, who and what they were for, and the split of
+//    a transfer from Venmo into its payments
 // 1. Bank category to our category (never replacing a user's, rule's or agent's)
 // 2. Rules
 // 3. Recurring bills, and the shares left out of them
@@ -18,7 +19,7 @@ import {
   loadRuleRows,
   type RuleTxRow,
 } from "./rules.ts";
-import { loadProviderCategories, resolveProviderCategory } from "./starter.ts";
+import { loadProviderCategories, bankCategory } from "./starter.ts";
 import { retype, type Retyped } from "./typing.ts";
 
 const KEEP_SOURCES = new Set(["user", "rule", "agent"]);
@@ -49,11 +50,7 @@ function mapBankCategories(
     [];
   for (const row of rows) {
     if (KEEP_SOURCES.has(row.categorySource) || row.split) continue;
-    const nextId = resolveProviderCategory(
-      providerKeys,
-      row.plaidDetailed,
-      row.plaidPrimary,
-    );
+    const nextId = bankCategory(providerKeys, row);
     const nextSource = nextId ? "provider" : "none";
     if (row.categoryId === nextId && row.categorySource === nextSource)
       continue;

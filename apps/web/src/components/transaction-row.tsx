@@ -53,7 +53,7 @@ function tags(txn: Txn): ReactNode[] {
     txn.spreadMonths ? (
       <Tag key="spread">Spread · {txn.spreadMonths} mo</Tag>
     ) : null,
-    txn.splits && (
+    txn.splits && txn.splits.length > 1 && (
       <Tag key="split" icon={<SplitIcon {...tagIcon} />}>
         Split {txn.splits.length} ways
       </Tag>

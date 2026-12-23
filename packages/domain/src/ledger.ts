@@ -65,7 +65,15 @@ export function buildLines(
 ): LedgerLine[] {
   const accounts = indexById(facts.accounts, "account");
   const excluded = excludedCategoryIds(facts);
-  const recurring = recurringTransactionIds(facts.occurrences);
+  const billed = recurringTransactionIds(facts.occurrences);
+  // A credit can reach the bank among other money. Only its own part is it.
+  const credits = new Map(
+    facts.occurrences.flatMap((o) =>
+      o.amountCents > 0 && !o.skipped && !o.income && o.matchedTransactionId
+        ? [[o.matchedTransactionId, o.categoryId] as const]
+        : [],
+    ),
+  );
 
   const splitsOf = splitsByParent(facts.splits);
   // Filled in transaction and split order, so only the dates need sorting.
@@ -88,10 +96,12 @@ export function buildLines(
             amountCents: t.amountCents,
             excluded: false,
             flagged: false,
+            date: null,
           },
         ];
 
     for (const part of parts) {
+      const day0 = part.date ?? t.date;
       const amounts = spreadAmount(part.amountCents, t.spreadMonths ?? 1);
       amounts.forEach((amountCents, i) => {
         const line: LedgerLine = {
@@ -101,8 +111,7 @@ export function buildLines(
           categoryId: part.categoryId,
           type: typing.type,
           amountCents,
-          budgetDate:
-            i === 0 ? t.date : firstDay(addMonths(monthOf(t.date), i)),
+          budgetDate: i === 0 ? day0 : firstDay(addMonths(monthOf(day0), i)),
           cashDate: t.date,
           pending: t.pending,
           excluded: Boolean(
@@ -112,7 +121,11 @@ export function buildLines(
             (part.categoryId !== null && excluded.has(part.categoryId)),
           ),
           foreign: account.currency !== CURRENCY,
-          recurring: recurring.has(t.id),
+          recurring:
+            billed.has(t.id) &&
+            (part.id === null ||
+              !credits.has(t.id) ||
+              credits.get(t.id) === part.categoryId),
           needsReview: typing.needsReview || Boolean(part.flagged),
           unanswered: typing.reason === "unpaired-transfer",
         };

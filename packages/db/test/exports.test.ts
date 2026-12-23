@@ -43,7 +43,7 @@ const LEFT_OUT: Record<string, string[] | "all"> = {
     "pairCandidate",
     "hasSplits",
   ],
-  transaction_splits: ["flagged"],
+  transaction_splits: ["flagged", "paymentId"],
   transaction_tags: ["tagSource"],
   transfer_pairs: ["derived"],
   recurrings: [

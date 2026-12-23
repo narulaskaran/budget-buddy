@@ -44,6 +44,7 @@ import type {
   Typing,
 } from "@budget-buddy/domain";
 import { write, type Db } from "./database.ts";
+import { PAYMENT } from "./payment-sql.ts";
 
 /** Past this many changed rows, typing everything is as quick and simpler. */
 const FULL_ABOVE = 5000;
@@ -68,13 +69,13 @@ const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, ${ACTIVE} AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, ${PAYMENT}, ${ACTIVE} AS active
  FROM transactions t`;
 const CANDIDATE_SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, 1 AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, ${PAYMENT}, 1 AS active
  FROM transactions t`;
 
 /** The stored result of typing one row, in the order of the UPDATE below. */
@@ -109,6 +110,7 @@ interface Row extends Derived {
   uneven: number;
   reviewed: number;
   active: number;
+  payment: NonNullable<Transaction["payment"]> | null;
 }
 
 interface Queued {
@@ -133,6 +135,7 @@ function toDomain(r: Row): Transaction {
   };
   if (r.plaid_primary !== null) t.plaidPrimary = r.plaid_primary;
   if (r.plaid_detailed !== null) t.plaidDetailed = r.plaid_detailed;
+  if (r.payment !== null) t.payment = r.payment;
   if (r.user_type !== null) t.userType = r.user_type as TransactionType;
   if (r.rule_type !== null) t.ruleType = r.rule_type as TransactionType;
   return t;
