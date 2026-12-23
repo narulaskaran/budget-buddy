@@ -3,10 +3,14 @@ import { expect, test } from "vitest";
 import { afterSync } from "../src/after-sync.ts";
 import type { Db } from "../src/database.ts";
 import { categoryTotals, monthTotals } from "../src/ledger.ts";
+import { getAccount, setManualBalance } from "../src/accounts.ts";
+import { VENMO_ACCOUNT } from "../src/payment-sql.ts";
 import {
-  filePart,
+  choosePayment,
+  followPick,
   linePayment,
   savePayments,
+  settlePayments,
   type NewPayment,
 } from "../src/payments.ts";
 import {
@@ -15,15 +19,15 @@ import {
   updateRecurring,
 } from "../src/recurring.ts";
 import { listReview } from "../src/review.ts";
+import { createRule } from "../src/rules.ts";
 import { categoryForPlaid } from "../src/starter.ts";
 import {
-  clearSplits,
   getTransaction,
   patchTransaction,
   setSplits,
-  undoBatch,
 } from "../src/transactions.ts";
-import { setup } from "./helpers.ts";
+import { migrations, start } from "../src/storage.ts";
+import { paths, setup } from "./helpers.ts";
 import { matchesDomain } from "./ledger-helpers.ts";
 
 const TODAY = "2026-04-20";
@@ -91,116 +95,216 @@ function world() {
   return { db, line, pay, sync, save, of, savings };
 }
 
-const parts = (db: Db, id: string) =>
+/** What the Venmo account holds, oldest first. */
+const paid = (db: Db) =>
   db
     .prepare(
-      `SELECT amount_cents AS cents, category_id AS category, excluded, date
- FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL
- ORDER BY date IS NULL, date, amount_cents DESC`,
+      `SELECT id, date, amount_cents AS cents, category_id AS category, excluded,
+ merchant, bank_note AS note, type FROM transactions
+ WHERE account_id=? AND deleted_at IS NULL ORDER BY date, rowid`,
     )
-    .all(id);
+    .all(VENMO_ACCOUNT) as {
+    id: string;
+    date: string;
+    cents: number;
+    category: string | null;
+    excluded: number;
+    merchant: string;
+    note: string | null;
+    type: string;
+  }[];
+const moved = { type: "transfer", needsReview: false, pair: null };
 const spent = (db: Db, month: string, category: string | null) =>
   categoryTotals(db, month).get(category) ?? 0;
 
 const RENT = "RENT_AND_UTILITIES_RENT";
 const FOOD = "FOOD_AND_DRINK_RESTAURANT";
 
-test("a payment is spending in its note's category, and is asked about when it says nothing", () => {
+test("a payment from the bank is the payment, and a transfer that doesn't count", () => {
   const w = world();
   const dinner = w.line("2026-03-05", -3000);
-  const odd = w.line("2026-03-06", -700);
   const other = w.line("2026-03-07", -900);
-  // The same size into savings the same week: not the other side of a payment.
+  // The same size into savings the same week: not the other side of it.
   const own = w.line("2026-03-07", 3000, "Transfer", "TRANSFER_IN", w.savings);
-  w.sync(dinner, odd, other, own);
-  expect(getTransaction(w.db, dinner).type).toBe("transfer");
+  w.sync(dinner, other, own);
   w.save(
     w.pay("paid", "2026-03-04", 3000, "Dinner!"),
     w.pay("paid", "2026-03-05", 700, "Crushing it"),
   );
+  const food = w.of(FOOD);
+  const [meal, odd] = paid(w.db);
+  expect([meal, odd]).toMatchObject([
+    {
+      date: "2026-03-04",
+      cents: -3000,
+      category: food,
+      type: "regular",
+      merchant: "Venmo · Alex Example",
+      note: "Dinner!",
+    },
+    // It counts though the bank never showed it.
+    { cents: -700, category: null, type: "regular" },
+  ]);
   expect(getTransaction(w.db, dinner)).toMatchObject({
-    type: "regular",
-    categoryId: w.of(FOOD),
-    categorySource: "provider",
-    needsReview: false,
-    pair: null,
+    ...moved,
+    merchant: "Venmo · Transfer",
+    bankNote: "Alex Example: Dinner!",
+    venmo: { exact: true, parts: [{ transactionId: meal!.id }] },
   });
-  expect(getTransaction(w.db, odd)).toMatchObject({
-    type: "regular",
-    categoryId: null,
-    needsReview: true,
-  });
+  expect(getTransaction(w.db, own).pair).toBeNull();
   expect(
-    listReview(w.db, { limit: 50 }).items.find((item) => item.id === odd)?.why,
+    listReview(w.db, { limit: 50 }).items.find((i) => i.id === odd!.id)?.why,
   ).toEqual([expect.stringContaining("Choose a category")]);
   // Nothing is known of this one, so it is still a question.
   expect(getTransaction(w.db, other).typeReason).toBe("unpaired-transfer");
-  expect(spent(w.db, "2026-03", w.of(FOOD))).toBe(3000);
-  matchesDomain(w.db);
-  // The user's category holds, and says what the same note is for from now on.
-  patchTransaction(w.db, odd, { categoryId: w.of("TRAVEL_FLIGHTS") });
-  const again = w.line("2026-03-20", -800);
-  w.sync(again);
-  w.save(w.pay("paid", "2026-03-19", 800, "crushing it!"));
-  expect(getTransaction(w.db, again).categoryId).toBe(w.of("TRAVEL_FLIGHTS"));
+  expect(spent(w.db, "2026-03", food)).toBe(3000);
+  expect(monthTotals(w.db, "2026-03", TODAY).netSpendCents).toBe(3700);
   matchesDomain(w.db);
 });
 
-test("a transfer to the bank is its payments, each on its own day", () => {
+test("a cash-out doesn't count, and its payments count on their own days", () => {
   const w = world();
   const shop = w.line("2026-03-01", -9000, "Blue Heron NYC", "TRAVEL_LODGING");
   const cash = w.line("2026-04-03", 6000);
   w.sync(shop, cash);
-  w.save(
+  const before = [
     w.pay("received", "2026-03-10", 2000, "Lunch"),
     w.pay("received", "2026-03-30", 4500, "Blue+Heron+-+Alex"),
     w.pay("paid", "2026-04-01", 500, "🍜", "balance"),
-    w.pay("cash-out", "2026-04-02", 6000),
-  );
+  ];
   const [food, stay] = [w.of(FOOD), w.of("TRAVEL_LODGING")];
-  expect(parts(w.db, cash)).toEqual([
-    { cents: 2000, category: food, excluded: 0, date: "2026-03-10" },
-    { cents: 4500, category: stay, excluded: 0, date: "2026-03-30" },
-    { cents: -500, category: food, excluded: 0, date: "2026-04-01" },
-  ]);
-  expect(spent(w.db, "2026-03", food)).toBe(-2000);
-  expect(spent(w.db, "2026-03", stay)).toBe(4500);
-  expect(spent(w.db, "2026-04", food)).toBe(500);
+  // They count before the money goes to the bank, and not again after.
+  w.save(...before);
+  const counted = () => [
+    spent(w.db, "2026-03", food),
+    spent(w.db, "2026-03", stay),
+    spent(w.db, "2026-04", food),
+    monthTotals(w.db, "2026-04", TODAY).netSpendCents,
+  ];
+  expect(counted()).toEqual([-2000, 4500, 500, 500]);
+  expect(getAccount(w.db, VENMO_ACCOUNT)).toMatchObject({
+    balanceCents: 6000,
+    estimated: true,
+    displayName: "Venmo",
+  });
+  w.save(w.pay("cash-out", "2026-04-02", 6000));
+  expect(counted()).toEqual([-2000, 4500, 500, 500]);
+  expect(getTransaction(w.db, cash)).toMatchObject({
+    ...moved,
+    merchant: "Venmo · Cash out",
+    splits: [],
+    venmo: {
+      exact: true,
+      parts: paid(w.db).map((p) => ({ transactionId: p.id })),
+    },
+  });
+  expect(getAccount(w.db, VENMO_ACCOUNT).balanceCents).toBe(0);
   matchesDomain(w.db);
   const seq = () => w.db.prepare("SELECT seq FROM sync_clock").pluck().get();
-  const before = seq();
+  const at = seq();
   w.sync();
   w.sync(shop, cash);
-  expect(seq()).toBe(before);
+  w.sync(...paid(w.db).map((p) => p.id));
+  expect(seq()).toBe(at);
 });
 
-test("what doesn't add up is left out, and a lone payment is split only for its month", () => {
+test("the balance goes on from the one the user types in", () => {
   const w = world();
-  const [older, whole, late] = [
-    w.line("2026-03-06", 5000),
-    w.line("2026-03-12", 1000),
-    w.line("2026-04-02", 1500),
-  ];
-  w.sync(older, whole, late);
+  w.save(w.pay("received", "2026-03-04", 3000, "Lunch"));
+  setManualBalance(w.db, VENMO_ACCOUNT, {
+    date: "2026-03-10",
+    balanceCents: 10000,
+  });
   w.save(
-    w.pay("received", "2026-03-04", 3000, "Lunch"),
-    w.pay("cash-out", "2026-03-05", 5000),
-    w.pay("received", "2026-03-10", 1000, "Lunch"),
-    w.pay("cash-out", "2026-03-11", 1000),
-    w.pay("received", "2026-03-31", 1500, "Lunch"),
-    w.pay("cash-out", "2026-04-01", 1500),
+    w.pay("paid", "2026-03-10", 100, "Tea", "balance"),
+    w.pay("paid", "2026-03-11", 700, "Tea", "balance"),
   );
-  const food = w.of(FOOD);
-  expect(parts(w.db, older)).toEqual([
-    { cents: 3000, category: food, excluded: 0, date: "2026-03-04" },
-    { cents: 2000, category: null, excluded: 1, date: null },
+  expect(getAccount(w.db, VENMO_ACCOUNT).balanceCents).toBe(9300);
+});
+
+test("what the user said of a bank line goes to its payment", () => {
+  const w = world();
+  const [line, split, cash] = [
+    w.line("2026-03-05", -3000),
+    w.line("2026-03-05", -5000),
+    w.line("2026-03-06", 6000),
+  ];
+  w.sync(line, split, cash);
+  const trip = w.of("TRAVEL_FLIGHTS");
+  const tag = w.db
+    .prepare("INSERT INTO tags(name) VALUES('Trip') RETURNING id")
+    .pluck()
+    .get() as string;
+  patchTransaction(w.db, line, {
+    categoryId: trip,
+    merchant: "Birthday",
+    notes: "Mine",
+    tags: [tag],
+    type: "regular",
+    spreadMonths: 3,
+    reviewed: true,
+  });
+  setSplits(w.db, split, [
+    { categoryId: trip, amountCents: -1000 },
+    { categoryId: null, amountCents: -4000, excluded: true },
   ]);
-  expect(getTransaction(w.db, older).needsReview).toBe(false);
-  expect(parts(w.db, whole)).toEqual([]);
-  expect(getTransaction(w.db, whole).categoryId).toBe(food);
-  expect(parts(w.db, late)).toHaveLength(1);
-  expect(spent(w.db, "2026-03", food)).toBe(-5500);
-  expect(monthTotals(w.db, "2026-04", TODAY).netSpendCents).toBe(0);
+  patchTransaction(w.db, cash, { excluded: true });
+  w.save(
+    w.pay("paid", "2026-03-04", 3000, "Dinner"),
+    w.pay("paid", "2026-03-04", 5000, "Dinner"),
+    w.pay("received", "2026-03-04", 2000, "Dinner"),
+    w.pay("received", "2026-03-04", 4000, "Dinner"),
+    w.pay("cash-out", "2026-03-05", 6000),
+  );
+  const [one, two, three, four] = paid(w.db).map((p) =>
+    getTransaction(w.db, p.id),
+  );
+  expect(one).toMatchObject({
+    categoryId: trip,
+    categorySource: "user",
+    merchant: "Birthday",
+    bankMerchant: "Venmo · Alex Example",
+    notes: "Mine",
+    tags: [{ id: tag }],
+    spreadMonths: 3,
+    reviewed: true,
+    type: "regular",
+  });
+  // Parts saved in one go have no set order.
+  expect(
+    two!.splits.toSorted((a, b) => b.amountCents - a.amountCents),
+  ).toMatchObject([
+    { categoryId: trip, amountCents: -1000 },
+    { amountCents: -4000, excluded: true },
+  ]);
+  expect([three, four].map((t) => t!.excluded)).toEqual([true, true]);
+  for (const id of [line, split, cash])
+    expect(getTransaction(w.db, id)).toMatchObject({ ...moved, splits: [] });
+  expect(monthTotals(w.db, "2026-03", TODAY).netSpendCents).toBe(2000);
+  matchesDomain(w.db);
+  // Said afterwards, the user's word about the line itself holds.
+  patchTransaction(w.db, line, { type: "regular" });
+  w.sync(line);
+  expect(getTransaction(w.db, line).type).toBe("regular");
+});
+
+test("a rule can't make a known transfer count", () => {
+  const w = world();
+  createRule(w.db, {
+    name: "Friends",
+    conditions: {
+      all: [{ field: "merchant", op: "contains", value: "venmo" }],
+    },
+    actions: { type: "regular" },
+  });
+  const line = w.line("2026-03-05", -3000);
+  w.sync(line);
+  expect(
+    spent(w.db, "2026-03", null) + spent(w.db, "2026-03", w.of(FOOD)),
+  ).toBe(getTransaction(w.db, line).type === "regular" ? 3000 : 0);
+  w.save(w.pay("paid", "2026-03-04", 3000, "Dinner"));
+  expect(getTransaction(w.db, line).type).toBe("transfer");
+  expect(monthTotals(w.db, "2026-03", TODAY).netSpendCents).toBe(3000);
   matchesDomain(w.db);
 });
 
@@ -219,126 +323,218 @@ function rented(leftOut = false) {
   );
   return { ...w, rents, bill };
 }
+const credited = (db: Db) =>
+  db
+    .prepare(
+      `SELECT due_date AS due, matched_transaction_id AS id FROM recurring_occurrences
+ WHERE deleted_at IS NULL AND amount_cents>0 AND matched_transaction_id IS NOT NULL`,
+    )
+    .all();
 
-test("a bill's credit is met by the payment inside a transfer, by its day", () => {
+test("a bill's credit is met by the payment, by its day, and never by the cash-out", () => {
   const w = rented();
-  const cash = w.line("2026-04-08", 83500);
-  w.sync(cash);
-  w.save(
-    w.pay("received", "2026-03-25", 80000, "for next month"),
-    w.pay("received", "2026-03-26", 3500, "Internet"),
-    w.pay("cash-out", "2026-04-07", 83500),
-  );
+  const share = w.pay("received", "2026-03-25", 80000, "for next month");
+  w.save(share);
   const rent = w.of(RENT);
+  const met = [{ due: "2026-03-22", id: paid(w.db)[0]!.id }];
+  expect(credited(w.db)).toEqual(met);
   expect(spent(w.db, "2026-03", rent)).toBe(120000);
-  expect(spent(w.db, "2026-04", rent)).toBe(0);
-  expect(
-    w.db
-      .prepare(
-        "SELECT due_date FROM recurring_occurrences WHERE matched_transaction_id=? AND deleted_at IS NULL",
-      )
-      .pluck()
-      .all(cash),
-  ).toEqual(["2026-03-22"]);
-  // Only the rent is the bill's.
-  expect(
-    w.db
-      .prepare(
-        "SELECT amount_cents, recurring FROM v_ledger_lines WHERE transaction_id=? ORDER BY 1",
-      )
-      .raw()
-      .all(cash),
-  ).toEqual([
-    [3500, 0],
-    [80000, 1],
+  // A cash-out of the same size, the same week.
+  const cash = w.line("2026-03-27", 80000);
+  w.sync(cash);
+  w.save(w.pay("cash-out", "2026-03-26", 80000));
+  expect(credited(w.db)).toEqual(met);
+  expect(getTransaction(w.db, cash).type).toBe("transfer");
+  expect(spent(w.db, "2026-03", rent)).toBe(120000);
+  matchesDomain(w.db);
+});
+
+test("a credit the bank line had met goes over to the payment", () => {
+  const w = rented();
+  const cash = w.line("2026-03-23", 80000);
+  w.sync(cash);
+  expect(credited(w.db)).toEqual([{ due: "2026-03-22", id: cash }]);
+  w.save(
+    w.pay("received", "2026-03-20", 80000, "Rent"),
+    w.pay("cash-out", "2026-03-21", 80000),
+  );
+  expect(credited(w.db)).toEqual([
+    { due: "2026-03-22", id: paid(w.db)[0]!.id },
   ]);
   matchesDomain(w.db);
 });
 
 test("a share left out of the bill is not taken off twice", () => {
   const w = rented(true);
-  const cash = w.line("2026-03-27", 80000);
-  w.sync(cash);
-  w.save(
-    w.pay("received", "2026-03-25", 80000, "Rent"),
-    w.pay("cash-out", "2026-03-26", 80000),
-  );
+  w.save(w.pay("received", "2026-03-25", 80000, "Rent"));
+  const [share] = paid(w.db);
+  expect(share).toMatchObject({ category: w.of(RENT), excluded: 1 });
   expect(spent(w.db, "2026-03", w.of(RENT))).toBe(120000);
+  // It follows the bill, until the user has a say.
+  updateRecurring(w.db, w.bill, { shareLeftOut: false }, TODAY);
+  w.sync();
+  expect(paid(w.db)[0]!.excluded).toBe(0);
+  patchTransaction(w.db, share!.id, { excluded: true });
+  w.sync();
+  expect(paid(w.db)[0]!.excluded).toBe(1);
   expect(getRecurring(w.db, w.bill, TODAY)).toBeTruthy();
   matchesDomain(w.db);
 });
 
-test("the user picks what a part was for, and their own split is theirs", () => {
+test("a category the user picks goes to payments with the same note", () => {
   const w = world();
-  const [first, second] = [
-    w.line("2026-03-06", 5000),
-    w.line("2026-03-16", 6000),
-  ];
-  w.sync(first, second);
   w.save(
     w.pay("received", "2026-03-04", 3000, "Us two"),
-    w.pay("received", "2026-03-04", 2000, "Lunch"),
-    w.pay("cash-out", "2026-03-05", 5000),
     w.pay("received", "2026-03-14", 4000, "us two!"),
     w.pay("received", "2026-03-14", 2000, "Lunch"),
-    w.pay("cash-out", "2026-03-15", 6000),
   );
-  const known = (id: string) => linePayment(w.db, getTransaction(w.db, id))!;
   const trip = w.of("TRAVEL_FLIGHTS");
-  const pick = (paymentId: string, categoryId: string) =>
-    filePart(w.db, first, paymentId, categoryId, TODAY);
-  expect(getTransaction(w.db, second).needsReview).toBe(true);
-  expect(known(first)).toMatchObject({ filed: true, exact: true });
-  const [us, lunch] = known(first).parts;
-  pick(us!.id, trip);
-  expect(known(first).parts[0]!.categoryId).toBe(trip);
-  // The same note follows.
-  expect(known(second).parts[0]!.categoryId).toBe(trip);
-  expect(getTransaction(w.db, second).needsReview).toBe(false);
-  // A pick outlasts the words of the note.
-  pick(lunch!.id, trip);
-  w.sync(first);
-  expect(known(second).parts.map((p) => p.categoryId)).toEqual([trip, trip]);
-  expect(() => pick("missing", trip)).toThrow("not part of this");
-  expect(() => pick(us!.id, "missing")).toThrow("does not exist");
-  matchesDomain(w.db);
-
-  const { batch } = setSplits(w.db, first, [
-    { categoryId: null, amountCents: 1000 },
-    { categoryId: trip, amountCents: 4000 },
+  const [first] = paid(w.db);
+  patchTransaction(w.db, first!.id, { categoryId: trip });
+  followPick(w.db, [first!.id], TODAY);
+  w.save(w.pay("paid", "2026-03-20", 100, "Us two", "balance"));
+  expect(paid(w.db).map((p) => p.category)).toEqual([
+    trip,
+    trip,
+    w.of(FOOD),
+    trip,
   ]);
-  w.sync(first);
-  expect(known(first).filed).toBe(false);
-  expect(getTransaction(w.db, first).splits).toHaveLength(2);
-  expect(() => pick(us!.id, trip)).toThrow("not part of this");
-  undoBatch(w.db, batch!);
-  expect(known(first).filed).toBe(true);
-  expect(parts(w.db, first)).toMatchObject([
-    { date: "2026-03-04" },
-    { date: "2026-03-04" },
-  ]);
-  clearSplits(w.db, first);
-  w.sync(first);
-  expect(getTransaction(w.db, first).splits).toEqual([]);
   matchesDomain(w.db);
 });
 
-test("a payment that turns out to be another line takes its split along", () => {
+test("a line that is none of the payments is a question again, and they still count", () => {
   const w = world();
   const line = w.line("2026-03-06", 5000);
   w.sync(line);
   w.save(
-    w.pay("received", "2026-03-04", 3000, "Lunch"),
-    w.pay("received", "2026-03-04", 2000, "Coffee"),
+    w.pay("received", "2026-03-04", 5000, "Lunch"),
     w.pay("cash-out", "2026-03-05", 5000),
   );
-  expect(parts(w.db, line)).toHaveLength(2);
-  const twin = w.line("2026-03-07", 5000);
-  w.sync(twin);
-  expect(parts(w.db, line)).toEqual([]);
+  choosePayment(w.db, line, null, TODAY);
   expect(getTransaction(w.db, line)).toMatchObject({
     merchant: "Venmo",
+    bankNote: null,
     typeReason: "unpaired-transfer",
   });
+  expect(linePayment(w.db, getTransaction(w.db, line))).toMatchObject({
+    declined: true,
+    choices: [{ kind: "cash-out", transactionId: null }],
+  });
+  expect(monthTotals(w.db, "2026-03", TODAY).netSpendCents).toBe(-5000);
   matchesDomain(w.db);
+});
+
+test("an upgrade turns what was split on bank lines into payments, once", () => {
+  const p = paths();
+  const old = start(p, migrations().slice(0, 15));
+  const db = old.db;
+  const one = (sql: string, ...values: unknown[]) =>
+    db
+      .prepare(sql + " RETURNING id")
+      .pluck()
+      .get(...values) as string;
+  const [food, trip, rent] = [FOOD, "TRAVEL_FLIGHTS", RENT].map((key) =>
+    categoryForPlaid(db, key)!,
+  );
+  const account = one("INSERT INTO accounts(kind,name) VALUES('checking','x')");
+  const line = (date: string, cents: number, name: string) =>
+    one(
+      `INSERT INTO transactions(account_id,date,amount_cents,merchant,description,plaid_primary)
+ VALUES(?,?,?,?,'VENMO','TRANSFER_IN')`,
+      account,
+      date,
+      cents,
+      name,
+    );
+  let n = 0;
+  const pay = (
+    kind: string,
+    date: string,
+    cents: number,
+    source = "balance",
+    picked: string | null = null,
+    note = `Crushing it ${n}`,
+  ) =>
+    one(
+      `INSERT INTO venmo_payments(message_id,kind,person,note,amount_cents,source,at,date,category_id)
+ VALUES(?,?,'Alex Example',?,?,?,?,?,?)`,
+      `m${++n}`,
+      kind,
+      note,
+      cents,
+      source,
+      `${date}T12:00:0${n}.000Z`,
+      date,
+      picked,
+    );
+  const match = (
+    id: string,
+    payment: string,
+    name: string,
+    cat: string | null,
+  ) =>
+    db
+      .prepare(
+        "INSERT INTO venmo_matches(transaction_id,payment_id,name,bank_name,category_id) VALUES(?,?,?,'Venmo',?)",
+      )
+      .run(id, payment, name, cat);
+  const direct = line("2026-03-03", -1000, "Venmo · Alex Example");
+  match(
+    direct,
+    pay("paid", "2026-03-02", 1000, "bank"),
+    "Venmo · Alex Example",
+    food!,
+  );
+  const mixed = line("2026-03-06", 5000, "Venmo · Cash out");
+  const inside = [
+    pay("received", "2026-03-03", 3000),
+    pay("received", "2026-03-04", 2000, "balance", trip),
+  ];
+  match(mixed, pay("cash-out", "2026-03-05", 5000), "Venmo · Cash out", null);
+  for (const [i, cents] of [3000, 2000].entries())
+    db.prepare(
+      "INSERT INTO transaction_splits(transaction_id,category_id,amount_cents,date,payment_id) VALUES(?,?,?,'2026-03-03',?)",
+    ).run(mixed, [rent, trip][i], cents, inside[i]);
+  const whole = line("2026-03-09", 700, "Venmo · Alex Example");
+  pay("received", "2026-03-07", 700);
+  match(
+    whole,
+    pay("cash-out", "2026-03-08", 700),
+    "Venmo · Alex Example",
+    rent!,
+  );
+  old.close();
+
+  const store = start(p);
+  try {
+    settlePayments(store.db, TODAY);
+    expect(
+      paid(store.db).map((t) => [t.date, t.cents, t.category, t.type]),
+    ).toEqual([
+      ["2026-03-02", -1000, food, "regular"],
+      ["2026-03-03", 3000, rent, "regular"],
+      ["2026-03-04", 2000, trip, "regular"],
+      ["2026-03-07", 700, rent, "regular"],
+    ]);
+    for (const id of [direct, mixed, whole])
+      expect(getTransaction(store.db, id)).toMatchObject({
+        ...moved,
+        splits: [],
+      });
+    expect(getTransaction(store.db, whole).merchant).toBe("Venmo · Cash out");
+    // The user's pick is still theirs.
+    expect(getTransaction(store.db, paid(store.db)[2]!.id).categorySource).toBe(
+      "user",
+    );
+    expect(monthTotals(store.db, "2026-03", TODAY).netSpendCents).toBe(-4700);
+    matchesDomain(store.db);
+    const rows = JSON.stringify(paid(store.db));
+    settlePayments(store.db, TODAY);
+    expect(JSON.stringify(paid(store.db))).toBe(rows);
+    // Taken back, a line has the bank's own name again.
+    choosePayment(store.db, direct, null, TODAY);
+    expect(getTransaction(store.db, direct).merchant).toBe("Venmo");
+  } finally {
+    store.close();
+  }
 });

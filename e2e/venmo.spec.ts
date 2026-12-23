@@ -71,11 +71,19 @@ test("Gmail is connected, names past payments, and is disconnected", async ({
     await calm(page);
     await page.goto(`${bank.url}/transactions/${dinner}`);
     await expect(
+      page.getByRole("heading", { name: "Venmo · Transfer" }),
+    ).toBeVisible();
+    // The payment is a transaction of its own, one step from the bank's line.
+    await page
+      .getByLabel("Venmo payment")
+      .getByRole("button", { name: /You paid Alex Example/ })
+      .click();
+    await expect(
       page.getByRole("heading", { name: "Venmo · Alex Example" }),
     ).toBeVisible();
-    await expect(
-      page.getByLabel("Venmo payment", { exact: true }),
-    ).toContainText("“Dinner”");
+    await page.goto(bank.url + "/accounts");
+    await expect(page.getByText("Venmo", { exact: true })).toBeVisible();
+    await calm(page);
 
     await page.goto(bank.url + "/connections");
     await page.getByRole("button", { name: "Disconnect Gmail" }).click();
@@ -88,7 +96,7 @@ test("Gmail is connected, names past payments, and is disconnected", async ({
   }
 });
 
-test("a row says what for, a transfer what it is made of, and a doubt is asked about", async ({
+test("a row says what for, a transfer what it is made of, and a wrong match can be put right", async ({
   page,
   demo,
 }) => {
@@ -140,18 +148,20 @@ test("a row says what for, a transfer what it is made of, and a doubt is asked a
 
   await page.locator(`[data-txn="${ids.doubt}"] button`).first().click();
   const venmo = page.getByLabel("Venmo payment", { exact: true });
-  await expect(venmo).toContainText("Which Venmo payment is this?");
+  // Two of the same size: one is taken, and the user can say which it was.
+  await expect(venmo).toContainText("You paid Alex Example");
   await calm(page);
-  await venmo.getByRole("button", { name: /You paid Robin Sample/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Venmo · Robin Sample" }),
-  ).toBeVisible();
-  await expect(venmo).toContainText("“Taxi”");
   await venmo.getByRole("button", { name: "Not this one" }).click();
   await expect(venmo).toContainText("You said this is none of these");
   await expect(
     page.getByRole("heading", { name: "Venmo", exact: true }),
   ).toBeVisible();
+  await calm(page);
+  await venmo.getByRole("button", { name: /You paid Robin Sample/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Venmo · Transfer" }),
+  ).toBeVisible();
+  await expect(venmo).toContainText("“Taxi”");
 
   await page.goto(`${url}/transactions/${ids.cash}`);
   await expect(venmo).toContainText("It is made of:");
@@ -160,13 +170,12 @@ test("a row says what for, a transfer what it is made of, and a doubt is asked a
     /Kit Example paid you/,
   ]);
   await calm(page);
-  // Each payment counts in its own category, which can be picked here.
-  const lunch = venmo.getByRole("combobox", { name: /Kit Example.*Lunch/ });
-  await expect(lunch).toContainText("Restaurants");
-  await lunch.click();
-  await page.getByRole("option", { name: "Groceries" }).click();
-  await expect(lunch).toContainText("Groceries");
-  await page.reload();
-  await expect(lunch).toContainText("Groceries");
+  // Each payment is its own transaction, with its own category.
+  await venmo.getByRole("button", { name: /Kit Example.*Lunch/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Venmo · Kit Example" }),
+  ).toBeVisible();
+  await expect(page.locator(".drawer-popup")).toContainText("Restaurants");
+  await calm(page);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });

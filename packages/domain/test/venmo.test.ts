@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   madeOf,
   matchVenmo,
+  venmoBalance,
   type VenmoLine,
   type VenmoPayment,
 } from "../src/index.ts";
@@ -22,11 +23,7 @@ const line = (id: string, amountCents: number, day: number): VenmoLine => ({
   date: `2026-03-${String(day).padStart(2, "0")}`,
 });
 const matches = (payments: VenmoPayment[], lines: VenmoLine[]) => {
-  const { matched, unsure } = matchVenmo(payments, lines);
-  return {
-    matched: Object.fromEntries(matched),
-    unsure: Object.fromEntries(unsure),
-  };
+  return Object.fromEntries(matchVenmo(payments, lines));
 };
 
 describe("which bank line a payment is", () => {
@@ -42,7 +39,7 @@ describe("which bank line a payment is", () => {
           line("too late", -3415, 14),
         ],
       ),
-    ).toEqual({ matched: { a: "lunch", b: "out" }, unsure: {} });
+    ).toEqual({ a: "lunch", b: "out" });
   });
 
   test("never what stayed in the balance", () => {
@@ -54,7 +51,7 @@ describe("which bank line a payment is", () => {
         ],
         [line("a", 3500, 7), line("b", -700, 7), line("c", -3500, 7)],
       ),
-    ).toEqual({ matched: {}, unsure: {} });
+    ).toEqual({});
   });
 
   test("two of the same size are told apart by days when they can be", () => {
@@ -63,30 +60,59 @@ describe("which bank line a payment is", () => {
         [pay("first", "paid", 700, 2), pay("second", "paid", 700, 9)],
         [line("a", -700, 4), line("b", -700, 12)],
       ),
-    ).toEqual({ matched: { a: "first", b: "second" }, unsure: {} });
+    ).toEqual({ a: "first", b: "second" });
     // The later line fits only the second, which leaves the first for the other.
     expect(
       matches(
         [pay("first", "paid", 700, 2), pay("second", "paid", 700, 4)],
         [line("a", -700, 5), line("b", -700, 11)],
       ),
-    ).toEqual({ matched: { a: "first", b: "second" }, unsure: {} });
+    ).toEqual({ a: "first", b: "second" });
   });
 
-  test("otherwise nothing is guessed, in whatever order they come", () => {
+  test("equal ones go in order of day, in whatever order they come", () => {
     const payments = [pay("x", "paid", 700, 2), pay("y", "paid", 700, 3)];
     const lines = [line("a", -700, 5), line("b", -700, 6)];
-    const asked = { a: ["x", "y"], b: ["x", "y"] };
-    expect(matches(payments, lines)).toEqual({ matched: {}, unsure: asked });
-    expect(matches(payments, lines.toReversed())).toEqual({
-      matched: {},
-      unsure: asked,
+    const inOrder = { a: "x", b: "y" };
+    expect(matches(payments, lines)).toEqual(inOrder);
+    expect(matches(payments.toReversed(), lines.toReversed())).toEqual(inOrder);
+    // One email for two equal lines is only one of them.
+    expect(matches([payments[0]!], lines)).toEqual({ a: "x" });
+    // One too new for the first line still waits for the second.
+    expect(matches([pay("z", "paid", 700, 7)], lines)).toEqual({ b: "z" });
+  });
+
+  test("what was matched stays, unless a line would go without", () => {
+    const payments = [pay("x", "paid", 700, 2), pay("y", "paid", 700, 3)];
+    const later = [line("b", -700, 6)];
+    const held = new Map([["b", "x"]]);
+    expect(matchVenmo(payments, later, held)).toEqual(held);
+    // Only the first payment is old enough to be this line.
+    const both = [line("a", -700, 1), ...later];
+    expect(Object.fromEntries(matchVenmo(payments, both, held))).toEqual({
+      a: "x",
+      b: "y",
     });
-    // One email for two equal lines: either could be it.
-    expect(matches([payments[0]!], lines)).toEqual({
-      matched: {},
-      unsure: { a: ["x"], b: ["x"] },
-    });
+    // A match the bank's own correction made impossible is dropped.
+    expect(matchVenmo(payments, [line("b", -900, 6)], held).size).toBe(0);
+  });
+});
+
+describe("what is in the balance", () => {
+  const all = [
+    pay("cash", "cash-out", 5000, 2),
+    pay("in", "received", 3000, 3),
+    pay("bank", "paid", 9900, 4),
+    pay("out", "paid", 700, 5, "balance"),
+  ];
+  test("starts from the least that keeps it above zero", () => {
+    expect(venmoBalance(all)).toBe(2300);
+    expect(venmoBalance(all.toReversed())).toBe(2300);
+    expect(venmoBalance([])).toBe(0);
+  });
+  test("goes on from the end of a day the user knows it for", () => {
+    const known = { date: "2026-03-03", balanceCents: 10000 };
+    expect(venmoBalance(all, known)).toBe(9300);
   });
 });
 

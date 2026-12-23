@@ -35,6 +35,7 @@ import {
 import { edit, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
+import { MOVED, VENMO_ACCOUNT } from "./payment-sql.ts";
 import { replaceSplits, splitState } from "./split-store.ts";
 import { retype } from "./typing.ts";
 import type { Page } from "./accounts.ts";
@@ -156,6 +157,9 @@ type TxRow = {
 };
 
 function toTx(row: TxRow): RecurringTx {
+  // Money between people, like any bank's word for it, starts no bill by itself.
+  if (row.accountId === VENMO_ACCOUNT)
+    row.plaidPrimary = row.amountCents > 0 ? "TRANSFER_IN" : "TRANSFER_OUT";
   return {
     id: row.id,
     accountId: row.accountId,
@@ -180,7 +184,10 @@ export function loadTransactions(
   db: Db,
   merchants?: readonly string[],
 ): RecurringTx[] {
-  if (!merchants) return (db.prepare(TX_SELECT).all() as TxRow[]).map(toTx);
+  if (!merchants)
+    return (db.prepare(`${TX_SELECT} WHERE NOT ${MOVED}`).all() as TxRow[]).map(
+      toTx,
+    );
   if (!merchants.length) return [];
   const keys = new Set(merchants.map(merchantKey));
   // The stored spellings, so that the rows themselves come from the index.
@@ -194,7 +201,8 @@ export function loadTransactions(
   return (
     db
       .prepare(
-        `${TX_SELECT} WHERE t.merchant IN (SELECT value FROM json_each(?))`,
+        `${TX_SELECT} WHERE t.merchant IN (SELECT value FROM json_each(?))
+         AND NOT ${MOVED}`,
       )
       .all(JSON.stringify(names)) as TxRow[]
   ).map(toTx);
@@ -226,43 +234,20 @@ function loadCredits(db: Db, from: string, to: string): RecurringTx[] {
       .get(t.amountCents)
       ?.some(
         (other) =>
+          t.accountId !== VENMO_ACCOUNT &&
           other.accountId !== t.accountId &&
           Math.abs(daysBetween(other.date, t.date)) <= TRANSFER_WINDOW_DAYS,
       );
-  // Money that came with other money is looked for by its own size and day.
-  const inside = new Map<string, NonNullable<RecurringTx["parts"]>>();
-  for (const { id, ...part } of db
-    .prepare(
-      `SELECT s.transaction_id AS id, s.amount_cents AS amountCents,
-        coalesce(s.date,t.date) AS date
-       FROM transaction_splits s JOIN transactions t ON t.id=s.transaction_id
-       WHERE s.payment_id IS NOT NULL AND s.deleted_at IS NULL
-        AND s.amount_cents>0 AND s.excluded=0`,
-    )
-    .all() as { id: string; amountCents: number; date: string }[]) {
-    const own = inside.get(id);
-    if (own) own.push(part);
-    else inside.set(id, [part]);
-  }
-  const plain = (
+  return (
     db
       .prepare(
-        `${TX_SELECT} WHERE t.amount_cents > 0 AND t.date >= ? AND t.date <= ?`,
+        `${TX_SELECT} WHERE t.amount_cents > 0 AND t.date >= ? AND t.date <= ?
+         AND NOT ${MOVED}`,
       )
       .all(from, to) as TxRow[]
   )
     .map(toTx)
-    .filter((t) => !inside.has(t.id) && creditFits(t) && !ownMoney(t));
-  const split = (
-    db
-      .prepare(
-        `${TX_SELECT} WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY t.id`,
-      )
-      .all(JSON.stringify([...inside.keys()])) as TxRow[]
-  )
-    .map((row) => ({ ...toTx(row), parts: inside.get(row.id)! }))
-    .filter(creditFits);
-  return [...plain, ...split];
+    .filter((t) => creditFits(t) && !ownMoney(t));
 }
 
 function bills(db: Db): StoredBill[] {
