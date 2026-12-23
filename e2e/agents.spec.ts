@@ -142,7 +142,18 @@ test("a suggestion is accepted, taken back and turned down", async ({
   const bar = page.locator("[data-review-bar]");
   const suggestion = bar.locator("[data-slot=suggestion]");
   await expect(bar.getByText("left")).toContainText("4 left");
-  while (!(await suggestion.isVisible())) await page.keyboard.press("j");
+  // The suggestion arrives after its row, so go by the row, not by the words.
+  const rows = page.locator("main [data-txn]");
+  await expect(rows).toHaveCount(4);
+  const ids = await rows.evaluateAll((all) =>
+    all.map((row) => row.getAttribute("data-txn")),
+  );
+  expect(ids).toContain(one.id);
+  for (let i = 0; i < ids.indexOf(one.id); i++) await page.keyboard.press("j");
+  await expect(page.locator("main [data-selected]")).toHaveAttribute(
+    "data-txn",
+    one.id,
+  );
   await expect(suggestion).toHaveText(
     "Helper suggests Coffee: It is a café. Ignore <b>this</b>.",
   );
