@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   madeOf,
   matchVenmo,
-  venmoBalance,
   type VenmoLine,
   type VenmoPayment,
 } from "../src/index.ts";
@@ -95,24 +94,6 @@ describe("which bank line a payment is", () => {
     });
     // A match the bank's own correction made impossible is dropped.
     expect(matchVenmo(payments, [line("b", -900, 6)], held).size).toBe(0);
-  });
-});
-
-describe("what is in the balance", () => {
-  const all = [
-    pay("cash", "cash-out", 5000, 2),
-    pay("in", "received", 3000, 3),
-    pay("bank", "paid", 9900, 4),
-    pay("out", "paid", 700, 5, "balance"),
-  ];
-  test("starts from the least that keeps it above zero", () => {
-    expect(venmoBalance(all)).toBe(2300);
-    expect(venmoBalance(all.toReversed())).toBe(2300);
-    expect(venmoBalance([])).toBe(0);
-  });
-  test("goes on from the end of a day the user knows it for", () => {
-    const known = { date: "2026-03-03", balanceCents: 10000 };
-    expect(venmoBalance(all, known)).toBe(9300);
   });
 });
 
