@@ -1,6 +1,7 @@
 // The engine against the other places that add up money, on the fixtures and
 // on random ledgers.
 import assert from "node:assert/strict";
+import { readBudgets } from "../src/budgets.ts";
 import { expect, test } from "vitest";
 import {
   ruleScenarios,
@@ -531,6 +532,7 @@ test("Overview: pace, review count, budgets under pressure and bills", () => {
         name: "Food",
         effectiveCents: 1000,
         netSpendCents: 900,
+        expectedCents: 0,
         remainingCents: 100,
       },
     ]);
@@ -542,6 +544,70 @@ test("Overview: pace, review count, budgets under pressure and bills", () => {
       spendingCents: 1100,
       netCents: 3900,
     });
+  });
+});
+
+test("Overview: a payback on its way, and a bill still to come, count in their budgets", () => {
+  withDb((db) => {
+    const { add, one, food, fun } = small(db);
+    const budget = db.prepare(
+      "INSERT INTO budget_baselines(category_id,from_month,amount_cents) VALUES(?,'2026-01',?)",
+    );
+    budget.run(food, 2500);
+    budget.run(fun, 1000);
+    const bill = one(
+      "INSERT INTO recurrings(name,decision) VALUES('Rent','confirmed')",
+    );
+    one(
+      `INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents,status,matched_transaction_id)
+       VALUES(?,'2026-03-01',-4500,'matched',?)`,
+      bill,
+      add("2026-03-01", -4500, "Rent"),
+    );
+    const credit = one(
+      "INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents) VALUES(?,'2026-03-20',2000)",
+      bill,
+    );
+    retype(db);
+    const read = () => analyze(db, { kind: "overview" }, TODAY) as Overview;
+    const line = (id: string, month = "2026-03", today = TODAY) =>
+      readBudgets(db, month, today).items.find((i) => i.categoryId === id)!;
+
+    // The payback goes where the bill's own charge went.
+    expect(line(food)).toMatchObject({
+      netSpendCents: 4500,
+      expectedCents: -2000,
+      leftCents: 0,
+    });
+    expect(read().budgets).toEqual([]);
+    // Over the month's end it is only what was spent.
+    expect(line(food, "2026-03", "2026-04-02")).toMatchObject({
+      expectedCents: 0,
+      leftCents: -2000,
+    });
+
+    // Anything more than the bill is pressure again.
+    add("2026-03-05", -100, "Market");
+    retype(db);
+    expect(read().budgets).toMatchObject([
+      { categoryId: food, expectedCents: -2000, remainingCents: -100 },
+    ]);
+    // Without the payback it is over by all of it.
+    db.prepare(
+      "UPDATE recurring_occurrences SET status='skipped' WHERE id=?",
+    ).run(credit);
+    expect(line(food).leftCents).toBe(-2100);
+
+    const gym = one(
+      "INSERT INTO recurrings(name,decision) VALUES('Gym','confirmed')",
+    );
+    one(
+      "INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents,category_id) VALUES(?,'2026-03-25',-1200,?)",
+      gym,
+      fun,
+    );
+    expect(line(fun)).toMatchObject({ expectedCents: 1200, leftCents: -200 });
+    expect(read().budgets.map((b) => b.categoryId)).toEqual([food, fun]);
   });
 });
 

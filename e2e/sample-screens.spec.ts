@@ -25,7 +25,7 @@ for (const name of [
         /Newsreader/,
       );
     if (name === "budgets")
-      await expect(page.locator("[data-budget=used]")).toContainText(
+      await expect(page.locator("[data-budget=used]").first()).toContainText(
         "All used",
       );
     if (name === "accounts")

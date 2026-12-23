@@ -259,11 +259,11 @@ const budgets = tool({
   name: "budgets",
   title: "Budgets by category",
   description:
-    "Each category's budget, spending and what is left for a month, bills included. left is negative when over budget. Categories with neither a budget nor spending are left out.",
+    "Each category's budget, spending and what is left for a month, bills included. still_to_come is bills not paid yet, and is negative when a payback is expected instead; left already counts it. left is negative when over budget. Categories with neither a budget nor spending are left out.",
   input: { month, cursor },
   run(given, { db, today, names }) {
     const asked = given.month ?? monthOf(today);
-    const read = readBudgets(db, asked);
+    const read = readBudgets(db, asked, today);
     const group = new Map(
       (
         db
@@ -286,6 +286,9 @@ const budgets = tool({
             carried_over: dollars(c.rolloverInCents),
           }),
           spent: dollars(c.netSpendCents),
+          ...(c.expectedCents && {
+            still_to_come: dollars(c.expectedCents),
+          }),
           left: has ? dollars(c.leftCents) : null,
         };
       });

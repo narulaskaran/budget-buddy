@@ -29,6 +29,7 @@ const CategoryBudgetSchema = z
     rolloverInCents: z.number().int(),
     effectiveCents: z.number().int(),
     netSpendCents: z.number().int(),
+    expectedCents: z.number().int(),
     source: z.enum(["this-month", "from-now-on"]).nullable(),
     baselineCents: z.number().int().nullable(),
     overrideCents: z.number().int().nullable(),
@@ -274,7 +275,9 @@ export function registerBudgets(
 ) {
   app.openapi(listRoute, (c) =>
     c.json(
-      fromCatalog(() => readBudgets(deps.db, c.req.valid("query").month)),
+      fromCatalog(() =>
+        readBudgets(deps.db, c.req.valid("query").month, deps.today()),
+      ),
       200,
     ),
   );
@@ -289,14 +292,22 @@ export function registerBudgets(
   app.openapi(putRoute, (c) =>
     c.json(
       fromCatalog(() =>
-        setBudget(deps.db, c.req.valid("param").id, c.req.valid("json")),
+        setBudget(
+          deps.db,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+          undefined,
+          deps.today(),
+        ),
       ),
       200,
     ),
   );
   app.openapi(applyRoute, (c) =>
     c.json(
-      fromCatalog(() => applyBudgets(deps.db, c.req.valid("json"))),
+      fromCatalog(() =>
+        applyBudgets(deps.db, c.req.valid("json"), undefined, deps.today()),
+      ),
       200,
     ),
   );

@@ -6,6 +6,8 @@ export type BudgetStatus =
 
 export interface BudgetNumbers {
   spentCents: number;
+  /** Bills still to come less paybacks still expected. */
+  expectedCents?: number;
   /** This month's budget before rollover; null when none is set. */
   budgetCents: number | null;
   /** Carried in from last month; negative when last month overspent. */
@@ -21,17 +23,25 @@ export function budgetStatus(n: BudgetNumbers) {
   const effective =
     n.budgetCents === null ? null : n.budgetCents + (n.rolloverCents ?? 0);
   if (effective === null)
-    return { status: "unbudgeted" as const, effective, left: null };
-  const left = n.leftCents ?? effective - n.spentCents;
+    return {
+      status: "unbudgeted" as const,
+      effective,
+      left: null,
+      spent: n.spentCents,
+    };
+  const expected = n.expectedCents ?? 0;
+  const left = n.leftCents ?? effective - n.spentCents - expected;
+  // Spent for good: a payback on its way is not counted against you.
+  const spent = n.spentCents + Math.min(0, expected);
   const status: BudgetStatus =
     left < 0
       ? "over"
       : left === 0 && effective > 0
         ? "used"
-        : n.spentCents * 100 >= effective * 85 && n.spentCents > 0
+        : spent * 100 >= effective * 85 && spent > 0
           ? "near"
-          : n.spentCents * n.daysInMonth > Math.max(0, effective) * n.day
+          : spent * n.daysInMonth > Math.max(0, effective) * n.day
             ? "fast"
             : "ok";
-  return { status, effective, left };
+  return { status, effective, left, spent };
 }

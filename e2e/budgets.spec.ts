@@ -98,11 +98,17 @@ test("every figure on the screen is the API's", async ({
     const words = `$${(Math.abs(item.leftCents) / 100).toLocaleString("en-US", { minimumFractionDigits: item.leftCents % 100 ? 2 : 0 })}`;
     expect(left).toContain(
       item.leftCents < 0
-        ? `Over by ${words}`
+        ? `ver by ${words}`
         : item.leftCents
           ? `${words} left`
-          : "All used",
+          : item.expectedCents > 0
+            ? "All spoken for"
+            : "All used",
     );
+    if (item.expectedCents)
+      expect(left).toContain(
+        item.expectedCents > 0 ? "still to come" : "expected back",
+      );
   }
   for (const group of api.budgets.groups) {
     const shown = page.locator(`[data-group="${group.groupId}"]`);

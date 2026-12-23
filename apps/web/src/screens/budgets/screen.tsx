@@ -56,6 +56,7 @@ export default function BudgetsScreen() {
               rolloverCents: item.rolloverInCents,
               effectiveCents: item.effectiveCents,
               spentCents: item.netSpendCents,
+              expectedCents: item.expectedCents,
               leftCents: item.leftCents,
               source: item.source,
               nextMonthCents: item.nextMonthCents,

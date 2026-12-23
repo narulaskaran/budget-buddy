@@ -161,6 +161,8 @@ export function monthFigures(asSpending = false) {
       transactions.filter((t) => t.income).map((t) => t.amountCents),
     ),
     outCents: spentCents + paidCents,
+    expectedIn: (id: CategoryId) =>
+      sum(upcoming.filter((b) => b.category.id === id).map((b) => b.cents)),
     spentIn: (id: CategoryId) =>
       net(spend.filter((t) => t.category?.id === id)),
   };

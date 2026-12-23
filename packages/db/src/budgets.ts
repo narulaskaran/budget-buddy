@@ -191,6 +191,7 @@ export function setBudget(
     rollover?: { mode: RolloverMode; month: string };
   },
   who: Actor = USER,
+  today?: string,
 ) {
   liveCategory(db, categoryId);
   const month = monthOrThrow(input.month);
@@ -215,7 +216,7 @@ export function setBudget(
       amountCents: "Enter an amount or change the rollover.",
     });
   const batch = edit(db, who, changes);
-  return { ...readBudgets(db, month), batch };
+  return { ...readBudgets(db, month, today), batch };
 }
 
 /** Several "from now on" amounts at once: the suggested budgets, on request. */
@@ -226,6 +227,7 @@ export function applyBudgets(
     items: { categoryId: string; amountCents: number }[];
   },
   who: Actor = USER,
+  today?: string,
 ) {
   const month = monthOrThrow(input.month);
   const seen = new Set<string>();
@@ -243,7 +245,7 @@ export function applyBudgets(
       items: "Choose at least one category.",
     });
   const batch = edit(db, who, changes);
-  return { ...readBudgets(db, month), batch };
+  return { ...readBudgets(db, month, today), batch };
 }
 
 export function clearBudget(
@@ -251,6 +253,7 @@ export function clearBudget(
   categoryId: string,
   input: { month: string; scope: "this-month" | "from-now-on" },
   who: Actor = USER,
+  today?: string,
 ) {
   liveCategory(db, categoryId);
   const month = monthOrThrow(input.month);
@@ -277,13 +280,14 @@ export function clearBudget(
         },
       ])
     : null;
-  return { ...readBudgets(db, month), batch };
+  return { ...readBudgets(db, month, today), batch };
 }
 
-export function readBudgets(db: Db, month: string) {
+/** `today` decides what is still expected; without it, the month's 1st. */
+export function readBudgets(db: Db, month: string, today = `${month}-01`) {
   monthOrThrow(month);
   const facts = loadBudgetFacts(db);
-  const summary = summarizeMonth(db, { asOf: `${month}-01`, month });
+  const summary = summarizeMonth(db, { asOf: today, month });
   const baselines = db
     .prepare(
       `SELECT category_id AS categoryId, from_month AS fromMonth, amount_cents AS amountCents
@@ -371,7 +375,12 @@ export function readBudgets(db: Db, month: string) {
           .at(-1)?.amountCents;
       return {
         ...c,
-        leftCents: total([c.effectiveCents, -c.netSpendCents]),
+        /** After what is still expected, like Free to Spend. */
+        leftCents: total([
+          c.effectiveCents,
+          -c.netSpendCents,
+          -c.expectedCents,
+        ]),
         nextMonthCents: nextAmount ?? null,
         /** When a later "from now on" amount takes over, if one does. */
         nextChangeMonth:

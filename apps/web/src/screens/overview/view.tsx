@@ -500,15 +500,6 @@ export function OverviewView({
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-10">
               <Section
                 title="Budgets under pressure"
-                aside={
-                  data && (!data.free || !data.budgets.length) ? undefined : (
-                    <span
-                      className={cn(linked && "max-sm:hidden lg:max-xl:hidden")}
-                    >
-                      The mark is today
-                    </span>
-                  )
-                }
                 action={linked && seeAll({ to: "/budgets" }, "budgets")}
               >
                 <Panel
@@ -531,8 +522,11 @@ export function OverviewView({
                 aside={
                   data && data.bills.length > 0 ? (
                     <>
-                      <MoneyAmount cents={data.expectedCents} display="auto" />{" "}
-                      still to pay
+                      <MoneyAmount
+                        cents={Math.abs(data.expectedCents)}
+                        display="auto"
+                      />{" "}
+                      {data.expectedCents < 0 ? "coming back" : "still to pay"}
                     </>
                   ) : undefined
                 }

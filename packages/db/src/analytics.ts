@@ -157,6 +157,9 @@ export type Overview = {
     name: string;
     effectiveCents: number;
     netSpendCents: number;
+    /** Bills to come less paybacks expected. */
+    expectedCents: number;
+    /** After what is still expected. */
     remainingCents: number;
   }[];
   bills: {
@@ -946,6 +949,20 @@ function projection(
   return { totalCents: total([now.spent, more]), months };
 }
 
+/** The month's spending on recurring bills, less their paybacks. */
+const billsByCategory = (db: Db, month: string) =>
+  new Map(
+    db
+      .prepare(
+        `SELECT category_id, -sum(amount_cents) FROM v_ledger_lines
+         WHERE counts_as_spending=1 AND recurring=1
+           AND budget_date BETWEEN ? AND ?
+         GROUP BY category_id`,
+      )
+      .raw()
+      .all(`${month}-01`, monthEnd(month)) as [string | null, number][],
+  );
+
 export function overview(db: Db, today: string): Overview {
   const month = monthOf(today);
   const { summary, paceAt } = summarizeWithPace(db, { asOf: today, month });
@@ -965,19 +982,31 @@ export function overview(db: Db, today: string): Overview {
     };
   });
   const name = labels(db, "category");
+  const billed = billsByCategory(db, month);
   const budgets = summary.categories
-    .filter(
-      (c) =>
-        (c.budgeted || c.rolloverInCents !== 0) &&
-        c.netSpendCents > 0 &&
-        c.netSpendCents * 5 >= c.effectiveCents * 4,
-    )
+    .filter((c) => {
+      if (!c.budgeted && c.rolloverInCents === 0) return false;
+      const settled = c.netSpendCents + Math.min(0, c.expectedCents);
+      if (c.netSpendCents + c.expectedCents > c.effectiveCents)
+        return c.netSpendCents > 0 || c.expectedCents > 0;
+      // A bill that takes what was planned for it is no pressure.
+      return (
+        c.netSpendCents > (billed.get(c.categoryId) ?? 0) &&
+        settled > 0 &&
+        settled * 5 >= c.effectiveCents * 4
+      );
+    })
     .map((c) => ({
       categoryId: c.categoryId,
       name: name(c.categoryId),
       effectiveCents: c.effectiveCents,
       netSpendCents: c.netSpendCents,
-      remainingCents: total([c.effectiveCents, -c.netSpendCents]),
+      expectedCents: c.expectedCents,
+      remainingCents: total([
+        c.effectiveCents,
+        -c.netSpendCents,
+        -c.expectedCents,
+      ]),
     }))
     .sort(
       (a, b) =>

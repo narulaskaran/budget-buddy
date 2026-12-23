@@ -1,9 +1,11 @@
 ---
 id: 70
 title: "Count expected bills and paybacks in each category's budget"
-state: active
+state: merged
 depends: [69]
 builder: claude-opus-5-6
+verifier: none
+commit: c59dadd9da91fb0204954bebcc6a6d21a15dbf86
 ---
 
 ## Acceptance
