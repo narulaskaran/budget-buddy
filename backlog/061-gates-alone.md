@@ -1,11 +1,11 @@
 ---
 id: 61
 title: "Let the gates alone vouch for a small change"
-state: active
+state: merged
 depends: [60]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 8a4a0223da4949378eff26c52643ad9da91ef896
 ---
 
 ## Acceptance

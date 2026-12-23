@@ -5,7 +5,7 @@ Run with Node 24. There are no npm dependencies.
 ```sh
 node tools/factory/cli.ts status
 node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--allow-gate-changes] [--full]
-node tools/factory/cli.ts merge <full-commit> --item <n> --verifier <model> [--reviewed <full-commit>]
+node tools/factory/cli.ts merge <full-commit> --item <n> --verifier <model|none> [--reviewed <full-commit>]
 node tools/factory/cli.ts rebase <branch>
 node tools/factory/cli.ts doctor [--clean]
 node tools/factory/cli.ts setup
@@ -17,7 +17,7 @@ Gate commands, model providers, extra gate files, artifacts and mutation setting
 
 A branch that changes `tools/factory/` and anything outside it is refused. A branch that changes gate files is refused unless `--allow-gate-changes` is given. Built-in gate files are `tools/factory/gates.json`, `scripts` and `devDependencies` in every `package.json`, `tools/` outside `tools/factory/`, `pnpm-workspace.yaml`, test, lint, type and Playwright configs, the Dockerfile and compose files, plus any extra paths listed in `gateFiles` in config. Allowed gate-file changes are listed in the candidate output, the record, and a `Factory-Gate-Files` trailer on the merge commit. Diffs use `--no-renames`.
 
-`merge` requires the full 40-character commit id. The item must be `active` on `main`, with every dependency merged. The record must match the commit, the item, the current gate config, and a zero exit for every gate the candidate's changes need (worked out again at merge). A changed `providers` list is a config change. Model providers are matched from `providers` in config; unknown models or models matching more than one provider are refused, and the verifier's provider must differ from the builder's.
+`merge` requires the full 40-character commit id. The item must be `active` on `main`, with every dependency merged. The record must match the commit, the item, the current gate config, and a zero exit for every gate the candidate's changes need (worked out again at merge). A changed `providers` list is a config change. Model providers are matched from `providers` in config; unknown models or models matching more than one provider are refused, and the verifier's provider must differ from the builder's. `--verifier none` records that no one reviewed the change and the gates alone vouch for it.
 
 The candidate must not touch `backlog/`. If `main` moved, every intervening commit may change only paths that start with `backlog/`. Merge builds one commit whose parents are current `main` and the candidate. Its tree is the candidate tree with `main`'s `backlog/` and the item file marked merged. The commit carries `Factory-Item`, `Factory-Candidate`, `Factory-Builder` and `Factory-Verifier`.
 

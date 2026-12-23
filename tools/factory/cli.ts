@@ -17,7 +17,7 @@ function usage(): string {
     "usage:",
     "  node tools/factory/cli.ts status",
     "  node tools/factory/cli.ts candidate <branch> --builder <model> --item <n> [--allow-gate-changes] [--full]",
-    "  node tools/factory/cli.ts merge <commit> --item <n> --verifier <model> [--reviewed <commit>]",
+    "  node tools/factory/cli.ts merge <commit> --item <n> --verifier <model|none> [--reviewed <commit>]",
     "  node tools/factory/cli.ts rebase <branch>",
     "  node tools/factory/cli.ts doctor [--clean]",
     "  node tools/factory/cli.ts setup",

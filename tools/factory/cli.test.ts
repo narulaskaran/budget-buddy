@@ -467,6 +467,13 @@ describe("factory cli", { concurrency: true }, () => {
           (await h.runCli(repo, mergeArgs(sha, "not-a-gpt"))).stderr,
           /unknown model/,
         );
+        // Without a reviewer it goes in on its gates, and says so.
+        const alone = await h.runCli(repo, mergeArgs(sha, "none"));
+        assert.equal(alone.status, 0, alone.stderr);
+        assert.match(
+          h.git(repo, ["log", "-1", "--format=%B", "main"]),
+          /^Factory-Verifier: none$/m,
+        );
       })(),
       (async () => {
         const other = h.initRepo();
