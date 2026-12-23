@@ -11,6 +11,8 @@ const shared = {
   // Several agents share the machine; a busy one is slow, not broken.
   testTimeout: 30_000,
   hookTimeout: 30_000,
+  // Works around a crash in Node 24; see playwright.config.ts.
+  execArgv: ["--no-wasm-code-gc"],
 };
 export default defineConfig({
   resolve: resolved,

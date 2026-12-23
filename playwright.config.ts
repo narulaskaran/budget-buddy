@@ -1,4 +1,9 @@
+import { setFlagsFromString } from "node:v8";
 import { defineConfig } from "@playwright/test";
+// Node 24 can free WebAssembly code twice and abort when a worker thread ends
+// (nodejs/node#66366). Each test process reads this file first. Remove it, and
+// its twin in vitest.config.ts, once Node has the fix.
+setFlagsFromString("--no-wasm-code-gc");
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: true,
