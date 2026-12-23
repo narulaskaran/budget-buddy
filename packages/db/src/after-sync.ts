@@ -1,6 +1,6 @@
 // What follows every sync, live or demo, in one transaction and one order:
-// 0. Which lines are Venmo payments, who and what they were for, and the split of
-//    a transfer from Venmo into its payments
+// 0. Venmo payments, each a transaction of its own, what they were for, and which
+//    bank lines only moved their money
 // 1. Bank category to our category (never replacing a user's, rule's or agent's)
 // 2. Rules
 // 3. Recurring bills, and the shares left out of them
@@ -101,7 +101,7 @@ export function afterSync(
   onStep?: AfterSyncStep,
 ): AfterSyncResult {
   return write(db, () => {
-    const payments = namePayments(db);
+    const payments = namePayments(db, today);
     const uniqueIds = [
       ...new Set([...changes.transactionIds, ...payments.ids]),
     ];

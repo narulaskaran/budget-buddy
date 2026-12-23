@@ -215,16 +215,6 @@ export default function TransactionDetail() {
             return { batch: null };
           },
         );
-      case "venmo part":
-        return save("Category changed", {}, async () => {
-          await unwrap(
-            api.PUT("/api/v1/transactions/{id}/venmo/{paymentId}", {
-              params: { path: { id, paymentId: action.paymentId } },
-              body: { categoryId: action.categoryId },
-            }),
-          );
-          return { batch: null };
-        });
       case "undo":
         return void changes.run({
           title: "Change undone",

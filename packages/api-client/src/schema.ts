@@ -765,6 +765,7 @@ export type LinePayment = {
     note: string | null;
     amountCents: number;
     date: string;
+    transactionId: string | null;
   } | null;
   parts: {
     id: string;
@@ -773,10 +774,9 @@ export type LinePayment = {
     note: string | null;
     amountCents: number;
     date: string;
-    categoryId: string | null;
+    transactionId: string | null;
   }[];
   exact: boolean;
-  filed: boolean;
   choices: {
     id: string;
     kind: "paid" | "received" | "cash-out";
@@ -784,6 +784,7 @@ export type LinePayment = {
     note: string | null;
     amountCents: number;
     date: string;
+    transactionId: string | null;
   }[];
   declined: boolean;
 } | null;
@@ -5212,44 +5213,6 @@ export interface paths {
           };
         };
         409: {
-          headers: { [name: string]: unknown };
-          content: {
-            "application/json": Error;
-          };
-        };
-      };
-    };
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/transactions/{id}/venmo/{paymentId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: { id: string; paymentId: string };
-        cookie?: never;
-      };
-      requestBody: { content: { "application/json": { categoryId: string } } };
-      responses: {
-        200: {
-          headers: { [name: string]: unknown };
-          content: {
-            "application/json": { id: string };
-          };
-        };
-        404: {
           headers: { [name: string]: unknown };
           content: {
             "application/json": Error;

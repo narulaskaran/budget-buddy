@@ -1,9 +1,11 @@
 ---
 id: 71
 title: "Give Venmo its own account"
-state: active
+state: merged
 depends: [70]
 builder: claude-opus-5-6
+verifier: none
+commit: 1a35a9a1a219040b587b99ded112feb6b044b57d
 ---
 
 ## Acceptance

@@ -10,7 +10,7 @@ import {
 import {
   PaymentError,
   choosePayment,
-  filePart,
+  followPick,
 } from "@budget-buddy/db/payments";
 import {
   TransactionError,
@@ -68,23 +68,21 @@ const PaymentPart = z.object({
   note: z.string().nullable(),
   amountCents: z.number().int(),
   date: z.string(),
+  transactionId: z.string().nullable().openapi({
+    description:
+      "Its own transaction, in the Venmo account. A transfer to the bank has none.",
+  }),
 });
 const LinePayment = z
   .object({
     payment: PaymentPart.nullable(),
-    parts: z
-      .array(PaymentPart.extend({ categoryId: z.string().nullable() }))
-      .openapi({
-        description:
-          "For money sent from Venmo to the bank: what came in, and was spent, since the time before.",
-      }),
+    parts: z.array(PaymentPart).openapi({
+      description:
+        "The payments whose money this moved: the one the bank paid for, or, for money sent from Venmo to the bank, what came in and was spent since the time before.",
+    }),
     exact: z
       .boolean()
       .openapi({ description: "Whether the parts add up to it." }),
-    filed: z.boolean().openapi({
-      description:
-        "Whether the transaction is split into the parts, so that each one’s category can be picked.",
-    }),
     choices: z.array(PaymentPart).openapi({
       description: "Payments this could be, while that is not settled.",
     }),
@@ -468,35 +466,6 @@ const venmoRoute = createRoute({
   },
 });
 
-const venmoPartRoute = createRoute({
-  method: "put",
-  path: "/api/v1/transactions/{id}/venmo/{paymentId}",
-  description:
-    "What one payment inside a transfer from Venmo was for. Payments with the same note follow.",
-  request: {
-    params: z.object({ id: z.string(), paymentId: z.string() }),
-    query: NoQuery,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({ categoryId: z.string() }).strict(),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: "The category is set",
-      content: { "application/json": { schema: z.object({ id: z.string() }) } },
-    },
-    404: {
-      description: "Missing",
-      content: { "application/json": { schema: ErrorSchema } },
-    },
-  },
-});
-
 const clearSplitsRoute = createRoute({
   method: "delete",
   path: "/api/v1/transactions/{id}/splits",
@@ -619,18 +588,15 @@ export function registerTransactions(
     try {
       const body = c.req.valid("json");
       const { ids, filters, count, ...patch } = body;
-      return c.json(
-        applyBulk(
-          deps.db,
-          {
-            ids,
-            filter: filters === undefined ? undefined : parseFilter(filters),
-          },
-          count,
-          patch,
-        ),
-        200,
-      );
+      const target = {
+        ids,
+        filter: filters === undefined ? undefined : parseFilter(filters),
+      };
+      // Read first: the change can move rows out of what the filter finds.
+      const picked = patch.categoryId ? previewBulk(deps.db, target).ids : [];
+      const result = applyBulk(deps.db, target, count, patch);
+      if (picked.length) followPick(deps.db, picked, deps.today());
+      return c.json(result, 200);
     } catch (error) {
       throw asApi(error);
     }
@@ -646,10 +612,11 @@ export function registerTransactions(
 
   app.openapi(patchRoute, (c) => {
     try {
-      return c.json(
-        patchTransaction(deps.db, c.req.valid("param").id, c.req.valid("json")),
-        200,
-      );
+      const { id } = c.req.valid("param");
+      const patch = c.req.valid("json");
+      const result = patchTransaction(deps.db, id, patch);
+      if (patch.categoryId) followPick(deps.db, [id], deps.today());
+      return c.json(result, 200);
     } catch (error) {
       throw asApi(error);
     }
@@ -670,17 +637,6 @@ export function registerTransactions(
     try {
       const { id } = c.req.valid("param");
       choosePayment(deps.db, id, c.req.valid("json").paymentId, deps.today());
-      return c.json({ id }, 200);
-    } catch (error) {
-      throw asApi(error);
-    }
-  });
-
-  app.openapi(venmoPartRoute, (c) => {
-    try {
-      const { id, paymentId } = c.req.valid("param");
-      const { categoryId } = c.req.valid("json");
-      filePart(deps.db, id, paymentId, categoryId, deps.today());
       return c.json({ id }, 200);
     } catch (error) {
       throw asApi(error);

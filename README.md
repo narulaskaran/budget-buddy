@@ -76,7 +76,7 @@ New transactions arrive every six hours, or when you press Sync.
 
 Your bank only says "Venmo". Connect Gmail from **Connections** and Budget Buddy reads Venmo's own emails, to show who each payment was with and what it was for, for past transactions too. It asks Google for reading only, searches only for emails from Venmo that carry its signature, and keeps just the person, the amount, the note and the time.
 
-What friends pay back lowers your spending in the category it was for, on the day they paid. Open a transfer from Venmo to see its payments and change their categories. If someone pays you a fixed share of a bill, set it as the bill's expected credit under **Recurring**.
+Each payment becomes a transaction of its own in a **Venmo** account, on the day it was made, whether the money came from your bank or your Venmo balance. The line at your bank that only moves the money is a transfer and doesn't count; open it to see the payments behind it. What friends pay back lowers your spending in the category it was for, and a category you pick for a payment also goes to others with the same note. The account's balance is an estimate, because the emails don't give one. Type in the real one under **Accounts** and it goes on from there. If someone pays you a fixed share of a bill, set it as the bill's expected credit under **Recurring**.
 
 1. In [Google Cloud](https://console.cloud.google.com/), choose or make a project and turn on the **Gmail API**.
 2. Under **Google Auth Platform**, publish the app. While it is in testing, Google signs you out every seven days.

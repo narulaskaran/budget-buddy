@@ -1,7 +1,6 @@
 // Venmo's emails from sign-in to the named bank line, over a Google that
 // answers from memory.
 import { gmail } from "@budget-buddy/connectors";
-import { linePayment } from "@budget-buddy/db/payments";
 import { createRule } from "@budget-buddy/db/rules";
 import {
   getTransaction,
@@ -105,9 +104,9 @@ test("connecting names past payments, and new ones after that", async () => {
   const forged = h.line("2026-02-12", -7700);
   await h.connect();
   expect(h.one(dinner)).toMatchObject({
-    merchant: "Venmo · Alex Example",
+    merchant: "Venmo · Transfer",
     merchantSource: "provider",
-    bankNote: "Dinner",
+    bankNote: "Alex Example: Dinner",
     notes: null,
     venmo: { payment: { person: "Alex Example", note: "Dinner" }, choices: [] },
   });
@@ -118,8 +117,9 @@ test("connecting names past payments, and new ones after that", async () => {
     error: null,
   });
   // Search finds the person and what it was for.
-  expect(h.found("alex")).toEqual([dinner]);
-  expect(h.found("dinner")).toEqual([dinner]);
+  const own = h.one(dinner).venmo!.parts[0]!.transactionId;
+  expect(h.found("alex")).toEqual([dinner, own]);
+  expect(h.found("dinner")).toEqual([dinner, own]);
 
   // A line and its email can come in either order.
   const taxi = h.line("2026-03-09", -900);
@@ -128,7 +128,7 @@ test("connecting names past payments, and new ones after that", async () => {
   h.google.emails.push(paid("5", at("03-08"), "Robin Sample", 9, "Tea"));
   const before = h.google.calls.length;
   await h.mail.check();
-  expect(h.one(taxi).merchant).toBe("Venmo · Robin Sample");
+  expect(h.one(taxi).bankNote).toBe("Robin Sample: Tea");
   // Only the new email is opened.
   expect(
     h.google.calls.slice(before).filter((c) => /messages\/./.test(c)),
@@ -138,8 +138,8 @@ test("connecting names past payments, and new ones after that", async () => {
   const snacks = h.line("2026-03-10", -800);
   h.sync(snacks);
   expect(h.one(snacks)).toMatchObject({
-    merchant: "Venmo · Alex Example",
-    bankNote: "Snacks",
+    merchant: "Venmo · Transfer",
+    bankNote: "Alex Example: Snacks",
   });
   // Only four facts are kept of any email.
   const kept = JSON.stringify(
@@ -176,10 +176,12 @@ test("what the user or a rule set stays, and nothing changes on a second run", a
   expect(h.one(mine)).toMatchObject({
     merchant: "Birthday",
     notes: "My note",
-    bankMerchant: "Venmo · Alex Example",
-    bankNote: "Dinner",
+    bankMerchant: "Venmo · Transfer",
+    bankNote: "Alex Example: Dinner",
   });
-  expect(h.one(ruled)).toMatchObject({
+  // Rules read who and what for on the payment itself.
+  const ride = h.one(ruled).venmo!.parts[0]!.transactionId!;
+  expect(h.one(ride)).toMatchObject({
     merchant: "Shared ride",
     merchantSource: "rule",
     bankMerchant: "Venmo · Robin Sample",
@@ -193,13 +195,17 @@ test("what the user or a rule set stays, and nothing changes on a second run", a
   h.sync();
   h.sync(mine, ruled);
   expect(all()).toEqual(before);
-  // Going back to the bank's name gives the person, not "Venmo".
+  // The user's name for the line is its payment's, and can be let go of on both.
+  const birthday = h.one(mine).venmo!.parts[0]!.transactionId!;
+  expect(h.one(birthday).merchant).toBe("Birthday");
+  patchTransaction(h.db, birthday, { merchant: null });
+  expect(h.one(birthday).merchant).toBe("Venmo · Alex Example");
   patchTransaction(h.db, mine, { merchant: null });
-  expect(h.one(mine).merchant).toBe("Venmo · Alex Example");
+  expect(h.one(mine).merchant).toBe("Venmo · Transfer");
   // The bank names it anew; the next sync says who again.
   h.db.prepare("UPDATE transactions SET merchant='VENMO' WHERE id=?").run(mine);
   h.sync(mine);
-  expect(h.one(mine).merchant).toBe("Venmo · Alex Example");
+  expect(h.one(mine).merchant).toBe("Venmo · Transfer");
 });
 
 test("a transfer to the bank says what it is made of", async () => {
@@ -220,8 +226,8 @@ test("a transfer to the bank says what it is made of", async () => {
   ];
   await h.connect();
   expect(h.one(whole)).toMatchObject({
-    merchant: "Venmo · Alex Example",
-    bankNote: "Rent",
+    merchant: "Venmo · Cash out",
+    bankNote: "Alex Example: Rent",
     venmo: { exact: true, parts: [{ person: "Alex Example" }] },
   });
   expect(h.one(mixed)).toMatchObject({
@@ -239,21 +245,20 @@ test("a transfer to the bank says what it is made of", async () => {
   expect(h.one(unclear).venmo).toMatchObject({ exact: false });
 });
 
-test("asks when several fit, and holds the answer for the posted line", async () => {
+test("several that fit go in order, and the user's answer holds for the posted line", async () => {
   const h = harness([
     paid("1", at("03-02"), "Alex Example", 20, "Dinner"),
     paid("2", at("03-02", 15), "Robin Sample", 20, "Taxi"),
   ]);
   const [a, b] = [
     h.line("2026-03-03", -2000, { pending: 1 }),
-    h.line("2026-03-03", -2000),
+    h.line("2026-03-04", -2000),
   ];
   await h.connect();
-  const asked = h.one(a);
-  expect(asked.merchant).toBe("Venmo");
-  expect(asked.venmo?.choices.map((c) => c.person)).toEqual([
-    "Alex Example",
-    "Robin Sample",
+  // Two of one size go in order. The payments count by themselves either way.
+  expect([a, b].map((id) => h.one(id).bankNote)).toEqual([
+    "Alex Example: Dinner",
+    "Robin Sample: Taxi",
   ]);
   const choose = (id: string, paymentId: string | null) =>
     h.app.request(`/api/v1/transactions/${id}/venmo`, {
@@ -261,17 +266,17 @@ test("asks when several fit, and holds the answer for the posted line", async ()
       headers: JSON_HEADERS,
       body: JSON.stringify({ paymentId }),
     });
-  const [first, second] = asked.venmo!.choices;
+  const [first, second] = [a, b].map((id) => h.one(id).venmo!.payment);
   expect((await choose(a, second!.id)).status).toBe(200);
   // Settling one settles the other.
-  expect(h.one(a).merchant).toBe("Venmo · Robin Sample");
-  expect(h.one(b).merchant).toBe("Venmo · Alex Example");
+  expect(h.one(a).bankNote).toBe("Robin Sample: Taxi");
+  expect(h.one(b).bankNote).toBe("Alex Example: Dinner");
   expect((await choose(b, second!.id)).status).toBe(409);
   expect((await choose(b, "missing")).status).toBe(404);
 
   const posted = h.line("2026-03-04", -2000, { replaces: a });
   h.sync(posted);
-  expect(h.one(posted).merchant).toBe("Venmo · Robin Sample");
+  expect(h.one(posted).bankNote).toBe("Robin Sample: Taxi");
 
   expect((await choose(b, null)).status).toBe(200);
   expect(h.one(b)).toMatchObject({
@@ -282,27 +287,32 @@ test("asks when several fit, and holds the answer for the posted line", async ()
   h.sync(b);
   expect(h.one(b).merchant).toBe("Venmo");
   expect((await choose(b, first!.id)).status).toBe(200);
-  expect(h.one(b).bankNote).toBe("Dinner");
+  expect(h.one(b).bankNote).toBe("Alex Example: Dinner");
 });
 
 test("taking a payment from another line puts that line's name back", async () => {
   const h = harness([paid("1", at("03-02"), "Alex Example", 20, "Dinner")]);
   const guessed = h.line("2026-03-03", -2000);
   await h.connect();
-  expect(h.one(guessed).merchant).toBe("Venmo · Alex Example");
+  expect(h.one(guessed).merchant).toBe("Venmo · Transfer");
   const right = h.line("2026-03-04", -2000);
   h.sync(right);
-  // Two lines for one payment: no longer a settled matter.
-  expect(h.one(guessed)).toMatchObject({ merchant: "Venmo", bankNote: null });
-  expect(linePayment(h.db, h.one(right))?.choices).toHaveLength(1);
-  const [choice] = h.one(right).venmo!.choices;
-  await h.app.request(`/api/v1/transactions/${right}/venmo`, {
-    method: "PUT",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ paymentId: choice!.id }),
+  // One payment is one line, and the first to show it keeps it.
+  expect(h.one(right)).toMatchObject({ merchant: "Venmo", venmo: null });
+  const put = (id: string, paymentId: string | null) =>
+    h.app.request(`/api/v1/transactions/${id}/venmo`, {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ paymentId }),
+    });
+  const { payment } = h.one(guessed).venmo!;
+  expect((await put(right, payment!.id)).status).toBe(200);
+  expect(h.one(right).merchant).toBe("Venmo · Transfer");
+  expect(h.one(guessed)).toMatchObject({
+    merchant: "Venmo",
+    bankNote: null,
+    venmo: null,
   });
-  expect(h.one(right).merchant).toBe("Venmo · Alex Example");
-  expect(h.one(guessed)).toMatchObject({ merchant: "Venmo", venmo: null });
 });
 
 test("keys are encrypted, never said, and gone after disconnecting", async () => {
@@ -337,7 +347,7 @@ test("keys are encrypted, never said, and gone after disconnecting", async () =>
       .status,
   ).toBe(200);
   await h.mail.check();
-  expect(h.one(dinner).bankNote).toBe("Dinner");
+  expect(h.one(dinner).bankNote).toBe("Alex Example: Dinner");
   const stored = JSON.stringify(h.db.prepare("SELECT * FROM mailbox").all());
   const secret = /secret-example|refresh-example|access-example|code-example/;
   expect(stored).not.toMatch(secret);
@@ -361,7 +371,7 @@ test("keys are encrypted, never said, and gone after disconnecting", async () =>
   expect((await ask("POST", "/disconnect")).status).toBe(200);
   expect(h.google.working()).toBe(0);
   expect(h.mail.status().mailbox).toBeNull();
-  expect(h.one(dinner).merchant).toBe("Venmo · Alex Example");
+  expect(h.one(dinner).merchant).toBe("Venmo · Transfer");
   expect([...said, ...h.logs, ...app.logs].join("\n")).not.toMatch(secret);
 });
 
@@ -384,7 +394,7 @@ test("trouble at Google is said plainly and tried again later", async () => {
   h.google.state.down = false;
   await h.mail.check();
   expect(h.mail.status().mailbox?.error).toBeNull();
-  expect(h.one(dinner).bankNote).toBe("Dinner");
+  expect(h.one(dinner).bankNote).toBe("Alex Example: Dinner");
   // An old sign-in page no longer counts.
   const late = h.mail.begin().url;
   h.clock.now += 16 * 60_000;
@@ -399,7 +409,7 @@ test("a long past is read at a pace, and again when Google is busy", async () =>
   );
   const last = h.line("2026-02-12", -15_900);
   await h.connect();
-  expect(h.one(last).bankNote).toBe("Dinner 59");
+  expect(h.one(last).bankNote).toBe("Alex Example: Dinner 59");
   // 60 units an email, and 6,000 a minute: 20 at once, then 5 every 4 seconds.
   expect(h.waits).toEqual(Array(8).fill(4000));
 
@@ -410,7 +420,7 @@ test("a long past is read at a pace, and again when Google is busy", async () =>
   h.waits.length = 0;
   h.google.state.busy = 3;
   await h.mail.check();
-  expect(h.one(groceries).bankNote).toBe("Groceries");
+  expect(h.one(groceries).bankNote).toBe("Alex Example: Groceries");
   expect(h.waits).toHaveLength(3);
   expect(h.waits[2]).toBeGreaterThanOrEqual(4000);
 

@@ -9,6 +9,7 @@ import {
   updateCategory,
 } from "../src/catalog.ts";
 import { write, type Db } from "../src/database.ts";
+import { VENMO_ACCOUNT } from "../src/payment-sql.ts";
 import { savePayments } from "../src/payments.ts";
 import { listRecurrings, updateRecurring } from "../src/recurring.ts";
 import { createRule } from "../src/rules.ts";
@@ -544,13 +545,20 @@ test("a pending line named after its payment is still found by the bank's own na
   const shown = () =>
     db
       .prepare(
-        "SELECT merchant, bank_note AS note, notes FROM transactions WHERE deleted_at IS NULL",
+        "SELECT merchant, bank_note AS note, notes FROM transactions WHERE deleted_at IS NULL AND account_id<>?",
       )
-      .all();
+      .all(VENMO_ACCOUNT);
   expect(shown()).toEqual([
-    { merchant: "Venmo · Alex Example", note: "Dinner", notes: null },
+    {
+      merchant: "Venmo · Transfer",
+      note: "Alex Example: Dinner",
+      notes: null,
+    },
   ]);
-  const id = db.prepare("SELECT id FROM transactions").pluck().get() as string;
+  const id = db
+    .prepare("SELECT id FROM transactions WHERE account_id<>?")
+    .pluck()
+    .get(VENMO_ACCOUNT) as string;
   patchTransaction(db, id, { notes: "Ours" });
   // The bank does not say which pending line this was.
   applySync(
@@ -568,7 +576,11 @@ test("a pending line named after its payment is still found by the bank's own na
     ),
   );
   expect(shown()).toEqual([
-    { merchant: "Venmo · Alex Example", note: "Dinner", notes: "Ours" },
+    {
+      merchant: "Venmo · Transfer",
+      note: "Alex Example: Dinner",
+      notes: "Ours",
+    },
   ]);
 });
 

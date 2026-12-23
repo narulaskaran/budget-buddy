@@ -70,8 +70,6 @@ export interface RecurringTx {
   pendingTransactionId?: string;
   refundOf?: string;
   accountKind?: AccountKind;
-  /** The payments money in is made of, when it is known. */
-  parts?: { amountCents: number; date: string }[];
 }
 
 export interface PriceChange {
@@ -1070,19 +1068,17 @@ export function matchCredits(
         continue;
       }
     }
-    for (const t of credits)
-      for (const part of t.parts ?? [t]) {
-        const days = Math.abs(daysBetween(occurrence.dueDate, part.date));
-        if (days > windowDays) continue;
-        if (!amountClose(part.amountCents, occurrence.amountCents, false))
-          continue;
-        pairs.push({
-          occurrenceId: occurrence.id,
-          transactionId: t.id,
-          amount: Math.abs(part.amountCents - occurrence.amountCents),
-          days,
-        });
-      }
+    for (const t of credits) {
+      const days = Math.abs(daysBetween(occurrence.dueDate, t.date));
+      if (days > windowDays) continue;
+      if (!amountClose(t.amountCents, occurrence.amountCents, false)) continue;
+      pairs.push({
+        occurrenceId: occurrence.id,
+        transactionId: t.id,
+        amount: Math.abs(t.amountCents - occurrence.amountCents),
+        days,
+      });
+    }
   }
   for (const { occurrenceId, transactionId } of takeBest(
     pairs,

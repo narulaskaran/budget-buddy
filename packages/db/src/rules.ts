@@ -34,6 +34,7 @@ import { edit, keepBankMerchant, type Actor, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
+import { VENMO_ACCOUNT } from "./payment-sql.ts";
 import { loadProviderCategories, bankCategory } from "./starter.ts";
 import { retype } from "./typing.ts";
 
@@ -464,7 +465,7 @@ export type RuleTxRow = {
   plaidDetailed: string | null;
   pending: number;
   split: number;
-  /** It is a payment an email told of, and what that was for. */
+  /** It is a Venmo payment, and what that was for. */
   paid: number;
   paidFor: string | null;
 };
@@ -481,10 +482,9 @@ const ROW_COLUMNS = `SELECT t.id, t.account_id AS accountId, t.date,
  t.plaid_detailed AS plaidDetailed, t.pending,
  EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id
   AND s.deleted_at IS NULL) AS split,
- EXISTS(SELECT 1 FROM venmo_matches m WHERE m.transaction_id=t.id
-  AND m.payment_id IS NOT NULL) AS paid,
- (SELECT m.category_id FROM venmo_matches m WHERE m.transaction_id=t.id
-  AND m.payment_id IS NOT NULL) AS paidFor`;
+ t.account_id='${VENMO_ACCOUNT}' AS paid,
+ (SELECT p.found_category_id FROM venmo_payments p
+  WHERE p.transaction_id=t.id) AS paidFor`;
 
 /** By id, the listed rows are looked up one by one, never by scanning. */
 export function loadRuleRows(db: Db, ids: readonly string[]): RuleTxRow[] {
