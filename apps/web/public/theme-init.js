@@ -14,5 +14,5 @@
   root.dataset.theme = dark ? "dark" : "light";
   root.dataset.themeChoice = choice;
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", dark ? "#0e1211" : "#eef1ef");
+  if (meta) meta.setAttribute("content", dark ? "#101c2b" : "#ffffff");
 })();

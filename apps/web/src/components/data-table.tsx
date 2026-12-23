@@ -19,12 +19,15 @@ export function DataTable<Row>({
   rows,
   rowKey,
   className,
+  open,
 }: {
   caption: string;
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
   className?: string;
+  /** In `Rows` rather than a Panel, so flush with the page on both sides. */
+  open?: boolean;
 }) {
   const [order, setOrder] = useState<{ key: string; down: boolean }>();
   const by = columns.find((column) => column.key === order?.key)?.sort;
@@ -38,6 +41,9 @@ export function DataTable<Row>({
         return order!.down ? -result : result;
       })
     : rows;
+  const edge = open
+    ? "first:pl-0 last:pr-0"
+    : "first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5";
   // On a phone the last column shown needs the edge's padding.
   const lastOnPhone = columns.findLast((column) => !column.wide)?.key;
   return (
@@ -65,11 +71,13 @@ export function DataTable<Row>({
                       : undefined
                   }
                   className={cn(
-                    "px-2 py-1 text-small font-medium text-ink-3 first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5",
+                    "px-2 py-1 text-small font-medium text-ink-3",
+                    edge,
                     // 28px between number columns, so figures never read as one.
                     column.numeric && "pl-5 text-right",
                     column.wide && "max-sm:hidden",
-                    column.key === lastOnPhone && "max-sm:pr-4",
+                    column.key === lastOnPhone &&
+                      (open ? "max-sm:pr-0" : "max-sm:pr-4"),
                   )}
                 >
                   {column.sort ? (
@@ -113,12 +121,14 @@ export function DataTable<Row>({
                     key={column.key}
                     scope={index === 0 ? "row" : undefined}
                     className={cn(
-                      "h-13 px-2 py-2 font-normal first:pl-4 last:pr-4 md:first:pl-5 md:last:pr-5",
+                      "h-13 px-2 py-2 font-normal",
+                      edge,
                       column.numeric &&
                         "tabular pl-5 text-right whitespace-nowrap",
                       index === 0 && "w-full max-w-0",
                       column.wide && "max-sm:hidden",
-                      column.key === lastOnPhone && "max-sm:pr-4",
+                      column.key === lastOnPhone &&
+                        (open ? "max-sm:pr-0" : "max-sm:pr-4"),
                     )}
                   >
                     {column.cell(row)}

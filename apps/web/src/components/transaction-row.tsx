@@ -73,6 +73,13 @@ function subtitle(txn: Txn): string {
 }
 
 /**
+ * The ledger's columns on a wide screen: mark, merchant, category, account,
+ * how it stands, amount, and room for one control.
+ */
+const columns =
+  "xl:grid-cols-[1.75rem_minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.1fr)_7rem_2.25rem] xl:gap-x-4";
+
+/**
  * One line of the ledger: mark, merchant, what it is, amount. The amount never
  * shrinks; the names give way. With `onSelect` the whole row is a button.
  */
@@ -92,13 +99,14 @@ export function TransactionRow({
   /** A trailing control, outside the row's own button. */
   action?: ReactNode;
   /**
-   * The category as a control of its own, in a column on a wide screen. The
-   * line under the name says it everywhere else.
+   * Given, the row falls into the ledger's columns on a wide screen, with this
+   * control as its category; null says the category in words there.
    */
   filing?: ReactNode;
 }) {
   const marks = tags(txn);
   const quiet = txn.excluded;
+  const wide = filing !== undefined;
   const body = (
     <>
       <CategoryMark
@@ -111,76 +119,90 @@ export function TransactionRow({
             <TransferIcon />
           ) : undefined
         }
-        className={cn(quiet && "grayscale")}
+        className={cn(
+          "row-span-2",
+          quiet && "grayscale",
+          wide && "xl:row-span-1 xl:size-7 xl:text-small",
+        )}
       />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-3">
-          <span
-            title={txn.merchant}
-            className={cn(
-              // A phone gives a long name a second line before cutting it.
-              "line-clamp-2 min-w-0 flex-1 font-medium break-words sm:line-clamp-1",
-              filing && "xl:mr-auto xl:max-w-[42%]",
-              quiet && "text-ink-3",
-            )}
-          >
-            {txn.merchant}
-          </span>
-          <MoneyAmount
-            cents={txn.amountCents}
-            kind="flow"
-            size="row"
-            neutral={txn.transfer || quiet}
-            className={cn(
-              txn.transfer && "text-ink-2",
-              quiet && "font-medium text-ink-3",
-              txn.pending && "font-medium text-ink-2",
-            )}
-          />
-        </span>
-        <span className="mt-0.5 flex items-center gap-2">
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-small text-ink-3",
-              filing && "xl:mr-auto xl:max-w-[42%]",
-            )}
-          >
-            {date && `${date} · `}
-            {txn.about && `“${txn.about}” · `}
-            <span className={cn(filing && "xl:hidden")}>
-              {subtitle(txn)}
-              <span className="max-sm:hidden">{" · "}</span>
-            </span>
-            <span className="max-sm:hidden">
-              {txn.account}
-              {txn.tags?.map((tag) => ` · #${tag}`)}
-            </span>
-          </span>
-          {marks.length > 0 && (
-            <span className="flex shrink-0 items-center gap-1">
-              {/* A phone has room for one tag; the drawer shows the rest. */}
-              {marks.map((mark, index) => (
-                <span key={index} className={cn(index > 0 && "max-sm:sr-only")}>
-                  {mark}
-                </span>
-              ))}
-            </span>
-          )}
-        </span>
+      <span
+        title={txn.merchant}
+        className={cn(
+          // A phone gives a long name a second line before cutting it.
+          "line-clamp-2 min-w-0 font-medium break-words sm:line-clamp-1",
+          quiet && "text-ink-3",
+        )}
+      >
+        {txn.merchant}
       </span>
+      <MoneyAmount
+        cents={txn.amountCents}
+        kind="flow"
+        size="row"
+        neutral={txn.transfer || quiet}
+        className={cn(
+          "text-right",
+          wide && "xl:col-start-6 xl:row-start-1",
+          txn.transfer && "text-ink-2",
+          quiet && "font-medium text-ink-3",
+          txn.pending && "font-medium text-ink-2",
+        )}
+      />
+      <span
+        className={cn(
+          // A phone gives a second line before cutting an account's name.
+          "col-start-2 line-clamp-2 min-w-0 text-small text-ink-3 sm:line-clamp-1",
+          !marks.length && "col-span-2",
+          wide && "xl:col-span-1 xl:col-start-4 xl:row-start-1",
+        )}
+      >
+        {date && `${date} · `}
+        {txn.about && `“${txn.about}” · `}
+        <span className={cn(wide && "xl:hidden")}>
+          {subtitle(txn)}
+          {" · "}
+        </span>
+        {txn.account}
+        {txn.tags?.map((tag) => ` · #${tag}`)}
+      </span>
+      {filing === null && (
+        <span className="hidden min-w-0 truncate text-small text-ink-2 xl:col-start-3 xl:row-start-1 xl:block">
+          {subtitle(txn)}
+        </span>
+      )}
+      {marks.length > 0 && (
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-end gap-1",
+            wide &&
+              "xl:col-start-5 xl:row-start-1 xl:min-w-0 xl:flex-wrap xl:justify-start",
+          )}
+        >
+          {/* A phone has room for one tag; the drawer shows the rest. */}
+          {marks.map((mark, index) => (
+            <span key={index} className={cn(index > 0 && "max-sm:sr-only")}>
+              {mark}
+            </span>
+          ))}
+        </span>
+      )}
     </>
   );
-  const layout =
-    "flex min-h-15 min-w-0 flex-1 items-center gap-3 py-2 text-left";
+  const layout = cn(
+    "grid min-h-15 min-w-0 flex-1 grid-cols-[2.25rem_minmax(0,1fr)_auto] content-center items-center gap-x-3 py-2 text-left",
+    wide &&
+      "xl:col-span-6 xl:col-start-1 xl:row-start-1 xl:min-h-13 xl:grid-cols-subgrid xl:grid-rows-[minmax(2.75rem,auto)] xl:gap-x-4 xl:py-1",
+  );
   return (
     <div
       data-row
       data-txn={txn.id}
       data-selected={selected || undefined}
       className={cn(
-        "relative flex items-center gap-2 px-4 md:px-5",
-        "data-selected:bg-accent-wash data-selected:before:absolute data-selected:before:inset-y-2 data-selected:before:left-0 data-selected:before:w-1 data-selected:before:rounded-r-full data-selected:before:bg-accent-ink",
-        onSelect && "hover:bg-hover",
+        "relative flex items-center gap-2 px-4 transition-colors duration-(--dur-fast) md:px-3",
+        wide && cn("xl:grid", columns),
+        "data-selected:bg-accent-wash data-selected:before:absolute data-selected:before:inset-y-0 data-selected:before:left-0 data-selected:before:w-[3px] data-selected:before:bg-accent",
+        onSelect && "not-data-selected:hover:bg-hover",
       )}
     >
       {onSelect ? (
@@ -196,11 +218,20 @@ export function TransactionRow({
         <div className={layout}>{body}</div>
       )}
       {filing && (
-        <div className="absolute inset-y-0 left-1/2 hidden items-center xl:flex">
+        <div className="pointer-events-none hidden min-w-0 items-center *:pointer-events-auto xl:col-start-3 xl:row-start-1 xl:-ml-1.5 xl:flex">
           {filing}
         </div>
       )}
-      {action}
+      {action && (
+        <div
+          className={cn(
+            "flex shrink-0 justify-end",
+            wide && "xl:col-start-7 xl:row-start-1",
+          )}
+        >
+          {action}
+        </div>
+      )}
     </div>
   );
 }
@@ -208,14 +239,14 @@ export function TransactionRow({
 /** Same height and columns as a row, so nothing moves when data arrives. */
 export function TransactionRowSkeleton() {
   return (
-    <div className="flex min-h-15 items-center gap-3 px-4 py-2 md:px-5">
-      <Skeleton className="size-10 rounded-full" />
+    <div className="flex min-h-15 items-center gap-3 px-4 py-2 md:px-3 xl:min-h-13">
+      <Skeleton className="size-9 rounded-control xl:size-7" />
       <span className="flex-1">
         <span className="flex h-6 items-center justify-between">
           <Skeleton className="h-3.5 w-2/5" />
           <Skeleton className="h-3.5 w-16" />
         </span>
-        <span className="mt-0.5 flex h-5 items-center">
+        <span className="mt-0.5 flex h-5 items-center xl:hidden">
           <Skeleton className="h-3 w-1/4" />
         </span>
       </span>

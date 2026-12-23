@@ -2,7 +2,15 @@
 import { test, expect, open } from "./support/app.ts";
 import { contrast, tooClose } from "./support/colour.ts";
 
-const backgrounds = ["bg", "surface", "raised", "sunken", "hover"];
+const backgrounds = [
+  "bg",
+  "surface",
+  "raised",
+  "sunken",
+  "hover",
+  "rail",
+  "statement",
+];
 const inks = [
   "ink",
   "ink-2",
@@ -22,9 +30,6 @@ const textPairs = [
   ["ink", "accent-wash"],
   ["ink-2", "accent-wash"],
   ["ink-3", "accent-wash"],
-  ...["on-answer", "on-answer-2", "on-answer-3"].flatMap((ink) =>
-    ["answer-good", "answer-warn", "answer-over"].map((fill) => [ink, fill]),
-  ),
   ["good", "good-wash"],
   ["warn", "warn-wash"],
   ["over", "over-wash"],
@@ -33,11 +38,11 @@ const slots = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `chart-${n}`);
 /** Edges and marks that carry meaning need 3:1. */
 const markPairs = [
   ...["control", "focus"].flatMap((mark) =>
-    ["bg", "surface", "raised"].map((bg) => [mark, bg]),
+    ["bg", "surface", "raised", "statement"].map((bg) => [mark, bg]),
   ),
   ...["good-mark", "warn-mark", "over-mark"].map((mark) => [mark, "surface"]),
   ...[...slots, "chart-other"].flatMap((mark) =>
-    ["bg", "surface"].map((bg) => [mark, bg]),
+    ["bg", "surface", "statement"].map((bg) => [mark, bg]),
   ),
 ];
 

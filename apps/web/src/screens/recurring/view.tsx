@@ -6,11 +6,13 @@ import { MoneyAmount } from "@/components/money-amount";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { KeyHints } from "@/components/ui/kbd";
-import { Panel, Section } from "@/components/ui/panel";
+import { Panel, Rows, Section } from "@/components/ui/panel";
+import { Statement } from "@/components/statement";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { dueIn, fullDate, monthName, shortDate } from "@/lib/date";
+import { usePhone } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { isBusy } from "@/shell/shortcuts";
 import { PageHeader } from "@/shell/page-header";
@@ -79,9 +81,9 @@ export type RecurringProps = Status & {
   unconnected?: ReactNode;
 };
 
-const list = "divide-y divide-line px-4 md:px-5";
+const list = "divide-y divide-line";
 const rowButton =
-  "flex min-h-16 w-full items-center gap-3 rounded-control py-3 text-left transition-colors duration-(--dur-fast) hover:bg-hover";
+  "open-row flex min-h-14 w-full items-center gap-3 py-2 text-left";
 const SHOWN = 3;
 
 export function Recurring(p: RecurringProps) {
@@ -91,14 +93,25 @@ export function Recurring(p: RecurringProps) {
     </Button>
   );
   const [all, setAll] = useState(false);
+  const phone = usePhone();
   const root = useRef<HTMLDivElement>(null);
   useKeys(root, p);
 
   const header = (
     <PageHeader
       title="Recurring"
-      aside="Bills, before they surprise you."
-      actions={add}
+      actions={
+        p.status === "loading" || p.status === "ready" ? (
+          <div className="flex gap-2 max-md:w-full max-md:*:flex-1">
+            <Button size="sm" onClick={p.onSchedule}>
+              Schedule a charge
+            </Button>
+            {add}
+          </div>
+        ) : (
+          add
+        )
+      }
     />
   );
   if (p.status === "loading")
@@ -143,36 +156,61 @@ export function Recurring(p: RecurringProps) {
   );
   const shown = all ? p.suggestions : p.suggestions.slice(0, SHOWN);
   const month = monthName(p.month);
+  const partOf = (part: (typeof parts)[number]) => (
+    <div key={part.key} data-part={part.key}>
+      <h3 className="flex min-h-8 items-center gap-1 bg-rail text-small font-semibold text-ink-2 max-md:-mx-4 max-md:px-4 md:rounded-tag md:px-3">
+        {part.title}{" "}
+        <span className="tabular font-normal text-ink-3">
+          · {part.rows.length}
+        </span>
+      </h3>
+      <ul
+        className={cn(list, "md:px-3")}
+        aria-label={`${part.title} in ${month}`}
+      >
+        {part.rows.map((r) => (
+          <li key={r.key}>
+            <TimelineRow row={r} today={p.today} onOpen={p.onOpen} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  // A phone reads what needs an answer before what is over and done.
+  const later =
+    phone && p.show === "all" ? parts.filter((x) => x.key === "paid") : [];
   return (
     <div ref={root}>
       {header}
-      <div className="mb-8 flex flex-wrap items-end gap-x-12 gap-y-4">
+      <Statement
+        aria-label="What bills take"
+        className="mb-6 flex flex-wrap items-end justify-between gap-x-12 gap-y-3"
+      >
         <div data-figure="still-to-come">
-          <p className="text-body font-medium text-ink-2">
-            Still to come in {month}
+          <p className="font-medium">Bills left to pay in {month}</p>
+          <p className="@container mt-1 min-w-56">
+            <MoneyAmount
+              cents={-p.stillToCome}
+              size={Math.abs(p.stillToCome) > 999999 ? "large" : "hero"}
+            />
           </p>
-          <MoneyAmount
-            className="mt-2 -ml-0.5"
-            cents={-p.stillToCome}
-            size={Math.abs(p.stillToCome) > 999999 ? "large" : "hero"}
-          />
         </div>
-        <div data-figure="yearly">
-          <p className="text-small font-medium text-ink-2">Bills cost a year</p>
-          <MoneyAmount cents={-p.yearly} size="large" />
+        <div data-figure="yearly" className="pb-1">
+          <p className="text-small text-ink-2">Bills cost a year</p>
+          <MoneyAmount cents={-p.yearly} size="figure" />
         </div>
         {p.suggestions.length > 0 && (
           <a
             href="#suggestions"
-            className="inline-flex min-h-11 items-center rounded-control font-semibold text-accent-ink underline-offset-4 hover:underline lg:hidden"
+            className="inline-flex min-h-11 w-full items-center border-t border-line-strong font-semibold text-accent-ink underline-offset-4 hover:underline max-lg:-mb-2 lg:hidden"
           >
             {p.suggestions.length === 1
               ? "1 suggestion to check"
               : `${p.suggestions.length} suggestions to check`}
           </a>
         )}
-      </div>
-      <div className="grid items-start gap-8 lg:grid-cols-[3fr_2fr]">
+      </Statement>
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,17fr)_minmax(19rem,11fr)] lg:gap-x-10">
         <Section
           title={month}
           action={
@@ -189,38 +227,14 @@ export function Recurring(p: RecurringProps) {
           }
         >
           {parts.length ? (
-            <Panel className="pb-1">
-              {parts.map((part) => (
-                <div
-                  key={part.key}
-                  data-part={part.key}
-                  className="not-first:border-t not-first:border-line"
-                >
-                  <h3 className="px-4 pt-4 pb-1 text-small font-semibold text-ink-2 md:px-5">
-                    {part.title}{" "}
-                    <span className="tabular font-normal text-ink-3">
-                      · {part.rows.length}
-                    </span>
-                  </h3>
-                  <ul className={list} aria-label={`${part.title} in ${month}`}>
-                    {part.rows.map((r) => (
-                      <li key={r.key}>
-                        <TimelineRow
-                          row={r}
-                          today={p.today}
-                          onOpen={p.onOpen}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+            <div className="grid gap-4">
+              {parts.filter((part) => !later.includes(part)).map(partOf)}
               {p.show === "all" && !due.length && (
-                <p className="border-t border-line px-4 py-4 text-small text-ink-2 md:px-5">
+                <p className="text-small text-ink-2 md:px-3">
                   Nothing left to pay in {month}.
                 </p>
               )}
-            </Panel>
+            </div>
           ) : (
             <Panel className="px-5 py-8 text-center">
               <p className="text-heading">
@@ -261,7 +275,6 @@ export function Recurring(p: RecurringProps) {
           <ScheduledSection
             items={p.scheduled}
             today={p.today}
-            onSchedule={p.onSchedule}
             onTakeBack={p.onTakeBack}
             onMatch={p.onMatch}
           />
@@ -271,7 +284,7 @@ export function Recurring(p: RecurringProps) {
               aside={p.suggestions.length ? "Do these repeat?" : undefined}
             >
               {p.suggestions.length ? (
-                <Panel>
+                <Rows>
                   <ul className={list}>
                     {shown.map((s) => (
                       <SuggestionRow
@@ -297,7 +310,7 @@ export function Recurring(p: RecurringProps) {
                       </Button>
                     </div>
                   )}
-                </Panel>
+                </Rows>
               ) : (
                 <p className="text-aside text-ink-3">All caught up.</p>
               )}
@@ -313,6 +326,7 @@ export function Recurring(p: RecurringProps) {
               <Quietly items={p.ended} onOpen={p.onOpen} />
             </Section>
           )}
+          {later.map(partOf)}
         </div>
       </div>
     </div>
@@ -435,7 +449,7 @@ function Quietly({
   onOpen: (id: string) => void;
 }) {
   return (
-    <Panel>
+    <Rows>
       <ul className={list}>
         {items.map((b) => (
           <li key={b.id}>
@@ -458,7 +472,7 @@ function Quietly({
           </li>
         ))}
       </ul>
-    </Panel>
+    </Rows>
   );
 }
 
@@ -466,26 +480,29 @@ function Quietly({
 function Loading() {
   return (
     <div role="status" aria-label="Loading">
-      <div className="mb-8 flex flex-wrap items-end gap-x-12 gap-y-4">
+      <Statement
+        aria-hidden
+        className="mb-6 flex flex-wrap items-end justify-between gap-x-12 gap-y-3"
+      >
         <div>
-          <Skeleton className="h-6 w-44" />
-          <Skeleton className="mt-2 h-18 w-56 md:h-28" />
+          <Skeleton className="h-4 w-44" />
+          <Skeleton className="mt-2 h-14 w-56" />
         </div>
-        <Skeleton className="h-14 w-32" />
-      </div>
-      <div className="grid items-start gap-8 lg:grid-cols-[3fr_2fr]">
-        {[6, 3].map((count, column) => (
+        <Skeleton className="h-10 w-32" />
+      </Statement>
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,17fr)_minmax(19rem,11fr)] lg:gap-x-10">
+        {[7, 4].map((count, column) => (
           <div key={count} className={cn(column && "max-lg:hidden")}>
-            <Skeleton className="mb-3 h-9 w-32" />
-            <Panel className={list}>
+            <Skeleton className="mb-3 h-8 w-32" />
+            <Rows className={list}>
               {Array.from({ length: count }, (_, i) => (
-                <div key={i} className="flex h-16 items-center gap-3">
-                  <Skeleton className="size-7 rounded-full" />
+                <div key={i} className="flex h-14 items-center gap-3">
+                  <Skeleton className="size-7 rounded-control" />
                   <Skeleton className="h-4 flex-1" />
                   <Skeleton className="h-4 w-16" />
                 </div>
               ))}
-            </Panel>
+            </Rows>
           </div>
         ))}
       </div>

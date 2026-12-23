@@ -31,7 +31,8 @@ import {
 } from "@/components/review-list";
 import { SpentSoFar } from "@/components/spent-so-far";
 import { buttonClass } from "@/components/ui/button";
-import { Panel, Section } from "@/components/ui/panel";
+import { Panel, Rows, Section } from "@/components/ui/panel";
+import { Statement } from "@/components/statement";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import {
@@ -43,11 +44,13 @@ import { isTouch, type BudgetNumbers } from "@/lib/budget";
 import { longDate, monthName, relativeDay, shortDate } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
 import { monthDates } from "@/lib/months";
+import { usePhone } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/shell/page-header";
 import type { Category } from "@/types";
 
 const REVIEW_ROWS = 4;
+const REVIEW_ROWS_PHONE = 2;
 const BUDGET_ROWS = 4;
 const BILL_ROWS = 5;
 
@@ -149,7 +152,7 @@ const oddIcons = {
 
 function Unusual({ data }: { data: OverviewData }) {
   return (
-    <Panel className="py-1">
+    <Rows>
       <ul>
         {data.unusual.map((odd) => {
           const Icon = oddIcons[odd.rule];
@@ -167,11 +170,11 @@ function Unusual({ data }: { data: OverviewData }) {
           return (
             <li
               key={odd.why}
-              className="relative flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 md:px-5"
+              className="relative flex items-center gap-3 border-b border-line py-2.5"
             >
               <span
                 aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warn-wash text-warn"
+                className="flex size-9 shrink-0 items-center justify-center rounded-control bg-warn-wash text-warn"
               >
                 <Icon width="18" height="18" />
               </span>
@@ -192,34 +195,21 @@ function Unusual({ data }: { data: OverviewData }) {
           );
         })}
       </ul>
-    </Panel>
+    </Rows>
   );
 }
 
-/** What the big number leaves out or takes in, said only when it matters. */
+/**
+ * What the big number leaves out or takes in, said only when it matters. What
+ * could change the number comes first, with the way to settle it.
+ */
 function Notes({ data }: { data: OverviewData }) {
   const link =
     "font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-current";
-  const notes: [string, ReactNode][] = [];
   const { unansweredOutCents: out, unansweredInCents: back } = data;
-  if (out || back)
-    notes.push([
-      "unanswered",
-      <>
-        <Link
-          to="/transactions"
-          search={{ needsReview: "1", types: "transfer" }}
-          className={link}
-        >
-          {[out && `${formatMoney(out)} out`, back && `${formatMoney(back)} in`]
-            .filter(Boolean)
-            .join(" and ")}
-        </Link>{" "}
-        isn’t counted until you say if it’s a transfer.
-      </>,
-    ]);
+  const small: [string, ReactNode][] = [];
   if (data.free && data.unbudgetedCents > 0)
-    notes.push([
+    small.push([
       "unbudgeted",
       <>
         <Link to="/budgets" className={link}>
@@ -229,7 +219,7 @@ function Notes({ data }: { data: OverviewData }) {
       </>,
     ]);
   if (data.otherCurrencies)
-    notes.push([
+    small.push([
       "currencies",
       <>
         <Link to="/accounts" className={link}>
@@ -238,23 +228,48 @@ function Notes({ data }: { data: OverviewData }) {
         are left out.
       </>,
     ]);
-  if (!notes.length) return null;
+  if (!out && !back && !small.length) return null;
   return (
-    <ul
-      data-slot="notes"
-      className="mt-3 flex flex-col gap-1 px-5 text-small text-ink-2 md:px-7"
-    >
-      {notes.map(([key, note]) => (
-        <li key={key}>{note}</li>
-      ))}
-    </ul>
+    <div data-slot="notes" className="flex flex-col gap-2 text-small">
+      {(out > 0 || back > 0) && (
+        <p className="flex items-start gap-2.5 rounded-control bg-warn-wash px-3 py-2.5 text-ink-2">
+          <AlertIcon
+            width="18"
+            height="18"
+            className="mt-px shrink-0 text-warn"
+          />
+          <span>
+            <Link
+              to="/transactions"
+              search={{ needsReview: "1", types: "transfer" }}
+              className={link}
+            >
+              {[
+                out && `${formatMoney(out)} out`,
+                back && `${formatMoney(back)} in`,
+              ]
+                .filter(Boolean)
+                .join(" and ")}
+            </Link>{" "}
+            from any month isn’t counted until you say if it’s a transfer.
+          </span>
+        </p>
+      )}
+      {small.length > 0 && (
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-ink-2">
+          {small.map(([key, note]) => (
+            <li key={key}>{note}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
 function Calm({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-4">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-good-wash text-good">
+    <div className="flex items-center gap-4 py-4">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-good-wash text-good">
         <CheckIcon width="22" height="22" strokeWidth="2.4" />
       </span>
       <div>
@@ -268,7 +283,7 @@ function Calm({ title, children }: { title: string; children: ReactNode }) {
 function Budgets({ data }: { data: OverviewData }) {
   if (!data.free)
     return (
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 py-4">
         <div className="min-w-0 flex-1 basis-48">
           <p className="text-heading">No budgets in use</p>
           <p className="text-small text-ink-3">
@@ -287,13 +302,16 @@ function Budgets({ data }: { data: OverviewData }) {
       </Calm>
     );
   return data.budgets.slice(0, BUDGET_ROWS).map((budget) => (
-    <div key={budget.category.id} className="group relative">
+    <div
+      key={budget.category.id}
+      className="open-row border-b border-line py-2.5"
+    >
       <BudgetBar {...budget} />
       <Link
         to="/transactions"
         search={{ ...monthDates(data.month), categories: budget.category.id }}
         aria-label={`See ${budget.category.name} this month`}
-        className="absolute -inset-2 rounded-control"
+        className="absolute inset-0 rounded-control"
       />
     </div>
   ));
@@ -330,9 +348,68 @@ export function OverviewView({
   const remark = data && paceRemark(data);
   const gap = data ? data.spentToDateCents - (data.paceCents ?? Infinity) : 0;
   const ahead = gap > 0 && !isTouch(gap, data?.allowanceCents ?? null);
+  const phone = usePhone();
+  const reviews = phone ? REVIEW_ROWS_PHONE : REVIEW_ROWS;
+  // On a phone what needs an answer comes before the chart.
+  const pace = (
+    <div
+      data-slot="pace"
+      className="min-w-0 border-line-strong max-lg:border-t max-lg:pt-3 lg:border-l lg:pl-10"
+    >
+      <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-4 text-small">
+        <h2 className="font-medium text-ink">Spending pace, bills aside</h2>
+        {data ? (
+          remark && <p className="text-ink-2">{remark}</p>
+        ) : (
+          // In a line of the same type, so it wraps where the remark will.
+          <p>
+            <Skeleton className="inline-block h-3.5 w-48 align-middle" />
+          </p>
+        )}
+      </div>
+      {data ? (
+        <PaceChart
+          month={data.month}
+          daysInMonth={data.daysInMonth}
+          spentCents={data.spentByDay}
+          allowanceCents={data.allowanceCents}
+          paceCents={data.paceByDay ?? undefined}
+          paceName={data.free ? "Even pace" : "Usual pace"}
+          projectedCents={data.projection?.totalCents}
+          height={phone ? 144 : 168}
+          note={
+            data.projection ? (
+              <span data-projection="">
+                {projectionWords(data.projection, monthDates(data.month).to)}
+              </span>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <Skeleton className="h-36 rounded-control md:h-42" />
+          {/* Room for the projection, wrapping where it will. */}
+          <p
+            aria-hidden
+            className="invisible flex min-h-11 items-start justify-between gap-x-4 pt-1.5 text-micro md:min-h-8"
+          >
+            <span className="min-w-0 flex-1">
+              {projectionWords(
+                {
+                  totalCents: 88500,
+                  months: ["2025-12", "2026-02"],
+                },
+                "2026-03-31",
+              )}
+            </span>
+            <span className="shrink-0 px-1 font-medium">Show as table</span>
+          </p>
+        </>
+      )}
+    </div>
+  );
   return (
     <>
-      {banner}
       <PageHeader
         title="Overview"
         aside={
@@ -343,6 +420,7 @@ export function OverviewView({
           )
         }
       />
+      {banner}
       {failed ? (
         <Panel>
           <ErrorState title="Couldn’t load your month" onRetry={retry}>
@@ -350,15 +428,15 @@ export function OverviewView({
           </ErrorState>
         </Panel>
       ) : (
-        <div className="flex flex-col gap-10 lg:gap-12">
-          <section
+        <div className="flex flex-col gap-8">
+          <Statement
             aria-label={
               data && !data.free
                 ? "Spending against your average"
                 : "Free to spend and pace"
             }
             data-slot="answer"
-            className="grid gap-4 lg:gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+            className="grid gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
           >
             <div data-slot="free" className="flex min-w-0 flex-col">
               {!data ? (
@@ -388,66 +466,11 @@ export function OverviewView({
                   className="flex-1"
                 />
               )}
-              {data && linked && <Notes data={data} />}
             </div>
-            <Panel className="min-w-0 p-5 md:p-7" data-slot="pace">
-              <div className="flex min-h-6 flex-wrap items-baseline justify-between gap-x-4">
-                <h2 className="text-body font-medium text-ink-2">
-                  Spending pace, bills aside
-                </h2>
-                {data ? (
-                  remark && <p className="text-aside text-ink-2">{remark}</p>
-                ) : (
-                  // In a line of the same type, so it wraps where the remark will.
-                  <p className="text-aside">
-                    <Skeleton className="inline-block h-4 w-64 align-middle" />
-                  </p>
-                )}
-              </div>
-              {data ? (
-                <>
-                  <PaceChart
-                    month={data.month}
-                    daysInMonth={data.daysInMonth}
-                    spentCents={data.spentByDay}
-                    allowanceCents={data.allowanceCents}
-                    paceCents={data.paceByDay ?? undefined}
-                    paceName={data.free ? "Even pace" : "Usual pace"}
-                    projectedCents={data.projection?.totalCents}
-                    height={224}
-                  />
-                  {data.projection && (
-                    <p
-                      data-projection=""
-                      className="mt-1 text-small text-ink-3"
-                    >
-                      {projectionWords(
-                        data.projection,
-                        monthDates(data.month).to,
-                      )}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="pb-11 md:pb-8">
-                    <Skeleton className="h-56 rounded-control" />
-                  </div>
-                  {/* Room for the projection, wrapping where it will. */}
-                  <p aria-hidden className="invisible mt-1 text-small">
-                    {projectionWords(
-                      {
-                        totalCents: 200000,
-                        months: ["2026-01", "2026-03"],
-                      },
-                      "2026-03-31",
-                    )}
-                  </p>
-                </>
-              )}
-            </Panel>
-          </section>
+            {!phone && pace}
+          </Statement>
 
+          {data && linked && <Notes data={data} />}
           {data &&
             (data.banks.length > 0 ||
               data.backups ||
@@ -462,8 +485,8 @@ export function OverviewView({
             )}
 
           {/* On a phone the columns dissolve and `order` sets the reading order. */}
-          <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(20rem,5fr)] lg:items-start lg:gap-x-8">
-            <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-10">
+          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,17fr)_minmax(19rem,11fr)] lg:items-start lg:gap-x-10">
+            <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
               <Section
                 title="To review"
                 aside={
@@ -482,16 +505,17 @@ export function OverviewView({
                 <div data-slot="review">
                   {data ? (
                     <ReviewList
-                      items={data.review.slice(0, REVIEW_ROWS)}
+                      items={data.review.slice(0, reviews)}
                       today={data.today}
                       onAnswer={onAnswer}
                       onOpen={onOpen}
                     />
                   ) : (
-                    <ReviewListSkeleton />
+                    <ReviewListSkeleton rows={reviews} />
                   )}
                 </div>
               </Section>
+              {phone && pace}
               <Section
                 title="This month so far"
                 className="max-lg:order-1"
@@ -509,25 +533,31 @@ export function OverviewView({
                 </div>
               </Section>
             </div>
-            <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-10">
+            <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
               <Section
                 title="Budgets under pressure"
                 action={linked && seeAll({ to: "/budgets" }, "budgets")}
               >
-                <Panel
-                  data-slot="budgets"
-                  className="flex flex-col gap-5 p-4 md:p-5"
-                >
+                <Rows data-slot="budgets">
                   {!data ? (
-                    [0, 1, 2].map((i) => <BudgetBarSkeleton key={i} />)
+                    [0, 1, 2].map((i) => (
+                      <div key={i} className="border-b border-line py-2.5">
+                        <BudgetBarSkeleton />
+                      </div>
+                    ))
                   ) : linked ? (
                     <Budgets data={data} />
                   ) : (
                     data.budgets.map((budget) => (
-                      <BudgetBar key={budget.category.id} {...budget} />
+                      <div
+                        key={budget.category.id}
+                        className="border-b border-line py-2.5"
+                      >
+                        <BudgetBar {...budget} />
+                      </div>
                     ))
                   )}
-                </Panel>
+                </Rows>
               </Section>
               <Section
                 title="Coming up"

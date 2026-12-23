@@ -83,7 +83,7 @@ test("a row is refiled where it stands, by keyboard, and undone", async ({
     (await found(request, url, "search=grocer&limit=1")).items[0]!.categoryId;
   await page.goto(url + "/transactions?search=grocer");
   const file = page.locator(`[data-txn="${id}"] [data-file]`);
-  await expect(file).toHaveText("🛒Groceries");
+  await expect(file).toHaveText("Groceries");
   await file.press("Enter");
   const picker = page.getByRole("dialog", { name: /^Category of/ });
   await expect(picker.getByRole("combobox")).toBeFocused();

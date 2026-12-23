@@ -55,6 +55,9 @@ export const CashFlowIcon = icon(
 export const DashboardsIcon = icon(
   "M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z",
 );
+export const ViewsIcon = icon(
+  "M6 4h12a1 1 0 0 1 1 1v15.500l-7-4-7 4V5a1 1 0 0 1 1-1zM9.500 12V9.500M14.500 12V7.500",
+);
 export const RulesIcon = icon("M4 5h16l-6 7.500V19l-4 1.500v-8z");
 export const ConnectionsIcon = icon(
   "M9.500 14.500l5-5M10.500 7l1.500-1.500a4.600 4.600 0 0 1 6.500 6.500L17 13.500M13.500 17 12 18.500A4.600 4.600 0 0 1 5.500 12L7 10.500",
@@ -105,7 +108,7 @@ export const MoonIcon = icon(
 );
 export const SystemIcon = icon("M4 5h16v11H4zM9 20h6M12 16v4");
 
-/** The buddy: a mint coin that smiles. */
+/** The buddy: a gold coin that smiles. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg
@@ -116,13 +119,13 @@ export function Logo({ className }: { className?: string }) {
       focusable="false"
       className={className}
     >
-      <circle cx="16" cy="16" r="15" fill="var(--answer-good)" />
-      <circle cx="11.2" cy="13" r="1.9" fill="var(--on-answer)" />
-      <circle cx="20.8" cy="13" r="1.9" fill="var(--on-answer)" />
+      <circle cx="16" cy="16" r="15" fill="var(--coin)" />
+      <circle cx="11.2" cy="13" r="1.9" fill="var(--on-coin)" />
+      <circle cx="20.8" cy="13" r="1.9" fill="var(--on-coin)" />
       <path
         d="M9.5 19.2c1.7 3 3.9 4.5 6.5 4.500s4.8-1.500 6.5-4.500"
         fill="none"
-        stroke="var(--on-answer)"
+        stroke="var(--on-coin)"
         strokeWidth="2.4"
         strokeLinecap="round"
       />

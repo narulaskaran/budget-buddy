@@ -16,14 +16,12 @@ const connect = (
 
 function Empty({
   page,
-  aside,
   art,
   title,
   children,
   actions,
 }: {
   page: string;
-  aside: string;
   art: ReactNode;
   title: string;
   children: ReactNode;
@@ -31,7 +29,7 @@ function Empty({
 }) {
   return (
     <>
-      <PageHeader title={page} aside={aside} />
+      <PageHeader title={page} />
       <Panel>
         <EmptyState
           art={art}
@@ -49,7 +47,6 @@ function Empty({
 export const OverviewFirstRun = () => (
   <Empty
     page="Overview"
-    aside="Am I okay this month?"
     art={<OverviewArt />}
     title="Your month, in one number"
     actions={<WaysIn />}
@@ -63,7 +60,6 @@ export const OverviewFirstRun = () => (
 export const CashFlowFirstRun = () => (
   <Empty
     page="Cash flow"
-    aside="Where it came from, where it went."
     art={<CashFlowArt />}
     title="Follow the money"
     actions={connect}

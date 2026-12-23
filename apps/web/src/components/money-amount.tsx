@@ -14,11 +14,11 @@ const sizes = {
   figure: "text-figure",
   large: "text-figure-lg",
   headline:
-    "font-display text-[clamp(3rem,7vw,5rem)] leading-none font-semibold tracking-[-0.03em]",
+    "text-[clamp(2.25rem,1.9rem+1.4vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em]",
   hero: "text-hero",
 };
 
-const HERO_EMS = 3.8;
+const HERO_EMS = 4.4;
 
 /**
  * The largest that fits its column: a figure's widths in ems, against the
@@ -27,11 +27,11 @@ const HERO_EMS = 3.8;
 function heroSize(sign: string, dollars: string, fraction?: string) {
   const commas = dollars.split(",").length - 1;
   const wide =
-    0.45 +
+    0.5 +
     (sign ? 0.6 : 0) +
-    (dollars.length - commas) * 0.56 +
-    commas * 0.28 +
-    (fraction ? 0.8 : 0);
+    (dollars.length - commas) * 0.6 +
+    commas * 0.29 +
+    (fraction ? 1.15 : 0);
   // Up to the thousands they are all one size.
   const ems = Math.max(HERO_EMS, wide);
   return `min(var(--text-hero), ${(100 / ems).toFixed(1)}cqi)`;
@@ -78,17 +78,12 @@ export function MoneyAmount({
   const figure = (
     <>
       {sign}
-      <span
-        className={cn(
-          headline &&
-            "mr-[0.06em] align-[0.42em] text-[0.56em] leading-none text-ink-3",
-        )}
-      >
+      <span className={cn(headline && "mr-[0.05em] text-[0.75em] text-ink-2")}>
         $
       </span>
       {dollars}
       {fraction && (
-        <span className={cn(headline && "text-[0.55em] text-ink-2")}>
+        <span className={cn(headline && "text-[0.75em] text-ink-2")}>
           .{fraction}
         </span>
       )}

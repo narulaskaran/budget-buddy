@@ -31,8 +31,8 @@ test("every digit is as wide as every other", async ({ page }) => {
   await open(page, "/gallery");
   const spread = await page.evaluate(async () => {
     const result: Record<string, number> = {};
-    for (const family of ["--font-sans", "--font-display"]) {
-      for (const weight of [400, 600]) {
+    for (const family of ["--font-sans"]) {
+      for (const weight of [400, 500, 600, 700]) {
         const span = document.createElement("span");
         span.style.cssText = `font-family: var(${family}); font-weight: ${weight}; font-size: 100px; position: absolute; white-space: pre; font-variant-numeric: lining-nums tabular-nums`;
         document.body.append(span);

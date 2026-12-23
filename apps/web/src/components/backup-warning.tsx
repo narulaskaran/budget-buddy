@@ -68,7 +68,7 @@ export function BackupWarning({
     <div
       role="status"
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-panel p-4",
+        "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control px-4 py-3",
         trouble.kind === "failed" ? "bg-over-wash" : "bg-warn-wash",
         className,
       )}

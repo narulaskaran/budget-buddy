@@ -89,7 +89,10 @@ async function sameFigures(page: Page, api: APIRequestContext, base: string) {
     if (cents)
       await expect(slot(page, "notes")).toContainText(formatMoney(cents));
   await expect(money(page, "review")).toHaveText(
-    o.review.slice(0, 4).map((r) => formatMoney(r.amountCents, "flow")),
+    // A phone asks two at a time, so that the budgets stay in reach.
+    o.review
+      .slice(0, page.viewportSize()!.width < 768 ? 2 : 4)
+      .map((r) => formatMoney(r.amountCents, "flow")),
   );
   if (o.budgets.length)
     await expect(money(page, "budgets")).toHaveText(

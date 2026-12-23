@@ -20,26 +20,26 @@ function Art({ children }: { children: ReactNode }) {
 
 const ghost = "var(--skeleton)";
 const line = "var(--line-strong)";
-const spark = "var(--answer-good)";
+const spark = "var(--coin)";
 const coin = (x: number, y: number, r = 9) => (
   <g>
     <circle cx={x} cy={y} r={r} fill={spark} />
     <path
       d={`M${x - r * 0.45} ${y + r * 0.15}q${r * 0.45} ${r * 0.55} ${r * 0.9} 0`}
-      stroke="var(--on-answer)"
+      stroke="var(--on-coin)"
       strokeWidth={r * 0.18}
     />
     <circle
       cx={x - r * 0.32}
       cy={y - r * 0.22}
       r={r * 0.11}
-      fill="var(--on-answer)"
+      fill="var(--on-coin)"
     />
     <circle
       cx={x + r * 0.32}
       cy={y - r * 0.22}
       r={r * 0.11}
-      fill="var(--on-answer)"
+      fill="var(--on-coin)"
     />
   </g>
 );

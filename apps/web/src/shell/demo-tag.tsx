@@ -18,11 +18,12 @@ export function DemoTag({ className }: { className?: string }) {
           type="button"
           data-demo=""
           className={cn(
-            "inline-flex min-h-11 items-center justify-center rounded-control bg-warn-wash px-2.5 text-small font-semibold text-warn hover:brightness-95 md:min-h-9",
+            "inline-flex min-h-11 items-center justify-center rounded-control bg-warn-wash px-2.5 text-small font-semibold text-warn hover:brightness-95 md:min-h-8",
             className,
           )}
         >
-          Demo data
+          Demo
+          <span className="max-md:sr-only">&nbsp;data</span>
         </button>
       }
     >

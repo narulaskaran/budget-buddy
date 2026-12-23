@@ -15,7 +15,8 @@ import { notifyLoadFailure } from "@/components/ui/toast";
 import { setTheme } from "@/theme/theme";
 import { cn } from "@/lib/utils";
 import { DemoTag } from "./demo-tag.tsx";
-import { screens, type Screen } from "./nav.ts";
+import { groups, screens, settings, type Screen } from "./nav.ts";
+import { useWaiting } from "./waiting.ts";
 import { useShortcuts } from "./shortcuts.ts";
 import { ThemeIcon, ThemeMenu, themeOptions } from "./theme-menu.tsx";
 
@@ -34,14 +35,14 @@ function Brand({ compact }: { compact?: boolean }) {
   return (
     <Link
       to="/"
-      className="flex min-h-11 items-center gap-2.5 rounded-control"
+      className="pointer-events-auto flex min-h-11 items-center gap-2.5 rounded-control"
       aria-label="Budget Buddy, Overview"
     >
       <Logo />
       <span
         className={cn(
-          "text-heading font-semibold tracking-[-0.01em]",
-          compact && "md:max-lg:hidden",
+          "text-heading tracking-[-0.01em]",
+          compact ? "max-lg:hidden" : "max-md:hidden",
         )}
       >
         Budget Buddy
@@ -52,9 +53,9 @@ function Brand({ compact }: { compact?: boolean }) {
 
 /** Desktop: a named column. Tablet: the same column as icons over short names. */
 const rail =
-  "flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 text-micro font-medium hover:text-ink lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body";
+  "flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-control px-0.5 text-micro font-medium hover:text-ink lg:min-h-9 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-[0.875rem]";
 
-function SideLink({ screen }: { screen: Screen }) {
+function SideLink({ screen, waiting }: { screen: Screen; waiting?: number }) {
   const Icon = screen.icon;
   return (
     <li>
@@ -63,19 +64,31 @@ function SideLink({ screen }: { screen: Screen }) {
         activeOptions={{ exact: screen.to === "/" }}
         className={cn(
           rail,
-          "group text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken data-[status=active]:bg-surface data-[status=active]:shadow-panel data-[status=active]:font-semibold data-[status=active]:text-ink",
+          "group relative text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken data-[status=active]:bg-accent-wash data-[status=active]:font-semibold data-[status=active]:text-ink",
+          "data-[status=active]:before:absolute data-[status=active]:before:inset-y-2 data-[status=active]:before:left-0 data-[status=active]:before:w-[3px] data-[status=active]:before:rounded-full data-[status=active]:before:bg-accent",
         )}
       >
-        <Icon className="shrink-0" />
+        <Icon className="shrink-0 group-data-[status=active]:text-accent-ink" />
         <span className="max-w-full truncate">{screen.label}</span>
+        {!!waiting && (
+          // The page says the same in words.
+          <span
+            aria-hidden="true"
+            title={`${waiting} to review`}
+            className="tabular ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-micro font-semibold text-on-accent max-lg:hidden"
+          >
+            {waiting > 99 ? "99+" : waiting}
+          </span>
+        )}
       </Link>
     </li>
   );
 }
 
 function Sidebar({ onSearch }: { onSearch: () => void }) {
+  const waiting = useWaiting();
   return (
-    <header className="sticky top-0 hidden h-dvh w-24 shrink-0 flex-col gap-4 overflow-y-auto px-1.5 py-4 md:flex lg:w-60 lg:px-3">
+    <header className="sticky top-0 hidden h-dvh w-24 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-rail px-1.5 py-4 md:flex lg:w-54 lg:px-3">
       <div className="flex justify-center lg:justify-start lg:px-2">
         <Brand compact />
       </div>
@@ -84,7 +97,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         onClick={onSearch}
         className={cn(
           rail,
-          "bg-sunken text-ink-3 hover:text-ink lg:text-small lg:font-normal",
+          "border border-line-strong bg-surface text-ink-3 hover:border-control hover:text-ink lg:text-small lg:font-normal",
         )}
       >
         <SearchIcon className="shrink-0" />
@@ -92,21 +105,25 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <Kbd className="max-lg:hidden pointer-coarse:hidden">{searchKey}</Kbd>
       </button>
       <nav aria-label="Main" className="flex flex-1 flex-col">
-        <ul className="flex flex-col gap-0.5">
-          {screens.slice(0, 6).map((screen) => (
-            <SideLink key={screen.to} screen={screen} />
-          ))}
-        </ul>
-        <ul className="mt-3 flex flex-col gap-0.5 border-t border-line pt-3">
-          {screens.slice(6, 9).map((screen) => (
-            <SideLink key={screen.to} screen={screen} />
-          ))}
-        </ul>
+        {groups.map((group, index) => (
+          <ul
+            key={index}
+            className="flex flex-col gap-0.5 not-first:mt-2.5 not-first:border-t not-first:border-line not-first:pt-2.5"
+          >
+            {group.map((screen) => (
+              <SideLink
+                key={screen.to}
+                screen={screen}
+                waiting={screen.to === "/transactions" ? waiting : undefined}
+              />
+            ))}
+          </ul>
+        ))}
         <ul className="mt-auto flex flex-col gap-0.5 pt-3">
           <li className="mb-1 empty:hidden">
             <DemoTag className="w-full max-lg:px-1 max-lg:text-micro" />
           </li>
-          <SideLink screen={screens[9]} />
+          <SideLink screen={settings} />
           <li className="flex flex-col">
             <ThemeMenu
               trigger={
@@ -133,7 +150,7 @@ function TabBar({ pathname }: { pathname: string }) {
   const inMore = more.some((screen) => screen.to === pathname);
   useEffect(() => setOpen(false), [pathname]);
   const item =
-    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-micro font-medium text-ink-3";
+    "flex min-h-15 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-micro font-medium text-ink-3";
   const pill =
     "flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-(--dur-base)";
   return (
@@ -150,14 +167,11 @@ function TabBar({ pathname }: { pathname: string }) {
             activeOptions={{ exact: screen.to === "/" }}
             className={cn(
               item,
-              "group data-[status=active]:font-semibold data-[status=active]:text-ink",
+              "group data-[status=active]:font-semibold data-[status=active]:text-accent-ink",
             )}
           >
             <span
-              className={cn(
-                pill,
-                "group-data-[status=active]:bg-accent group-data-[status=active]:text-on-accent",
-              )}
+              className={cn(pill, "group-data-[status=active]:bg-accent-wash")}
             >
               <Icon />
             </span>
@@ -173,9 +187,9 @@ function TabBar({ pathname }: { pathname: string }) {
           setUsed(true);
           setOpen(true);
         }}
-        className={cn(item, inMore && "font-semibold text-ink")}
+        className={cn(item, inMore && "font-semibold text-accent-ink")}
       >
-        <span className={cn(pill, inMore && "bg-accent text-on-accent")}>
+        <span className={cn(pill, inMore && "bg-accent-wash")}>
           <MoreIcon />
         </span>
         More
@@ -282,7 +296,7 @@ export function AppShell() {
   ];
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh max-md:[--bar-end:3rem] max-md:[--bar:3.5rem] max-md:has-[[data-bar]_[data-demo]]:[--bar-end:7.25rem]">
       <a
         href="#content"
         className="sr-only rounded-control bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-80"
@@ -290,12 +304,18 @@ export function AppShell() {
         Skip to content
       </a>
       <Sidebar onSearch={() => setPalette("open")} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-2 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* The page's own heading sits in the middle of this. */}
+        <header
+          data-bar=""
+          className="pointer-events-none absolute inset-x-0 top-[env(safe-area-inset-top)] z-10 flex h-14 items-center gap-1 px-4 *:pointer-events-auto md:hidden"
+        >
           <Brand />
-          <DemoTag className="ml-auto" />
+          <span className="flex-1" />
+          <DemoTag />
           <IconButton
             label="Search and commands"
+            className="-mr-2.5"
             onClick={() => setPalette("open")}
           >
             <SearchIcon />
@@ -304,7 +324,7 @@ export function AppShell() {
         <main
           id="content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-3 pb-28 outline-none md:px-8 md:pt-8 md:pb-16"
+          className="mx-auto w-full max-w-[1224px] flex-1 px-4 pt-[calc(var(--bar)+env(safe-area-inset-top))] pb-28 outline-none md:px-8 md:pt-6 md:pb-16 lg:px-10"
         >
           <Outlet />
         </main>

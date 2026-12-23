@@ -66,10 +66,9 @@ async function sameFigures(
   for (const cents of Object.values(flow.unpaired))
     if (cents)
       await expect(slot(page, "notes")).toContainText(formatMoney(cents));
-  const list = page.getByText("Every flow as a list");
-  if (await list.isVisible())
-    if (!(await page.locator("[data-flow]").first().isVisible()))
-      await list.click();
+  // A phone has only the list; elsewhere it is a press away.
+  const list = page.getByRole("button", { name: "List", exact: true });
+  if (await list.isVisible()) await list.click();
   const rows = page.locator("[data-flow]");
   const nodes = flow.nodes.filter((n) => n.kind !== "total");
   await expect(rows).toHaveCount(nodes.length);

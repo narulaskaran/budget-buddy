@@ -9,8 +9,8 @@ const variants = {
   danger: "bg-over-wash text-over hover:brightness-95 font-semibold",
 };
 const sizes = {
-  sm: "min-h-11 px-3.5 text-small md:min-h-8",
-  md: "min-h-11 px-5 text-body md:min-h-10",
+  sm: "min-h-11 px-3 text-small md:min-h-8",
+  md: "min-h-11 px-4 text-body md:min-h-9",
 };
 
 export interface ButtonStyle {
@@ -24,7 +24,7 @@ export const buttonClass = ({
   size = "md",
 }: ButtonStyle = {}) =>
   cn(
-    "inline-flex items-center justify-center gap-2 rounded-full whitespace-nowrap",
+    "inline-flex items-center justify-center gap-2 rounded-control whitespace-nowrap",
     "transition-[background-color,color,filter,transform] duration-(--dur-fast) ease-(--ease)",
     "active:scale-[0.98] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-55",
     variants[variant],
@@ -59,7 +59,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 md:size-9",
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 md:size-9",
         "transition-colors duration-(--dur-fast) hover:bg-sunken hover:text-ink",
         className,
       )}

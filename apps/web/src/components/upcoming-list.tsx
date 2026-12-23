@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { dueIn, shortMonthName } from "@/lib/date";
 import type { Category } from "@/types";
 import { MoneyAmount } from "./money-amount.tsx";
-import { Panel } from "./ui/panel.tsx";
+import { Rows } from "./ui/panel.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
 export interface UpcomingBill {
@@ -32,7 +32,7 @@ export function UpcomingList({
 }) {
   if (bills.length === 0)
     return (
-      <Panel className="p-5">
+      <Rows className="py-4">
         <p className="text-heading">
           {done ? "Nothing left to pay" : "No bills on the way"}
         </p>
@@ -41,24 +41,24 @@ export function UpcomingList({
             ? "Every bill this month is taken care of."
             : "Recurring charges show here before they’re due."}
         </p>
-      </Panel>
+      </Rows>
     );
   return (
-    <Panel className="py-1">
+    <Rows>
       <ul>
         {bills.map((bill) => (
           <li
             key={bill.id}
-            className="relative flex min-h-15 items-center gap-3 border-b border-line px-4 py-2 last:border-0 md:px-5"
+            className="relative flex min-h-15 items-center gap-3 border-b border-line py-2"
           >
             <span
               aria-hidden="true"
-              className="tabular flex size-10 shrink-0 flex-col items-center justify-center gap-0.5 rounded-control bg-sunken"
+              className="tabular flex size-9 shrink-0 flex-col items-center justify-center rounded-control bg-sunken"
             >
-              <span className="text-micro leading-none text-ink-3">
+              <span className="text-[0.75rem] leading-none text-ink-3">
                 {shortMonthName(bill.date)}
               </span>
-              <span className="font-display text-[1.125rem] leading-none font-semibold">
+              <span className="text-body leading-none font-semibold">
                 {Number(bill.date.slice(8))}
               </span>
             </span>
@@ -101,19 +101,19 @@ export function UpcomingList({
           </li>
         ))}
       </ul>
-    </Panel>
+    </Rows>
   );
 }
 
 export function UpcomingListSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <Panel className="py-1">
+    <Rows>
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className="flex h-15 items-center gap-3 border-b border-line px-4 last:border-0 md:px-5"
+          className="flex h-15 items-center gap-3 border-b border-line"
         >
-          <Skeleton className="size-10 rounded-control" />
+          <Skeleton className="size-9 rounded-control" />
           <span className="flex-1">
             <Skeleton className="mb-2 h-3.5 w-2/5" />
             <Skeleton className="h-3 w-1/4" />
@@ -121,6 +121,6 @@ export function UpcomingListSkeleton({ rows = 3 }: { rows?: number }) {
           <Skeleton className="h-3.5 w-16" />
         </div>
       ))}
-    </Panel>
+    </Rows>
   );
 }

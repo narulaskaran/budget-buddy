@@ -3,7 +3,8 @@ import { Popover } from "@base-ui/react/popover";
 import { useState } from "react";
 import { ChevronDownIcon, SearchIcon } from "@/components/icons";
 import type { Category } from "@/types";
-import { CategoryChip, CategoryMark } from "./category.tsx";
+import { cn } from "@/lib/utils";
+import { CategoryMark } from "./category.tsx";
 
 /**
  * A category that can be changed where it stands: type a few letters, Enter.
@@ -34,13 +35,15 @@ export function CategoryPicker({
       <Popover.Trigger
         data-file=""
         aria-label={`${category?.name ?? "Uncategorized"}: change the category of ${of}`}
-        className="group/file flex min-h-8 max-w-52 cursor-pointer items-center gap-1 rounded-full pr-1.5 hover:bg-sunken data-popup-open:bg-sunken"
+        className="group/file flex min-h-8 max-w-52 cursor-pointer items-center gap-1 rounded-tag px-1.5 text-small text-ink-2 hover:bg-sunken data-popup-open:bg-sunken"
       >
-        <CategoryChip category={category} />
+        <span className={cn("truncate", !category && "font-medium text-warn")}>
+          {category?.name ?? "Uncategorized"}
+        </span>
         <ChevronDownIcon
           width="14"
           height="14"
-          className="shrink-0 text-ink-3 opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100 group-data-popup-open/file:opacity-100"
+          className="shrink-0 text-ink-3 opacity-60 group-hover/file:opacity-100 group-focus-visible/file:opacity-100 group-data-popup-open/file:opacity-100"
         />
       </Popover.Trigger>
       <Popover.Portal>

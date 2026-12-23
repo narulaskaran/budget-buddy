@@ -1,7 +1,8 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { monthName, shortMonthName } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
-import { Answer } from "./answer.tsx";
+import { Verdict } from "./statement.tsx";
+import { cn } from "@/lib/utils";
 import { sumLink } from "./free-to-spend.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
 
@@ -38,23 +39,27 @@ export function SpentSoFar({
     { cents: averageCents, label: "usual month" },
   ];
   return (
-    <Answer
-      tone={usualByNowCents === null ? "plain" : gap < 0 ? "warn" : "good"}
-      className={className}
-    >
-      <p className="text-body font-medium">
-        {spent ? (
-          <Link {...spent} className="hover:underline">
-            Spent in {monthName(month)}, bills aside
-          </Link>
-        ) : (
-          `Spent in ${monthName(month)}, bills aside`
+    <div className={cn("flex flex-col", className)}>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <p className="font-medium">
+          {spent ? (
+            <Link {...spent} className="hover:underline">
+              Spent in {monthName(month)}, bills aside
+            </Link>
+          ) : (
+            `Spent in ${monthName(month)}, bills aside`
+          )}
+        </p>
+        {usualByNowCents !== null && (
+          <Verdict tone={gap < 0 ? "warn" : "good"}>
+            {gap < 0 ? "More than usual" : "On track"}
+          </Verdict>
         )}
-      </p>
-      <p className="@container mt-3 -ml-0.5">
+      </div>
+      <p className="@container mt-1">
         <MoneyAmount cents={spentCents} size="hero" />
       </p>
-      <p className="mt-2.5 text-body text-ink-2">
+      <p className="mt-1.5 text-ink-2">
         {usualByNowCents === null ? (
           "After one whole month, you’ll see it against your average."
         ) : gap === 0 ? (
@@ -73,7 +78,7 @@ export function SpentSoFar({
         <>
           <dl
             aria-label="What it’s compared with"
-            className="mt-4 flex w-fit max-w-full items-stretch gap-6 border-t border-line pt-3"
+            className="mt-3 flex w-fit max-w-full items-stretch gap-6 border-t border-line-strong pt-3"
           >
             {sum.map((part) => (
               <div key={part.label} className="flex flex-col-reverse">
@@ -93,6 +98,6 @@ export function SpentSoFar({
           </p>
         </>
       )}
-    </Answer>
+    </div>
   );
 }
