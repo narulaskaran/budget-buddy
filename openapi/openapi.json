@@ -3225,9 +3225,22 @@
               },
               "date": {
                 "type": "string"
+              },
+              "transactionId": {
+                "type": "string",
+                "nullable": true,
+                "description": "Its own transaction, in the Venmo account. A transfer to the bank has none."
               }
             },
-            "required": ["id", "kind", "person", "note", "amountCents", "date"]
+            "required": [
+              "id",
+              "kind",
+              "person",
+              "note",
+              "amountCents",
+              "date",
+              "transactionId"
+            ]
           },
           "parts": {
             "type": "array",
@@ -3255,9 +3268,10 @@
                 "date": {
                   "type": "string"
                 },
-                "categoryId": {
+                "transactionId": {
                   "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "description": "Its own transaction, in the Venmo account. A transfer to the bank has none."
                 }
               },
               "required": [
@@ -3267,18 +3281,14 @@
                 "note",
                 "amountCents",
                 "date",
-                "categoryId"
+                "transactionId"
               ]
             },
-            "description": "For money sent from Venmo to the bank: what came in, and was spent, since the time before."
+            "description": "The payments whose money this moved: the one the bank paid for, or, for money sent from Venmo to the bank, what came in and was spent since the time before."
           },
           "exact": {
             "type": "boolean",
             "description": "Whether the parts add up to it."
-          },
-          "filed": {
-            "type": "boolean",
-            "description": "Whether the transaction is split into the parts, so that each one’s category can be picked."
           },
           "choices": {
             "type": "array",
@@ -3305,6 +3315,11 @@
                 },
                 "date": {
                   "type": "string"
+                },
+                "transactionId": {
+                  "type": "string",
+                  "nullable": true,
+                  "description": "Its own transaction, in the Venmo account. A transfer to the bank has none."
                 }
               },
               "required": [
@@ -3313,7 +3328,8 @@
                 "person",
                 "note",
                 "amountCents",
-                "date"
+                "date",
+                "transactionId"
               ]
             },
             "description": "Payments this could be, while that is not settled."
@@ -3323,14 +3339,7 @@
             "description": "The user said it is none of them."
           }
         },
-        "required": [
-          "payment",
-          "parts",
-          "exact",
-          "filed",
-          "choices",
-          "declined"
-        ]
+        "required": ["payment", "parts", "exact", "choices", "declined"]
       },
       "SavedView": {
         "type": "object",
@@ -10613,74 +10622,6 @@
           },
           "409": {
             "description": "The payment is another transaction",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/transactions/{id}/venmo/{paymentId}": {
-      "put": {
-        "description": "What one payment inside a transfer from Venmo was for. Payments with the same note follow.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "name": "paymentId",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "categoryId": {
-                    "type": "string"
-                  }
-                },
-                "required": ["categoryId"],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The category is set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["id"]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Missing",
             "content": {
               "application/json": {
                 "schema": {

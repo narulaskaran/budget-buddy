@@ -91,7 +91,6 @@ export type Action =
   | { do: "split"; parts: { category: string; cents: number }[] }
   | { do: "spread"; months: number }
   | { do: "venmo"; paymentId: string | null }
-  | { do: "venmo part"; paymentId: string; categoryId: string }
   | { do: "undo"; id: string };
 
 export type DetailProps = Status & {
@@ -263,10 +262,7 @@ export function TransactionDrawer(p: DetailProps) {
                   <Venmo
                     key={`venmo ${d.txn.id}`}
                     venmo={d.venmo}
-                    categories={p.categories}
-                    onFile={(paymentId, categoryId) =>
-                      p.onAction({ do: "venmo part", paymentId, categoryId })
-                    }
+                    onOpen={p.onLink}
                     onChoose={(paymentId) =>
                       p.onAction({ do: "venmo", paymentId })
                     }

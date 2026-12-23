@@ -2,10 +2,8 @@
 import type { LinePayment } from "@budget-buddy/api-client";
 import { MoneyAmount } from "@/components/money-amount";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/field";
 import { shortDate } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
-import type { Category } from "@/types";
 import { meta } from "../shared";
 
 type Known = NonNullable<LinePayment>;
@@ -31,16 +29,14 @@ function One({ payment }: { payment: Payment }) {
 
 export function Venmo({
   venmo,
-  categories,
   onChoose,
-  onFile,
+  onOpen,
 }: {
   venmo: Known;
-  categories: Category[];
   onChoose: (paymentId: string | null) => void;
-  onFile: (paymentId: string, categoryId: string) => void;
+  onOpen: (transactionId: string) => void;
 }) {
-  const { payment, parts, exact, filed, choices, declined } = venmo;
+  const { payment, parts, exact, choices, declined } = venmo;
   if (!payment)
     return choices.length ? (
       <section
@@ -74,7 +70,14 @@ export function Venmo({
       className="grid gap-2 rounded-panel bg-sunken p-3"
     >
       <div className="flex items-start justify-between gap-3">
-        <One payment={payment} />
+        <span className="min-w-0 text-left">
+          <span className="block font-medium">
+            {payment.kind === "cash-out"
+              ? "Sent from Venmo to your bank"
+              : "Sent from your bank to Venmo"}
+          </span>
+          <span className={meta + " block"}>{shortDate(payment.date)}</span>
+        </span>
         <Button
           size="sm"
           variant="quiet"
@@ -87,14 +90,22 @@ export function Venmo({
       {parts.length > 0 && (
         <>
           <p className={meta}>
-            {exact
-              ? "It is made of:"
-              : `Since the transfer before it. These don’t add up to ${formatMoney(payment.amountCents)}, so some of it is older or stayed in Venmo.${filed ? " That part is left out of totals." : ""}`}
+            {payment.kind === "paid"
+              ? "It paid for:"
+              : exact
+                ? "It is made of:"
+                : `Since the transfer before it. These don’t add up to ${formatMoney(payment.amountCents)}, so some of it is older or stayed in Venmo.`}
           </p>
-          <ul className="divide-y divide-line">
+          <ul className="grid gap-1">
             {parts.map((part) => (
-              <li key={part.id} className="grid gap-2 py-2">
-                <div className="flex items-center justify-between gap-3">
+              <li key={part.id}>
+                <Button
+                  className="h-auto w-full justify-between gap-3 py-2"
+                  disabled={!part.transactionId}
+                  onClick={() =>
+                    part.transactionId && onOpen(part.transactionId)
+                  }
+                >
                   <One payment={part} />
                   <MoneyAmount
                     cents={
@@ -104,33 +115,14 @@ export function Venmo({
                     }
                     kind="flow"
                   />
-                </div>
-                {filed && (
-                  <Select
-                    label={`Category of ${[title(part), part.note].filter(Boolean).join(", ")}`}
-                    hideLabel
-                    value={part.categoryId ?? ""}
-                    options={[
-                      ...(part.categoryId
-                        ? []
-                        : [{ value: "", label: "Choose a category" }]),
-                      ...categories.map((c) => ({
-                        value: c.id,
-                        label: c.name,
-                      })),
-                    ]}
-                    onChange={(value) => value && onFile(part.id, value)}
-                  />
-                )}
+                </Button>
               </li>
             ))}
           </ul>
-          {filed && (
-            <p className={meta}>
-              Each one counts on its own day. A category you pick also goes to
-              other payments with the same note.
-            </p>
-          )}
+          <p className={meta}>
+            Each payment is its own transaction and counts by itself. This line
+            only moves the money.
+          </p>
         </>
       )}
     </section>

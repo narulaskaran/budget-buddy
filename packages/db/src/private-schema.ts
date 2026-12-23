@@ -84,8 +84,14 @@ export const payments = sqliteTable(
     source: text().notNull(),
     at: text().notNull(),
     date: text().notNull(),
-    /** What the user picked for it. */
+    /** What the user picked for it before it had a transaction of its own. */
     categoryId: text("category_id"),
+    /** What it is in the Venmo account. A transfer to the bank has none. */
+    transactionId: text("transaction_id")
+      .unique()
+      .references(() => transactions.id),
+    /** What it was for, as far as the app can tell. */
+    foundCategoryId: text("found_category_id"),
   },
   () => [
     check("valid_kind", sql`kind in ('paid','received','cash-out')`),
@@ -108,8 +114,7 @@ export const paymentMatches = sqliteTable("venmo_matches", {
   /** The name given to the row, and the bank's own to put back. */
   name: text(),
   bankName: text("bank_name"),
-  /** What a line that is one payment was for, as far as is known. */
+  /** Both from before payments had transactions of their own. Not used. */
   categoryId: text("category_id"),
-  /** The line was split into its payments, so having no split is a choice. */
   filed: integer({ mode: "boolean" }).notNull().default(false),
 });

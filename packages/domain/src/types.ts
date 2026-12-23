@@ -40,10 +40,12 @@ export interface Transaction {
   voided?: boolean;
   spreadMonths?: 1 | 3 | 6 | 12;
   /**
-   * An email says who it was paid to or by, so it is no transfer of one's own.
-   * `unfiled`: some of it has no category yet.
+   * A Venmo payment, which an email says who it was to or from, so it is no
+   * transfer of one's own. `unfiled`: some of it has no category yet. `moved`:
+   * the bank's side of money going into or out of Venmo, which the payments
+   * themselves already count.
    */
-  payment?: "filed" | "unfiled";
+  payment?: "filed" | "unfiled" | "moved";
   /** On a posted row: the pending row it replaces. */
   pendingTransactionId?: string;
 }

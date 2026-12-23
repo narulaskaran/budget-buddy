@@ -1,5 +1,6 @@
 // Which bank line a Venmo payment is, and what a transfer to the bank is made
 // of. Money in the Venmo balance never reaches the bank by itself.
+import { compare } from "./order.ts";
 import { addDays } from "./recurring.ts";
 
 export interface VenmoPayment {
@@ -30,6 +31,9 @@ const atBank = (p: Pick<VenmoPayment, "kind" | "amountCents" | "from">) =>
       ? -p.amountCents
       : null;
 
+const lastDay = (p: Pick<VenmoPayment, "date">) =>
+  addDays(p.date, POSTS_WITHIN_DAYS);
+
 /** Whether the bank could be showing this payment as this line. */
 export function couldBe(
   p: Pick<VenmoPayment, "kind" | "amountCents" | "from" | "date">,
@@ -39,61 +43,95 @@ export function couldBe(
     atBank(p) === line.amountCents &&
     // The bank's day can be the one before, across time zones.
     line.date >= addDays(p.date, -1) &&
-    line.date <= addDays(p.date, POSTS_WITHIN_DAYS)
+    line.date <= lastDay(p)
   );
 }
 
 /**
- * Each line with the one payment it can be. Every Venmo line comes from some
- * payment, so a line only one payment fits settles that payment, which may
- * settle others. Lines that several still fit are returned to be asked about.
+ * Each line with a payment it can be. Equal amounts are handed out in order of
+ * day, which matches as many lines as can be: every payment has the same number
+ * of days to show. Which of two equal ones a line gets changes only its name,
+ * since the payments count by themselves. `held` is what was matched before, and
+ * stays unless that would leave a line without a payment it could have.
  */
 export function matchVenmo(
   payments: readonly VenmoPayment[],
   lines: readonly VenmoLine[],
-): { matched: Map<string, string>; unsure: Map<string, string[]> } {
-  const byAmount = new Map<number, VenmoPayment[]>();
-  for (const p of payments) {
+  held: ReadonlyMap<string, string> = new Map(),
+): Map<string, string> {
+  const byId = new Map(payments.map((p) => [p.id, p]));
+  const kept = new Map<string, string>();
+  for (const line of lines) {
+    const payment = byId.get(held.get(line.id) ?? "");
+    if (payment && couldBe(payment, line)) kept.set(line.id, payment.id);
+  }
+  const taken = new Set(kept.values());
+  const steady = new Map([
+    ...kept,
+    ...inOrder(
+      payments.filter((p) => !taken.has(p.id)),
+      lines.filter((line) => !kept.has(line.id)),
+    ),
+  ]);
+  const most = inOrder(payments, lines);
+  return most.size > steady.size ? most : steady;
+}
+
+function inOrder(
+  payments: readonly VenmoPayment[],
+  lines: readonly VenmoLine[],
+): Map<string, string> {
+  const queues = new Map<number, VenmoPayment[]>();
+  for (const p of [...payments].sort(
+    (a, b) =>
+      compare(a.date, b.date) || compare(a.at, b.at) || compare(a.id, b.id),
+  )) {
     const cents = atBank(p);
     if (cents === null) continue;
-    const list = byAmount.get(cents);
-    if (list) list.push(p);
-    else byAmount.set(cents, [p]);
+    const queue = queues.get(cents);
+    if (queue) queue.push(p);
+    else queues.set(cents, [p]);
   }
-  const open = new Map<string, Set<string>>();
-  for (const line of lines) {
-    const fits = (byAmount.get(line.amountCents) ?? []).filter((p) =>
-      couldBe(p, line),
-    );
-    if (fits.length) open.set(line.id, new Set(fits.map((p) => p.id)));
-  }
+  const next = new Map<number, number>();
   const matched = new Map<string, string>();
-  for (;;) {
-    const claims = new Map<string, string[]>();
-    for (const [line, fits] of open) {
-      if (fits.size !== 1) continue;
-      const [only] = fits;
-      claims.set(only!, [...(claims.get(only!) ?? []), line]);
-    }
-    const settled = [...claims].filter(([, by]) => by.length === 1);
-    if (!settled.length) break;
-    for (const [payment, [line]] of settled) {
-      matched.set(line!, payment);
-      open.delete(line!);
-      for (const [other, fits] of open)
-        if (fits.delete(payment) && !fits.size) open.delete(other);
-    }
+  for (const line of [...lines].sort(
+    (a, b) => compare(a.date, b.date) || compare(a.id, b.id),
+  )) {
+    const queue = queues.get(line.amountCents) ?? [];
+    let at = next.get(line.amountCents) ?? 0;
+    // Too old for this line, and so for every later one.
+    while (at < queue.length && line.date > lastDay(queue[at]!)) at++;
+    if (at < queue.length && couldBe(queue[at]!, line))
+      matched.set(line.id, queue[at++]!.id);
+    next.set(line.amountCents, at);
   }
-  return {
-    matched,
-    unsure: new Map([...open].map(([line, fits]) => [line, [...fits]])),
-  };
+  return matched;
+}
+
+/**
+ * What is in the balance, as far as the emails tell. `known` is a balance the
+ * user gave, at the end of its day. Without one, what was there before the first
+ * email is taken to be the least that never leaves the balance below zero.
+ */
+export function venmoBalance(
+  payments: readonly VenmoPayment[],
+  known?: { date: string; balanceCents: number },
+): number {
+  let [balance, lowest] = [0, 0];
+  for (const p of [...payments].sort((a, b) => compare(a.at, b.at))) {
+    if (known && p.date <= known.date) continue;
+    if (p.kind === "received") balance += p.amountCents;
+    else if (p.kind === "cash-out" || p.from === "balance")
+      balance -= p.amountCents;
+    lowest = Math.min(lowest, balance);
+  }
+  return known ? known.balanceCents + balance : balance - lowest;
 }
 
 /**
  * What came into the balance since the last transfer to the bank, and what was
- * spent from it. `exact` when that is the whole of this transfer, so that it
- * can be split by it; otherwise something was left behind or isn't known.
+ * spent from it. `exact` when that is the whole of this transfer; otherwise
+ * something was left behind or isn't known.
  */
 export function madeOf(
   transfer: VenmoPayment,

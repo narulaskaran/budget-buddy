@@ -136,6 +136,8 @@ export function mayPair(
   accounts: ReadonlyMap<string, Account>,
   recurring: ReadonlySet<string>,
 ): boolean {
+  // Its other side is Venmo, not another line of the same size.
+  if (t.payment === "moved") return false;
   const chosen = chosenType(t);
   if (chosen) return chosen.type === "transfer";
   if (isLoanInflow(t, accounts) || t.payment) return false;
@@ -154,6 +156,14 @@ export function baseTyping(
   pairedWith: string | undefined,
 ): Typing {
   const paired = pairedWith === undefined ? {} : { pairedWith };
+  // Known to be a transfer, so a rule about its name can't count it twice.
+  if (t.payment === "moved" && !t.userType)
+    return {
+      type: "transfer",
+      reason: "transfer-pair",
+      needsReview: false,
+      ...paired,
+    };
   const chosen = chosenType(t);
   if (chosen)
     return { ...chosen, ...(chosen.type === "transfer" ? paired : {}) };

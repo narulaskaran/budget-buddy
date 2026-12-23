@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { plaidBank } from "@budget-buddy/connectors";
 import { productionLock } from "@budget-buddy/db/connections";
+import { settlePayments } from "@budget-buddy/db/payments";
 import { start } from "@budget-buddy/db/storage";
 import { createApp, type App } from "./app.ts";
 import { backUpAfterLink, backupService } from "./backups.ts";
@@ -115,6 +116,12 @@ export async function createServer(settings: ReturnType<typeof config>) {
 
   function openReal() {
     const store = start(paths);
+    try {
+      settlePayments(store.db, today());
+    } catch (error) {
+      store.close();
+      throw error;
+    }
     const backups = backupService(store);
     const sync = createSync({
       db: store.db,
