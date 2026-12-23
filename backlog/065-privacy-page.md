@@ -1,11 +1,11 @@
 ---
 id: 65
 title: "Say what happens to your data on one page"
-state: active
+state: merged
 depends: [64]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 696f4c4dc5d13b8b5598a6d71773aa3a91878e09
 ---
 
 ## Acceptance

@@ -1,6 +1,6 @@
 # Budget Buddy
 
-Your money, on your own server. Budget Buddy brings in your bank accounts through [Plaid](https://plaid.com), works out what is free to spend this month, and lets your own AI agents answer questions about it. Nothing leaves the machine except the requests to Plaid and, if you connect it, to your own Gmail.
+Your money, on your own server. Budget Buddy brings in your bank accounts through [Plaid](https://plaid.com), works out what is free to spend this month, and lets your own AI agents answer questions about it. Nothing leaves the machine except the requests to Plaid and, if you connect it, to your own Gmail. [Privacy](docs/privacy.md) has the details.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
