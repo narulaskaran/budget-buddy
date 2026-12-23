@@ -72,8 +72,10 @@ const LIST_COLUMNS = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merc
  t.category_source AS categorySource, t.type, t.pending, t.excluded,
  t.needs_review AS needsReview, t.reviewed, t.notes, t.bank_note AS bankNote, t.spread_months AS spreadMonths,
  t.type_reason AS typeReason,
- EXISTS(SELECT 1 FROM recurring_occurrences o WHERE o.matched_transaction_id=t.id
-  AND o.deleted_at IS NULL AND o.status<>'skipped') AS recurring
+ (EXISTS(SELECT 1 FROM recurring_occurrences o WHERE o.matched_transaction_id=t.id
+  AND o.deleted_at IS NULL AND o.status<>'skipped')
+  OR EXISTS(SELECT 1 FROM scheduled_charges sc WHERE sc.matched_transaction_id=t.id
+  AND sc.deleted_at IS NULL AND sc.status='matched')) AS recurring
  FROM transactions t JOIN accounts a ON a.id=t.account_id`;
 
 export function listTransactionsSql(filter: Filter, cursor: boolean) {

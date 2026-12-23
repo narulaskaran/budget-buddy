@@ -144,6 +144,10 @@ test("only the write scope gets these tools", async () => {
     "link_transfer",
     "unlink_transfer",
     "create_dashboard_widget",
+    "schedule_charge",
+    "update_scheduled_charge",
+    "cancel_scheduled_charge",
+    "reconcile_scheduled_charge",
     "sync_now",
     "my_changes",
     "undo_change",
@@ -726,4 +730,144 @@ test("the feed says who, what, before and after, and filters", async () => {
   await web("/undo", { batchId: undo.id });
   expect((await web(`/activity/${mine}`)).undone).toBe(false);
   expect(row(b.id).excluded).toBe(1);
+});
+
+test("a charge that is coming is scheduled, shown, undone, and refused when it is a repeat", async () => {
+  const count = batches();
+  const done = await writer.ask("schedule_charge", {
+    merchant: "Water Board",
+    amount: 87.5,
+    due: "2026-03-27",
+    note: "From the March email",
+  });
+  expect(done.what).toBe("Scheduled.");
+  expect(done.charge).toMatchObject({
+    merchant: "Water Board",
+    amount: 87.5,
+    due: "2026-03-27",
+    state: "expected",
+    note: "From the March email",
+  });
+  const mine = await writer.ask("my_changes", { change_id: done.change_id });
+  expect(mine.changes[0].what).toMatch(/scheduled charge/i);
+
+  // The same call again changes nothing.
+  const again = await writer.ask("schedule_charge", {
+    merchant: "Water Board",
+    amount: 87.5,
+    due: "2026-03-27",
+  });
+  expect(again).toMatchObject({
+    note: expect.stringMatching(/Nothing changed/),
+  });
+  expect(again.change_id).toBeUndefined();
+  // A revised bill is the same charge, changed: not a second one.
+  const revised = await writer.raw("schedule_charge", {
+    merchant: "Water Board",
+    amount: 90,
+    due: "2026-03-28",
+  });
+  expect(revised.error).toBe(true);
+  expect(revised.text).toContain(done.charge.id);
+
+  // The user's own pages say the same, to the cent.
+  const list = await writer.ask("scheduled_charges");
+  expect(list.charges.map((c: Row) => c.merchant)).toEqual(["Water Board"]);
+  const summary = await web("/recurrings/summary?month=2026-03");
+  expect(summary.scheduled.map((c: Row) => c.merchant)).toEqual([
+    "Water Board",
+  ]);
+
+  const moved = await writer.ask("update_scheduled_charge", {
+    id: done.charge.id,
+    amount: 91.25,
+  });
+  expect(moved.charge.amount).toBe(91.25);
+  const undone = await writer.ask("undo_change", {
+    change_id: moved.change_id,
+  });
+  expect(undone.change_id).toBeTruthy();
+  expect((await writer.ask("scheduled_charges")).charges[0].amount).toBe(87.5);
+
+  await writer.ask("undo_change", { change_id: done.change_id });
+  expect((await writer.ask("scheduled_charges")).charges).toEqual([]);
+  expect(batches()).toBeGreaterThan(count as number);
+});
+
+test("it is missed when nothing comes, and the agent is told", async () => {
+  const made = await writer.ask("schedule_charge", {
+    merchant: "Gas Utility",
+    amount: 64,
+    due: "2026-03-10",
+  });
+  const summary = await writer.ask("month_summary");
+  expect(summary.scheduled_charges_never_arrived).toEqual([
+    {
+      id: made.charge.id,
+      merchant: "Gas Utility",
+      amount: 64,
+      due: "2026-03-10",
+      days_late: 8,
+    },
+  ]);
+  const missed = await writer.ask("scheduled_charges", { state: "missed" });
+  expect(missed.missed).toBe(1);
+  const gone = await writer.ask("cancel_scheduled_charge", {
+    id: made.charge.id,
+  });
+  expect(gone.charge.state).toBe("cancelled");
+  expect(
+    (await writer.ask("month_summary")).scheduled_charges_never_arrived,
+  ).toBeUndefined();
+});
+
+test("a charge can be matched to a transaction by hand, but only a charge", async () => {
+  const made = await writer.ask("schedule_charge", {
+    merchant: "Gas Utility",
+    amount: 64,
+    due: "2026-03-10",
+  });
+  const spend = plain[0]!;
+  const done = await writer.ask("reconcile_scheduled_charge", {
+    id: made.charge.id,
+    transaction_id: spend.id,
+  });
+  expect(done.charge.state).toBe("matched");
+  expect(done.charge.matched_transaction.id).toBe(spend.id);
+  const refused = await writer.raw("cancel_scheduled_charge", {
+    id: made.charge.id,
+  });
+  expect(refused.error).toBe(true);
+  expect(refused.text).toMatch(/already happened/);
+  const income = listTransactions(db, {}, { limit: 400 }).items.find(
+    (t) => t.amountCents > 0,
+  )!;
+  const other2 = await writer.ask("schedule_charge", {
+    merchant: "Phone Co",
+    amount: 40,
+    due: "2026-03-25",
+  });
+  const bad = await writer.raw("reconcile_scheduled_charge", {
+    id: other2.charge.id,
+    transaction_id: income.id,
+  });
+  expect(bad.error).toBe(true);
+});
+
+test("bad input is told to the agent in words", async () => {
+  for (const args of [
+    { merchant: "Water Board", amount: 10, due: "2026-02-30" },
+    { merchant: "Water Board", amount: 10, due: "2020-01-01" },
+    { merchant: "Water Board", amount: 10.005, due: "2026-03-27" },
+    {
+      merchant: "Water Board",
+      amount: 10,
+      due: "2026-03-27",
+      category: "Nope",
+    },
+  ]) {
+    const refused = await writer.raw("schedule_charge", args);
+    expect(refused.error, JSON.stringify(args)).toBe(true);
+  }
+  expect((await writer.ask("scheduled_charges")).charges).toEqual([]);
 });

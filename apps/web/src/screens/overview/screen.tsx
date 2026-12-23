@@ -98,11 +98,19 @@ export function toView(page: Page): OverviewData {
       cents: -bill.amountCents,
       category: category(bill.categoryId),
       recurringId: bill.recurringId,
+      scheduled: bill.scheduled,
     })),
     expectedCents: month.recurringExpectedCents,
     unusual: page.unusual,
     banks: page.connections,
     backups: page.backups,
+    missed: page.missedCharges.map((c) => ({
+      id: c.id,
+      merchant: c.merchant,
+      cents: -c.amountCents,
+      dueDate: c.dueDate,
+      daysLate: c.daysLate,
+    })),
   };
 }
 

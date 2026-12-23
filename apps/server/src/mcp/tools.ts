@@ -33,6 +33,7 @@ import {
   type TransactionListItem,
 } from "@budget-buddy/db/transactions";
 import { monthEnd, monthOf } from "@budget-buddy/domain";
+import { missedCharges } from "@budget-buddy/db/scheduled";
 import { day, filters, range, toFilter } from "./filters.ts";
 import type { Tool, ToolContext } from "./index.ts";
 import type { Names } from "./names.ts";
@@ -46,6 +47,7 @@ import {
   reply,
   ToolError,
 } from "./reply.ts";
+import { SCHEDULED_READ_TOOLS } from "./scheduled.ts";
 
 const cursor = z
   .string()
@@ -204,11 +206,12 @@ const monthSummary = tool({
   name: "month_summary",
   title: "How a month is going",
   description:
-    "How a month is going: free_to_spend, total spending, income, what bills will still take, and the budget. Start here for how the user is doing. free_to_spend = budget - spending - bills, where spending leaves out bills. even_pace_by_now is what spending would be if the money lasted evenly to the end of the month: below it is good. For one category use budgets, and for a breakdown use query.",
+    "How a month is going: free_to_spend, total spending, income, what bills will still take, and the budget. Start here for how the user is doing. free_to_spend = budget - spending - bills, where spending leaves out bills. scheduled_charges_never_arrived lists charges the user was told were coming that the bank never showed: say so. even_pace_by_now is what spending would be if the money lasted evenly to the end of the month: below it is good. For one category use budgets, and for a breakdown use query.",
   input: { month },
   run(given, { db, today }) {
     const asked = given.month ?? monthOf(today);
     const s = readMonthSummary(db, asked, today);
+    const missed = missedCharges(db, today);
     const income = analyze(
       db,
       {
@@ -245,6 +248,15 @@ const monthSummary = tool({
         spending_without_a_budget: dollars(s.unbudgetedSpendCents),
       }),
       waiting_for_review: reviewCount(db),
+      ...(missed.length && {
+        scheduled_charges_never_arrived: missed.map((c) => ({
+          id: c.id,
+          merchant: c.merchant,
+          amount: dollars(-c.amountCents),
+          due: c.dueDate,
+          days_late: c.daysLate,
+        })),
+      }),
       ...((s.unansweredOutCents || s.unansweredInCents) && {
         transfers_not_counted_until_answered: {
           out: dollars(s.unansweredOutCents),
@@ -822,6 +834,7 @@ export const READ_TOOLS: Tool[] = [
   budgets,
   cashFlow,
   recurring,
+  ...SCHEDULED_READ_TOOLS,
   accounts,
   worthHistory,
   holdings,

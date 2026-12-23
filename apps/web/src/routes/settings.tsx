@@ -3,6 +3,7 @@ import { AgentsSection } from "@/components/agents";
 import { BackupsSection } from "@/components/backups";
 import { ExportsSection } from "@/components/exports";
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
+import { WebhookSection } from "@/components/webhook";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Kbd } from "@/components/ui/kbd";
 import { Panel, Section } from "@/components/ui/panel";
@@ -21,6 +22,7 @@ export function SettingsScreen() {
         <Section title="Agents" aside="Let an assistant answer for you.">
           <AgentsSection />
         </Section>
+        <WebhookSection />
         <ActivitySection />
         <Section title="Exports" aside="Your data, in files you can open.">
           <ExportsSection />

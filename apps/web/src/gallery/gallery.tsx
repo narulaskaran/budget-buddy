@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { BackupWarning } from "@/components/backup-warning";
 import { ActivityView } from "@/components/activity";
 import { AgentsView } from "@/components/agents";
+import { WebhookView } from "@/components/webhook";
 import { BackupsView } from "@/components/backups";
 import { InOutChart } from "@/charts/bar-chart";
 import { DonutChart } from "@/charts/donut-chart";
@@ -832,6 +833,37 @@ export default function Gallery() {
                 onAdd={() => {}}
                 onRemove={(agent) => notify(`${agent.name} removed`)}
                 onRetry={() => notify("Trying again")}
+              />
+            </Case>
+          ))}
+        </Group>
+
+        <Group name="Alerts">
+          {(
+            [
+              ["No webhook", null],
+              [
+                "Getting through",
+                { waiting: 0, lastSentAt: "2026-03-09T12:00:00Z", error: null },
+              ],
+              [
+                "Not getting through",
+                { waiting: 2, lastSentAt: null, error: "It answered 401." },
+              ],
+            ] as const
+          ).map(([name, state]) => (
+            <Case key={name} name={name} className="max-w-2xl">
+              <WebhookView
+                webhook={
+                  state && {
+                    ...state,
+                    address: "https://example.com/webhooks/budget-buddy",
+                    connectedAt: "2026-03-01T12:00:00Z",
+                  }
+                }
+                onAdd={() => {}}
+                onTest={() => notify("Test sent")}
+                onRemove={() => notify("Webhook removed")}
               />
             </Case>
           ))}

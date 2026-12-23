@@ -4,6 +4,7 @@ import * as schema from "./schema.ts";
 import { type Db, write } from "./database.ts";
 import { retype } from "./typing.ts";
 import { afterUndo, releaseMatch } from "./recurring.ts";
+import { rematchAfterUndo } from "./scheduled.ts";
 
 export type Actor = {
   actor: "user" | "rule" | "agent" | "sync";
@@ -120,6 +121,7 @@ const creatable = new Set([
   "budget_overrides",
   "recurrings",
   "recurring_occurrences",
+  "scheduled_charges",
   "ai_suggestions",
 ]);
 /** Columns that say who set a transaction's value, filled in by `edit`. */
@@ -620,6 +622,15 @@ export function undo(
       )
         releasePairs(db, change.rowId);
     const inverse = apply(db, who, changes, skipped, undefined, batch);
+    const scheduled = new Set(
+      changes.flatMap((c) =>
+        c.entity === "scheduled_charges" ? [c.rowId] : [],
+      ),
+    );
+    if (scheduled.size) {
+      rematchAfterUndo(db, scheduled);
+      retype(db);
+    }
     afterUndo(db, changes, removedBills, today);
     // Who set a value is not news when the value itself is already listed.
     const listed = new Set(skipped.map((s) => s.entity + s.rowId + s.field));
@@ -644,6 +655,7 @@ const USES: [entity: string, uses: [table: string, column: string][]][] = [
       ["budget_overrides", "category_id"],
       ["recurrings", "category_id"],
       ["recurring_occurrences", "category_id"],
+      ["scheduled_charges", "category_id"],
       ["ai_suggestions", "category_id"],
       ["rules", "conditions"],
       ["rules", "actions"],

@@ -260,6 +260,18 @@ export const PARTS: Part[] = [
     "status",
     "matchedTransactionId",
   ]),
+  part("scheduledCharges", s.scheduledCharges, [
+    "id",
+    "merchant",
+    "amountCents",
+    "dueDate",
+    "accountId",
+    "categoryId",
+    "recurringId",
+    "note",
+    "status",
+    "matchedTransactionId",
+  ]),
   part("rules", s.rules, [
     "id",
     "name",

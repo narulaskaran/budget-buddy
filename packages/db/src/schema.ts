@@ -552,6 +552,37 @@ export const occurrences = sqliteTable(
       .where(sql`deleted_at is null`),
   ],
 );
+/**
+ * A charge somebody knows is coming, with its amount and the day the bank will
+ * take it: an emailed utility bill, say. It is expected like a bill's
+ * occurrence until a transaction is matched to it, and missed if none comes.
+ * Stored `status` is expected, matched or skipped (taken back); overdue is read
+ * from the dates.
+ */
+export const scheduledCharges = sqliteTable(
+  "scheduled_charges",
+  {
+    ...sync(),
+    merchant: text().notNull(),
+    /** Negative: money going out. */
+    amountCents: amount(),
+    dueDate: text("due_date").notNull(),
+    accountId: ref("account_id", () => accounts.id),
+    categoryId: category(),
+    /** The bill this is the charge of: it stands in for that bill's estimate. */
+    recurringId: ref("recurring_id", () => recurrings.id),
+    note: text(),
+    status: text().notNull().default("expected"),
+    matchedTransactionId: tx("matched_transaction_id"),
+  },
+  (t) => [
+    ...constraints(t),
+    uniqueIndex("one_scheduled_match")
+      .on(t.matchedTransactionId)
+      .where(sql`deleted_at is null`),
+    index("scheduled_due").on(t.dueDate),
+  ],
+);
 export const rules = table("rules", {
   ...named(),
   priority: integer().notNull(),

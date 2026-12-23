@@ -93,6 +93,7 @@ No agent can delete accounts or transactions, change what the bank said, see you
 | `budgets`             | Budget, spending and what is left, by category                                    |
 | `cash_flow`           | Income, spending and what was left over a period                                  |
 | `recurring`           | Bills, subscriptions and pay, for a month or all of them                          |
+| `scheduled_charges`   | Charges that were scheduled: expected, never arrived, paid or taken back          |
 | `accounts`            | Every balance, and net worth now                                                  |
 | `net_worth_history`   | Net worth over time                                                               |
 | `holdings`            | Investments held, with gains                                                      |
@@ -112,6 +113,12 @@ With Read and change there are also:
 | `sync_now`                         | Asking the banks for what is new                                                |
 | `my_changes`                       | What this agent changed, with before and after                                  |
 | `undo_change`                      | Taking back one of its own changes                                              |
+| `schedule_charge`                  | Scheduling a charge that is coming, such as a bill from an email                |
+| `update_scheduled_charge`          | Changing the amount, date, category or note of one not yet paid                 |
+| `cancel_scheduled_charge`          | Taking one back, so it no longer counts and nothing is missed                   |
+| `reconcile_scheduled_charge`       | Saying which transaction a scheduled charge turned out to be                    |
+
+**Scheduled charges.** When an email says a bill is coming, an agent can call `schedule_charge` with the merchant, the amount in dollars and the day it will be taken. It counts against that month at once, like a bill that is due. When the bank shows a charge from the same merchant for about that amount within a few days of the date, the two are matched by themselves and it counts as paid. If nothing has come three days after the date, it is called _never arrived_: the Overview says so, and `month_summary` lists it. Sending the same charge twice is one charge. A date more than two weeks past or more than a year ahead is refused.
 
 Amounts are dollars. A transaction's amount is negative when money leaves, and a spending total is positive. The figures are the ones the app shows, from the same code. Tools take names or ids. A long answer comes in pages of about 8,000 tokens at most.
 

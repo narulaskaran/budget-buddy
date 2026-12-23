@@ -15,6 +15,8 @@ export interface UpcomingBill {
   category: Category | null;
   /** Opens this recurring bill. */
   recurringId?: string;
+  /** A charge somebody scheduled, not a bill's own estimate. */
+  scheduled?: boolean;
 }
 
 /** Bills still to come, each under its own tear-off date. */
@@ -92,6 +94,7 @@ export function UpcomingList({
                     ? dueIn(bill.date, today)
                     : `${bill.cents < 0 ? "Expected back" : "Due"} ${dueIn(bill.date, today)}`}
                 </span>
+                {bill.scheduled && " · Scheduled"}
                 {bill.category && ` · ${bill.category.name}`}
               </span>
             </span>

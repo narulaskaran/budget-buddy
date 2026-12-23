@@ -13,6 +13,7 @@ import type { Account } from "@budget-buddy/domain";
 import { write, type Db } from "./database.ts";
 import { namePayments } from "./payments.ts";
 import { detectAfterSync, detectAll, splitShares } from "./recurring.ts";
+import { reconcileScheduled } from "./scheduled.ts";
 import {
   adoptPendingSources,
   applyRulesShared,
@@ -168,8 +169,10 @@ export function afterSync(
     });
     for (const m of ruled.merchants) if (m) merchantSet.add(m);
 
-    // 3. Recurring bills.
+    // 3. Scheduled charges, before bills, so that a bill takes only what is left.
+    // Then recurring bills.
     onStep?.("recurring");
+    reconcileScheduled(db);
     if (changes.fullRecurring) detectAll(db, today);
     else if (merchantSet.size > 0) detectAfterSync(db, [...merchantSet], today);
     splitShares(db);

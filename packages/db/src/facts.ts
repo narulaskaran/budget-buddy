@@ -13,6 +13,8 @@ import type {
 } from "@budget-buddy/domain";
 import type { Db } from "./database.ts";
 import { PAYMENT } from "./payment-sql.ts";
+import { chargeCategory } from "./recurring.ts";
+import { coveredOccurrenceIds, storedScheduled } from "./scheduled.ts";
 
 type Row = Record<string, unknown>;
 
@@ -68,23 +70,40 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
         }),
       )
     : [];
+  const covered = coveredOccurrenceIds(db);
   const occurrences: Occurrence[] = rows(
     db,
     `SELECT o.*, coalesce(r.amount_cents,0)>0 AS income
      FROM recurring_occurrences o LEFT JOIN recurrings r ON r.id=o.recurring_id
      WHERE o.deleted_at IS NULL`,
-  ).map((o) => ({
-    id: String(o.id),
-    recurringId: String(o.recurring_id),
-    dueDate: String(o.due_date),
-    amountCents: Number(o.amount_cents),
-    categoryId: (o.category_id as string | null) ?? null,
-    skipped: o.status === "skipped",
-    income: Boolean(o.income),
-    matchedTransactionId: o.matched_transaction_id
-      ? String(o.matched_transaction_id)
-      : undefined,
-  }));
+  )
+    .filter((o) => !covered.has(String(o.id)))
+    .map((o) => ({
+      id: String(o.id),
+      recurringId: String(o.recurring_id),
+      dueDate: String(o.due_date),
+      amountCents: Number(o.amount_cents),
+      categoryId: (o.category_id as string | null) ?? null,
+      skipped: o.status === "skipped",
+      income: Boolean(o.income),
+      matchedTransactionId: o.matched_transaction_id
+        ? String(o.matched_transaction_id)
+        : undefined,
+    }));
+  // A charge somebody knows is coming counts like a bill's payment, as its own.
+  for (const s of storedScheduled(db))
+    occurrences.push({
+      id: s.id,
+      recurringId: `scheduled:${s.id}`,
+      dueDate: s.due_date,
+      amountCents: s.amount_cents,
+      // Without a category of its own, the bill's latest charge decides.
+      categoryId:
+        s.category_id ??
+        (s.recurring_id ? chargeCategory(db, s.recurring_id) : null),
+      skipped: s.status === "skipped",
+      matchedTransactionId: s.matched_transaction_id ?? undefined,
+    });
   const categories: Category[] = rows(
     db,
     "SELECT * FROM categories WHERE deleted_at IS NULL",

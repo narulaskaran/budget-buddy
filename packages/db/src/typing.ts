@@ -45,6 +45,7 @@ import type {
 } from "@budget-buddy/domain";
 import { write, type Db } from "./database.ts";
 import { PAYMENT } from "./payment-sql.ts";
+import { scheduledTaken } from "./scheduled.ts";
 
 /** Past this many changed rows, typing everything is as quick and simpler. */
 const FULL_ABOVE = 5000;
@@ -180,17 +181,19 @@ function context(db: Db, shared?: TypingShared) {
         >[]
       ).map((a) => [a.id, { ...a, balanceCents: null }]),
     );
-  const matched = db
-    .prepare(
-      `SELECT o.matched_transaction_id
+  const matched = (
+    db
+      .prepare(
+        `SELECT o.matched_transaction_id
        FROM recurring_occurrences o
        LEFT JOIN recurrings r ON r.id=o.recurring_id
        WHERE o.deleted_at IS NULL AND o.status<>'skipped'
          AND o.matched_transaction_id IS NOT NULL
          AND coalesce(r.amount_cents,0)<=0`,
-    )
-    .pluck()
-    .all() as string[];
+      )
+      .pluck()
+      .all() as string[]
+  ).concat(scheduledTaken(db));
   const hidden =
     shared?.hidden ??
     new Set(

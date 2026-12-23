@@ -194,8 +194,27 @@ export const Overview = z
         amountCents: cents,
         status: z.enum(["expected", "overdue"]),
         categoryId: z.string().nullable(),
+        scheduled: z.boolean().openapi({
+          description:
+            "A charge somebody scheduled, not a bill's own estimate. It has no `recurringId`.",
+        }),
       }),
     ),
+    missedCharges: z
+      .array(
+        z.object({
+          id: z.string(),
+          merchant: z.string(),
+          amountCents: cents,
+          dueDate: date,
+          daysLate: z.number().int(),
+          possibleCount: z.number().int(),
+        }),
+      )
+      .openapi({
+        description:
+          "Scheduled charges past their date and a few days' grace, with nothing from the bank.",
+      }),
     net: z.object({
       incomeCents: cents,
       spendingCents: cents,
