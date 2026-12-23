@@ -26,7 +26,7 @@ import { ApiError } from "./errors.ts";
 
 const TICK_MS = 60_000;
 /** Payments are seldom, and the bank takes a day to show one. */
-const EVERY_MS = 15 * 60_000;
+const EVERY_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
 /** Emails can arrive out of order, so the last while is always looked at again. */
 const OVERLAP_MS = 2 * DAY_MS;

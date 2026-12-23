@@ -515,6 +515,8 @@ export const recurrings = table("recurrings", {
   interval: text(),
   amountCents: integer("amount_cents"),
   expectedCreditCents: integer("expected_credit_cents"),
+  /** Charges from this day on are split, with the share left out. */
+  shareOutSince: text("share_out_since"),
   categoryId: category(),
   decision: text(),
   priceChanged: flag("price_changed"),

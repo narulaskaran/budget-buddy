@@ -30,10 +30,12 @@ import {
   type RecurringCandidate,
   type RecurringInterval,
   type RecurringTx,
+  type Split,
 } from "@budget-buddy/domain";
-import { edit } from "./audit.ts";
+import { edit, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
+import { replaceSplits, splitState } from "./split-store.ts";
 import { retype } from "./typing.ts";
 import type { Page } from "./accounts.ts";
 
@@ -46,6 +48,8 @@ export type RecurringRow = {
   interval: RecurringInterval | null;
   amountCents: number | null;
   expectedCreditCents: number | null;
+  /** The share is left out when the bill is paid, not waited for. */
+  shareLeftOut: boolean;
   categoryId: string | null;
   decision: "suggested" | "confirmed" | "dismissed" | null;
   priceChanged: boolean;
@@ -91,6 +95,7 @@ type StoredBill = {
   interval: string | null;
   amount_cents: number | null;
   expected_credit_cents: number | null;
+  share_out_since: string | null;
   category_id: string | null;
   decision: string | null;
   price_changed: number;
@@ -117,7 +122,7 @@ const OCC_SELECT = `SELECT id, recurring_id, due_date, amount_cents, category_id
   matched_transaction_id, deleted_at FROM recurring_occurrences`;
 
 const BILL_SELECT = `SELECT id, name, merchant, interval, amount_cents, expected_credit_cents,
-  category_id, decision, price_changed, deleted_at, anchor_day, anchor_day2,
+  share_out_since, category_id, decision, price_changed, deleted_at, anchor_day, anchor_day2,
   anchor_date, amount_varies, next_date FROM recurrings`;
 
 function asInterval(value: string | null): RecurringInterval | null {
@@ -408,6 +413,54 @@ const slot = (billId: string, credit: boolean, due: string) =>
 const isCredit = (bill: StoredBill, amountCents: number) =>
   amountCents > 0 && (bill.amount_cents ?? 0) < 0;
 
+const sharesOut = (bill: StoredBill) =>
+  bill.share_out_since !== null && !!bill.expected_credit_cents;
+
+/** Your part of a charge, and the share left out. Null if nothing is left. */
+function shareParts(
+  tx: { id: string; amountCents: number; categoryId: string | null },
+  share: number,
+): Split[] | null {
+  const mine = tx.amountCents + share;
+  if (share <= 0 || mine >= 0) return null;
+  const part = (amountCents: number, excluded: boolean): Split => ({
+    id: randomUUIDv7(),
+    transactionId: tx.id,
+    categoryId: tx.categoryId,
+    amountCents,
+    excluded,
+  });
+  return [part(mine, false), part(-share, true)];
+}
+
+/**
+ * Splits new charges of bills whose share is left out. One that was ever split
+ * is the user's to change, so it is not split again.
+ */
+export function splitShares(db: Db) {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.amount_cents AS amountCents, t.category_id AS categoryId,
+        r.expected_credit_cents AS share
+       FROM recurrings r JOIN recurring_occurrences o ON o.recurring_id=r.id
+       JOIN transactions t ON t.id=o.matched_transaction_id
+       WHERE r.share_out_since IS NOT NULL AND r.expected_credit_cents>0
+        AND r.decision='confirmed' AND o.deleted_at IS NULL AND o.amount_cents<0
+        AND t.deleted_at IS NULL AND t.voided=0 AND t.date>=r.share_out_since
+        AND NOT EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id)`,
+    )
+    .all() as {
+    id: string;
+    amountCents: number;
+    categoryId: string | null;
+    share: number;
+  }[];
+  for (const row of rows) {
+    const parts = shareParts(row, row.share);
+    if (parts) replaceSplits(db, row.id, parts);
+  }
+}
+
 /** A linked transaction, followed from pending to posted. */
 function liveTx(db: Db, id: string | null): RecurringTx | null {
   if (!id) return null;
@@ -626,7 +679,8 @@ export function rebuildOccurrences(
     free,
   );
   for (const m of matches) bySlot.get(m.occurrenceId)!.tx = m.transactionId;
-  const credits = open.filter((w) => w.credit);
+  const out = new Set(bills.filter(sharesOut).map((b) => b.id));
+  const credits = open.filter((w) => w.credit && !out.has(w.billId));
   if (credits.length) {
     const dates = credits.map((w) => w.due).sort();
     const used = new Set([...taken, ...matches.map((m) => m.transactionId)]);
@@ -664,10 +718,18 @@ export function rebuildOccurrences(
         : [];
     }),
   );
+  // A share left out lowers a bill still to be paid, and goes when it is paid.
+  const settled = (w: Wanted) => {
+    if (!w.credit || !out.has(w.billId)) return false;
+    const charge = bySlot.get(slot(w.billId, false, addDays(w.due, -1)));
+    return !charge || charge.tx !== null;
+  };
   const result = open.filter(
     (w) =>
-      w.tx !== null ||
-      (!stopped.has(w.billId) && w.due <= (endedAfter.get(w.billId) ?? w.due)),
+      !settled(w) &&
+      (w.tx !== null ||
+        (!stopped.has(w.billId) &&
+          w.due <= (endedAfter.get(w.billId) ?? w.due))),
   );
 
   const existing = new Map<string, StoredOcc>();
@@ -1169,6 +1231,7 @@ function toRow(db: Db, bill: StoredBill, today: string): RecurringRow {
     interval,
     amountCents: bill.amount_cents,
     expectedCreditCents: bill.expected_credit_cents,
+    shareLeftOut: sharesOut(bill),
     categoryId: bill.category_id,
     decision: (bill.decision as RecurringRow["decision"]) ?? null,
     priceChanged: bill.price_changed === 1,
@@ -1572,6 +1635,31 @@ function impliedNext(
   return next;
 }
 
+/** A bank can show a charge days after its date. */
+const LATE_DAYS = 10;
+
+/**
+ * Splits what was paid at today's price. Another price may have been shared
+ * another way, so those charges are left to the user.
+ */
+function paidShares(
+  db: Db,
+  bill: StoredBill,
+  amount: number | null,
+  share: number,
+): Mutation[] {
+  return occurrencesOf(db, bill.id).flatMap((o) => {
+    const tx = liveTx(db, o.matched_transaction_id);
+    if (!tx || tx.amountCents !== amount || splitState(db, tx.id).length)
+      return [];
+    const parts = shareParts(
+      { ...tx, categoryId: tx.categoryId ?? null },
+      share,
+    );
+    return parts ? [{ entity: "transactions", rowId: tx.id, parts }] : [];
+  });
+}
+
 export function updateRecurring(
   db: Db,
   id: string,
@@ -1582,10 +1670,17 @@ export function updateRecurring(
     interval?: RecurringInterval;
     nextDate?: string;
     expectedCreditCents?: number | null;
+    shareLeftOut?: boolean;
   },
   today: string,
 ) {
   const bill = requireBill(db, id);
+  const share =
+    patch.expectedCreditCents === undefined
+      ? bill.expected_credit_cents
+      : patch.expectedCreditCents;
+  const leaveOut = !!share && (patch.shareLeftOut ?? sharesOut(bill));
+  if (patch.shareLeftOut && !share) throw new RecurringError(400, "Bad share");
   if (patch.nextDate) checkDate(patch.nextDate);
   if (patch.categoryId) checkCategory(db, patch.categoryId);
   if (
@@ -1593,12 +1688,7 @@ export function updateRecurring(
     (patch.expectedCreditCents !== undefined &&
       patch.expectedCreditCents !== null)
   )
-    checkAmounts(
-      patch.amountCents ?? bill.amount_cents ?? 0,
-      patch.expectedCreditCents === undefined
-        ? bill.expected_credit_cents
-        : patch.expectedCreditCents,
-    );
+    checkAmounts(patch.amountCents ?? bill.amount_cents ?? 0, share);
   const interval = patch.interval ?? asInterval(bill.interval);
   // A new interval without a date still needs a phase that detection keeps.
   const next =
@@ -1612,6 +1702,12 @@ export function updateRecurring(
     amount_cents: patch.amountCents,
     interval: patch.interval,
     expected_credit_cents: patch.expectedCreditCents,
+    share_out_since:
+      leaveOut === sharesOut(bill)
+        ? undefined
+        : leaveOut
+          ? addDays(today, -LATE_DAYS)
+          : null,
   };
   if (next && interval) {
     const anchors = phase(
@@ -1626,16 +1722,16 @@ export function updateRecurring(
       anchor_day2: anchors.day2,
     });
   }
-  const batch = decide(
-    db,
-    bill.merchant,
-    today,
-    Object.entries(values).flatMap(([field, value]) =>
+  const batch = decide(db, bill.merchant, today, [
+    ...Object.entries(values).flatMap(([field, value]) =>
       value === undefined
         ? []
         : [{ entity: "recurrings", rowId: id, field, value }],
     ),
-  );
+    ...(leaveOut && !sharesOut(bill)
+      ? paidShares(db, bill, patch.amountCents ?? bill.amount_cents, share)
+      : []),
+  ]);
   return { ...getRecurring(db, id, today)!, batch };
 }
 

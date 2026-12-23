@@ -48,6 +48,7 @@ const LEFT_OUT: Record<string, string[] | "all"> = {
   transfer_pairs: ["derived"],
   recurrings: [
     "expectedCreditCents",
+    "shareOutSince",
     "priceChanged",
     "anchorDay",
     "anchorDay2",

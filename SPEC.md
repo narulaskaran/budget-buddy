@@ -194,7 +194,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 
 **Balances.** Backfill history from posted transactions for checking, savings, cash and cards only, marked as estimated. Investments, loans and property use snapshots only.
 
-**Recurring.** Detected locally from merchant, interval and amount. Clear matches count as recurring at once, so the pace curve makes sense on day one; dismissing one removes it. Uncertain ones wait for a click. Occurrences are expected, matched, skipped or overdue. Price changes are flagged. A shared bill can have an expected credit, such as a roommate's half.
+**Recurring.** Detected locally from merchant, interval and amount. Clear matches count as recurring at once, so the pace curve makes sense on day one; dismissing one removes it. Uncertain ones wait for a click. Occurrences are expected, matched, skipped or overdue. Price changes are flagged. A shared bill can have an expected credit, such as a roommate's half. That share can instead be left out as the bill is paid: the charge is split, their part is excluded, and no credit is expected.
 
 **Rules.** One ordered list with optional stop. Match on description, merchant, amount, account, type or note, with `NOT` and linear-time regex (`re2js`). Always previewed before applying to history, and undoable as a batch.
 
