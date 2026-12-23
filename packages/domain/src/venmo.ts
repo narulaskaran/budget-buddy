@@ -109,26 +109,6 @@ function inOrder(
 }
 
 /**
- * What is in the balance, as far as the emails tell. `known` is a balance the
- * user gave, at the end of its day. Without one, what was there before the first
- * email is taken to be the least that never leaves the balance below zero.
- */
-export function venmoBalance(
-  payments: readonly VenmoPayment[],
-  known?: { date: string; balanceCents: number },
-): number {
-  let [balance, lowest] = [0, 0];
-  for (const p of [...payments].sort((a, b) => compare(a.at, b.at))) {
-    if (known && p.date <= known.date) continue;
-    if (p.kind === "received") balance += p.amountCents;
-    else if (p.kind === "cash-out" || p.from === "balance")
-      balance -= p.amountCents;
-    lowest = Math.min(lowest, balance);
-  }
-  return known ? known.balanceCents + balance : balance - lowest;
-}
-
-/**
  * What came into the balance since the last transfer to the bank, and what was
  * spent from it. `exact` when that is the whole of this transfer; otherwise
  * something was left behind or isn't known.
