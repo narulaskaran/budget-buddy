@@ -51,7 +51,10 @@ function earliestMonth(facts: Facts, month: string, asOf: string) {
   return first;
 }
 
-/** One synthetic spend line per category and month, amount = −net spend. */
+/**
+ * One synthetic spend line per category and month, amount = −net spend, with
+ * another for its bills.
+ */
 function monthlyLines(
   db: Db,
   fromMonth: string,
@@ -68,15 +71,16 @@ function monthlyLines(
   const rows = db
     .prepare(
       `SELECT category_id, substr(budget_date,1,7) AS month,
-              -sum(amount_cents) AS spent
+              recurring, -sum(amount_cents) AS spent
        FROM v_ledger_lines
        WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?
-       GROUP BY category_id, month`,
+       GROUP BY category_id, month, recurring`,
     )
     .safeIntegers()
     .all(`${fromMonth}-01`, `${toMonth}-31`) as {
     category_id: string | null;
     month: string;
+    recurring: bigint;
     spent: bigint;
   }[];
   const lines = rows.map((row, i) => ({
@@ -91,7 +95,7 @@ function monthlyLines(
     pending: false,
     excluded: false,
     foreign: false,
-    recurring: false,
+    recurring: row.recurring === 1n,
     needsReview: false,
     unanswered: false,
   }));

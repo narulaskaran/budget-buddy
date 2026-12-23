@@ -2,6 +2,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { MINUS, formatMoney } from "@/lib/money";
 import { monthName } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import { Answer } from "./answer.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
@@ -13,6 +14,9 @@ export interface FreeToSpendProps {
   billsCents: number;
   spentCents: number;
   daysLeft: number;
+  /** Spending is well ahead of an even pace. */
+  ahead?: boolean;
+  className?: string;
   /** Where each part of the sum came from. */
   links?: { budgeted: LinkProps; bills: LinkProps; spent: LinkProps };
 }
@@ -32,6 +36,8 @@ export function FreeToSpend({
   billsCents,
   spentCents,
   daysLeft,
+  ahead,
+  className,
   links,
 }: FreeToSpendProps) {
   const over = freeCents < 0;
@@ -52,27 +58,27 @@ export function FreeToSpend({
     { ...takes(billsCents, "bills", "credits"), link: links?.bills },
     { ...takes(spentCents, "spent"), link: links?.spent },
   ];
+  const rushed = !!ahead && !over && !done;
   return (
-    <div>
-      <p className="text-body font-medium text-ink-2">
+    <Answer
+      tone={over ? "over" : rushed ? "warn" : "good"}
+      className={className}
+    >
+      <p className="text-body font-medium">
         {over ? "Over for" : done ? "Left over in" : "Free to spend in"}{" "}
         {monthName(month)}
       </p>
       <p className="@container mt-3 -ml-0.5">
-        <MoneyAmount
-          cents={Math.abs(freeCents)}
-          size="hero"
-          className={over ? "text-over" : undefined}
-        />
+        <MoneyAmount cents={Math.abs(freeCents)} size="hero" />
       </p>
-      <p className="-mt-1.5 text-body text-ink-2">
+      <p className="mt-2.5 text-body text-ink-2">
         {done ? (
           "The month is over."
         ) : over ? (
           "Spending from here comes out of next month’s room."
         ) : (
           <>
-            About{" "}
+            {rushed && "Running ahead. "}About{" "}
             <strong className="tabular font-semibold text-ink">
               {formatMoney(perDay - (perDay % 100), "balance", "auto")} a day
             </strong>{" "}
@@ -119,13 +125,13 @@ export function FreeToSpend({
           </div>
         ))}
       </dl>
-    </div>
+    </Answer>
   );
 }
 
-export function FreeToSpendSkeleton() {
+export function FreeToSpendSkeleton({ className }: { className?: string }) {
   return (
-    <div>
+    <Answer tone="plain" className={className}>
       <div className="flex h-[1.40625rem] items-center">
         <Skeleton className="h-3.5 w-44" />
       </div>
@@ -135,12 +141,12 @@ export function FreeToSpendSkeleton() {
           <Skeleton className="h-3/4 w-56 rounded-control" />
         </div>
       </div>
-      <div className="-mt-1.5 flex h-[1.40625rem] items-center">
+      <div className="mt-2.5 flex h-[1.40625rem] items-center">
         <Skeleton className="h-3.5 w-64" />
       </div>
       <div className="mt-4 h-[3.25rem] border-t border-line pt-3">
         <Skeleton className="h-8 w-64" />
       </div>
-    </div>
+    </Answer>
   );
 }

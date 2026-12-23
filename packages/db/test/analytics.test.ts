@@ -576,6 +576,7 @@ test("Overview: a payback on its way, and a bill still to come, count in their b
     // The payback goes where the bill's own charge went.
     expect(line(food)).toMatchObject({
       netSpendCents: 4500,
+      recurringSpentCents: 4500,
       expectedCents: -2000,
       leftCents: 0,
     });
@@ -589,6 +590,10 @@ test("Overview: a payback on its way, and a bill still to come, count in their b
     // Anything more than the bill is pressure again.
     add("2026-03-05", -100, "Market");
     retype(db);
+    expect(line(food)).toMatchObject({
+      netSpendCents: 4600,
+      recurringSpentCents: 4500,
+    });
     expect(read().budgets).toMatchObject([
       { categoryId: food, expectedCents: -2000, remainingCents: -100 },
     ]);

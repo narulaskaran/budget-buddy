@@ -51,6 +51,8 @@ export interface CategoryBudget {
   rolloverInCents: number;
   effectiveCents: number;
   netSpendCents: number;
+  /** The part of it matched to recurring bills and their credits. */
+  recurringSpentCents: number;
   /**
    * Bills still to come less paybacks still expected: below 0 when more is on
    * its way back than out. 0 once the month is over.
@@ -99,13 +101,15 @@ export function categoryBudget(
     }
   }
   const budget = budgetFor(facts, categoryId, month);
+  const spent = inMonth(own, month);
   return {
     categoryId,
     budgeted: budget !== null,
     budgetCents: budget ?? 0,
     rolloverInCents,
     effectiveCents: total([budget ?? 0, rolloverInCents]),
-    netSpendCents: netSpend(inMonth(own, month)),
+    netSpendCents: netSpend(spent),
+    recurringSpentCents: netSpend(spent.filter((line) => line.recurring)),
     expectedCents,
   };
 }

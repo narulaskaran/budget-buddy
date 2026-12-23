@@ -13,7 +13,8 @@ const sizes = {
   small: "text-small font-medium",
   figure: "text-figure",
   large: "text-figure-lg",
-  headline: "font-serif text-[clamp(3rem,7vw,5rem)] leading-none font-[420]",
+  headline:
+    "font-display text-[clamp(3rem,7vw,5rem)] leading-none font-semibold tracking-[-0.03em]",
   hero: "text-hero",
 };
 

@@ -177,6 +177,21 @@ test("rollover treats a month with no budget as zero, not as missing", () => {
   assert.equal(april.effectiveCents, 19_770);
 });
 
+test("a category's bills are told apart from what else was spent in it", () => {
+  const f = facts([
+    tx("bill", "2026-03-02", -4400, { categoryId: "food" }),
+    tx("snack", "2026-03-08", -600, { categoryId: "food" }),
+    tx("before", "2026-02-02", -4400, { categoryId: "food" }),
+  ]);
+  const lines = ledgerLines(f).map((line) => ({
+    ...line,
+    recurring: line.transactionId !== "snack",
+  }));
+  const march = categoryBudget(f, lines, "food", "2026-03");
+  assert.equal(march.netSpendCents, 5000);
+  assert.equal(march.recurringSpentCents, 4400);
+});
+
 test("totals fall back to bigint when the running sum leaves safe integers", () => {
   const edge = Number.MAX_SAFE_INTEGER;
   assert.equal(total([edge, 1, -1]), edge);

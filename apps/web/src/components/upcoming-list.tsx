@@ -51,12 +51,12 @@ export function UpcomingList({
           >
             <span
               aria-hidden="true"
-              className="tabular flex size-10 shrink-0 flex-col items-center justify-center rounded-control bg-sunken leading-none"
+              className="tabular flex size-10 shrink-0 flex-col items-center justify-center gap-0.5 rounded-control bg-sunken"
             >
-              <span className="text-micro text-ink-3">
+              <span className="text-micro leading-none text-ink-3">
                 {shortMonthName(bill.date)}
               </span>
-              <span className="text-heading font-semibold">
+              <span className="font-display text-[1.125rem] leading-none font-semibold">
                 {Number(bill.date.slice(8))}
               </span>
             </span>

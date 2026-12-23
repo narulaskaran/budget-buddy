@@ -76,7 +76,7 @@ test("opens from the list, steps without closing, follows the pair, and every ed
   const url = await demo();
   const rows = await listed(page.request, url);
   await page.goto(url + "/transactions");
-  await page.locator(`[data-txn="${rows[1]!.id}"] button`).click();
+  await page.locator(`[data-txn="${rows[1]!.id}"] button`).first().click();
   await expect(page).toHaveURL(new RegExp(`/transactions/${rows[1]!.id}`));
   const row = await shows(page, request, url, rows[1]!.id);
   await expect(drawer(page).locator("dl")).toContainText(row.description);
@@ -294,7 +294,7 @@ test("the keyboard alone opens it, moves, edits, undoes and leaves", async ({
   const url = await demo();
   const rows = await listed(page.request, url);
   await page.goto(url + "/transactions");
-  await page.locator(`[data-txn="${rows[0]!.id}"] button`).focus();
+  await page.locator(`[data-txn="${rows[0]!.id}"] button`).first().focus();
   await page.keyboard.press("Enter");
   await shows(page, request, url, rows[0]!.id);
   await page.keyboard.press("j");
@@ -325,7 +325,7 @@ test("the keyboard alone opens it, moves, edits, undoes and leaves", async ({
   await page.keyboard.press("Escape");
   await expect(drawer(page)).toHaveCount(0);
   await expect(
-    page.locator(`[data-txn="${rows[1]!.id}"] button`),
+    page.locator(`[data-txn="${rows[1]!.id}"] button`).first(),
   ).toBeFocused();
 });
 
@@ -580,7 +580,7 @@ test("History undo updates the list rows behind the drawer", async ({
   expect(bulk.ok()).toBe(true);
 
   await page.goto(url + "/transactions");
-  await page.locator(`[data-txn="${pair[0]!.id}"] button`).click();
+  await page.locator(`[data-txn="${pair[0]!.id}"] button`).first().click();
   await tab(page, "History");
   await drawer(page)
     .getByRole("button", { name: "Undo for all: Left out of totals" })

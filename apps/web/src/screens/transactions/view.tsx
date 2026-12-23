@@ -7,6 +7,7 @@ import {
   type FilterField,
 } from "@/components/filter-bar";
 import { CategoryMark } from "@/components/category";
+import { CategoryPicker } from "@/components/category-picker";
 import { MoneyAmount } from "@/components/money-amount";
 import {
   CheckIcon,
@@ -295,7 +296,14 @@ export function Transactions(p: TransactionsProps) {
                     <span className="tabular">
                       {p.count.toLocaleString("en-US")}
                     </span>{" "}
-                    {p.count === 1 ? "match" : "matches"} · Net{" "}
+                    {filtered || query.review
+                      ? p.count === 1
+                        ? "match"
+                        : "matches"
+                      : p.count === 1
+                        ? "transaction"
+                        : "transactions"}{" "}
+                    · Net{" "}
                     <MoneyAmount
                       className="text-ink"
                       size="row"
@@ -464,6 +472,22 @@ export function Transactions(p: TransactionsProps) {
               }
               selectedId={query.review && !selection ? current?.id : p.openId}
               onSelect={p.onOpen}
+              filing={
+                selection
+                  ? undefined
+                  : (t) =>
+                      // A split has several, and a transfer needs none.
+                      !t.splits &&
+                      !t.transfer && (
+                        <CategoryPicker
+                          category={t.category}
+                          categories={p.categories}
+                          likely={t.likely}
+                          of={t.merchant}
+                          onPick={(id) => p.onEdit([t.id], "Category", id)}
+                        />
+                      )
+              }
               action={
                 selection
                   ? (t) => (

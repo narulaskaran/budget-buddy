@@ -209,7 +209,7 @@ export function Switch({
       <BaseSwitch.Root
         checked={checked}
         onCheckedChange={onChange}
-        className="relative h-6 w-10 shrink-0 rounded-full border border-control bg-sunken transition-colors duration-(--dur-base) data-checked:border-accent-ink data-checked:bg-accent"
+        className="relative h-6 w-10 shrink-0 rounded-full border border-control bg-sunken transition-colors duration-(--dur-base) data-checked:border-accent data-checked:bg-accent"
       >
         <BaseSwitch.Thumb className="absolute top-0.5 left-0.5 size-4.5 rounded-full bg-control transition-transform duration-(--dur-base) ease-(--ease) data-checked:translate-x-4 data-checked:bg-on-accent" />
       </BaseSwitch.Root>
@@ -234,7 +234,7 @@ export function Checkbox({
         checked={checked}
         onCheckedChange={onChange}
         disabled={disabled}
-        className="flex size-5 shrink-0 items-center justify-center rounded-tag border border-control bg-surface transition-colors data-checked:border-accent-ink data-checked:bg-accent"
+        className="flex size-5 shrink-0 items-center justify-center rounded-tag border border-control bg-surface transition-colors data-checked:border-accent data-checked:bg-accent"
       >
         <BaseCheckbox.Indicator className="text-on-accent">
           <CheckIcon className="tick size-4" strokeWidth="2.6" />

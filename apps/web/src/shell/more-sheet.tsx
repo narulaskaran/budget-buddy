@@ -26,9 +26,9 @@ export default function MoreSheet({
               <Link
                 to={screen.to}
                 onClick={() => onOpenChange(false)}
-                className="group flex min-h-15 items-center gap-4 rounded-control px-2 hover:bg-hover data-[status=active]:bg-accent-wash"
+                className="group flex min-h-15 items-center gap-4 rounded-control px-2 hover:bg-hover data-[status=active]:bg-sunken"
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sunken text-ink-2 group-data-[status=active]:bg-surface group-data-[status=active]:text-accent-ink">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sunken text-ink-2 group-data-[status=active]:bg-surface group-data-[status=active]:text-ink">
                   <Icon />
                 </span>
                 <span className="min-w-0">

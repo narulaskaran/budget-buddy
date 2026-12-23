@@ -28,6 +28,8 @@ interface ListProps {
   today: string;
   selectedId?: string;
   action?: (txn: Txn) => ReactNode;
+  /** The category as a control, on a wide screen. */
+  filing?: (txn: Txn) => ReactNode;
   onSelect?: (txn: Txn) => void;
   headingLevel?: 2 | 3;
   /** Shown in place of the list when there is nothing in it. */
@@ -57,7 +59,15 @@ export function TransactionList({
   ...props
 }: ListProps & { virtual?: Virtual }) {
   const id = useId();
-  const { txns, today, selectedId, action, onSelect, empty = null } = props;
+  const {
+    txns,
+    today,
+    selectedId,
+    action,
+    filing,
+    onSelect,
+    empty = null,
+  } = props;
   const Heading = props.headingLevel === 3 ? "h3" : "h2";
   if (txns.length === 0) return empty;
   if (virtual)
@@ -88,6 +98,7 @@ export function TransactionList({
                     onSelect={onSelect}
                     selected={txn.id === selectedId}
                     action={action?.(txn)}
+                    filing={filing?.(txn)}
                   />
                 </li>
               ))}
@@ -130,6 +141,7 @@ function Ledger({
   today,
   selectedId,
   action,
+  filing,
   onSelect,
   headingLevel,
   virtual,
@@ -247,9 +259,9 @@ function Ledger({
               <div className={cn(item.last && "pb-5")}>
                 <div
                   className={cn(
-                    "overflow-hidden border-x border-(--panel-edge) bg-surface",
-                    item.first ? "rounded-t-panel border-t pt-1" : "",
-                    item.last && "rounded-b-panel border-b pb-1 shadow-panel",
+                    "overflow-hidden bg-surface",
+                    item.first ? "rounded-t-panel pt-1" : "",
+                    item.last && "rounded-b-panel pb-1 shadow-panel",
                   )}
                 >
                   <div className={cn(!item.first && "border-t border-line")}>
@@ -258,6 +270,7 @@ function Ledger({
                       onSelect={onSelect}
                       selected={item.txn.id === selectedId}
                       action={action?.(item.txn)}
+                      filing={filing?.(item.txn)}
                     />
                   </div>
                 </div>

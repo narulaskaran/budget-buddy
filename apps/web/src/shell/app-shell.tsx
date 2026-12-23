@@ -20,7 +20,7 @@ import { useShortcuts } from "./shortcuts.ts";
 import { ThemeIcon, ThemeMenu, themeOptions } from "./theme-menu.tsx";
 
 // Overlays load when first opened, and are fetched early once the page is idle.
-const Palette = lazyPart(() => import("@/components/command-palette"));
+const Palette = lazyPart(() => import("./search.tsx"));
 const More = lazyPart(() => import("./more-sheet.tsx"));
 const Help = lazyPart(() => import("./shortcut-help.tsx"));
 
@@ -63,10 +63,10 @@ function SideLink({ screen }: { screen: Screen }) {
         activeOptions={{ exact: screen.to === "/" }}
         className={cn(
           rail,
-          "group text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken data-[status=active]:bg-accent-wash data-[status=active]:font-semibold data-[status=active]:text-ink",
+          "group text-ink-2 transition-colors duration-(--dur-fast) hover:bg-sunken data-[status=active]:bg-surface data-[status=active]:shadow-panel data-[status=active]:font-semibold data-[status=active]:text-ink",
         )}
       >
-        <Icon className="shrink-0 group-data-[status=active]:text-accent-ink" />
+        <Icon className="shrink-0" />
         <span className="max-w-full truncate">{screen.label}</span>
       </Link>
     </li>
@@ -75,7 +75,7 @@ function SideLink({ screen }: { screen: Screen }) {
 
 function Sidebar({ onSearch }: { onSearch: () => void }) {
   return (
-    <header className="sticky top-0 hidden h-dvh w-24 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-surface px-1.5 py-4 md:flex lg:w-60 lg:px-3">
+    <header className="sticky top-0 hidden h-dvh w-24 shrink-0 flex-col gap-4 overflow-y-auto px-1.5 py-4 md:flex lg:w-60 lg:px-3">
       <div className="flex justify-center lg:justify-start lg:px-2">
         <Brand compact />
       </div>
@@ -84,7 +84,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         onClick={onSearch}
         className={cn(
           rail,
-          "border border-line-strong text-ink-3 hover:bg-hover lg:text-small lg:font-normal",
+          "bg-sunken text-ink-3 hover:text-ink lg:text-small lg:font-normal",
         )}
       >
         <SearchIcon className="shrink-0" />
@@ -156,7 +156,7 @@ function TabBar({ pathname }: { pathname: string }) {
             <span
               className={cn(
                 pill,
-                "group-data-[status=active]:bg-accent-wash group-data-[status=active]:text-accent-ink",
+                "group-data-[status=active]:bg-accent group-data-[status=active]:text-on-accent",
               )}
             >
               <Icon />
@@ -175,7 +175,7 @@ function TabBar({ pathname }: { pathname: string }) {
         }}
         className={cn(item, inMore && "font-semibold text-ink")}
       >
-        <span className={cn(pill, inMore && "bg-accent-wash text-accent-ink")}>
+        <span className={cn(pill, inMore && "bg-accent text-on-accent")}>
           <MoreIcon />
         </span>
         More
@@ -304,7 +304,7 @@ export function AppShell() {
         <main
           id="content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1160px] flex-1 px-4 pt-3 pb-28 outline-none md:px-8 md:pt-8 md:pb-16"
+          className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-3 pb-28 outline-none md:px-8 md:pt-8 md:pb-16"
         >
           <Outlet />
         </main>

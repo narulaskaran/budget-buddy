@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { TrendChart } from "@/charts/trend-chart";
 import { DataTable } from "@/components/data-table";
 import { MoneyAmount } from "@/components/money-amount";
@@ -120,7 +120,7 @@ function Amount({
         className={
           size === "row"
             ? "tabular font-semibold whitespace-nowrap"
-            : "tabular block font-serif text-figure-lg"
+            : "tabular block font-display text-figure-lg"
         }
       >
         {written(cents, currency, kind)}
@@ -150,7 +150,7 @@ function AccountRow({ account: a }: { account: Account }) {
       to="/accounts/$accountId"
       params={{ accountId: a.id }}
       data-account={a.id}
-      className="flex w-full items-center justify-between gap-3 py-4 text-left hover:bg-hover"
+      className="flex w-full items-center justify-between gap-3 py-3 text-left hover:bg-hover"
     >
       <span className="min-w-0">
         <span className="block truncate font-medium">{a.name}</span>
@@ -173,6 +173,41 @@ function AccountRow({ account: a }: { account: Account }) {
       </span>
       <Amount cents={a.balance} currency={a.currency} />
     </Link>
+  );
+}
+
+/** One kind of account, with its total when there are several to add up. */
+function AccountGroup({
+  name,
+  accounts,
+}: {
+  name: string;
+  accounts: Account[];
+}) {
+  const id = useId();
+  const sum =
+    accounts.length > 1 &&
+    accounts.every((a) => a.balance !== null && !a.currency)
+      ? accounts.reduce((total, a) => total + a.balance!, 0)
+      : null;
+  return (
+    <section aria-labelledby={id} className="px-4 pt-4 pb-1 md:px-6">
+      <header className={row}>
+        <h2 id={id} className="text-heading">
+          {name}
+        </h2>
+        {sum !== null && (
+          <span className="text-small text-ink-3" data-group-total="">
+            <MoneyAmount cents={sum} />
+          </span>
+        )}
+      </header>
+      <div className="divide-y divide-line">
+        {accounts.map((account) => (
+          <AccountRow key={account.id} account={account} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -250,9 +285,7 @@ function Loading() {
         <Skeleton className="h-104 rounded-panel" />
       </div>
       <div className="grid min-w-0 gap-6">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-32 rounded-panel" />
-        ))}
+        <Skeleton className="h-160 rounded-panel" />
       </div>
     </div>
   );
@@ -541,15 +574,13 @@ export function Accounts(p: AccountsProps) {
             </div>
           ) : (
             <div className="grid min-w-0 gap-6">
-              {p.groups.map((g) => (
-                <Section title={g.name} key={g.name}>
-                  <Panel className={list}>
-                    {g.accounts.map((account) => (
-                      <AccountRow key={account.id} account={account} />
-                    ))}
-                  </Panel>
-                </Section>
-              ))}
+              {!!p.groups.length && (
+                <Panel className="divide-y divide-line">
+                  {p.groups.map((g) => (
+                    <AccountGroup key={g.name} {...g} />
+                  ))}
+                </Panel>
+              )}
               {!!p.away?.length && (
                 <Section title="Hidden and closed">
                   {[
