@@ -1,6 +1,7 @@
 // The user's own mailbox, read only and for one sender. Google asks the user,
 // in a browser that may be on another machine, so the answer is pasted back.
 import { createHash, randomBytes } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { withDeadline } from "./deadline.ts";
 import { BankError } from "./errors.ts";
 
@@ -20,9 +21,12 @@ const PAGE = 100;
 export class MailError extends Error {
   /** Only signing in to Google again helps. */
   signInAgain: boolean;
-  constructor(message: string, signInAgain = false) {
+  /** What Google answered, for the log. None if it didn't. */
+  status: number | undefined;
+  constructor(message: string, signInAgain = false, status?: number) {
     super(message);
     this.signInAgain = signInAgain;
+    this.status = status;
   }
 }
 
@@ -44,6 +48,8 @@ export interface VenmoMail {
 }
 
 const DOWN = "Gmail could not be reached. Budget Buddy will try again.";
+/** Google counts by the minute, so together these outlast one. */
+const WAITS_MS = [1000, 2000, 4000, 8000, 16_000, 32_000, 64_000];
 const AGAIN = "Google no longer accepts this sign-in. Sign in again.";
 
 /** A question for Google's sign-in page, and what is needed to use its answer. */
@@ -138,8 +144,12 @@ export function signedByVenmo(headers: {
   });
 }
 
-export function gmail(options: { fetch?: typeof fetch } = {}) {
+export type Wait = (ms: number, signal: AbortSignal) => Promise<void>;
+export const wait: Wait = (ms, signal) => setTimeout(ms, undefined, { signal });
+
+export function gmail(options: { fetch?: typeof fetch; wait?: Wait } = {}) {
   const request = options.fetch ?? fetch;
+  const pause = options.wait ?? wait;
 
   async function call(
     signal: AbortSignal,
@@ -178,14 +188,40 @@ export function gmail(options: { fetch?: typeof fetch } = {}) {
       body: new URLSearchParams(form as Record<string, string>).toString(),
     });
 
-  async function read(signal: AbortSignal, token: string, path: string) {
-    const { status, body } = await call(signal, API + path, {
-      headers: { authorization: `Bearer ${token}` },
-    });
+  /** Tries again after each of the waits if Google is busy or away. */
+  async function read(
+    signal: AbortSignal,
+    token: string,
+    path: string,
+    waits: readonly number[] = WAITS_MS,
+  ): Promise<Record<string, unknown> | null> {
+    const [ms, ...later] = waits;
+    const again = async () => {
+      // Requests refused together should not come back together.
+      await pause(ms! + Math.random() * 1000, signal);
+      return read(signal, token, path, later);
+    };
+    let answer: Awaited<ReturnType<typeof call>>;
+    try {
+      answer = await call(signal, API + path, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+    } catch (error) {
+      if (ms === undefined || !(error instanceof MailError)) throw error;
+      return again();
+    }
+    const { status, body } = answer;
     if (status === 200) return body;
     if (status === 401) throw new MailError(AGAIN, true);
     if (status === 404) return null;
     const reason = JSON.stringify(body);
+    if (
+      ms !== undefined &&
+      (status === 429 ||
+        status >= 500 ||
+        (status === 403 && /rateLimitExceeded/i.test(reason)))
+    )
+      return again();
     if (status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(reason))
       throw new MailError(
         "The Gmail API is off in your Google Cloud project. Turn it on there, then try again.",
@@ -195,7 +231,7 @@ export function gmail(options: { fetch?: typeof fetch } = {}) {
         "Google did not give permission to read email. Sign in again and tick the box for Gmail.",
         true,
       );
-    throw new MailError(DOWN);
+    throw new MailError(DOWN, false, status);
   }
 
   return {
@@ -246,11 +282,11 @@ export function gmail(options: { fetch?: typeof fetch } = {}) {
         return body.access_token;
       if (["invalid_grant", "invalid_client"].includes(String(body.error)))
         throw new MailError(AGAIN, true);
-      throw new MailError(DOWN);
+      throw new MailError(DOWN, false, status);
     },
 
     async address(signal: AbortSignal, token: string): Promise<string> {
-      const body = await read(signal, token, "profile");
+      const body = await read(signal, token, "profile", []);
       if (typeof body?.emailAddress !== "string") throw new MailError(DOWN);
       return body.emailAddress;
     },

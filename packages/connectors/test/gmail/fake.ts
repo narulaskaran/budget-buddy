@@ -111,6 +111,8 @@ export function fakeGoogle(emails: FakeEmail[] = []) {
   let issued = 0;
   const state = {
     down: false,
+    /** How many of the next requests to the mailbox are turned away. */
+    busy: 0,
     apiOff: false,
     scope: GMAIL_SCOPE,
     address: "sam@example.com",
@@ -207,6 +209,10 @@ export function fakeGoogle(emails: FakeEmail[] = []) {
       throw Error("Unexpected request to " + url.host);
     const bearer = new Headers(init.headers).get("authorization") ?? "";
     if (!access.has(bearer.replace("Bearer ", ""))) return reply(401, {});
+    if (state.busy > 0) {
+      state.busy--;
+      return reply(429, { error: { status: "RESOURCE_EXHAUSTED" } });
+    }
     if (state.apiOff)
       return reply(403, {
         error: { errors: [{ reason: "accessNotConfigured" }] },

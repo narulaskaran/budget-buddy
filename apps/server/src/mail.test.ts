@@ -31,12 +31,17 @@ function harness(emails: FakeEmail[] = []) {
   const google = fakeGoogle(emails);
   const clock = { now: Date.parse(TODAY + "T12:00:00Z") };
   const logs: string[] = [];
+  const waits: number[] = [];
+  const wait = async (ms: number) => {
+    waits.push(ms);
+  };
   const base = withApp();
   const mail = createMail({
     db: base.db,
     key: base.key,
     timeZone: "UTC",
-    gmail: gmail({ fetch: google.fetch }),
+    gmail: gmail({ fetch: google.fetch, wait }),
+    wait,
     now: () => clock.now,
     log: (line) => logs.push(line),
   });
@@ -53,6 +58,7 @@ function harness(emails: FakeEmail[] = []) {
     mail,
     clock,
     logs,
+    waits,
     line(
       date: string,
       amountCents: number,
@@ -383,4 +389,34 @@ test("trouble at Google is said plainly and tried again later", async () => {
   const late = h.mail.begin().url;
   h.clock.now += 16 * 60_000;
   await expect(h.mail.finish(h.google.agree(late))).rejects.toThrow("run out");
+});
+
+test("a long past is read at a pace, and again when Google is busy", async () => {
+  const h = harness(
+    Array.from({ length: 60 }, (_, i) =>
+      paid(`${i}`, at("02-10"), "Alex Example", 100 + i, `Dinner ${i}`),
+    ),
+  );
+  const last = h.line("2026-02-12", -15_900);
+  await h.connect();
+  expect(h.one(last).bankNote).toBe("Dinner 59");
+  // 60 units an email, and 6,000 a minute: 20 at once, then 5 every 4 seconds.
+  expect(h.waits).toEqual(Array(8).fill(4000));
+
+  h.google.emails.push(
+    paid("new", at("03-09"), "Alex Example", 42, "Groceries"),
+  );
+  const groceries = h.line("2026-03-10", -4200);
+  h.waits.length = 0;
+  h.google.state.busy = 3;
+  await h.mail.check();
+  expect(h.one(groceries).bankNote).toBe("Groceries");
+  expect(h.waits).toHaveLength(3);
+  expect(h.waits[2]).toBeGreaterThanOrEqual(4000);
+
+  // It gives up in the end, and says what Google answered.
+  h.google.state.busy = 1000;
+  await h.mail.check();
+  expect(h.mail.status().mailbox?.error).toContain("could not be reached");
+  expect(h.logs.at(-1)).toContain('"status":429');
 });

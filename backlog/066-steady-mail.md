@@ -1,11 +1,11 @@
 ---
 id: 66
 title: "Read a long past of emails at a pace Google allows"
-state: active
+state: merged
 depends: [65]
-builder:
-verifier:
-commit:
+builder: claude-opus-5-6
+verifier: none
+commit: 7ddfd3f62a1f430001076b9154f4cce5cc0e1acb
 ---
 
 ## Acceptance
