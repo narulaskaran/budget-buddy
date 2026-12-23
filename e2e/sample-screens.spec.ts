@@ -22,7 +22,7 @@ for (const name of [
     if (["accounts", "cash-flow", "budgets", "recurring"].includes(name))
       await expect(page.locator("main [data-money]").first()).toHaveCSS(
         "font-family",
-        /Newsreader/,
+        /Gabarito/,
       );
     if (name === "budgets")
       await expect(page.locator("[data-budget=used]").first()).toContainText(

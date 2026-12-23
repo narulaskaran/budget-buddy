@@ -42,7 +42,7 @@ function Fortnight({ items, now }: { items: BackupCopy[]; now: Date }) {
               data-mark={covered.has(ago) ? "fill" : "track"}
               className={cn(
                 "h-7 flex-1 rounded-tag",
-                covered.has(ago) ? "bg-good" : "bg-sunken",
+                covered.has(ago) ? "bg-good-mark" : "bg-sunken",
                 ago === 0 &&
                   "ring-2 ring-accent ring-offset-2 ring-offset-surface",
               )}
@@ -160,7 +160,7 @@ function KeyAndRestore({ data }: { data: Backups | undefined }) {
           <ol className="flex flex-col gap-4">
             {steps.map((step, index) => (
               <li key={step.title} className="flex items-start gap-3">
-                <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full bg-sunken font-serif font-semibold text-ink-2">
+                <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full bg-sunken font-display font-semibold text-ink-2">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1 pt-0.5">

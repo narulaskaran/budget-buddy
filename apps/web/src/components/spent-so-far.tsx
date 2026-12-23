@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { monthName, shortMonthName } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
+import { Answer } from "./answer.tsx";
 import { sumLink } from "./free-to-spend.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
 
@@ -19,6 +20,7 @@ export function SpentSoFar({
   averageCents,
   averageMonths,
   spent,
+  className,
 }: {
   month: string;
   spentCents: number;
@@ -28,6 +30,7 @@ export function SpentSoFar({
   averageMonths: string[];
   /** Where the spending is listed. */
   spent?: LinkProps;
+  className?: string;
 }) {
   const gap = usualByNowCents === null ? 0 : usualByNowCents - spentCents;
   const sum = [
@@ -35,8 +38,11 @@ export function SpentSoFar({
     { cents: averageCents, label: "usual month" },
   ];
   return (
-    <div>
-      <p className="text-body font-medium text-ink-2">
+    <Answer
+      tone={usualByNowCents === null ? "plain" : gap < 0 ? "warn" : "good"}
+      className={className}
+    >
+      <p className="text-body font-medium">
         {spent ? (
           <Link {...spent} className="hover:underline">
             Spent in {monthName(month)}, bills aside
@@ -48,7 +54,7 @@ export function SpentSoFar({
       <p className="@container mt-3 -ml-0.5">
         <MoneyAmount cents={spentCents} size="hero" />
       </p>
-      <p className="-mt-1.5 text-body text-ink-2">
+      <p className="mt-2.5 text-body text-ink-2">
         {usualByNowCents === null ? (
           "After one whole month, you’ll see it against your average."
         ) : gap === 0 ? (
@@ -87,6 +93,6 @@ export function SpentSoFar({
           </p>
         </>
       )}
-    </div>
+    </Answer>
   );
 }

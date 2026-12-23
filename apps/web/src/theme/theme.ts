@@ -32,7 +32,7 @@ function apply(choice: ThemeChoice) {
   root.dataset.theme = theme;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", dark ? "#090f1f" : "#f4f6fb");
+    ?.setAttribute("content", dark ? "#0e1211" : "#eef1ef");
   for (const listener of listeners) listener();
 }
 

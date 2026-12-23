@@ -126,11 +126,15 @@ export function Recurring(p: RecurringProps) {
       </>
     );
 
-  const rows = p.rows.filter(
-    (r) => p.show === "all" || (p.show === "paid") === (r.state === "paid"),
+  // What is still ahead first, then what is done, the latest at the top.
+  const due = p.rows.filter((r) => r.state !== "paid");
+  const paid = p.rows.filter((r) => r.state === "paid").toReversed();
+  const parts = [
+    { key: "due", title: "Still to come", rows: due },
+    { key: "paid", title: "Paid", rows: paid },
+  ].filter(
+    (part) => part.rows.length && (p.show === "all" || p.show === part.key),
   );
-  // Where today falls: before the first date still ahead.
-  const next = rows.findIndex((r) => r.date >= p.today && r.state !== "paid");
   const shown = all ? p.suggestions : p.suggestions.slice(0, SHOWN);
   const month = monthName(p.month);
   return (
@@ -178,21 +182,38 @@ export function Recurring(p: RecurringProps) {
             />
           }
         >
-          {rows.length ? (
-            <Panel>
-              <ul className={list} aria-label={`${month} timeline`}>
-                {rows.map((r, i) => (
-                  <li key={r.key}>
-                    {i === next && <Today date={p.today} />}
-                    <TimelineRow row={r} today={p.today} onOpen={p.onOpen} />
-                  </li>
-                ))}
-                {next < 0 && p.show !== "paid" && (
-                  <li>
-                    <Today date={p.today} />
-                  </li>
-                )}
-              </ul>
+          {parts.length ? (
+            <Panel className="pb-1">
+              {parts.map((part) => (
+                <div
+                  key={part.key}
+                  data-part={part.key}
+                  className="not-first:border-t not-first:border-line"
+                >
+                  <h3 className="px-4 pt-4 pb-1 text-small font-semibold text-ink-2 md:px-5">
+                    {part.title}{" "}
+                    <span className="tabular font-normal text-ink-3">
+                      · {part.rows.length}
+                    </span>
+                  </h3>
+                  <ul className={list} aria-label={`${part.title} in ${month}`}>
+                    {part.rows.map((r) => (
+                      <li key={r.key}>
+                        <TimelineRow
+                          row={r}
+                          today={p.today}
+                          onOpen={p.onOpen}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {p.show === "all" && !due.length && (
+                <p className="border-t border-line px-4 py-4 text-small text-ink-2 md:px-5">
+                  Nothing left to pay in {month}.
+                </p>
+              )}
             </Panel>
           ) : (
             <Panel className="px-5 py-8 text-center">
@@ -285,16 +306,6 @@ export function Recurring(p: RecurringProps) {
   );
 }
 
-function Today({ date }: { date: string }) {
-  return (
-    <p className="flex items-center gap-2 py-2 text-micro font-semibold text-accent-ink">
-      <span data-mark="today" className="h-0.5 w-3 rounded-full bg-accent" />
-      Today, {shortDate(date)}
-      <span data-mark="today" className="h-0.5 flex-1 rounded-full bg-accent" />
-    </p>
-  );
-}
-
 function TimelineRow({
   row: r,
   today,
@@ -304,14 +315,13 @@ function TimelineRow({
   today: string;
   onOpen: (id: string) => void;
 }) {
-  const income = r.cents > 0;
   return (
     <button
       type="button"
       data-row=""
       data-bill={r.billId}
       data-occurrence={r.key}
-      className={rowButton}
+      className={cn(rowButton, r.state === "paid" && "min-h-13 py-2")}
       onClick={() => onOpen(r.billId)}
     >
       <span className="tabular w-12 shrink-0 text-small text-ink-2 max-sm:hidden">
@@ -322,9 +332,7 @@ function TimelineRow({
         <span className="line-clamp-2 font-medium break-words">{r.name}</span>
         <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-2">
           <span className="tabular sm:hidden">{shortDate(r.date)}</span>
-          {r.state === "paid" ? (
-            <Tag tone="good">{income ? "Received" : "Paid"}</Tag>
-          ) : r.state === "overdue" ? (
+          {r.state === "paid" ? null : r.state === "overdue" ? (
             <Tag tone="over">Overdue</Tag>
           ) : (
             <span>Due {dueIn(r.date, today)}</span>

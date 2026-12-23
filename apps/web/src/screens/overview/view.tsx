@@ -38,7 +38,7 @@ import {
   UpcomingListSkeleton,
   type UpcomingBill,
 } from "@/components/upcoming-list";
-import type { BudgetNumbers } from "@/lib/budget";
+import { isTouch, type BudgetNumbers } from "@/lib/budget";
 import { longDate, monthName, relativeDay, shortDate } from "@/lib/date";
 import { formatMoney } from "@/lib/money";
 import { monthDates } from "@/lib/months";
@@ -121,7 +121,7 @@ export function paceRemark(data: OverviewData): string {
   const gap = data.spentToDateCents - data.paceCents;
   const pace = data.free ? "pace" : "your usual";
   if (gap === 0) return `Right on ${pace}`;
-  const small = Math.abs(gap) * 20 <= (data.allowanceCents ?? 0);
+  const small = isTouch(gap, data.allowanceCents);
   return upFirst(
     `${small ? "a touch " : ""}${gap > 0 ? (data.free ? "ahead of" : "above") : "under"} ${pace}, by ${formatMoney(Math.abs(gap))}`,
   );
@@ -239,7 +239,7 @@ function Notes({ data }: { data: OverviewData }) {
   return (
     <ul
       data-slot="notes"
-      className="mt-4 flex flex-col gap-1 text-small text-ink-2"
+      className="mt-3 flex flex-col gap-1 px-5 text-small text-ink-2 md:px-7"
     >
       {notes.map(([key, note]) => (
         <li key={key}>{note}</li>
@@ -325,6 +325,8 @@ export function OverviewView({
       ? { to: "/transactions", search: { ...month, types: "regular" } }
       : undefined;
   const remark = data && paceRemark(data);
+  const gap = data ? data.spentToDateCents - (data.paceCents ?? Infinity) : 0;
+  const ahead = gap > 0 && !isTouch(gap, data?.allowanceCents ?? null);
   return (
     <>
       {banner}
@@ -353,15 +355,17 @@ export function OverviewView({
                 : "Free to spend and pace"
             }
             data-slot="answer"
-            className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+            className="grid gap-4 lg:gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
           >
-            <div data-slot="free">
+            <div data-slot="free" className="flex min-w-0 flex-col">
               {!data ? (
-                <FreeToSpendSkeleton />
+                <FreeToSpendSkeleton className="flex-1" />
               ) : data.free ? (
                 <FreeToSpend
                   month={data.month}
                   {...data.free}
+                  ahead={ahead}
+                  className="flex-1"
                   links={
                     spent && {
                       budgeted: { to: "/budgets" },
@@ -378,11 +382,12 @@ export function OverviewView({
                   averageCents={data.averageCents}
                   averageMonths={data.averageMonths}
                   spent={spent}
+                  className="flex-1"
                 />
               )}
               {data && linked && <Notes data={data} />}
             </div>
-            <div className="min-w-0" data-slot="pace">
+            <Panel className="min-w-0 p-5 md:p-7" data-slot="pace">
               <div className="flex min-h-6 flex-wrap items-baseline justify-between gap-x-4">
                 <h2 className="text-body font-medium text-ink-2">
                   Spending pace, bills aside
@@ -437,7 +442,7 @@ export function OverviewView({
                   </p>
                 </>
               )}
-            </div>
+            </Panel>
           </section>
 
           {data && (data.banks.length > 0 || data.backups) && (

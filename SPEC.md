@@ -22,7 +22,7 @@ This repo will become public. Nothing in it may name a real person, host, networ
 1. **One clear answer on open.** Free to Spend plus a spend pace curve that excludes bills, so rent on the 1st doesn't distort the month.
 2. **A two-minute daily triage.** A capped To Review queue, keyboard first, with likely categories offered.
 3. **Power without clutter.** A real rules manager, `NOT` filters, any date range, saved views, your own dashboard, and export from every chart.
-4. **Beautiful.** Deep navy dark mode and a crisp light mode, tabular numbers everywhere, emoji and colour chips, colourblind-safe chart palette, no layout shift.
+4. **Beautiful.** Dark and light modes, each designed for itself, colour kept for meaning, tabular numbers everywhere, emoji and colour chips, colourblind-safe chart palette, no layout shift.
 5. **Ready for native apps.** An OpenAPI contract and stable IDs, so iOS and macOS apps can come later without a rewrite.
 
 ## 3. Plaid
@@ -178,7 +178,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 - `B` = effective budget over all non-excluded categories. `S` = non-recurring net spend. `Rp` = net spend matched to recurring bills. `Rr` = what is still expected, net of an expected credit. An occurrence is in `Rp` or `Rr`, never both; a skipped one is in neither. A match closes the occurrence even if the amount differs. An unpaid bill from last month stays in `Rr` for one more month; a late expected credit does not. A match to a deleted transaction makes the bill expected again.
 - A category's own budget works the same way: left = effective budget − net spend − its share of `Rr`. A bill or payback without a category goes where the bill's latest charge went. A month that is over counts only its net spend.
 - **Free to Spend = B − S − Rp − Rr.** Spending in unbudgeted categories reduces it, and the UI says by how much, counting actual spending only.
-- **Pace ceiling on day D of N = (B − Rp − Rr) × D / N**, floor 0, rounded down to the cent, compared with cumulative `S`.
+- **Pace ceiling on day D of N = (B − Rp − Rr) × D / N**, floor 0, rounded down to the cent, compared with cumulative `S`. A category's own pace is worked out the same way, from its own budget, bills and spending.
 - **With no budgets, or budgeting off,** Free to Spend is not shown. Show this month's non-recurring net spend against the average of the last three complete months (fewer if there is less history), paced by D / N, floor 0. Round down once, at the end. A month is complete only if the bank history covers its 1st, which may be earlier than the first transaction.
 
 **Worked examples.** These become test fixtures before any schema is written.
@@ -218,12 +218,14 @@ Streamable HTTP at `/mcp`, inside the same process.
 
 1. **Overview:** Free to Spend (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
 2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer with splits, tags and notes.
-3. **Budgets:** groups and categories, "this month" or "from now on", per-category rollover, off switch.
-4. **Recurring:** upcoming, paid, overdue, price changes, yearly cost.
+3. **Budgets:** groups and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
+4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost.
 5. **Accounts:** net worth over time, balances with "as of", card utilisation, manual accounts, holdings table with value and cost basis where the bank supplies it.
 6. **Cash flow:** any date range, Sankey, category trends, income against spending, click to drill down.
 7. **Dashboards:** saved queries shown as bars, line, donut, table or KPI, pinned to your own dashboard. Sankey stays on Cash flow. CSV and PNG export on each.
 8. **Rules, Connections, Settings:** rules manager, slot counter and connection health, MCP tokens, agent activity, exports (CSV and full JSON without secrets), backups.
+
+**Search** from any screen finds transactions, categories, accounts and screens.
 
 Usable at phone width throughout. WCAG AA contrast. Works with a keyboard.
 

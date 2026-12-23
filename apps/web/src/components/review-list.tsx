@@ -124,7 +124,7 @@ export function ReviewList({
 
   return (
     <div>
-      <Panel className="overflow-hidden py-1">
+      <Panel className="@container overflow-hidden py-1">
         <ul ref={list} aria-label="Transactions to review">
           {items.map((item, index) => {
             const { txn, suggested, agent, why } = item;
@@ -223,8 +223,9 @@ export function ReviewList({
                     <div
                       className={cn(
                         "flex gap-2",
-                        // A question with two answers gets its own line.
-                        question && "w-full justify-end pl-13",
+                        // In a narrow column two answers get a line of their own.
+                        question &&
+                          "w-full justify-end pl-13 @min-[36rem]:w-auto @min-[36rem]:pl-0",
                       )}
                     >
                       {why ? (
@@ -292,14 +293,14 @@ export function ReviewList({
 export function ReviewListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div>
-      <Panel className="overflow-hidden py-1">
+      <Panel className="@container overflow-hidden py-1">
         {Array.from({ length: rows }, (_, i) => (
           <div
             key={i}
             className={cn(
               "flex flex-col justify-center gap-4 border-b border-line px-4 last:border-0 md:px-5",
               i === 0
-                ? "h-[7.375rem] md:h-[6.625rem]"
+                ? "h-[7.375rem] md:h-[6.625rem] @min-[36rem]:h-[4.3125rem] md:@min-[36rem]:h-[4.125rem]"
                 : "h-[4.3125rem] md:h-[4.125rem]",
             )}
           >
@@ -312,7 +313,7 @@ export function ReviewListSkeleton({ rows = 4 }: { rows?: number }) {
               <Skeleton className="h-3.5 w-14" />
             </div>
             {i === 0 && (
-              <Skeleton className="ml-auto h-8 w-52 rounded-control" />
+              <Skeleton className="ml-auto h-8 w-52 rounded-control @min-[36rem]:hidden" />
             )}
           </div>
         ))}

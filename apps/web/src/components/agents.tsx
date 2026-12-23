@@ -99,7 +99,7 @@ function AddForm({
             />
             <span
               aria-hidden="true"
-              className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-control bg-surface text-on-accent peer-checked:border-accent-ink peer-checked:bg-accent [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
+              className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-control bg-surface text-on-accent peer-checked:border-accent peer-checked:bg-accent [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
             >
               <CheckIcon className="size-3.5" strokeWidth="2.8" />
             </span>

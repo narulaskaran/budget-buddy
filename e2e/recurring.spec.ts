@@ -385,6 +385,22 @@ test("by keyboard alone", async ({ demo, page, request }) => {
   await expect(toast(page, "Allotment added")).toBeVisible();
 });
 
+test("what is still to come is above what is paid", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo({ date: DATE });
+  await start(page, url);
+  const s = await summary(request, url);
+  const due = [...s.overdue, ...s.upcoming].map((d) => d.id).sort();
+  expect(due.length).toBeGreaterThan(0);
+  const order = await rows(page).evaluateAll((all) =>
+    all.map((el) => el.getAttribute("data-occurrence")!),
+  );
+  expect(order.slice(0, due.length).sort()).toEqual(due);
+});
+
 test("the filter is in the address and says when nothing matches", async ({
   demo,
   page,

@@ -82,6 +82,7 @@ export function TransactionRow({
   selected,
   date,
   action,
+  filing,
 }: {
   txn: Txn;
   onSelect?: (txn: Txn) => void;
@@ -90,6 +91,11 @@ export function TransactionRow({
   date?: string;
   /** A trailing control, outside the row's own button. */
   action?: ReactNode;
+  /**
+   * The category as a control of its own, in a column on a wide screen. The
+   * line under the name says it everywhere else.
+   */
+  filing?: ReactNode;
 }) {
   const marks = tags(txn);
   const quiet = txn.excluded;
@@ -114,6 +120,7 @@ export function TransactionRow({
             className={cn(
               // A phone gives a long name a second line before cutting it.
               "line-clamp-2 min-w-0 flex-1 font-medium break-words sm:line-clamp-1",
+              filing && "xl:mr-auto xl:max-w-[42%]",
               quiet && "text-ink-3",
             )}
           >
@@ -132,12 +139,19 @@ export function TransactionRow({
           />
         </span>
         <span className="mt-0.5 flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-small text-ink-3">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-small text-ink-3",
+              filing && "xl:mr-auto xl:max-w-[42%]",
+            )}
+          >
             {date && `${date} · `}
             {txn.about && `“${txn.about}” · `}
-            {subtitle(txn)}
+            <span className={cn(filing && "xl:hidden")}>
+              {subtitle(txn)}
+              <span className="max-sm:hidden">{" · "}</span>
+            </span>
             <span className="max-sm:hidden">
-              {" · "}
               {txn.account}
               {txn.tags?.map((tag) => ` · #${tag}`)}
             </span>
@@ -180,6 +194,11 @@ export function TransactionRow({
         </button>
       ) : (
         <div className={layout}>{body}</div>
+      )}
+      {filing && (
+        <div className="absolute inset-y-0 left-1/2 hidden items-center xl:flex">
+          {filing}
+        </div>
       )}
       {action}
     </div>

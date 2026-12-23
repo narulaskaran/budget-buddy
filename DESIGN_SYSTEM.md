@@ -2,15 +2,15 @@
 
 Read this before building a screen. The gallery (`/gallery`) shows every component and state; tokens live in `apps/web/src/styles/tokens.css`. If a screen needs something this page doesn't give, add it here and in the gallery first.
 
-## 1. Point of view: the household ledger
+## 1. Point of view: colour means something
 
-A well-kept paper ledger that happens to be quick: **calm, exact, warm, a little playful**.
+**Clear, exact, warm, a little playful.** The interface is ink on a quiet ground, and colour is saved for what it can tell you.
 
 - **One answer first.** Each screen has one thing that is plainly biggest. Everything else supports it.
-- **Money is the typography.** Large serif figures carry the personality, so chrome stays quiet: no decorative icons, gradients, glass or KPI tile walls.
-- **Ink and paper, then night.** Light is the daytime version: cool, near-white, white panels and navy ink. Dark is a deep navy room with lit surfaces, designed separately, not inverted.
-- **One warm spark.** Marigold marks the thing you can do next and where "today" is. Nothing else.
-- **Kind, never cute.** Playfulness lives in small moments (a tick that draws itself, an italic aside), not in mascots or confetti.
+- **The answer is a block of colour.** "Free to spend" sits in one large flat block: mint on track, apricot running ahead, coral over. You know how the month is going before you read a word. There is one block on a page at most, and pages without a verdict have none.
+- **Controls are ink.** Buttons, switches, checkboxes and the current page are near-black by day and near-white at night, never a colour, so nothing you can press looks like a warning.
+- **Money is the typography.** Large, heavy, rounded figures carry the personality. No decorative icons, gradients, glass or KPI tile walls.
+- **Kind, never cute.** Playfulness lives in small moments (a tick that draws itself, the coin that smiles), not in mascots or confetti.
 
 Why: a household opens this for two minutes a day. It has to be read in a glance and feel like something that's on your side, not a bank portal or an analytics console.
 
@@ -18,24 +18,28 @@ Why: a household opens this for two minutes a day. It has to be read in a glance
 
 Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours are removed; never write a hex in a component.
 
-| Token                                | Light                         | Dark                          | Use                               |
-| ------------------------------------ | ----------------------------- | ----------------------------- | --------------------------------- |
-| `bg`                                 | `#f4f6fb`                     | `#090f1f`                     | page                              |
-| `surface`                            | `#ffffff`                     | `#111a31`                     | panels, list, nav                 |
-| `sunken`                             | `#ebeef6`                     | `#0c1327`                     | wells, tracks, segmented controls |
-| `raised`                             | `#ffffff`                     | `#19233f`                     | popovers, dialogs, hover          |
-| `ink` / `ink-2` / `ink-3`            | `#101c3a` `#404d6b` `#5a6684` | `#ecf0f9` `#b4bed5` `#929dba` | text, secondary, quiet            |
-| `line`                               | `#dfe4ee`                     | `#232e4c`                     | hairlines                         |
-| `control`                            | `#7d88a3`                     | `#5f6e96`                     | input and checkbox borders (3:1)  |
-| `accent` + `on-accent`               | `#eca63a` `#17213a`           | `#f2b450` `#131c33`           | primary button, today marker      |
-| `accent-ink`, `accent-wash`          | `#855000` `#fdf0d3`           | `#f6c675` `#2d2619`           | marigold text, selected state     |
-| `good` / `warn` / `over` (+ `-wash`) | jade, burnt orange, rose      | brighter steps                | status only                       |
-| `info`, `focus`                      | blue                          | pale blue                     | links, focus ring                 |
+| Token                                | Light                         | Dark                          | Use                                       |
+| ------------------------------------ | ----------------------------- | ----------------------------- | ----------------------------------------- |
+| `bg`                                 | `#eef1ef`                     | `#0e1211`                     | page and navigation                       |
+| `surface`                            | `#ffffff`                     | `#181e1c`                     | panels, list, current page                |
+| `sunken`                             | `#e4e9e6`                     | `#242c29`                     | wells, tracks, segmented controls         |
+| `raised`                             | `#ffffff`                     | `#202725`                     | popovers, dialogs                         |
+| `ink` / `ink-2` / `ink-3`            | `#14201c` `#40504a` `#56655f` | `#eff4f1` `#bac6c1` `#9aa7a1` | text, secondary, quiet                    |
+| `line`                               | `#e3e8e5`                     | `#28302d`                     | hairlines                                 |
+| `control`                            | `#77837d`                     | `#6d7b75`                     | input and checkbox borders (3:1)          |
+| `accent` + `on-accent`               | `#14201c` `#ffffff`           | `#eff4f1` `#14201c`           | primary button, things switched on, today |
+| `accent-ink`, `accent-wash`          | `#1f4fc4` `#e2eafc`           | `#a5bfff` `#1d2840`           | waiting for you: review, selected, links  |
+| `good` / `warn` / `over` (+ `-wash`) | green, orange, red            | brighter steps                | status in words                           |
+| `good-mark`, `warn-mark`, …          | livelier steps                | the same or close             | status as a filled bar (3:1)              |
+| `answer-good` / `-warn` / `-over`    | `#a6e6c6` `#ffcf87` `#ffb3a7` | the same                      | the answer's block, through `Answer` only |
+| `info`, `focus`                      | blue                          | pale blue                     | links, focus ring                         |
 
-- Elevation in dark mode is **lighter surfaces plus a faint top edge**, not bigger shadows. No pure black or white.
+- **Blue is the one colour that is not a verdict**: it marks what is waiting for you or picked out. Green, orange and red always judge money.
+- Inside `Answer` the ink tokens become dark in both themes, so the same components work there.
+- Panels have no border: they part from the page by tone. Elevation in dark mode is **lighter surfaces**, not bigger shadows. No pure black.
 - Status colour always comes with a word and a shape: an alert mark and "Over by $8". Status colours are never series colours. A budget merely running ahead of the month is neutral ink, not a warning colour.
 - Skeletons use `--skeleton`, which stays visible on a panel in both themes.
-- Fills of `accent` carry `on-accent` text. Marigold on paper is too faint to be a meaningful mark alone: pair it with an ink ring or use `accent-ink`.
+- Fills of `accent` carry `on-accent` text.
 
 **Chart palette** `chart-1` … `chart-8`: blue, orange, teal, gold, pink, green, violet, red, plus `chart-other` (grey). **Charts colour by position, never by category**: the chart components give the first thing drawn `chart-1`, the next `chart-2`, and fold a ninth into "Other", so a caller cannot put two close colours side by side. A category's own colour is for its mark and chip only; a chart must name what it draws. Checked in `e2e/tokens.spec.ts` (3:1 on page and surface; every pair that can sit side by side stays apart for normal, protan, deutan and tritan vision) and on the rendered SVG in `e2e/charts.spec.ts`.
 
@@ -43,19 +47,19 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 
 Both bundled in `apps/web/public/fonts` under the SIL Open Font Licence.
 
-- **Newsreader** (serif, optical sizes): headline money, page and section titles, the italic aside.
+- **Gabarito** (`font-display`): headline money, page and section titles.
 - **Instrument Sans**: everything else, including money in rows, tables and charts.
 
-**A type class is the whole recipe**: size, leading, face and weight. Write `text-title`, not `font-serif text-title font-medium`. Add a `font-*` weight only to depart from it.
+**A type class is the whole recipe**: size, leading, face and weight. Write `text-title`, not `font-display text-title font-medium`. Add a `font-*` weight only to depart from it.
 
 | Class            | Size / line | Face, weight       | Use                                        |
 | ---------------- | ----------- | ------------------ | ------------------------------------------ |
-| `text-hero`      | 72–112 / 1  | serif 420          | the one answer on a screen                 |
-| `text-figure-lg` | 36 / 1.1    | serif 460          | a panel's headline number                  |
-| `text-figure`    | 24 / 1.2    | serif 500          | group totals, dialog and state titles      |
-| `text-title`     | 30 / 1.15   | serif 500          | page `h1`                                  |
-| `text-heading`   | 19 / 1.3    | serif 560          | section `h2`                               |
-| `text-aside`     | 17 / 1.45   | serif italic       | one plain-words remark per screen, at most |
+| `text-hero`      | 72–104 / 1  | display 600        | the one answer on a screen                 |
+| `text-figure-lg` | 40 / 1.1    | display 600        | a panel's headline number                  |
+| `text-figure`    | 26 / 1.2    | display 600        | group totals, dialog and state titles      |
+| `text-title`     | 36 / 1.1    | display 600        | page `h1`                                  |
+| `text-heading`   | 20 / 1.3    | display 600        | section `h2`                               |
+| `text-aside`     | 15 / 1.5    | inherits, sans 400 | one plain-words remark per screen, at most |
 | `text-body`      | 15 / 1.5    | inherits, sans 400 | default                                    |
 | `text-small`     | 13 / 1.45   | inherits, sans 400 | meta, secondary                            |
 | `text-micro`     | 12 / 1.35   | inherits           | tags, axis labels. Nothing smaller         |
@@ -65,8 +69,8 @@ Both bundled in `apps/web/public/fonts` under the SIL Open Font Licence.
 ## 4. Space, shape, depth
 
 - 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64. Sections are 32–48 apart; panel padding is 16 (phone) or 24.
-- Radius: `rounded-tag` 6, `rounded-control` 10, `rounded-panel` 18, pills full.
-- Depth: flat on `bg` → `panel` (hairline + soft shadow) → `raised` popover → modal (scrim + large shadow). **One level of panel**: never a card inside a card. The headline sits directly on the page.
+- Radius: `rounded-tag` 7, `rounded-control` 12, `rounded-panel` 24. Buttons and segmented controls are full pills; fields are not, so the two never look alike.
+- Depth: flat on `bg` → `panel` (a step in tone) → `raised` popover → modal (scrim + large shadow). **One level of panel**: never a card inside a card. A headline figure sits directly on the page, or in `Answer` when it has a verdict.
 - Panels are not a uniform grid. Size them by importance; use lists and rules inside them.
 
 ## 5. Motion
@@ -132,8 +136,10 @@ Look here first; then the gallery. Paths start at `@/`.
 | Date range                      | `DateRangePicker`                                         | `components/date-range`                    | `value`, `today`, `onChange`; `onAsk` keeps "Last month" as said               |
 | A category                      | `CategoryMark`, `CategoryChip`                            | `components/category`                      | `category`; emoji appear nowhere else                                          |
 | State of a row                  | `Tag`                                                     | `components/tag`                           | `tone`, `icon`                                                                 |
+| A category changed in place     | `CategoryPicker`                                          | `components/category-picker`               | `category`, `categories`, `likely`, `onPick`                                   |
 | Spend against a budget          | `BudgetBar`                                               | `components/budget-bar`                    | `category`, `spentCents`, `budgetCents`, `rolloverCents`, `day`, `daysInMonth` |
-| The month's answer              | `FreeToSpend`                                             | `components/free-to-spend`                 | `month`, cents free, budget, bills, spent; `daysLeft`                          |
+| A verdict in colour             | `Answer`                                                  | `components/answer`                        | `tone`: `good`, `warn`, `over`, `plain`                                        |
+| The month's answer              | `FreeToSpend`                                             | `components/free-to-spend`                 | `month`, cents free, budget, bills, spent; `daysLeft`, `ahead`                 |
 | Money in against out            | `MonthFlow`                                               | `components/month-flow`                    | `inCents`, `outCents`                                                          |
 | Bills to come                   | `UpcomingList`                                            | `components/upcoming-list`                 | `bills`, `today`                                                               |
 | A figure and its change         | `Kpi`                                                     | `components/kpi`                           | `label`, `cents`, `deltaCents` with `versus`                                   |
@@ -159,6 +165,14 @@ Look here first; then the gallery. Paths start at `@/`.
 
 **A list by day** is `TransactionList`: a date heading that sticks while its day scrolls, then one rounded panel of rows with hairlines between them. The selected row is washed and striped inside its panel, and its Review tag turns to surface so it stays visible. Screens own the selection; open its detail in a `Drawer`. It renders every row it is given; a long history passes `virtual` (only rows in view, more on approach, back to the same place).
 
+**The category column**: from 1280 px a ledger row can carry its category as a control (`filing`), so refiling is one click and a few letters. Narrower rows say it under the name, and the drawer changes it.
+
+**Budgets in a list** are one line each from 36 rem of room (name and status, bar, amounts), so they read down their columns; narrower, the bar has its own line. Pace leaves bills out: a bill that is paid is never "running ahead".
+
+**What is ahead comes first**: a list that mixes what is due with what is done puts what is due on top, under its own heading.
+
+**Search** (Ctrl K) lists screens and actions at once, then categories, accounts and transactions that match two letters or more.
+
 **Filters** are sentences under an optional search field. Options carry ids; filters store the id, never the label.
 
 **Loading and failure**: every block has a skeleton of its own size. Lazy routes show the pending page. A part that cannot load says so where it was asked for, with a way to try again. Nothing is ever a blank page.
@@ -177,7 +191,7 @@ Look here first; then the gallery. Paths start at `@/`.
 
 ## 10. Density
 
-Comfortable, not airy. A transaction row is 60 px; on a 390 × 844 phone at least six rows are visible on the list screen. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1160 px wide.
+Comfortable, not airy. A transaction row is 60 px; on a 390 × 844 phone at least six rows are visible on the list screen. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1200 px wide.
 
 ## 11. Voice
 
@@ -201,8 +215,8 @@ A reviewer looks at dark, light and phone screenshots. Any **fail** blocks the s
 | 2   | Layout sized by importance                                                                                                | A grid of identical cards or a wall of KPI tiles                   |
 | 3   | Money is tabular, aligned on the right in columns, written per §6                                                         | Digits jitter, mixed cents, colour alone shows direction           |
 | 4   | Spacing on the 4 px grid; related things closer than unrelated; nothing within 12 px of a panel edge                      | Uneven gaps, crowding, labels floating between two groups          |
-| 5   | Dark shows three surface levels and marigold stays a spark                                                                | Flat navy slab, black, glow effects, or orange everywhere          |
-| 6   | Light has crisp ink, visible hairlines, panels separate from the page                                                     | Washed out, grey-on-grey                                           |
+| 5   | Dark shows three surface levels; colour only where it means something                                                     | Flat black slab, glow effects, or colour on a plain control        |
+| 6   | Light has crisp ink, panels plainly whiter than the page                                                                  | Washed out, grey-on-grey                                           |
 | 7   | Phone: no sideways scroll at 360, the answer is visible without scrolling, 44 px targets, bottom bar never covers content | A squeezed desktop                                                 |
 | 8   | Long names wrap once or end in an ellipsis; amounts are whole; no truncated navigation                                    | Cut or wrapped amounts, two-line buttons                           |
 | 9   | Charts readable at 360, directly labelled, palette in order, table twin                                                   | Legend hunting, overlapping labels, tiny text                      |
