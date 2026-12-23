@@ -1,5 +1,5 @@
 // `pnpm plaid:sandbox`: the connector contract against Plaid's Sandbox, which
-// also records cleaned responses. Never part of a gate.
+// also records cleaned responses. Never part of a check.
 import { spawnSync } from "node:child_process";
 
 const { PLAID_ENV, PLAID_CLIENT_ID, PLAID_SECRET } = process.env;

@@ -47,17 +47,13 @@ function makeMutateRepo(): string {
   git(repo, ["config", "user.name", "Mutate Test"]);
   git(repo, ["config", "user.email", "mutate@example.com"]);
   git(repo, ["config", "commit.gpgsign", "false"]);
-  mkdirSync(path.join(repo, "tools", "factory"), { recursive: true });
+  mkdirSync(path.join(repo, "tools"), { recursive: true });
   writeFileSync(
-    path.join(repo, "tools", "factory", "gates.json"),
+    path.join(repo, "tools", "mutate.config.json"),
     `${JSON.stringify({
-      gates: [":"],
-      providers: { xai: ["grok"] },
-      mutation: {
-        include: ["src"],
-        exclude: ["**/fixtures/**"],
-        timeoutSec: 30,
-      },
+      include: ["src"],
+      exclude: ["**/fixtures/**"],
+      timeoutSec: 30,
     })}\n`,
   );
   mkdirSync(path.join(repo, "src"), { recursive: true });

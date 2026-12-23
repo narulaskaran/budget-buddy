@@ -1,5 +1,5 @@
 // What the components take. Money is integer cents (negative is money out) and
-// dates are YYYY-MM-DD. The API (backlog item 6 onward) will produce these.
+// dates are YYYY-MM-DD. The API produces these.
 
 export type { BackupCopy, Backups } from "@budget-buddy/api-client";
 
