@@ -1,4 +1,10 @@
-import { sqliteTable, text, integer, check } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  check,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { connections, sessions, transactions } from "./schema.ts";
 // Changed rows waiting to be typed, filled by triggers (migration 0002).
@@ -118,3 +124,42 @@ export const paymentMatches = sqliteTable("venmo_matches", {
   categoryId: text("category_id"),
   filed: integer({ mode: "boolean" }).notNull().default(false),
 });
+/** The one address that is told when something goes wrong. */
+export const webhook = sqliteTable(
+  "webhook",
+  {
+    id: integer().primaryKey(),
+    /** The address without its query, which can hold a key. */
+    shown: text().notNull(),
+    /** The whole address and the signing secret, encrypted. */
+    ciphertext: text().notNull(),
+    connectedAt: text("connected_at").notNull(),
+  },
+  () => [check("one_webhook", sql`id=1`)],
+);
+/** What the webhook is told: one open row for each thing that is wrong now. */
+export const webhookEvents = sqliteTable(
+  "webhook_events",
+  {
+    id: text()
+      .primaryKey()
+      .default(sql`(uuid7())`),
+    /** What it is about, as `charge:<id>` or `connection:<id>`. */
+    subject: text().notNull(),
+    type: text().notNull(),
+    data: text().notNull(),
+    createdAt: text("created_at").notNull(),
+    /** Not sent before this, in milliseconds. */
+    dueAt: integer("due_at").notNull(),
+    attempts: integer().notNull().default(0),
+    error: text(),
+    sentAt: text("sent_at"),
+    /** It is no longer wrong, so the next time is a new event. */
+    closedAt: text("closed_at"),
+  },
+  (t) => [
+    uniqueIndex("one_open_event")
+      .on(t.subject)
+      .where(sql`closed_at is null`),
+  ],
+);

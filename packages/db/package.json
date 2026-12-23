@@ -47,6 +47,7 @@
     "./sync": "./src/sync.ts",
     "./after-sync": "./src/after-sync.ts",
     "./recurring": "./src/recurring.ts",
+    "./webhooks": "./src/webhooks.ts",
     "./scheduled": "./src/scheduled.ts",
     "./scheduled-edits": "./src/scheduled-edits.ts",
     "./rules": "./src/rules.ts",

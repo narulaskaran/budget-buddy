@@ -19,6 +19,7 @@ export type {
   LinePayment,
   LinkResult,
   Mail,
+  Webhook,
   Page,
   Rule,
   RuleActions,

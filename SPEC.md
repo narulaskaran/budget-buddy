@@ -15,7 +15,7 @@ This repo will become public. Nothing in it may name a real person, host, networ
 | Hosting | One Docker container, `docker compose up`. Clone-and-run is a release requirement. |
 | Source control | Local git and worktrees. No remote until the owner creates one. |
 | Merging | Agents verify and merge each other's work. No human approval step. |
-| Not planned for v1 | Receipts, OFX/QFX, automatic budget rebalancing, Apple Card, Copilot import, webhooks. |
+| Not planned for v1 | Receipts, OFX/QFX, automatic budget rebalancing, Apple Card, Copilot import, webhooks from Plaid. |
 
 ## 2. Product principles
 
@@ -207,6 +207,8 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 - **Safe to repeat.** The same merchant, amount and date is one charge. Another from the same merchant within 7 days that is not yet matched is refused, naming the existing one. A date over 14 days back or over a year ahead is refused.
 - Every change is audited and can be undone.
 
+**Alerts.** One webhook, set in Settings, is told of a scheduled charge that was missed and of a bank that has been `broken` for 24 hours. A missed charge is held back until its bank (or every bank, if it names no account) has synced after its grace ran out. Each trouble is one saved event, sent at least once with a stable id, tried again for as long as it lasts, and dropped if it passes first. Requests follow Standard Webhooks; the address and the secret are encrypted. Redirects are not followed. Demo data sends nothing.
+
 **Rules.** One ordered list with optional stop. Match on description, merchant, amount, account, type or note, with `NOT` and linear-time regex (`re2js`). Always previewed before applying to history, and undoable as a batch.
 
 ## 6. MCP server
@@ -245,7 +247,7 @@ Usable at phone width throughout. WCAG AA contrast. Works with a keyboard.
 - **Apple Card:** Plaid doesn't cover it. Monthly CSV import first, then an optional iOS Shortcut that posts each purchase over the LAN or tailnet, matched against the CSV so nothing counts twice.
 - **Copilot CSV import:** a manual one-off for older history. It flips Copilot's signs, maps accounts and categories, and imports only rows dated before the first Plaid transaction in that account. Previewed and undoable.
 
-**Later, unordered:** investment performance and benchmarks, savings goals, debt payoff, cash projection, watchlists, alerts through an agent, raw SQL access, free-form dashboard grid, optional password, HTTPS and mobile bank linking, webhooks, other providers, receipts, OFX, rebalancing, several currencies, households, native iOS and macOS apps.
+**Later, unordered:** investment performance and benchmarks, savings goals, debt payoff, cash projection, watchlists, more alerts, raw SQL access, free-form dashboard grid, optional password, HTTPS and mobile bank linking, webhooks from Plaid, other providers, receipts, OFX, rebalancing, several currencies, households, native iOS and macOS apps.
 
 ## 9. v1 is done when
 

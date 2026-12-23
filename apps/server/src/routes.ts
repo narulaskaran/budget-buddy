@@ -25,6 +25,7 @@ import { registerSync } from "./routes/sync.ts";
 import { registerTags } from "./routes/tags.ts";
 import { registerTransactions } from "./routes/transactions.ts";
 import { registerViews } from "./routes/views.ts";
+import { registerWebhook } from "./routes/webhook.ts";
 
 const registers = [
   registerAccounts,
@@ -53,6 +54,7 @@ const registers = [
   registerTags,
   registerTransactions,
   registerViews,
+  registerWebhook,
 ] as const;
 
 export function registerRoutes(app: App, deps: AppDeps) {
