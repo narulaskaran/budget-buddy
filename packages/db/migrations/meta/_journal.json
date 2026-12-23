@@ -85,6 +85,13 @@
       "when": 1797984789130,
       "tag": "0011_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798014878344,
+      "tag": "0012_reread_mail",
+      "breakpoints": true
     }
   ]
 }

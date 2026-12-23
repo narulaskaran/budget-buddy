@@ -89,6 +89,21 @@ describe("reading a Venmo email", () => {
     ).toEqual({ kind: "returned", amountCents: 1000 });
   });
 
+  test("a payment still pending, which the bank goes on to take", () => {
+    expect(
+      readVenmo(
+        "You paid Sam $7.00",
+        payment({
+          title: "You paid Sam",
+          fields: {
+            Status: "Pending",
+            "Payment Method": "EXAMPLE BANK account ending in 0000",
+          },
+        }),
+      ),
+    ).toMatchObject({ kind: "paid", person: "Sam", from: "bank" });
+  });
+
   test("anything that isn't money moving is passed over", () => {
     for (const [subject, title] of [
       ["Sam Example requests $7.00", "Sam Example requests"],
@@ -98,12 +113,15 @@ describe("reading a Venmo email", () => {
     ])
       expect(readVenmo(subject!, payment({ title: title! })), title).toBeNull();
     expect(readVenmo("Your March history", "<p>View history</p>")).toBeNull();
-    expect(
-      readVenmo(
-        "",
-        payment({ title: "You paid Sam", fields: { Status: "Pending" } }),
-      ),
-    ).toBeNull();
+    for (const [title, status] of [
+      ["You paid Sam", "Failed"],
+      ["You paid Sam", "Declined"],
+      ["Sam paid you", "Pending"],
+    ])
+      expect(
+        readVenmo("", payment({ title: title!, fields: { Status: status! } })),
+        status,
+      ).toBeNull();
     expect(
       readVenmo("", payment({ title: "You paid Sam", dollars: "many" })),
     ).toBeNull();
