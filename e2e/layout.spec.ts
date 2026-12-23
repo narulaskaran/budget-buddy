@@ -178,7 +178,7 @@ test("every item in the tablet rail is named", async ({ page }) => {
           .join(""),
       ),
     );
-  expect(names).toHaveLength(12);
+  expect(names).toHaveLength(13);
   expect(names.filter((name) => !name)).toEqual([]);
 });
 

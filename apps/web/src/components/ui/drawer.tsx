@@ -37,7 +37,7 @@ export function Drawer({
           <Base.Popup
             initialFocus={initialFocus}
             data-side={phone ? "bottom" : "right"}
-            className="drawer-popup flex max-h-[88dvh] w-full flex-col bg-raised shadow-modal md:max-h-none md:w-[27rem]"
+            className="drawer-popup flex max-h-[88dvh] w-full flex-col bg-raised shadow-modal md:max-h-none md:w-[27.5rem]"
           >
             <div
               aria-hidden="true"

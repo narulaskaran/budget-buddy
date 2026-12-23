@@ -16,7 +16,7 @@ import { Tag } from "@/components/tag";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
 import { Select, Switch, TextField } from "@/components/ui/field";
 import { Menu, MenuItem, SubMenu } from "@/components/ui/menu";
-import { Panel, Section } from "@/components/ui/panel";
+import { Panel, Rows, Section } from "@/components/ui/panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
@@ -86,7 +86,7 @@ export function ViewList({
   return (
     <>
       <PageHeader
-        title="Views"
+        title="Saved views"
         aside="Questions you keep asking your money."
         actions={status === "ready" && newView}
       />
@@ -104,8 +104,8 @@ export function ViewList({
         </Panel>
       ) : (
         <Content status={status} retry={retry} empty="">
-          <Panel>
-            <ul className={list}>
+          <Rows>
+            <ul className="divide-y divide-line border-b border-line">
               {views.map((view) => (
                 <li
                   key={view.id}
@@ -131,7 +131,7 @@ export function ViewList({
                 </li>
               ))}
             </ul>
-          </Panel>
+          </Rows>
         </Content>
       )}
     </>

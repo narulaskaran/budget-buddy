@@ -1,5 +1,5 @@
 import { MoneyAmount } from "./money-amount.tsx";
-import { Panel } from "./ui/panel.tsx";
+import { Rows } from "./ui/panel.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
 /** Money in against money out, as two bars on one scale and what is left. */
@@ -16,7 +16,7 @@ export function MonthFlow({
     { label: "Out", cents: outCents, fill: "bg-chart-2" },
   ];
   return (
-    <Panel className="p-4 md:p-5">
+    <Rows className="pt-4">
       <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2">
         {rows.map((row) => (
           <div key={row.label} className="contents">
@@ -33,7 +33,7 @@ export function MonthFlow({
             </dd>
           </div>
         ))}
-        <div className="col-span-3 mt-1 flex items-baseline justify-between border-t border-line-strong pt-3">
+        <div className="col-span-3 mt-1 flex items-baseline justify-between border-t border-line pt-3">
           <dt className="font-medium">Net so far</dt>
           <dd>
             <MoneyAmount
@@ -44,16 +44,16 @@ export function MonthFlow({
           </dd>
         </div>
       </dl>
-    </Panel>
+    </Rows>
   );
 }
 
 export function MonthFlowSkeleton() {
   return (
-    <Panel className="h-[8.8125rem] p-4 md:h-[9.3125rem] md:p-5">
+    <Rows className="h-[7.71875rem] pt-4">
       <Skeleton className="mb-3 h-3.5 w-full" />
       <Skeleton className="mb-6 h-3.5 w-2/3" />
       <Skeleton className="h-6 w-full" />
-    </Panel>
+    </Rows>
   );
 }

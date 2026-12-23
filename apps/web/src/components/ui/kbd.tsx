@@ -10,7 +10,7 @@ export function Kbd({
   return (
     <kbd
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-tag border border-line-strong bg-surface px-1 font-sans text-micro font-medium text-ink-2 shadow-[0_1px_0_var(--line-strong)]",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-tag border border-line-strong bg-surface px-1 font-sans text-micro font-medium text-ink-2",
         className,
       )}
     >

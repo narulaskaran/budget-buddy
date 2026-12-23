@@ -14,19 +14,8 @@ export function SettingsScreen() {
   const choice = useThemeChoice();
   return (
     <>
-      <PageHeader title="Settings" aside="Make it yours." />
+      <PageHeader title="Settings" />
       <div className="flex max-w-2xl flex-col gap-8">
-        <Section title="Backups" aside="A copy every day, on your own server.">
-          <BackupsSection />
-        </Section>
-        <Section title="Agents" aside="Let an assistant answer for you.">
-          <AgentsSection />
-        </Section>
-        <WebhookSection />
-        <ActivitySection />
-        <Section title="Exports" aside="Your data, in files you can open.">
-          <ExportsSection />
-        </Section>
         <Section title="Appearance">
           <Panel className="flex flex-col gap-3 p-4 md:p-6">
             <SegmentedControl
@@ -49,6 +38,17 @@ export function SettingsScreen() {
               Press <Kbd>?</Kbd> anywhere for keyboard shortcuts.
             </p>
           </Panel>
+        </Section>
+        <Section title="Backups" aside="A copy every day, on your own server.">
+          <BackupsSection />
+        </Section>
+        <Section title="Agents" aside="Let an assistant answer for you.">
+          <AgentsSection />
+        </Section>
+        <WebhookSection />
+        <ActivitySection />
+        <Section title="Exports" aside="Your data, in files you can open.">
+          <ExportsSection />
         </Section>
       </div>
     </>

@@ -18,6 +18,7 @@ import { DataTable } from "@/components/data-table";
 import { DateRangePicker } from "@/components/date-range";
 import { FilterBar, type Filter } from "@/components/filter-bar";
 import { FreeToSpend } from "@/components/free-to-spend";
+import { Statement } from "@/components/statement";
 import { CheckIcon, MoreIcon, PlusIcon, SearchIcon } from "@/components/icons";
 import { Kpi } from "@/components/kpi";
 import { MoneyAmount } from "@/components/money-amount";
@@ -439,35 +440,41 @@ export default function Gallery() {
         <Group name="Overview parts">
           <div className="grid gap-8 md:grid-cols-2">
             <Case name="Free to spend">
-              <FreeToSpend
-                month={MONTH}
-                freeCents={59500}
-                budgetCents={259000}
-                billsCents={169000}
-                spentCents={30500}
-                daysLeft={22}
-              />
+              <Statement>
+                <FreeToSpend
+                  month={MONTH}
+                  freeCents={59500}
+                  budgetCents={259000}
+                  billsCents={169000}
+                  spentCents={30500}
+                  daysLeft={22}
+                />
+              </Statement>
             </Case>
             <Case name="Running ahead">
-              <FreeToSpend
-                month={MONTH}
-                freeCents={26000}
-                budgetCents={259000}
-                billsCents={169000}
-                spentCents={64000}
-                daysLeft={22}
-                ahead
-              />
+              <Statement>
+                <FreeToSpend
+                  month={MONTH}
+                  freeCents={26000}
+                  budgetCents={259000}
+                  billsCents={169000}
+                  spentCents={64000}
+                  daysLeft={22}
+                  ahead
+                />
+              </Statement>
             </Case>
             <Case name="Over for the month">
-              <FreeToSpend
-                month={MONTH}
-                freeCents={-12840}
-                budgetCents={259000}
-                billsCents={169000}
-                spentCents={102840}
-                daysLeft={4}
-              />
+              <Statement>
+                <FreeToSpend
+                  month={MONTH}
+                  freeCents={-12840}
+                  budgetCents={259000}
+                  billsCents={169000}
+                  spentCents={102840}
+                  daysLeft={4}
+                />
+              </Statement>
             </Case>
             <Case name="To review">
               <ReviewList

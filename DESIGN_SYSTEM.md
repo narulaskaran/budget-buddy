@@ -2,76 +2,77 @@
 
 Read this before building a screen. The gallery (`/gallery`) shows every component and state; tokens live in `apps/web/src/styles/tokens.css`. If a screen needs something this page doesn't give, add it here and in the gallery first.
 
-## 1. Point of view: colour means something
+## 1. Point of view: blue ink on cool paper
 
-**Clear, exact, warm, a little playful.** The interface is ink on a quiet ground, and colour is saved for what it can tell you.
+**Clear, exact, warm, a little playful.** A household's own statement: a white working surface, blue ink, hairlines, and figures that line up. The one bit of gold is the coin that smiles.
 
-- **One answer first.** Each screen has one thing that is plainly biggest. Everything else supports it.
-- **The answer is a block of colour.** "Free to spend" sits in one large flat block: mint on track, apricot running ahead, coral over. You know how the month is going before you read a word. There is one block on a page at most, and pages without a verdict have none.
-- **Controls are ink.** Buttons, switches, checkboxes and the current page are near-black by day and near-white at night, never a colour, so nothing you can press looks like a warning.
-- **Money is the typography.** Large, heavy, rounded figures carry the personality. No decorative icons, gradients, glass or KPI tile walls.
-- **Kind, never cute.** Playfulness lives in small moments (a tick that draws itself, the coin that smiles), not in mascots or confetti.
+- **One answer first.** A page about money opens with its `Statement`: one quiet blue strip holding the figure people came for and the sum behind it. It is in the same place on every page, and there is one at most.
+- **Then what to do about it.** What needs an answer comes before what is only interesting, and what could change the big number stands right under it with the way to settle it.
+- **The page is the surface.** Lists sit straight on it as rows with hairlines between them. A box is for something that has to hold together: a form, a dashboard card, an empty state.
+- **Blue acts, status judges.** Blue is for what can be pressed, what is picked and what is measured. Green, amber and red only ever judge money, in a few words with a mark, never as a slab.
+- **Gold is the coin**: the logo, and today on the pace chart. Nothing else.
+- **Kind, never cute.** Playfulness lives in small moments (a tick that draws itself, the coin), not in mascots, confetti or slogans.
 
-Why: a household opens this for two minutes a day. It has to be read in a glance and feel like something that's on your side, not a bank portal or an analytics console.
+Why: a household opens this for two minutes a day, often on a phone. It has to be read in a glance and acted on without scrolling about, and feel like something that's on your side.
 
 ## 2. Colour
 
 Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours are removed; never write a hex in a component.
 
-| Token                                | Light                         | Dark                          | Use                                       |
-| ------------------------------------ | ----------------------------- | ----------------------------- | ----------------------------------------- |
-| `bg`                                 | `#eef1ef`                     | `#0e1211`                     | page and navigation                       |
-| `surface`                            | `#ffffff`                     | `#181e1c`                     | panels, list, current page                |
-| `sunken`                             | `#e4e9e6`                     | `#242c29`                     | wells, tracks, segmented controls         |
-| `raised`                             | `#ffffff`                     | `#202725`                     | popovers, dialogs                         |
-| `ink` / `ink-2` / `ink-3`            | `#14201c` `#40504a` `#56655f` | `#eff4f1` `#bac6c1` `#9aa7a1` | text, secondary, quiet                    |
-| `line`                               | `#e3e8e5`                     | `#28302d`                     | hairlines                                 |
-| `control`                            | `#77837d`                     | `#6d7b75`                     | input and checkbox borders (3:1)          |
-| `accent` + `on-accent`               | `#14201c` `#ffffff`           | `#eff4f1` `#14201c`           | primary button, things switched on, today |
-| `accent-ink`, `accent-wash`          | `#1f4fc4` `#e2eafc`           | `#a5bfff` `#1d2840`           | waiting for you: review, selected, links  |
-| `good` / `warn` / `over` (+ `-wash`) | green, orange, red            | brighter steps                | status in words                           |
-| `good-mark`, `warn-mark`, …          | livelier steps                | the same or close             | status as a filled bar (3:1)              |
-| `answer-good` / `-warn` / `-over`    | `#a6e6c6` `#ffcf87` `#ffb3a7` | the same                      | the answer's block, through `Answer` only |
-| `info`, `focus`                      | blue                          | pale blue                     | links, focus ring                         |
+| Token                       | Light                         | Dark                          | Use                                                   |
+| --------------------------- | ----------------------------- | ----------------------------- | ----------------------------------------------------- |
+| `bg`, `surface`             | `#ffffff`                     | `#101c2b` `#19283b`           | the page; a box on it                                 |
+| `rail`                      | `#f3f6fa`                     | `#0c1623`                     | navigation, the band over a day or part of a list     |
+| `statement`                 | `#e9f1fc`                     | `#192c43`                     | the strip that opens a page, through `Statement` only |
+| `sunken`                    | `#e8eef6`                     | `#24374d`                     | wells, tracks, segmented controls                     |
+| `raised`                    | `#ffffff`                     | `#22354b`                     | popovers, dialogs                                     |
+| `ink` / `ink-2` / `ink-3`   | `#142840` `#39506a` `#50647a` | `#f2f7ff` `#c6d5e7` `#a6bbd2` | text, secondary, quiet                                |
+| `line`, `line-strong`       | `#d9e2ec` `#b9c7d6`           | `#2c4157` `#476079`           | between rows; above a list, around a button           |
+| `control`                   | `#738399`                     | `#8198b3`                     | input and checkbox borders (3:1)                      |
+| `accent` + `on-accent`      | `#154fba` `#ffffff`           | `#9ec5ff` `#102540`           | primary button, things switched on, budget bars       |
+| `accent-ink`, `accent-wash` | `#154fba` `#e1edff`           | `#9ec5ff` `#213f64`           | links, the current page, selected, waiting            |
+| `good` / `warn` / `over`    | green, amber, red             | brighter steps                | status in words (+ `-wash` behind a notice)           |
+| `good-mark`, `warn-mark`, … | livelier steps                | brighter steps                | status as a filled bar (3:1)                          |
+| `coin`                      | `#ffd166`                     | the same                      | the logo, today on a chart                            |
+| `info`, `focus`             | blue                          | pale blue                     | links, focus ring                                     |
 
-- **Blue is the one colour that is not a verdict**: it marks what is waiting for you or picked out. Green, orange and red always judge money.
-- Inside `Answer` the ink tokens become dark in both themes, so the same components work there.
-- Panels have no border: they part from the page by tone. Elevation in dark mode is **lighter surfaces**, not bigger shadows. No pure black.
-- Status colour always comes with a word and a shape: an alert mark and "Over by $8". Status colours are never series colours. A budget merely running ahead of the month is neutral ink, not a warning colour.
-- Skeletons use `--skeleton`, which stays visible on a panel in both themes.
+- Status colour always comes with a word and a shape: `Verdict` beside a figure, "Over by $8" with an alert mark on a budget. Status colours are never series colours. A budget merely running ahead of the month says so in neutral ink.
+- A budget's bar is blue while there is room; only one nearly used or over it takes a status colour, so those are the ones seen.
+- Panels have a hairline border and no shadow. Elevation in dark mode is **lighter surfaces**, not bigger shadows. No pure black.
+- Skeletons use `--skeleton`, which stays visible on every ground in both themes.
 - Fills of `accent` carry `on-accent` text.
 
 **Chart palette** `chart-1` … `chart-8`: blue, orange, teal, gold, pink, green, violet, red, plus `chart-other` (grey). **Charts colour by position, never by category**: the chart components give the first thing drawn `chart-1`, the next `chart-2`, and fold a ninth into "Other", so a caller cannot put two close colours side by side. A category's own colour is for its mark and chip only; a chart must name what it draws. Checked in `e2e/tokens.spec.ts` (3:1 on page and surface; every pair that can sit side by side stays apart for normal, protan, deutan and tritan vision) and on the rendered SVG in `e2e/charts.spec.ts`.
 
 ## 3. Type
 
-Both bundled in `apps/web/public/fonts` under the SIL Open Font Licence.
+One family: **IBM Plex Sans** (variable, 400–700), bundled in `apps/web/public/fonts` under the SIL Open Font Licence. Its figures are open and true tabular, which is most of what this app writes.
 
-- **Gabarito** (`font-display`): headline money, page and section titles.
-- **Instrument Sans**: everything else, including money in rows, tables and charts.
+**A type class is the whole recipe**: size, leading and weight. Add a `font-*` weight only to depart from it.
 
-**A type class is the whole recipe**: size, leading, face and weight. Write `text-title`, not `font-display text-title font-medium`. Add a `font-*` weight only to depart from it.
+| Class            | Size / line | Weight   | Use                                        |
+| ---------------- | ----------- | -------- | ------------------------------------------ |
+| `text-hero`      | 48–68 / 1   | 600      | the one answer, in a `Statement`           |
+| `text-figure-lg` | 32 / 1.15   | 600      | a panel's headline number                  |
+| `text-title`     | 28 / 1.2    | 600      | page `h1`; 20 in the phone's bar           |
+| `text-figure`    | 22 / 1.25   | 600      | supporting totals, dialog and state titles |
+| `text-heading`   | 17 / 1.35   | 600      | section `h2`                               |
+| `text-aside`     | 15 / 1.5    | inherits | one plain-words remark per screen, at most |
+| `text-body`      | 15 / 1.5    | inherits | default                                    |
+| `text-small`     | 13 / 1.45   | inherits | meta, secondary                            |
+| `text-micro`     | 12 / 1.35   | inherits | tags, axis labels. Nothing smaller         |
 
-| Class            | Size / line | Face, weight       | Use                                        |
-| ---------------- | ----------- | ------------------ | ------------------------------------------ |
-| `text-hero`      | 72–104 / 1  | display 600        | the one answer on a screen                 |
-| `text-figure-lg` | 40 / 1.1    | display 600        | a panel's headline number                  |
-| `text-figure`    | 26 / 1.2    | display 600        | group totals, dialog and state titles      |
-| `text-title`     | 36 / 1.1    | display 600        | page `h1`                                  |
-| `text-heading`   | 20 / 1.3    | display 600        | section `h2`                               |
-| `text-aside`     | 15 / 1.5    | inherits, sans 400 | one plain-words remark per screen, at most |
-| `text-body`      | 15 / 1.5    | inherits, sans 400 | default                                    |
-| `text-small`     | 13 / 1.45   | inherits, sans 400 | meta, secondary                            |
-| `text-micro`     | 12 / 1.35   | inherits           | tags, axis labels. Nothing smaller         |
+In a headline figure the currency sign and cents are set at three quarters, on the baseline, so the dollars are read first.
 
 **All money and every column of numbers uses lining tabular figures** (`MoneyAmount` or `.tabular`). No all-caps labels, no letter-spaced eyebrows.
 
 ## 4. Space, shape, depth
 
-- 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64. Sections are 32–48 apart; panel padding is 16 (phone) or 24.
-- Radius: `rounded-tag` 7, `rounded-control` 12, `rounded-panel` 24. Buttons and segmented controls are full pills; fields are not, so the two never look alike.
-- Depth: flat on `bg` → `panel` (a step in tone) → `raised` popover → modal (scrim + large shadow). **One level of panel**: never a card inside a card. A headline figure sits directly on the page, or in `Answer` when it has a verdict.
-- Panels are not a uniform grid. Size them by importance; use lists and rules inside them.
+- 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64. Sections are 32 apart; panel padding is 16 (phone) or 24.
+- Radius: `rounded-tag` 4, `rounded-control` 8, `rounded-panel` 12. Drawers and dialogs are 16. Only bars, switches and counts are fully round.
+- Depth: flat on `bg` → `raised` popover → modal (scrim + large shadow). **One level of panel**: never a card inside a card, and nothing boxed inside a `Statement`.
+- A list is `Rows`: a stronger rule on top, hairlines between. A row that can be pressed is an `open-row`, washed a little past the text on both sides. Its text lines up with the headings around it.
+- Two columns are about 3 to 2: what needs doing on the left, what to know on the right. On a phone the same parts are put in order of use, not stacked column by column.
 
 ## 5. Motion
 
@@ -108,7 +109,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 - One theme (`charts/theme.ts`), lazy ECharts, SVG renderer. Import parts in `charts/echarts.ts` only; `echarts-canvas.ts` adds what a PNG needs.
 - One y axis. Hairline gridlines, no axis boxes, 2.5 px lines, bars ≤ 24 px with 4 px rounded ends, 2 px surface gaps.
 - **Label directly** (line ends, slice list, node names). A legend box is the last resort.
-- Reference lines (pace, average) are dashed `ink-3` and named.
+- Reference lines (pace, average) are dashed `ink-3` and named. Today is the gold coin.
 - Estimated stretches of a `TrendChart` (`estimated` on a series) are dashed with hollow dots; say what the two strokes mean beside the chart.
 - Text is ink, never the series colour.
 - Every chart has a title, a fixed height, a tooltip and the exact values in text: a **"Show as table"** twin, or a list already beside it (the donut).
@@ -123,8 +124,11 @@ Look here first; then the gallery. Paths start at `@/`.
 
 | For                             | Use                                                       | From                                       | Key props                                                                      |
 | ------------------------------- | --------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
-| Page title                      | `PageHeader`                                              | `shell/page-header`                        | `title`, `aside`, `actions`                                                    |
+| Page title                      | `PageHeader`                                              | `shell/page-header`                        | `title`, `aside`, `actions`, `back`                                            |
+| The figures that open a page    | `Statement`                                               | `components/statement`                     | `aria-label`; one to a page                                                    |
+| How a figure stands             | `Verdict`                                                 | `components/statement`                     | `tone`: `good`, `warn`, `over`; the word as its child                          |
 | A titled part of a page         | `Section`                                                 | `components/ui/panel`                      | `title`, `aside`, `action`                                                     |
+| A list on the page              | `Rows`                                                    | `components/ui/panel`                      | `className`; `open-row` on rows that can be pressed                            |
 | A surface (never nested)        | `Panel`                                                   | `components/ui/panel`                      | `className` for padding                                                        |
 | Any amount                      | `MoneyAmount`                                             | `components/money-amount`                  | `cents`, `kind`, `size`                                                        |
 | Money in a plain string         | `formatMoney`                                             | `lib/money`                                | `cents`, `kind`, `"auto"`                                                      |
@@ -138,8 +142,7 @@ Look here first; then the gallery. Paths start at `@/`.
 | State of a row                  | `Tag`                                                     | `components/tag`                           | `tone`, `icon`                                                                 |
 | A category changed in place     | `CategoryPicker`                                          | `components/category-picker`               | `category`, `categories`, `likely`, `onPick`                                   |
 | Spend against a budget          | `BudgetBar`                                               | `components/budget-bar`                    | `category`, `spentCents`, `budgetCents`, `rolloverCents`, `day`, `daysInMonth` |
-| A verdict in colour             | `Answer`                                                  | `components/answer`                        | `tone`: `good`, `warn`, `over`, `plain`                                        |
-| The month's answer              | `FreeToSpend`                                             | `components/free-to-spend`                 | `month`, cents free, budget, bills, spent; `daysLeft`, `ahead`                 |
+| The month's answer              | `FreeToSpend`                                             | `components/free-to-spend`                 | `month`, cents free, budget, bills, spent; `daysLeft`, `ahead`, `wide`         |
 | Money in against out            | `MonthFlow`                                               | `components/month-flow`                    | `inCents`, `outCents`                                                          |
 | Bills to come                   | `UpcomingList`                                            | `components/upcoming-list`                 | `bills`, `today`                                                               |
 | A figure and its change         | `Kpi`                                                     | `components/kpi`                           | `label`, `cents`, `deltaCents` with `versus`                                   |
@@ -163,11 +166,11 @@ Look here first; then the gallery. Paths start at `@/`.
 
 ## 9. Lists, loading and keys
 
-**A list by day** is `TransactionList`: a date heading that sticks while its day scrolls, then one rounded panel of rows with hairlines between them. The selected row is washed and striped inside its panel, and its Review tag turns to surface so it stays visible. Screens own the selection; open its detail in a `Drawer`. It renders every row it is given; a long history passes `virtual` (only rows in view, more on approach, back to the same place).
+**A list by day** is `TransactionList`: a date heading that sticks while its day scrolls, then its rows with hairlines between them, one unbroken run from day to day. The selected row is washed and striped, and its Review tag turns to surface so it stays visible. Screens own the selection; open its detail in a `Drawer`. It renders every row it is given; a long history passes `virtual` (only rows in view, more on approach, back to the same place).
 
-**The category column**: from 1280 px a ledger row can carry its category as a control (`filing`), so refiling is one click and a few letters. Narrower rows say it under the name, and the drawer changes it.
+**The ledger's columns**: from 1280 px, given `filing`, a row is one line of a table: merchant, category, account, state, amount. The category is a control, so refiling is one click and a few letters. The columns hold while rows are being selected. Narrower, the row says the rest under the name, and the drawer changes it.
 
-**Budgets in a list** are one line each from 36 rem of room (name and status, bar, amounts), so they read down their columns; narrower, the bar has its own line. Pace leaves bills out: a bill that is paid is never "running ahead".
+**Budgets in a list** are one line each from 40 rem of room (name, bar, spent of the limit, left), so they read down their columns; narrower, the bar has its own line. Pace leaves bills out: a bill that is paid is never "running ahead".
 
 **What is ahead comes first**: a list that mixes what is due with what is done puts what is due on top, under its own heading.
 
@@ -177,7 +180,7 @@ Look here first; then the gallery. Paths start at `@/`.
 
 **Loading and failure**: every block has a skeleton of its own size. Lazy routes show the pending page. A part that cannot load says so where it was asked for, with a way to try again. Nothing is ever a blank page.
 
-**Keys**: J and K move through a queue, Enter accepts a suggestion. A question with two answers has no default: O and S answer it. `g` then a letter navigates from anywhere outside a field or overlay.
+**Keys**: J and K move through a queue, Enter takes the first thing offered, on every screen: it accepts a suggestion, or marks reviewed where there is none. R keeps a suggested row as it is. A question with two answers has no default: O and S answer it. `g` then a letter navigates from anywhere outside a field or overlay.
 
 **High contrast** (`forced-colors`): a mark drawn as a filled box needs `data-mark` (`track`, `fill`, …) or it disappears; a colour swatch needs `data-swatch`. The rules are at the end of `styles/components.css`.
 
@@ -191,7 +194,7 @@ Look here first; then the gallery. Paths start at `@/`.
 
 ## 10. Density
 
-Comfortable, not airy. A transaction row is 60 px; on a 390 × 844 phone at least six rows are visible on the list screen. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1200 px wide.
+Comfortable, not airy. A transaction row is 60 px, 52 in columns; on a 390 × 844 phone at least six rows are visible on the list screen. A phone's page title sits in the top bar, so the page starts at once. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1200 px wide.
 
 ## 11. Voice
 
@@ -215,8 +218,8 @@ A reviewer looks at dark, light and phone screenshots. Any **fail** blocks the s
 | 2   | Layout sized by importance                                                                                                | A grid of identical cards or a wall of KPI tiles                   |
 | 3   | Money is tabular, aligned on the right in columns, written per §6                                                         | Digits jitter, mixed cents, colour alone shows direction           |
 | 4   | Spacing on the 4 px grid; related things closer than unrelated; nothing within 12 px of a panel edge                      | Uneven gaps, crowding, labels floating between two groups          |
-| 5   | Dark shows three surface levels; colour only where it means something                                                     | Flat black slab, glow effects, or colour on a plain control        |
-| 6   | Light has crisp ink, panels plainly whiter than the page                                                                  | Washed out, grey-on-grey                                           |
+| 5   | Dark shows three surface levels; status colour only where it judges money                                                 | Flat black slab, glow effects, or status colour on a plain control |
+| 6   | Light has crisp ink, and edges line up without boxes                                                                      | Washed out, grey-on-grey                                           |
 | 7   | Phone: no sideways scroll at 360, the answer is visible without scrolling, 44 px targets, bottom bar never covers content | A squeezed desktop                                                 |
 | 8   | Long names wrap once or end in an ellipsis; amounts are whole; no truncated navigation                                    | Cut or wrapped amounts, two-line buttons                           |
 | 9   | Charts readable at 360, directly labelled, palette in order, table twin                                                   | Legend hunting, overlapping labels, tiny text                      |

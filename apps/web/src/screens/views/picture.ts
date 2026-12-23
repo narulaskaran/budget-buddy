@@ -27,7 +27,6 @@ export interface Picture {
 
 export async function drawPicture(p: Picture): Promise<Blob> {
   const t = chartTheme();
-  const display = '"Gabarito", "Instrument Sans", sans-serif';
   await document.fonts.ready;
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d")!;
@@ -83,7 +82,7 @@ export async function drawPicture(p: Picture): Promise<Blob> {
     p.title,
     { x: PAD, y: PAD + 24 },
     {
-      font: `600 28px ${display}`,
+      font: `600 28px ${t.font}`,
       colour: t.ink,
     },
   );
@@ -108,7 +107,7 @@ export async function drawPicture(p: Picture): Promise<Blob> {
     p.total,
     { x: PAD, y: PAD + 114 },
     {
-      font: `600 34px ${display}`,
+      font: `600 34px ${t.font}`,
       colour: t.ink,
     },
   );

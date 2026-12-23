@@ -5,7 +5,7 @@ import { CloseIcon } from "@/components/icons";
 import { Button, IconButton } from "./button.tsx";
 
 const popup =
-  "modal-pop fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-auto rounded-panel border border-(--panel-edge) bg-raised p-6 shadow-modal";
+  "modal-pop fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-auto rounded-[16px] border border-(--panel-edge) bg-raised p-6 shadow-modal";
 
 export function Dialog({
   trigger,

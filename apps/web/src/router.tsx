@@ -157,7 +157,7 @@ const routeTree = root.addChildren([
   dashboards("/dashboards/$dashboardId"),
   page(
     "/views",
-    "Views",
+    "Saved views",
     lazyRouteComponent(() =>
       views().then((mod) => ({ default: mod.ViewsScreen })),
     ),

@@ -158,6 +158,27 @@ test("a suggestion is accepted, taken back and turned down", async ({
   await expect(bar.getByText("left")).toContainText("4 left");
   expect((await read()).category).toBe(one.category);
 
+  // Enter takes the first thing offered, as it does on Overview; R keeps it.
+  await page.reload();
+  await expect(bar.getByText("left")).toContainText("4 left");
+  while (!(await suggestion.isVisible())) await page.keyboard.press("j");
+  for (const [key, category] of [
+    ["Enter", "Coffee"],
+    ["r", one.category],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(bar.getByText("left")).toContainText("3 left");
+    await expect
+      .poll(async () => {
+        const { needs_review, category } = await read();
+        return [needs_review ?? false, category];
+      })
+      .toEqual([false, category]);
+    await page.keyboard.press("z");
+    await expect(bar.getByText("left")).toContainText("4 left");
+    await expect(suggestion).toBeVisible();
+  }
+
   // The transaction itself says the same, and Keep as is leaves it alone.
   await page.goto(url + "/transactions/" + one.id);
   const drawer = page.getByRole("dialog");

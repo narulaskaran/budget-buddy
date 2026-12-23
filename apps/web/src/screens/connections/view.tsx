@@ -130,7 +130,7 @@ function Setup() {
     <ol className="grid gap-4" data-slot="setup">
       {steps.map((step, index) => (
         <li key={index} className="flex items-start gap-3">
-          <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-wash font-display font-semibold text-accent-ink">
+          <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-wash font-semibold text-accent-ink">
             {index + 1}
           </span>
           <div className="min-w-0 flex-1 pt-0.5">{step}</div>

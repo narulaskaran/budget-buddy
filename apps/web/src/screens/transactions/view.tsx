@@ -17,11 +17,11 @@ import {
 } from "@/components/icons";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField, Checkbox } from "@/components/ui/field";
 import { Kbd } from "@/components/ui/kbd";
 import { Panel } from "@/components/ui/panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/states";
 import { TransactionsArt } from "@/shell/art";
@@ -35,8 +35,9 @@ import { Content, type Status, row, meta, stack } from "../shared";
 const keys = {
   j: "Next",
   k: "Previous",
-  enter: "Mark reviewed",
+  enter: "Accept, or mark reviewed",
   a: "Accept suggestion",
+  r: "Mark reviewed as it is",
   o: "Own account",
   s: "Spending",
   c: "Category",
@@ -159,13 +160,15 @@ export function Transactions(p: TransactionsProps) {
       return;
     }
     if (key === "d") return p.onOpen(current);
-    if (current.question && key === "enter") return;
+    if (current.question && ["enter", "r"].includes(key)) return;
     if (!current.question && ["o", "s"].includes(key)) return;
-    if (key === "a") {
-      const { suggestion } = current;
+    // Enter takes what the bar offers first, here as on Overview.
+    const { suggestion } = current;
+    if (key === "a" || (key === "enter" && suggestion)) {
       if (suggestion) apply("Category", suggestion.category.id);
       return;
     }
+    if (key === "enter" || key === "r") return apply("Mark reviewed");
     const edit = keys[key as keyof typeof keys] as Edit;
     if (["c", "t", "n"].includes(key)) open(edit);
     else apply(edit);
@@ -219,7 +222,7 @@ export function Transactions(p: TransactionsProps) {
       <PageHeader
         title="Transactions"
         actions={
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-md:w-full">
             <Button
               className="max-md:hidden any-pointer-coarse:hidden"
               size="sm"
@@ -228,32 +231,23 @@ export function Transactions(p: TransactionsProps) {
             >
               Keys
             </Button>
-            {p.exportHref && p.status === "ready" && (
-              <a
-                href={p.exportHref}
-                download=""
-                title="These transactions as CSV"
-                className={cn(
-                  buttonClass({ size: "sm", variant: "quiet" }),
-                  "max-md:hidden",
-                )}
-              >
-                Export
-              </a>
-            )}
             {p.status !== "empty" && (
-              <Button
-                size="sm"
-                variant="primary"
-                className="tabular min-w-32"
-                onClick={() => change({ review: !query.review })}
-              >
-                {query.review
-                  ? "All transactions"
-                  : p.remaining === undefined
-                    ? "To review"
-                    : "To review · " + p.remaining.toLocaleString("en-US")}
-              </Button>
+              <SegmentedControl
+                label="Show"
+                className="max-md:flex-1"
+                value={query.review ? "review" : "all"}
+                onChange={(view) => change({ review: view === "review" })}
+                options={[
+                  { value: "all", label: "All transactions" },
+                  {
+                    value: "review",
+                    label:
+                      p.remaining === undefined
+                        ? "To review"
+                        : "To review · " + p.remaining.toLocaleString("en-US"),
+                  },
+                ]}
+              />
             )}
           </div>
         }
@@ -303,18 +297,32 @@ export function Transactions(p: TransactionsProps) {
                       : p.count === 1
                         ? "transaction"
                         : "transactions"}{" "}
-                    · Net{" "}
-                    <MoneyAmount
-                      className="text-ink"
-                      size="row"
-                      cents={p.net}
-                    />
+                    <span className="whitespace-nowrap max-sm:block">
+                      <span className="max-sm:hidden">· </span>Net{" "}
+                      <MoneyAmount
+                        className="text-ink"
+                        size="row"
+                        cents={p.net}
+                      />
+                    </span>
                   </>
                 )}
               </div>
-              <Button size="sm" onClick={() => select(selection ? null : [])}>
-                {selection ? "Cancel" : "Select"}
-              </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                {p.exportHref && p.status === "ready" && (
+                  <a
+                    href={p.exportHref}
+                    download=""
+                    title="These transactions as CSV"
+                    className={buttonClass({ size: "sm", variant: "quiet" })}
+                  >
+                    Export
+                  </a>
+                )}
+                <Button size="sm" onClick={() => select(selection ? null : [])}>
+                  {selection ? "Cancel" : "Select"}
+                </Button>
+              </div>
             </div>
           </div>
           {selection && (
@@ -352,7 +360,7 @@ export function Transactions(p: TransactionsProps) {
               ref={queue}
               tabIndex={-1}
               data-review-bar=""
-              className="fixed inset-x-0 bottom-[calc(3.5625rem+env(safe-area-inset-bottom))] z-20 grid gap-2 border-t border-line bg-raised p-3 shadow-raised outline-offset-[-2px] md:sticky md:top-2 md:bottom-auto md:rounded-panel md:border md:p-4"
+              className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] z-20 grid gap-2 border-t border-line bg-raised p-3 shadow-raised outline-offset-[-2px] md:sticky md:top-2 md:bottom-auto md:rounded-panel md:border md:p-4"
             >
               <div className="flex items-baseline gap-2" aria-live="polite">
                 <strong className="min-w-0 truncate">{current.merchant}</strong>
@@ -384,7 +392,7 @@ export function Transactions(p: TransactionsProps) {
                   {(current.question
                     ? (["o", "s", "c"] as const)
                     : current.suggestion
-                      ? (["a", "enter", "c"] as const)
+                      ? (["enter", "r", "c"] as const)
                       : (["enter", "c", "x"] as const)
                   ).map((k, i) => (
                     <Button
@@ -396,15 +404,15 @@ export function Transactions(p: TransactionsProps) {
                       }
                       onClick={() => run(k)}
                     >
-                      {!current.suggestion
-                        ? k === "s"
-                          ? transferWords(current.amountCents).other
-                          : keys[k]
-                        : k === "a"
-                          ? "Accept"
-                          : k === "enter"
-                            ? "Keep as is"
-                            : keys[k]}
+                      {k === "s"
+                        ? transferWords(current.amountCents).other
+                        : k === "r"
+                          ? "Keep as is"
+                          : k !== "enter"
+                            ? keys[k]
+                            : current.suggestion
+                              ? "Accept"
+                              : "Mark reviewed"}
                       {!phone && (
                         <Kbd className="pointer-coarse:hidden">
                           {k === "enter" ? "↵" : k.toUpperCase()}
@@ -474,7 +482,8 @@ export function Transactions(p: TransactionsProps) {
               onSelect={p.onOpen}
               filing={
                 selection
-                  ? undefined
+                  ? // The columns stay where they are while choosing rows.
+                    () => null
                   : (t) =>
                       // A split has several, and a transfer needs none.
                       !t.splits &&
@@ -706,15 +715,15 @@ function CaughtUp({ onAll }: { onAll: () => void }) {
 
 function RowsSkeleton() {
   return (
-    <div>
-      <div className="px-4 py-1.5 md:px-5">
-        <Skeleton className="my-1 h-3 w-24" />
+    <div className="-mx-4 md:-mx-3">
+      <div className="flex h-8 items-center bg-rail px-4 md:rounded-tag md:px-3">
+        <Skeleton className="h-3 w-24" />
       </div>
-      <Panel className="divide-y divide-line overflow-hidden py-1">
-        {Array.from({ length: 7 }, (_, i) => (
+      <div className="divide-y divide-line">
+        {Array.from({ length: 9 }, (_, i) => (
           <TransactionRowSkeleton key={i} />
         ))}
-      </Panel>
+      </div>
     </div>
   );
 }
@@ -725,13 +734,18 @@ function RowsSkeleton() {
  */
 function MarkReviewed({ txn, onClick }: { txn: Txn; onClick: () => void }) {
   if (!txn.needsReview)
-    return <span aria-hidden className="-mr-2 size-9 shrink-0 max-md:hidden" />;
+    return (
+      <span
+        aria-hidden
+        className="-mr-2 size-9 shrink-0 max-md:hidden xl:mr-0"
+      />
+    );
   return (
     <IconButton
       label={`Mark reviewed: ${txn.merchant}`}
       title="Mark reviewed"
       data-mark-reviewed=""
-      className="-mr-2 border border-line text-accent-ink"
+      className="-mr-2 border border-line text-accent-ink xl:mr-0"
       onClick={(event) => {
         // The button goes with the question, so the next one takes the focus.
         const all = [

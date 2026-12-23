@@ -23,7 +23,7 @@ export function MissedCharges({ charges }: { charges: MissedCharge[] }) {
     <div
       role="status"
       data-alert="missed-charges"
-      className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-panel bg-warn-wash p-4"
+      className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control bg-warn-wash px-4 py-3"
     >
       <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
         <AlertIcon className="mt-0.5 text-warn" />

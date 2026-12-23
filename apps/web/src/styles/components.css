@@ -48,7 +48,7 @@
   border-left: 1px solid var(--panel-edge);
 }
 .drawer-popup[data-side="bottom"] {
-  border-radius: 24px 24px 0 0;
+  border-radius: 16px 16px 0 0;
   border-top: 1px solid var(--panel-edge);
 }
 .drawer-popup[data-swiping] {
@@ -98,24 +98,23 @@
 }
 
 /*
- * The one block of colour on a page: the answer, and how things stand. Its ink
- * is dark in both themes, so everything inside it reads its colours from here.
+ * A row of an open list: no box around it, so what the pointer is on is washed
+ * a little past the text on both sides.
  */
-.answer {
-  --ink: var(--on-answer);
-  --ink-2: var(--on-answer-2);
-  --ink-3: var(--on-answer-3);
-  --line: rgb(16 32 26 / 0.18);
-  --line-strong: rgb(16 32 26 / 0.45);
-  --focus: var(--on-answer);
-  background: var(--answer-good);
-  color: var(--ink);
+.open-row {
+  position: relative;
+  isolation: isolate;
 }
-.answer[data-tone="warn"] {
-  background: var(--answer-warn);
+.open-row::after {
+  content: "";
+  position: absolute;
+  inset: 0 -0.75rem;
+  z-index: -1;
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-fast) var(--ease);
 }
-.answer[data-tone="over"] {
-  background: var(--answer-over);
+.open-row:hover::after {
+  background: var(--hover);
 }
 
 /* A tick that draws itself: the small reward for finishing something. */
@@ -206,7 +205,6 @@
   }
 }
 .calendar.rdp-root .rdp-month_caption {
-  font-family: var(--font-display);
   font-size: var(--text-heading);
   font-weight: 600;
 }

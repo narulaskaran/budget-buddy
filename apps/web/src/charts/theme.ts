@@ -12,8 +12,12 @@ export interface ChartTheme {
   surface: string;
   /** The page behind a chart that sits on no panel. */
   bg: string;
+  /** The strip that opens a page. */
+  statement: string;
   raised: string;
   accent: string;
+  /** Today, wherever a chart marks it. */
+  coin: string;
   font: string;
   color: (slot: ChartColor) => string;
   /** Spread into every option. */
@@ -56,7 +60,7 @@ export function chartTheme(): ChartTheme {
 function read(animation: boolean): ChartTheme {
   const style = getComputedStyle(document.documentElement);
   const get = (name: string) => style.getPropertyValue(name).trim();
-  const font = '"Instrument Sans", system-ui, sans-serif';
+  const font = '"IBM Plex Sans", system-ui, sans-serif';
   const ink = get("--ink");
   const ink3 = get("--ink-3");
   // Resolve every slot now, so drawing a chart never reads the page again.
@@ -82,8 +86,10 @@ function read(animation: boolean): ChartTheme {
     grid: get("--chart-grid"),
     surface: get("--surface"),
     bg: get("--bg"),
+    statement: get("--statement"),
     raised,
     accent: get("--accent"),
+    coin: get("--coin"),
     font,
     color,
     base: {
@@ -101,7 +107,7 @@ function read(animation: boolean): ChartTheme {
       padding: [8, 12],
       textStyle: { color: ink, fontFamily: font, fontSize: 13 },
       extraCssText:
-        "border-radius:10px;box-shadow:var(--shadow-raised);font-variant-numeric:lining-nums tabular-nums;max-width:16rem;white-space:normal;",
+        "border-radius:8px;box-shadow:var(--shadow-raised);font-variant-numeric:lining-nums tabular-nums;max-width:16rem;white-space:normal;",
       confine: true,
       transitionDuration: 0.1,
     },

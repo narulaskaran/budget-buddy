@@ -9,7 +9,7 @@ import { CategoryMark } from "./category.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
 import { Button, buttonClass } from "./ui/button.tsx";
 import { KeyHints } from "./ui/kbd.tsx";
-import { Panel } from "./ui/panel.tsx";
+import { Rows } from "./ui/panel.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
 export type Answer = "confirm" | "own-account" | "spending";
@@ -104,7 +104,7 @@ export function ReviewList({
 
   if (items.length === 0)
     return (
-      <Panel className="flex items-center gap-4 p-5">
+      <Rows className="flex items-center gap-4 py-5">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-good-wash text-good">
           <CheckIcon
             className="tick"
@@ -119,12 +119,12 @@ export function ReviewList({
             Nothing needs a look. Enjoy the rest of your day.
           </p>
         </div>
-      </Panel>
+      </Rows>
     );
 
   return (
     <div>
-      <Panel className="@container overflow-hidden py-1">
+      <Rows className="@container">
         <ul ref={list} aria-label="Transactions to review">
           {items.map((item, index) => {
             const { txn, suggested, agent, why } = item;
@@ -134,7 +134,7 @@ export function ReviewList({
               <li
                 key={txn.id}
                 className={cn(
-                  "grid transition-[grid-template-rows,opacity] duration-(--dur-base) ease-(--ease)",
+                  "-mx-3 grid transition-[grid-template-rows,opacity] duration-(--dur-base) ease-(--ease)",
                   leaving === txn.id
                     ? "grid-rows-[0fr] opacity-0"
                     : "grid-rows-[1fr]",
@@ -171,9 +171,8 @@ export function ReviewList({
                       event.preventDefault();
                     }}
                     className={cn(
-                      "group flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-line px-3 py-3 -outline-offset-2 sm:gap-x-3 sm:px-4 md:px-5",
-                      "focus-visible:bg-accent-wash",
-                      index === items.length - 1 && "border-b-0",
+                      "group mx-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5 -outline-offset-2",
+                      "focus-visible:rounded-control focus-visible:bg-accent-wash",
                     )}
                   >
                     <CategoryMark category={suggested ?? txn.category} />
@@ -225,7 +224,7 @@ export function ReviewList({
                         "flex gap-2",
                         // In a narrow column two answers get a line of their own.
                         question &&
-                          "w-full justify-end pl-13 @min-[36rem]:w-auto @min-[36rem]:pl-0",
+                          "w-full pl-12 *:flex-1 @min-[36rem]:w-60 @min-[36rem]:pl-0 @min-[36rem]:*:px-2",
                       )}
                     >
                       {why ? (
@@ -270,7 +269,7 @@ export function ReviewList({
             );
           })}
         </ul>
-      </Panel>
+      </Rows>
       <Hints
         question={items.some((item) => !item.suggested && !item.why)}
         other={
@@ -293,19 +292,19 @@ export function ReviewList({
 export function ReviewListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div>
-      <Panel className="@container overflow-hidden py-1">
+      <Rows className="@container">
         {Array.from({ length: rows }, (_, i) => (
           <div
             key={i}
             className={cn(
-              "flex flex-col justify-center gap-4 border-b border-line px-4 last:border-0 md:px-5",
+              "flex flex-col justify-center gap-4 border-b border-line ",
               i === 0
-                ? "h-[7.375rem] md:h-[6.625rem] @min-[36rem]:h-[4.3125rem] md:@min-[36rem]:h-[4.125rem]"
-                : "h-[4.3125rem] md:h-[4.125rem]",
+                ? "h-[7.147rem] md:h-[6.397rem] @min-[36rem]:h-[4.0625rem] md:@min-[36rem]:h-[3.897rem]"
+                : "h-[4.0625rem] md:h-[3.897rem]",
             )}
           >
             <div className="flex items-center gap-3">
-              <Skeleton className="size-10 rounded-full" />
+              <Skeleton className="size-9 rounded-control" />
               <span className="flex-1">
                 <Skeleton className="mb-2 h-3.5 w-2/5" />
                 <Skeleton className="h-3 w-3/5" />
@@ -317,7 +316,7 @@ export function ReviewListSkeleton({ rows = 4 }: { rows?: number }) {
             )}
           </div>
         ))}
-      </Panel>
+      </Rows>
       {/* Holds the room the key hints will take, however they wrap. */}
       <Hints question className="invisible" />
     </div>

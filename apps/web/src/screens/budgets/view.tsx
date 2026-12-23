@@ -11,8 +11,10 @@ import {
 import { BudgetBar, BudgetBarSkeleton } from "@/components/budget-bar";
 import { CategoryMark } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
-import { Panel, Section } from "@/components/ui/panel";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Panel, Rows, Section } from "@/components/ui/panel";
+import { Statement } from "@/components/statement";
+import { Button, buttonClass, IconButton } from "@/components/ui/button";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/states";
 import { MoneyField, Switch } from "@/components/ui/field";
@@ -24,15 +26,7 @@ import { monthAndYear, monthName } from "@/lib/date";
 import { budgetStatus } from "@/lib/budget";
 import { addMonths } from "@/lib/months";
 import type { Category } from "@/types";
-import {
-  Content,
-  type Status,
-  row,
-  list,
-  meta,
-  stack,
-  Figure,
-} from "../shared";
+import { Content, type Status, row, meta, stack, Figure } from "../shared";
 
 export type Line = {
   category: Category;
@@ -135,66 +129,65 @@ export function Budgets(p: BudgetProps) {
       <PageHeader
         title="Budgets"
         actions={
-          <div className={row}>
+          <div className="flex flex-wrap items-center justify-between gap-2 max-md:w-full">
+            <div className="flex items-center">
+              <IconButton
+                label="Previous month"
+                disabled={!p.month}
+                onClick={() => p.onMonth(-1)}
+              >
+                <ChevronLeftIcon />
+              </IconButton>
+              <span className="min-w-30 text-center font-medium" role="status">
+                {p.month ? monthAndYear(p.month) : ""}
+              </span>
+              <IconButton
+                label="Next month"
+                disabled={!p.month}
+                onClick={() => p.onMonth(1)}
+              >
+                <ChevronRightIcon />
+              </IconButton>
+            </div>
             <Button
               size="sm"
-              aria-label="Previous month"
-              disabled={!p.month}
-              onClick={() => p.onMonth(-1)}
+              onClick={() => manage(groups[0]?.id ?? p.catalog[0]?.id ?? "")}
             >
-              ←
-            </Button>
-            <span className="min-w-32 text-center font-medium" role="status">
-              {p.month ? monthAndYear(p.month) : ""}
-            </span>
-            <Button
-              size="sm"
-              aria-label="Next month"
-              disabled={!p.month}
-              onClick={() => p.onMonth(1)}
-            >
-              →
+              Organize
             </Button>
           </div>
         }
       />
       <Content {...p} loading={<Loading />} empty="Give your spending a plan">
-        <div
-          className={cn(
-            "grid items-start gap-8",
-            !alone && "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
-          )}
-        >
-          {/* On a phone the column dissolves: the answer, the budgets, then the
-              settings, which are touched once a year. */}
-          <div className="max-lg:contents lg:sticky lg:top-8 lg:grid lg:min-w-0 lg:gap-6">
-            <div className={stack}>
-              {first ? (
-                <Panel className={alone ? "md:py-6" : "px-4 py-6 md:px-6"}>
-                  <EmptyState
-                    art={alone && <BudgetsArt />}
-                    title="Give your spending a plan"
-                    actions={
-                      offer ? (
-                        <Button variant="primary" onClick={() => begin(true)}>
-                          Review suggested budgets
-                        </Button>
-                      ) : undefined
-                    }
-                  >
-                    {offer
-                      ? "We can suggest amounts from your last months. Change any of them; nothing is set until you apply."
-                      : "Give a category a budget and we’ll pace it for you."}
-                  </EmptyState>
-                </Panel>
-              ) : !p.enabled || !p.summary ? (
-                <>
+        <div className="grid min-w-0 gap-6">
+          {first ? (
+            <Panel className={alone ? "md:py-6" : "px-4 py-6 md:px-6"}>
+              <EmptyState
+                art={alone && <BudgetsArt />}
+                title="Give your spending a plan"
+                actions={
+                  offer ? (
+                    <Button variant="primary" onClick={() => begin(true)}>
+                      Review suggested budgets
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {offer
+                  ? "We can suggest amounts from your last months. Change any of them; nothing is set until you apply."
+                  : "Give a category a budget and we’ll pace it for you."}
+              </EmptyState>
+            </Panel>
+          ) : (
+            <Statement aria-label="The month">
+              {!p.enabled || !p.summary ? (
+                <div className="flex flex-wrap items-end gap-x-12 gap-y-3">
                   <Figure
                     label="Spent this month, bills aside"
                     cents={p.actual}
                   />
                   <Figure label="Usual month, bills aside" cents={p.average} />
-                  <p className={meta}>
+                  <p className={cn(meta, "basis-64 grow")}>
                     {p.average === null ? (
                       "There isn’t a full month of history to compare with yet."
                     ) : (
@@ -204,40 +197,28 @@ export function Budgets(p: BudgetProps) {
                       </>
                     )}
                   </p>
-                </>
+                </div>
               ) : (
                 <>
-                  <FreeToSpend {...p.summary} />
+                  <FreeToSpend wide {...p.summary} />
                   {/* Without bills, the sum above already says it. */}
                   {(p.summary.billsCents !== 0 ||
                     p.totalCents !== p.summary.spentCents) && (
-                    <p className={meta} data-total="">
+                    <p
+                      className={cn(
+                        meta,
+                        "mt-3 border-t border-line-strong pt-2.5",
+                      )}
+                      data-total=""
+                    >
                       <MoneyAmount cents={p.totalCents} display="auto" /> spent
                       in {monthName(p.month)}, bills included.
                     </p>
                   )}
                 </>
               )}
-            </div>
-            <div
-              className={cn(
-                stack,
-                "border-line max-lg:order-last lg:border-t lg:pt-5",
-              )}
-            >
-              <Switch
-                label="Use budgets"
-                hint="Off compares spending with your average and keeps your plan."
-                checked={p.enabled}
-                onChange={p.onEnable}
-              />
-              <Button
-                onClick={() => manage(groups[0]?.id ?? p.catalog[0]?.id ?? "")}
-              >
-                Organize groups & categories
-              </Button>
-            </div>
-          </div>
+            </Statement>
+          )}
           <div className="grid min-w-0 gap-6">
             {pressing > 0 && (
               <div>
@@ -256,12 +237,12 @@ export function Budgets(p: BudgetProps) {
               p.enabled &&
               (unbudgeted.length > 0 || p.uncategorizedCents !== 0) && (
                 <Section title="Without a budget">
-                  <Panel className={list}>
+                  <Rows className="divide-y divide-line border-b border-b-line">
                     {unbudgeted.map((item) => (
                       <div
                         key={item.category.id}
                         data-unbudgeted={item.category.id}
-                        className="flex min-h-15 items-center gap-2.5 py-2"
+                        className="flex min-h-13 items-center gap-3 py-1.5"
                       >
                         <CategoryMark category={item.category} size="sm" />
                         <span className="line-clamp-2 min-w-0 flex-1 font-medium break-words">
@@ -281,7 +262,7 @@ export function Budgets(p: BudgetProps) {
                       </div>
                     ))}
                     {p.uncategorizedCents !== 0 && (
-                      <div className="flex min-h-15 items-center gap-2.5 py-2">
+                      <div className="flex min-h-13 items-center gap-3 py-1.5">
                         <CategoryMark category={null} size="sm" />
                         <span className="min-w-0 flex-1 font-medium">
                           Uncategorized
@@ -298,7 +279,7 @@ export function Budgets(p: BudgetProps) {
                         </Link>
                       </div>
                     )}
-                  </Panel>
+                  </Rows>
                 </Section>
               )}
             {groups
@@ -325,6 +306,7 @@ export function Budgets(p: BudgetProps) {
                     <Button
                       variant="quiet"
                       size="sm"
+                      className="-mr-3"
                       aria-label={`Manage ${g.name}`}
                       onClick={() => manage(g.id)}
                     >
@@ -332,14 +314,14 @@ export function Budgets(p: BudgetProps) {
                     </Button>
                   }
                 >
-                  <Panel className={cn(list, "@container")}>
+                  <Rows className="@container border-b border-b-line">
                     {g.items.filter(listed).map((item) => (
                       <button
                         type="button"
                         disabled={!p.enabled}
                         key={item.category.id}
                         data-line={item.category.id}
-                        className="block w-full py-4 text-left enabled:cursor-pointer enabled:hover:bg-hover @min-[36rem]:py-2.5"
+                        className="open-row block w-full py-3 text-left not-first:border-t not-first:border-line enabled:cursor-pointer disabled:after:hidden @min-[40rem]:py-2"
                         onClick={() => open(item.category.id)}
                       >
                         {p.enabled ? (
@@ -355,9 +337,18 @@ export function Budgets(p: BudgetProps) {
                         )}
                       </button>
                     ))}
-                  </Panel>
+                  </Rows>
                 </Section>
               ))}
+          </div>
+          {/* Touched once a year, so under everything that is read daily. */}
+          <div className="max-w-xl border-t border-line pt-5">
+            <Switch
+              label="Use budgets"
+              hint="Off compares spending with your average and keeps your plan."
+              checked={p.enabled}
+              onChange={p.onEnable}
+            />
           </div>
         </div>
       </Content>
@@ -423,31 +414,25 @@ export function Budgets(p: BudgetProps) {
 
 function Loading() {
   return (
-    <div
-      role="status"
-      aria-label="Loading"
-      className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
-    >
-      <div className={stack}>
-        <FreeToSpendSkeleton />
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-11" />
-        <Skeleton className="h-11" />
-      </div>
-      <div className="grid gap-8">
-        {[1, 2].map((group) => (
-          <div key={group} className="grid gap-3">
-            <Skeleton className="h-6 w-40" />
-            <Panel className={cn(list, "@container")}>
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="py-4 @min-[36rem]:py-2.5">
-                  <BudgetBarSkeleton />
-                </div>
-              ))}
-            </Panel>
-          </div>
-        ))}
-      </div>
+    <div role="status" aria-label="Loading" className="grid min-w-0 gap-6">
+      <Statement aria-hidden>
+        <FreeToSpendSkeleton wide />
+        <div className="mt-3 border-t border-line-strong pt-3">
+          <Skeleton className="h-3.5 w-56" />
+        </div>
+      </Statement>
+      {[1, 2].map((group) => (
+        <div key={group} className="grid gap-3">
+          <Skeleton className="h-6 w-40" />
+          <Rows className="@container divide-y divide-line">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="py-3 @min-[40rem]:py-2">
+                <BudgetBarSkeleton />
+              </div>
+            ))}
+          </Rows>
+        </div>
+      ))}
     </div>
   );
 }

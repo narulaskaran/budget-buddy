@@ -28,7 +28,7 @@ export default function Screens() {
     ? samples[name as keyof typeof samples]
     : null;
   return (
-    <>
+    <div className="[--bar:0px]">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-small text-ink-2">
         <select
           aria-label="Sample screen"
@@ -60,6 +60,6 @@ export default function Screens() {
       ) : (
         <h1>Choose a sample</h1>
       )}
-    </>
+    </div>
   );
 }

@@ -7,7 +7,8 @@ import { TransactionList } from "@/components/transaction-list";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Switch } from "@/components/ui/field";
-import { Panel, Section } from "@/components/ui/panel";
+import { Rows, Section } from "@/components/ui/panel";
+import { Statement } from "@/components/statement";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fullDate, shortDate } from "@/lib/date";
@@ -15,7 +16,7 @@ import { compactMoney, formatMoney, type MoneyKind } from "@/lib/money";
 import { AccountsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import type { Txn } from "@/types";
-import { Content, list, meta, row, type Status } from "../shared";
+import { Content, meta, row, type Status } from "../shared";
 import { AccountEditor, type AccountChange } from "./editor";
 
 export type Account = {
@@ -120,7 +121,7 @@ function Amount({
         className={
           size === "row"
             ? "tabular font-semibold whitespace-nowrap"
-            : "tabular block font-display text-figure-lg"
+            : "tabular block text-figure-lg"
         }
       >
         {written(cents, currency, kind)}
@@ -150,7 +151,7 @@ function AccountRow({ account: a }: { account: Account }) {
       to="/accounts/$accountId"
       params={{ accountId: a.id }}
       data-account={a.id}
-      className="flex w-full items-center justify-between gap-3 py-3 text-left hover:bg-hover"
+      className="open-row flex w-full items-center justify-between gap-3 py-2.5 text-left"
     >
       <span className="min-w-0">
         <span className="block truncate font-medium">{a.name}</span>
@@ -191,8 +192,8 @@ function AccountGroup({
       ? accounts.reduce((total, a) => total + a.balance!, 0)
       : null;
   return (
-    <section aria-labelledby={id} className="px-4 pt-4 pb-1 md:px-6">
-      <header className={row}>
+    <section aria-labelledby={id}>
+      <header className={row + " mb-1.5 min-h-8"}>
         <h2 id={id} className="text-heading">
           {name}
         </h2>
@@ -202,11 +203,11 @@ function AccountGroup({
           </span>
         )}
       </header>
-      <div className="divide-y divide-line">
+      <Rows className="divide-y divide-line border-b border-b-line">
         {accounts.map((account) => (
           <AccountRow key={account.id} account={account} />
         ))}
-      </div>
+      </Rows>
     </section>
   );
 }
@@ -221,8 +222,8 @@ function ActivityRows({
   currency?: string;
 }) {
   return (
-    <Panel className={list}>
-      <ul className="divide-y divide-line">
+    <Rows>
+      <ul className="divide-y divide-line border-b border-line">
         {rows.map((item) => (
           <li
             key={item.id}
@@ -240,7 +241,7 @@ function ActivityRows({
           </li>
         ))}
       </ul>
-    </Panel>
+    </Rows>
   );
 }
 
@@ -271,21 +272,20 @@ function EstimateKey() {
   );
 }
 
-const grid = "grid items-start gap-8 xl:grid-cols-[5fr_4fr]";
+const grid =
+  "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-10";
 
 function Loading() {
   return (
-    <div className={grid} role="status" aria-label="Loading">
-      <div className="grid min-w-0 gap-6">
-        <div>
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="mt-3 h-20 w-3/4 max-w-96" />
-          <Skeleton className="mt-2 h-4 w-56" />
-        </div>
-        <Skeleton className="h-104 rounded-panel" />
-      </div>
-      <div className="grid min-w-0 gap-6">
-        <Skeleton className="h-160 rounded-panel" />
+    <div className="grid gap-8" role="status" aria-label="Loading">
+      <Statement aria-hidden>
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="mt-2 h-14 w-64" />
+        <Skeleton className="mt-2 h-4 w-56" />
+      </Statement>
+      <div className={grid}>
+        <Skeleton className="h-120 rounded-panel" />
+        <Skeleton className="h-104 rounded-panel max-lg:hidden" />
       </div>
     </div>
   );
@@ -302,7 +302,7 @@ export function Accounts(p: AccountsProps) {
   const estimates = p.estimated?.some(Boolean);
   const holdings = !!p.holdings.length && (
     <Section
-      className={a ? "min-w-0" : "xl:col-span-2"}
+      className={a ? "min-w-0" : "lg:col-span-2"}
       title="Holdings"
       action={
         !a && (
@@ -314,8 +314,9 @@ export function Accounts(p: AccountsProps) {
         )
       }
     >
-      <Panel className="overflow-hidden">
+      <Rows className="overflow-hidden border-b border-b-line">
         <DataTable
+          open
           caption="Investment holdings"
           rows={p.holdings}
           rowKey={(h) => h.id}
@@ -359,7 +360,7 @@ export function Accounts(p: AccountsProps) {
             })),
           ]}
         />
-      </Panel>
+      </Rows>
       <p className={"mt-2 " + meta}>
         A dash means the bank hasn’t supplied that figure.
       </p>
@@ -367,13 +368,15 @@ export function Accounts(p: AccountsProps) {
   );
   return (
     <>
-      {a && (
-        <Button className="mb-3" size="sm" onClick={() => p.onAccount()}>
-          ← Accounts
-        </Button>
-      )}
       <PageHeader
         title={p.title}
+        back={
+          a && (
+            <Button size="sm" onClick={() => p.onAccount()}>
+              ← Accounts
+            </Button>
+          )
+        }
         actions={
           p.status !== "ready" ? undefined : a ? (
             <Button onClick={() => edit(true)}>Manage account</Button>
@@ -405,10 +408,13 @@ export function Accounts(p: AccountsProps) {
           </>
         }
       >
-        <div className={grid}>
-          <div className="grid min-w-0 gap-6">
-            <div>
-              <p className={meta}>
+        <div className="grid min-w-0 gap-8">
+          <Statement
+            aria-label={a ? "Balance" : "Net worth"}
+            className="flex flex-wrap items-end justify-between gap-x-12 gap-y-4"
+          >
+            <div className="min-w-0">
+              <p className="font-medium">
                 {a
                   ? [
                       "Balance",
@@ -421,7 +427,7 @@ export function Accounts(p: AccountsProps) {
                       .join(" · ")
                   : "Net worth"}
               </p>
-              <div className="mt-3" data-figure="balance">
+              <div className="mt-1" data-figure="balance">
                 {a?.currency ? (
                   <Amount
                     cents={p.balance}
@@ -459,7 +465,101 @@ export function Accounts(p: AccountsProps) {
               )}
               {p.notice && <p className="mt-2 text-aside">{p.notice}</p>}
             </div>
-            <Panel className="min-w-0 p-4 md:p-6">
+            {!a && (
+              <dl className="flex gap-x-10 gap-y-3 max-sm:w-full max-sm:border-t max-sm:border-line-strong max-sm:pt-3">
+                <div data-figure="assets">
+                  <dt className={meta}>Assets</dt>
+                  <dd>
+                    <MoneyAmount cents={p.assets} size="figure" />
+                  </dd>
+                </div>
+                <div data-figure="debts">
+                  <dt className={meta}>Debts</dt>
+                  <dd>
+                    <MoneyAmount cents={p.debts} size="figure" />
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </Statement>
+          <div className={grid}>
+            <div className="grid min-w-0 gap-8">
+              {a ? (
+                <>
+                  {!!p.activity?.rows.length && (
+                    <Section title={p.activity.title}>
+                      <ActivityRows
+                        rows={p.activity.rows}
+                        currency={a.currency}
+                        today={p.today}
+                      />
+                      {p.activity.more && (
+                        <Button
+                          className="mt-3"
+                          size="sm"
+                          onClick={p.activity.more}
+                        >
+                          Show more
+                        </Button>
+                      )}
+                    </Section>
+                  )}
+                  {(!!p.transactions.length || !p.activity?.rows.length) && (
+                    <Section title="Account activity">
+                      <TransactionList
+                        today={p.today}
+                        txns={p.transactions}
+                        headingLevel={3}
+                        empty={
+                          <p className={meta}>No transactions here yet.</p>
+                        }
+                      />
+                    </Section>
+                  )}
+                  {p.allTransactions}
+                </>
+              ) : (
+                <>
+                  {!!p.groups.length && (
+                    <div className="grid gap-6">
+                      {p.groups.map((g) => (
+                        <AccountGroup key={g.name} {...g} />
+                      ))}
+                    </div>
+                  )}
+                  {!!p.away?.length && (
+                    <Section title="Hidden and closed">
+                      {[
+                        {
+                          rows: p.away.filter((x) => !x.currency),
+                          note: "Their balances still count in net worth.",
+                        },
+                        {
+                          rows: p.away.filter((x) => x.currency),
+                          note: "Outside USD, so not counted in net worth.",
+                        },
+                      ].map(
+                        ({ rows, note }) =>
+                          !!rows.length && (
+                            <div key={note} className="not-first:mt-4">
+                              <Rows className="divide-y divide-line border-b border-b-line">
+                                {rows.map((account) => (
+                                  <AccountRow
+                                    key={account.id}
+                                    account={account}
+                                  />
+                                ))}
+                              </Rows>
+                              <p className={"mt-2 " + meta}>{note}</p>
+                            </div>
+                          ),
+                      )}
+                    </Section>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="grid min-w-0 gap-8">
               <Section
                 title={a ? "Balance history" : "Net worth over time"}
                 action={
@@ -504,30 +604,18 @@ export function Accounts(p: AccountsProps) {
                 />
                 {estimates && p.months.length > 1 && <EstimateKey />}
               </Section>
-              {!a && (
-                <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
-                  <div data-figure="assets">
-                    <dt className={meta}>Assets</dt>
-                    <dd>
-                      <MoneyAmount cents={p.assets} size="figure" />
-                    </dd>
-                  </div>
-                  <div data-figure="debts" className="text-right">
-                    <dt className={meta}>Debts</dt>
-                    <dd>
-                      <MoneyAmount cents={p.debts} size="figure" />
-                    </dd>
-                  </div>
-                </dl>
-              )}
+
               {!a && !!p.changes?.length && p.since && (
-                <div className="mt-4 border-t border-line pt-4">
-                  <h3 className="text-small font-semibold">
+                <div>
+                  <h2 className="mb-1.5 text-heading">
                     What changed since {day(p.since, p.today)}
-                  </h3>
-                  <dl className="mt-1 text-small">
+                  </h2>
+                  <dl className="divide-y divide-line border-y border-line border-t-line-strong">
                     {p.changes.map((change) => (
-                      <div key={change.label} className={row + " py-1"}>
+                      <div
+                        key={change.label}
+                        className={row + " min-h-11 py-1"}
+                      >
                         <dt className="text-ink-2">{change.label}</dt>
                         <dd>
                           <MoneyAmount cents={change.cents} kind="delta" />
@@ -537,79 +625,11 @@ export function Accounts(p: AccountsProps) {
                   </dl>
                 </div>
               )}
-            </Panel>
-            {a && holdings}
+
+              {a && holdings}
+            </div>
+            {!a && holdings}
           </div>
-          {a ? (
-            <div className="grid min-w-0 gap-8">
-              {!!p.activity?.rows.length && (
-                <Section title={p.activity.title}>
-                  <ActivityRows
-                    rows={p.activity.rows}
-                    currency={a.currency}
-                    today={p.today}
-                  />
-                  {p.activity.more && (
-                    <Button
-                      className="mt-3"
-                      size="sm"
-                      onClick={p.activity.more}
-                    >
-                      Show more
-                    </Button>
-                  )}
-                </Section>
-              )}
-              {(!!p.transactions.length || !p.activity?.rows.length) && (
-                <Section title="Account activity">
-                  <TransactionList
-                    today={p.today}
-                    txns={p.transactions}
-                    headingLevel={3}
-                    empty={<p className={meta}>No transactions here yet.</p>}
-                  />
-                </Section>
-              )}
-              {p.allTransactions}
-            </div>
-          ) : (
-            <div className="grid min-w-0 gap-6">
-              {!!p.groups.length && (
-                <Panel className="divide-y divide-line">
-                  {p.groups.map((g) => (
-                    <AccountGroup key={g.name} {...g} />
-                  ))}
-                </Panel>
-              )}
-              {!!p.away?.length && (
-                <Section title="Hidden and closed">
-                  {[
-                    {
-                      rows: p.away.filter((x) => !x.currency),
-                      note: "Their balances still count in net worth.",
-                    },
-                    {
-                      rows: p.away.filter((x) => x.currency),
-                      note: "Outside USD, so not counted in net worth.",
-                    },
-                  ].map(
-                    ({ rows, note }) =>
-                      !!rows.length && (
-                        <div key={note} className="not-first:mt-4">
-                          <Panel className={list}>
-                            {rows.map((account) => (
-                              <AccountRow key={account.id} account={account} />
-                            ))}
-                          </Panel>
-                          <p className={"mt-2 " + meta}>{note}</p>
-                        </div>
-                      ),
-                  )}
-                </Section>
-              )}
-            </div>
-          )}
-          {!a && holdings}
         </div>
       </Content>
       <Drawer

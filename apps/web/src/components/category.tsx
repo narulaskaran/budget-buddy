@@ -5,8 +5,7 @@ import type { Category, ChartColor } from "@/types";
 export const colorVar = (color: ChartColor) => `var(--chart-${color})`;
 
 const tint = (color: ChartColor) => ({
-  background: `color-mix(in srgb, ${colorVar(color)} 17%, var(--surface))`,
-  boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${colorVar(color)} 32%, transparent)`,
+  background: `color-mix(in srgb, ${colorVar(color)} 16%, var(--surface))`,
 });
 
 /** The emoji on its category colour. Say the name too, here or nearby. */
@@ -29,8 +28,8 @@ export function CategoryMark({
       aria-hidden="true"
       data-category=""
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full leading-none",
-        size === "md" ? "size-10 text-[1.125rem]" : "size-7 text-small",
+        "inline-flex shrink-0 items-center justify-center rounded-control leading-none",
+        size === "md" ? "size-9 text-[1.0625rem]" : "size-7 text-small",
         !category &&
           (other
             ? "bg-sunken text-ink-2"
@@ -57,7 +56,7 @@ export function CategoryChip({
     <span
       data-category=""
       className={cn(
-        "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-small font-medium",
+        "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-tag py-0.5 pr-2 pl-1 text-small font-medium",
         !category && "border border-dashed border-control text-ink-2",
         className,
       )}

@@ -4,7 +4,7 @@ import { CategoryMark } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { Panel, Section } from "@/components/ui/panel";
+import { Rows, Section } from "@/components/ui/panel";
 import { dueIn, shortDate } from "@/lib/date";
 import type { Category } from "@/types";
 
@@ -35,13 +35,11 @@ export interface Scheduled {
 export function ScheduledSection({
   items,
   today,
-  onSchedule,
   onTakeBack,
   onMatch,
 }: {
   items: Scheduled[];
   today: string;
-  onSchedule: () => void;
   onTakeBack: (id: string) => void;
   onMatch: (id: string, transactionId: string) => void;
 }) {
@@ -56,15 +54,10 @@ export function ScheduledSection({
             ? "Charges you know are coming"
             : undefined
       }
-      action={
-        <Button size="sm" onClick={onSchedule}>
-          Schedule a charge
-        </Button>
-      }
     >
       {items.length ? (
-        <Panel data-slot="scheduled">
-          <ul className="divide-y divide-line px-4 md:px-5">
+        <Rows data-slot="scheduled">
+          <ul className="divide-y divide-line">
             {items.map((c) => (
               <ScheduledRow
                 key={c.id}
@@ -75,7 +68,7 @@ export function ScheduledSection({
               />
             ))}
           </ul>
-        </Panel>
+        </Rows>
       ) : (
         <p className="text-aside text-ink-3">
           When an email says a bill is coming, schedule it so it counts now and

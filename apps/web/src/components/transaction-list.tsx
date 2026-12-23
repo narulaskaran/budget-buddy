@@ -7,10 +7,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { longDate, relativeDay, shortDate } from "@/lib/date";
 import { cameBack } from "@/lib/history";
+import { usePhone } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { Txn } from "@/types";
 import { TransactionRow } from "./transaction-row.tsx";
-import { Panel } from "./ui/panel.tsx";
 
 /** "Today · Mar 10", "Sunday, March 8". */
 function dayName(date: string, today: string): string {
@@ -28,7 +28,7 @@ interface ListProps {
   today: string;
   selectedId?: string;
   action?: (txn: Txn) => ReactNode;
-  /** The category as a control, on a wide screen. */
+  /** The category as a control, in the columns of a wide screen. */
   filing?: (txn: Txn) => ReactNode;
   onSelect?: (txn: Txn) => void;
   headingLevel?: 2 | 3;
@@ -50,7 +50,7 @@ export interface Virtual {
 }
 
 /**
- * The ledger: a heading for each day over a panel of its rows. Days appear in
+ * The ledger: one run of rows, with a band to head each day. Days appear in
  * the order their first transaction is given, so pass newest first. Every row
  * is rendered unless `virtual` is given.
  */
@@ -79,31 +79,29 @@ export function TransactionList({
     else days.set(txn.date, [txn]);
   }
   return (
-    <div className="flex flex-col gap-5">
+    <div className="-mx-4 flex flex-col md:-mx-3">
       {[...days].map(([date, rows]) => (
         <section key={date} aria-labelledby={`${id}${date}`}>
           {/* Stays in view while its own rows scroll past. */}
           <Heading
             id={`${id}${date}`}
-            className="sticky top-0 z-10 bg-bg px-4 py-1.5 text-small font-semibold text-ink-2 md:px-5"
+            className="sticky top-0 z-10 bg-rail px-4 py-1.5 text-small font-semibold text-ink-2 md:rounded-tag md:px-3"
           >
             {dayName(date, today)}
           </Heading>
-          <Panel className="overflow-hidden py-1">
-            <ul className="divide-y divide-line">
-              {rows.map((txn) => (
-                <li key={txn.id}>
-                  <TransactionRow
-                    txn={txn}
-                    onSelect={onSelect}
-                    selected={txn.id === selectedId}
-                    action={action?.(txn)}
-                    filing={filing?.(txn)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </Panel>
+          <ul className="divide-y divide-line">
+            {rows.map((txn) => (
+              <li key={txn.id}>
+                <TransactionRow
+                  txn={txn}
+                  onSelect={onSelect}
+                  selected={txn.id === selectedId}
+                  action={action?.(txn)}
+                  filing={filing && (filing(txn) || null)}
+                />
+              </li>
+            ))}
+          </ul>
         </section>
       ))}
     </div>
@@ -148,6 +146,7 @@ function Ledger({
 }: ListProps & { virtual: Virtual }) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const list = items(txns);
+  const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const [margin, setMargin] = useState(0);
   const [saved] = useState(() =>
@@ -157,11 +156,11 @@ function Ledger({
   const sticky = useRef(0);
   const virtualizer = useWindowVirtualizer({
     count: list.length,
-    estimateSize: (i) => (list[i]!.txn ? 61 : 36),
+    estimateSize: (i) => (list[i]!.txn ? (phone ? 61 : 53) : 32),
     getItemKey: (i) => list[i]!.key,
     overscan: 8,
     scrollMargin: margin,
-    scrollPaddingStart: (virtual.clear?.top ?? 0) + 36,
+    scrollPaddingStart: (virtual.clear?.top ?? 0) + 32,
     scrollPaddingEnd: virtual.clear?.bottom ?? 0,
     initialMeasurementsCache: saved?.sizes,
     // The heading of the day at the top is always drawn, to stay in view.
@@ -225,7 +224,7 @@ function Ledger({
     <div
       ref={box}
       role="list"
-      className="relative"
+      className="relative -mx-4 md:-mx-3"
       style={{ height: virtualizer.getTotalSize() }}
       onFocus={(event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>(
@@ -256,27 +255,17 @@ function Ledger({
             }
           >
             {item.txn ? (
-              <div className={cn(item.last && "pb-5")}>
-                <div
-                  className={cn(
-                    "overflow-hidden bg-surface",
-                    item.first ? "rounded-t-panel pt-1" : "",
-                    item.last && "rounded-b-panel pb-1 shadow-panel",
-                  )}
-                >
-                  <div className={cn(!item.first && "border-t border-line")}>
-                    <TransactionRow
-                      txn={item.txn}
-                      onSelect={onSelect}
-                      selected={item.txn.id === selectedId}
-                      action={action?.(item.txn)}
-                      filing={filing?.(item.txn)}
-                    />
-                  </div>
-                </div>
+              <div className={cn(!item.first && "border-t border-line")}>
+                <TransactionRow
+                  txn={item.txn}
+                  onSelect={onSelect}
+                  selected={item.txn.id === selectedId}
+                  action={action?.(item.txn)}
+                  filing={filing && (filing(item.txn) || null)}
+                />
               </div>
             ) : (
-              <Heading className="bg-bg px-4 py-1.5 text-small font-semibold text-ink-2 md:px-5">
+              <Heading className="bg-rail px-4 py-1.5 text-small font-semibold text-ink-2 md:rounded-tag md:px-3">
                 {dayName(item.date, today)}
               </Heading>
             )}

@@ -14,6 +14,8 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Switch } from "@/components/ui/field";
 import { Panel, Section } from "@/components/ui/panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Statement } from "@/components/statement";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import type { Address } from "@/lib/address";
@@ -201,6 +203,44 @@ function FlowList({ data }: { data: CashFlowData }) {
   );
 }
 
+type Look = "diagram" | "list";
+
+function Diagram({
+  data,
+  onPick,
+}: {
+  data: CashFlowData;
+  onPick: (item: FlowItem) => void;
+}) {
+  const byId = new Map(data.items.map((i) => [i.id, i]));
+  const ends = data.items.filter(
+    (i) => i.kind === "category" || i.kind === "left",
+  );
+  return (
+    <SankeyChart
+      nodes={data.items.map((i) => ({
+        id: i.id,
+        name: i.name,
+        within: i.within,
+        neutral: NEUTRAL.includes(i.kind),
+        last: i.kind === "left",
+      }))}
+      links={data.links}
+      summary={`${formatMoney(data.incomeCents)} came in and ${formatMoney(data.spentCents)} was spent, by group and category.`}
+      height={Math.max(300, 160 + ends.length * 24)}
+      onPick={(id, link) => {
+        const picked = (link ? [link.from, link.to] : [id])
+          .flatMap((end) => byId.get(end) ?? [])
+          .toSorted(
+            (a, b) => TELLING.indexOf(a.kind) - TELLING.indexOf(b.kind),
+          );
+        if (picked[0]) onPick(picked[0]);
+      }}
+    />
+  );
+}
+
+/** Where the money went, drawn or listed. A phone has room for the list only. */
 function Flows({
   data,
   onPick,
@@ -209,42 +249,36 @@ function Flows({
   onPick: (item: FlowItem) => void;
 }) {
   const phone = usePhone();
-  if (phone) return <FlowList data={data} />;
-  const byId = new Map(data.items.map((i) => [i.id, i]));
-  const ends = data.items.filter(
-    (i) => i.kind === "category" || i.kind === "left",
-  );
+  const [look, choose] = useState<Look>("diagram");
   return (
-    <>
-      <SankeyChart
-        nodes={data.items.map((i) => ({
-          id: i.id,
-          name: i.name,
-          within: i.within,
-          neutral: NEUTRAL.includes(i.kind),
-          last: i.kind === "left",
-        }))}
-        links={data.links}
-        summary={`${formatMoney(data.incomeCents)} came in and ${formatMoney(data.spentCents)} was spent, by group and category.`}
-        height={Math.max(300, 160 + ends.length * 24)}
-        onPick={(id, link) => {
-          const picked = (link ? [link.from, link.to] : [id])
-            .flatMap((end) => byId.get(end) ?? [])
-            .toSorted(
-              (a, b) => TELLING.indexOf(a.kind) - TELLING.indexOf(b.kind),
-            );
-          if (picked[0]) onPick(picked[0]);
-        }}
-      />
-      <details className="mt-1 border-t border-line">
-        <summary className="min-h-9 cursor-pointer pt-3 text-small font-medium text-ink-2 hover:text-ink">
-          Every flow as a list
-        </summary>
-        <div className="pt-4">
+    <Section
+      title="Where it went"
+      aside="Choose any part to see its transactions"
+      action={
+        !phone && (
+          <SegmentedControl
+            label="Show as"
+            value={look}
+            onChange={choose}
+            options={[
+              { value: "diagram", label: "Diagram" },
+              { value: "list", label: "List" },
+            ]}
+          />
+        )
+      }
+    >
+      <div
+        data-slot="flows"
+        className="min-w-0 border-t border-line-strong pt-4"
+      >
+        {phone || look === "list" ? (
           <FlowList data={data} />
-        </div>
-      </details>
-    </>
+        ) : (
+          <Diagram data={data} onPick={onPick} />
+        )}
+      </div>
+    </Section>
   );
 }
 
@@ -257,17 +291,20 @@ function Answer({ data }: { data: CashFlowData }) {
       : {};
   const change = before && left - (before.incomeCents - before.spentCents);
   return (
-    <div className="flex flex-wrap items-end gap-x-12 gap-y-5">
+    <Statement
+      aria-label="What came in and went out"
+      className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4"
+    >
       <div data-slot="left">
-        <p className="text-small font-medium text-ink-2">
+        <p className="font-medium">
           {left < 0 ? "Spent beyond your income" : "Left after spending"}
         </p>
         <MoneyAmount
           size={Math.abs(left) < 100_000_00 ? "headline" : "large"}
-          className="mt-2"
+          className="mt-1"
           cents={Math.abs(left)}
         />
-        <p className="tabular mt-2 text-small text-ink-3">
+        <p className="tabular mt-1.5 text-small text-ink-2">
           {change !== null &&
             (change === 0
               ? `The same as ${before!.name}`
@@ -280,30 +317,32 @@ function Answer({ data }: { data: CashFlowData }) {
           )}
         </p>
       </div>
-      {[
-        {
-          label: "Income",
-          cents: data.incomeCents,
-          was: before?.incomeCents,
-          up: true,
-        },
-        {
-          label: "Spending",
-          cents: data.spentCents,
-          was: before?.spentCents,
-          up: false,
-        },
-      ].map(({ label, cents, was, up }) => (
-        <div key={label} data-slot={label.toLowerCase()}>
-          <Kpi
-            label={label}
-            cents={cents}
-            upIsGood={up}
-            {...since(cents, was)}
-          />
-        </div>
-      ))}
-    </div>
+      <div className="grid grid-cols-2 gap-x-6 max-md:w-full max-md:border-t max-md:border-line-strong max-md:pt-3 md:gap-x-10 md:pt-1">
+        {[
+          {
+            label: "Income",
+            cents: data.incomeCents,
+            was: before?.incomeCents,
+            up: true,
+          },
+          {
+            label: "Spending",
+            cents: data.spentCents,
+            was: before?.spentCents,
+            up: false,
+          },
+        ].map(({ label, cents, was, up }) => (
+          <div key={label} data-slot={label.toLowerCase()}>
+            <Kpi
+              label={label}
+              cents={cents}
+              upIsGood={up}
+              {...since(cents, was)}
+            />
+          </div>
+        ))}
+      </div>
+    </Statement>
   );
 }
 
@@ -337,6 +376,40 @@ function Notes({ data }: { data: CashFlowData }) {
         </li>
       )}
     </ul>
+  );
+}
+
+/** What the figures count. A phone folds it away and says what is on. */
+function Counting(props: CashFlowViewProps) {
+  const phone = usePhone();
+  const switches = (
+    <div className="grid gap-x-10 gap-y-4 lg:grid-cols-2">
+      <Switch
+        label="Use budget dates"
+        hint="Counts a spread payment in each of its months, not on the day it was paid."
+        checked={props.budget}
+        onChange={props.onBudget}
+      />
+      <Switch
+        label="Include excluded items"
+        hint="Also counts what you chose to leave out of your totals."
+        checked={props.excluded}
+        onChange={props.onExcluded}
+      />
+    </div>
+  );
+  if (!phone) return switches;
+  const on = [
+    props.budget && "budget dates",
+    props.excluded && "excluded items",
+  ].filter(Boolean);
+  return (
+    <details className="border-b border-line">
+      <summary className="min-h-11 cursor-pointer content-center text-small font-medium text-ink-2">
+        What’s counted{on.length > 0 && `: with ${on.join(" and ")}`}
+      </summary>
+      <div className="pt-1 pb-4">{switches}</div>
+    </details>
   );
 }
 
@@ -408,20 +481,22 @@ function Trends({
 function Waiting() {
   return (
     <div role="status" aria-label="Loading cash flow" className="grid gap-8">
-      <div className="flex flex-wrap items-end gap-x-12 gap-y-5">
+      <Statement
+        aria-hidden
+        className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4"
+      >
         <div>
           <Skeleton className="h-4 w-36" />
-          <Skeleton className="mt-3 h-16 w-64" />
+          <Skeleton className="mt-2 h-14 w-64" />
           <Skeleton className="mt-3 h-4 w-52" />
         </div>
-        <Skeleton className="h-16 w-36" />
-        <Skeleton className="h-16 w-36" />
-      </div>
-      <Skeleton className="h-[26rem] rounded-panel" />
+        <Skeleton className="h-16 w-72 max-w-full" />
+      </Statement>
       <div className="grid gap-6 lg:grid-cols-2">
         <Skeleton className="h-11" />
         <Skeleton className="h-11" />
       </div>
+      <Skeleton className="h-[26rem] rounded-panel" />
       <div className="grid gap-8 xl:grid-cols-2">
         <Skeleton className="h-72" />
         <Skeleton className="h-72" />
@@ -456,16 +531,13 @@ export function CashFlowView(props: CashFlowViewProps) {
         <Waiting />
       ) : (
         <div className="grid min-w-0 gap-8">
-          {data.items.length > 0 && <Answer data={data} />}
+          <div className="grid gap-4">
+            {data.items.length > 0 && <Answer data={data} />}
+            <Notes data={data} />
+            <Counting {...props} />
+          </div>
           {data.items.length > 0 ? (
-            <Section
-              title="Where it went"
-              aside="Choose any part to see its transactions"
-            >
-              <Panel data-slot="flows" className="min-w-0 p-4 md:p-6">
-                <Flows data={data} onPick={props.onPick} />
-              </Panel>
-            </Section>
+            <Flows data={data} onPick={props.onPick} />
           ) : (
             <Panel>
               <EmptyState
@@ -477,21 +549,6 @@ export function CashFlowView(props: CashFlowViewProps) {
               </EmptyState>
             </Panel>
           )}
-          <Notes data={data} />
-          <div className="grid gap-x-10 gap-y-4 lg:grid-cols-2">
-            <Switch
-              label="Use budget dates"
-              hint="Counts a spread payment in each of its months, not on the day it was paid."
-              checked={props.budget}
-              onChange={props.onBudget}
-            />
-            <Switch
-              label="Include excluded items"
-              hint="Also counts what you chose to leave out of your totals."
-              checked={props.excluded}
-              onChange={props.onExcluded}
-            />
-          </div>
           {!nothing && (
             <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
               <Section title="Income and spending" aside={data.monthsNote}>

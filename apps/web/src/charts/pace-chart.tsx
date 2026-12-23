@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { shortDate } from "@/lib/date";
 import { compactMoney, formatMoney } from "@/lib/money";
 import { Chart } from "./chart.tsx";
@@ -20,6 +20,8 @@ export interface PaceProps {
    * figure beside the chart; there is no room for a third name in it. */
   projectedCents?: number | null;
   height?: number;
+  /** Said under the chart, beside the way to its table. */
+  note?: ReactNode;
 }
 
 /** Floor, like the pace rule: the line never rounds up. */
@@ -122,7 +124,7 @@ export function PaceChart(props: PaceProps) {
         grid: {
           left: 4,
           right: narrow ? 12 : 16,
-          top: 36,
+          top: 28,
           bottom: 4,
           containLabel: true,
         },
@@ -200,18 +202,18 @@ export function PaceChart(props: PaceProps) {
             data: heading.map((cents, i) =>
               i < daysInMonth - 1
                 ? cents
-                : { value: cents, symbol: "circle", symbolSize: 9 },
+                : { value: cents, symbol: "circle", symbolSize: 10 },
             ),
             symbol: "none",
             showAllSymbol: true,
             itemStyle: {
               color: t.surface,
-              borderColor: t.color(slot(0)),
+              borderColor: t.accent,
               borderWidth: 2.25,
               borderType: "solid",
             },
             lineStyle: {
-              color: t.color(slot(0)),
+              color: t.accent,
               width: 2.75,
               type: [0.1, 6],
               cap: "round",
@@ -231,9 +233,9 @@ export function PaceChart(props: PaceProps) {
                 symbol: "circle",
                 symbolSize: 13,
                 itemStyle: {
-                  color: t.accent,
+                  color: t.coin,
                   borderColor: t.ink,
-                  borderWidth: 2.5,
+                  borderWidth: 2,
                 },
                 label: {
                   show: true,
@@ -259,7 +261,7 @@ export function PaceChart(props: PaceProps) {
               join: "round",
             },
             itemStyle: { color: t.color(slot(0)) },
-            areaStyle: { color: t.color(slot(0)), opacity: 0.11 },
+            areaStyle: { color: t.color(slot(0)), opacity: 0.12 },
             z: 3,
           },
         ].filter(Boolean),
@@ -286,6 +288,7 @@ export function PaceChart(props: PaceProps) {
           : undefined
       }
       height={height}
+      note={props.note}
       option={option}
       summary={
         today === 0

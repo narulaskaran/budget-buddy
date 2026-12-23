@@ -39,6 +39,8 @@ const inspect = (page: Page) =>
       "--bg",
       "--raised",
       "--accent",
+      "--coin",
+      "--statement",
     ].map(token);
     const charts = [...document.querySelectorAll("[data-chart=ready]")].map(
       (host) => {

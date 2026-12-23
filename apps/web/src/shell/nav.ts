@@ -9,6 +9,7 @@ import {
   RulesIcon,
   SettingsIcon,
   TransactionsIcon,
+  ViewsIcon,
 } from "@/components/icons";
 
 export const screens = [
@@ -62,6 +63,13 @@ export const screens = [
     key: "d",
   },
   {
+    to: "/views",
+    label: "Saved views",
+    icon: ViewsIcon,
+    about: "Questions you asked, kept",
+    key: "v",
+  },
+  {
     to: "/rules",
     label: "Rules",
     icon: RulesIcon,
@@ -83,5 +91,13 @@ export const screens = [
     key: "s",
   },
 ] as const;
+
+/** How the desktop's column groups them: every day, now and then, upkeep. */
+export const groups = [
+  screens.slice(0, 5),
+  screens.slice(5, 8),
+  screens.slice(8, 10),
+] as const;
+export const settings = screens[10];
 
 export type Screen = (typeof screens)[number];

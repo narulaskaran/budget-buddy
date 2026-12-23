@@ -129,6 +129,9 @@ export function SankeyChart({
               color: t.ink,
               fontFamily: t.font,
               fontSize: 12,
+              // A name can lie over a flow, so it brings its own ground.
+              textBorderColor: t.bg,
+              textBorderWidth: 3,
               // One line each, so thin flows never stack their names.
               formatter: (p: { name: string; data: { id: string } }) =>
                 `{n|${p.name}} {v|${formatMoney(totalOf(p.data.id), "balance", "auto")}}`,

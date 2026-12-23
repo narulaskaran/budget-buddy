@@ -48,7 +48,7 @@ export function Value({
           figure: "text-figure",
           large: "text-figure-lg",
           headline:
-            "font-display text-[clamp(3rem,7vw,5rem)] leading-none font-semibold tracking-[-0.03em]",
+            "text-[clamp(2.25rem,1.9rem+1.4vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em]",
         }[size],
       )}
     >
