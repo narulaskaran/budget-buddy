@@ -101,7 +101,7 @@ export function afterSync(
   onStep?: AfterSyncStep,
 ): AfterSyncResult {
   return write(db, () => {
-    const payments = namePayments(db, today);
+    const payments = namePayments(db);
     const uniqueIds = [
       ...new Set([...changes.transactionIds, ...payments.ids]),
     ];
