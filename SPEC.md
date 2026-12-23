@@ -123,7 +123,7 @@ WAL mode, foreign keys on, `BEGIN IMMEDIATE` for writes, no transaction held acr
 - `connections`, `accounts`, `balance_snapshots`, `securities`, `holding_snapshots`, `investment_transactions`
 - `provider_transactions` (raw payload, unique per connection and provider ID), `transactions`, `transaction_provider_links`, `transaction_splits`, `transfer_pairs`, `tags`, `transaction_tags`
 - `category_groups`, `categories`, `budget_baselines` ("from now on"), `budget_overrides` ("this month only"), rollover start month per category
-- `recurrings`, `recurring_occurrences`, `rules`, `ai_suggestions`, `audit_log`
+- `recurrings`, `recurring_occurrences`, `scheduled_charges`, `rules`, `ai_suggestions`, `audit_log`
 - `saved_views`, `dashboards`, `dashboard_widgets`
 
 **Signs from Plaid**
@@ -199,6 +199,14 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 
 **Recurring.** Detected locally from merchant, interval and amount. Clear matches count as recurring at once, so the pace curve makes sense on day one; dismissing one removes it. Uncertain ones wait for a click. Occurrences are expected, matched, skipped or overdue. Price changes are flagged. A shared bill can have an expected credit, such as a roommate's half. That share can instead be left out as the bill is paid: the charge is split, their part is excluded, and no credit is expected.
 
+**Scheduled charges.** A charge somebody knows is coming (a bill's email gives the amount and the day it is debited) can be scheduled by the person or by an agent. It is stored apart from detected bills, with a merchant, an amount in cents, a due date, and optionally an account, a category and a note.
+- **Counts at once.** An unmatched charge is in `Rr` for its month, and in its category's budget, like a bill still to come. A missed one stays in `Rr` until it is matched or taken back. A matched one is `regular` and counts in `Rp`, never in `S`.
+- **Stands in for a bill.** When it names a tracked bill, or has the same name as exactly one, the bill's nearest unpaid occurrence (within half its interval) is not counted too. Taking the charge back brings the estimate back.
+- **Matches by itself.** A charge out from the same merchant (or whose description names it), within the larger of $1 or 3% of the amount, from 5 days before its date to 14 after, on the charge's account if it names one. Closest amount first, then closest date; each side is used once. Anything looser is offered as "might be it" and never applied. A person can say which transaction it was, whatever its name or amount. A match that goes away (voided, removed by the bank) is let go and found again.
+- **Never arrived.** More than 3 days after its date with no match, it is *missed*: a banner on Overview, the Scheduled section on Recurring, and a line in the MCP `month_summary`. It stays until matched or taken back.
+- **Safe to repeat.** The same merchant, amount and date is one charge. Another from the same merchant within 7 days that is not yet matched is refused, naming the existing one. A date over 14 days back or over a year ahead is refused.
+- Every change is audited and can be undone.
+
 **Rules.** One ordered list with optional stop. Match on description, merchant, amount, account, type or note, with `NOT` and linear-time regex (`re2js`). Always previewed before applying to history, and undoable as a batch.
 
 ## 6. MCP server
@@ -208,7 +216,7 @@ Streamable HTTP at `/mcp`, inside the same process.
 - Built to be connected to several agents at once: each gets its own named bearer token, created and revoked in Settings with ready-to-paste setup, scoped `read`, `suggest` or `write`. This limits what an agent's MCP tools can do and labels its changes. It is **not** a privacy boundary: the web API has no password, so any process on the network could bypass it.
 - **Read:** search transactions, cash flow, budget status, recurring, net worth, holdings, anomalies, and a general query tool with the same filters, grouping and date ranges as saved views.
 - **Suggest:** propose categories, which wait in To Review.
-- **Write:** categorise, note, tag, mark reviewed, link transfers, create a rule (dry run first), create a dashboard widget, sync, and undo its own batch.
+- **Write:** categorise, note, tag, mark reviewed, link transfers, schedule, change, take back or reconcile a coming charge, create a rule (dry run first), create a dashboard widget, sync, and undo its own batch.
 - **Never:** delete accounts or transactions, change bank amounts or dates, touch credentials, link or remove banks.
 - Every write is logged with before and after values. Undo reverts only fields nobody has changed since, and says which ones it skipped. Settings shows an activity feed.
 
@@ -219,7 +227,7 @@ Streamable HTTP at `/mcp`, inside the same process.
 1. **Overview:** Free to Spend (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
 2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer with splits, tags and notes.
 3. **Budgets:** groups and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
-4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost.
+4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top.
 5. **Accounts:** net worth over time, balances with "as of", card utilisation, manual accounts, holdings table with value and cost basis where the bank supplies it.
 6. **Cash flow:** any date range, Sankey, category trends, income against spending, click to drill down.
 7. **Dashboards:** saved queries shown as bars, line, donut, table or KPI, pinned to your own dashboard. Sankey stays on Cash flow. CSV and PNG export on each.

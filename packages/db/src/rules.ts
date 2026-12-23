@@ -35,6 +35,7 @@ import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
 import { VENMO_ACCOUNT } from "./payment-sql.ts";
+import { scheduledTaken } from "./scheduled.ts";
 import { loadProviderCategories, bankCategory } from "./starter.ts";
 import { retype } from "./typing.ts";
 
@@ -553,15 +554,17 @@ function bankType(db: Db, sharedAccounts?: ReadonlyMap<string, Account>) {
       ).map((a) => [a.id, { ...a, balanceCents: null }]),
     );
   const recurring = new Set(
-    db
-      .prepare(
-        `SELECT o.matched_transaction_id FROM recurring_occurrences o
+    (
+      db
+        .prepare(
+          `SELECT o.matched_transaction_id FROM recurring_occurrences o
  JOIN recurrings r ON r.id=o.recurring_id
  WHERE o.deleted_at IS NULL AND o.status<>'skipped'
  AND o.matched_transaction_id IS NOT NULL AND coalesce(r.amount_cents,0)<=0`,
-      )
-      .pluck()
-      .all() as string[],
+        )
+        .pluck()
+        .all() as string[]
+    ).concat(scheduledTaken(db)),
   );
   return (row: Row): TransactionType => {
     const t: Transaction = {

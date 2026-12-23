@@ -79,6 +79,58 @@ export default function Sample(d: Demo) {
       }
       show={show}
       onShow={setShow}
+      scheduled={[
+        {
+          id: "water",
+          merchant: "Harbor Water",
+          cents: 6240,
+          date: "2026-03-04",
+          state: "missed",
+          category: categories.subscriptions,
+          note: "From the March email",
+          billName: null,
+          daysLate: 6,
+          paid: null,
+          possible: [
+            {
+              transactionId: "water-1",
+              merchant: "Harbor Water Dept",
+              cents: 6310,
+              date: "2026-03-07",
+              sameAmount: false,
+            },
+          ],
+        },
+        {
+          id: "power",
+          merchant: "Metro Power",
+          cents: 13452,
+          date: "2026-03-14",
+          state: "expected",
+          category: categories.subscriptions,
+          note: null,
+          billName: "Metro Power",
+          daysLate: null,
+          paid: null,
+          possible: [],
+        },
+        {
+          id: "gas",
+          merchant: "Lakeside Gas",
+          cents: 4800,
+          date: "2026-03-02",
+          state: "matched",
+          category: categories.subscriptions,
+          note: null,
+          billName: null,
+          daysLate: null,
+          paid: { cents: 4800, date: "2026-03-02" },
+          possible: [],
+        },
+      ]}
+      onSchedule={() => notify("The form to schedule a charge opens here")}
+      onTakeBack={() => notify("Taken back")}
+      onMatch={() => notify("Matched")}
       onOpen={() => notify("The bill’s page opens here")}
       onAdd={() => notify("The add form opens here")}
       onDecide={(_, yes) => {

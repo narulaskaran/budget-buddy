@@ -120,6 +120,7 @@ const creatable = new Set([
   "budget_overrides",
   "recurrings",
   "recurring_occurrences",
+  "scheduled_charges",
   "ai_suggestions",
 ]);
 /** Columns that say who set a transaction's value, filled in by `edit`. */
@@ -644,6 +645,7 @@ const USES: [entity: string, uses: [table: string, column: string][]][] = [
       ["budget_overrides", "category_id"],
       ["recurrings", "category_id"],
       ["recurring_occurrences", "category_id"],
+      ["scheduled_charges", "category_id"],
       ["ai_suggestions", "category_id"],
       ["rules", "conditions"],
       ["rules", "actions"],

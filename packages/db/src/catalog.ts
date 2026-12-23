@@ -569,6 +569,9 @@ function categoryInUse(db: Db, id: string) {
       "SELECT 1 FROM recurring_occurrences WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
     ) ||
     hit(
+      "SELECT 1 FROM scheduled_charges WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
+    ) ||
+    hit(
       "SELECT 1 FROM budget_baselines WHERE category_id=? AND deleted_at IS NULL LIMIT 1",
     ) ||
     hit(
@@ -633,6 +636,17 @@ function collectCategoryMove(
     ids(
       db,
       "SELECT id FROM recurring_occurrences WHERE category_id=? AND deleted_at IS NULL",
+      source,
+    ),
+    "category_id",
+    target,
+  );
+  moveField(
+    changes,
+    "scheduled_charges",
+    ids(
+      db,
+      "SELECT id FROM scheduled_charges WHERE category_id=? AND deleted_at IS NULL",
       source,
     ),
     "category_id",

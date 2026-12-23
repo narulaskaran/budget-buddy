@@ -72,6 +72,7 @@ const NOUNS: Record<string, [one: string, many: string]> = {
   budget_overrides: ["budget", "budgets"],
   recurrings: ["bill", "bills"],
   recurring_occurrences: ["bill payment", "bill payments"],
+  scheduled_charges: ["scheduled charge", "scheduled charges"],
   saved_views: ["view", "views"],
   dashboards: ["dashboard", "dashboards"],
   dashboard_widgets: ["view on a dashboard", "views on a dashboard"],
@@ -258,6 +259,8 @@ class Words {
         return named(this.name("accounts", row?.account_id));
       case "recurring_occurrences":
         return named(this.name("recurrings", row?.recurring_id));
+      case "scheduled_charges":
+        return named(row?.merchant ?? undefined);
       case "dashboard_widgets":
         return named(
           this.name(

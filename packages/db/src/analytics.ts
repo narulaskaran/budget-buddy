@@ -164,6 +164,7 @@ export type Overview = {
   }[];
   bills: {
     id: string;
+    /** Empty for a charge somebody scheduled that is not a bill's. */
     recurringId: string;
     name: string;
     dueDate: string;
@@ -171,6 +172,18 @@ export type Overview = {
     status: "expected" | "overdue";
     /** The bill's own, or its latest charge's. */
     categoryId: string | null;
+    /** A charge somebody scheduled, not a bill's own estimate. */
+    scheduled: boolean;
+  }[];
+  /** Scheduled charges that never reached the bank, oldest first. */
+  missedCharges: {
+    id: string;
+    merchant: string;
+    amountCents: number;
+    dueDate: string;
+    daysLate: number;
+    /** Transactions that might be it. */
+    possibleCount: number;
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
 };
@@ -1015,20 +1028,50 @@ export function overview(db: Db, today: string): Overview {
     reviewCount: reviewCount(db),
     budgets: summary.mode === "budget" ? budgets : [],
     // Pay is on its way in, and is no bill. A share expected back is part of one.
-    bills: [...recurring.overdue, ...recurring.upcoming]
-      .filter((o) => !o.income)
-      .sort(
-        (a, b) =>
-          a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name),
-      )
-      .map((o) => ({
-        id: o.id,
-        recurringId: o.recurringId,
-        name: o.name,
-        dueDate: o.dueDate,
-        amountCents: o.amountCents,
-        status: o.status as "expected" | "overdue",
-        categoryId: o.categoryId ?? chargeCategory(db, o.recurringId),
+    bills: [
+      ...[...recurring.overdue, ...recurring.upcoming]
+        .filter((o) => !o.income)
+        .map((o) => ({
+          id: o.id,
+          recurringId: o.recurringId,
+          name: o.name,
+          dueDate: o.dueDate,
+          amountCents: o.amountCents,
+          status: o.status as "expected" | "overdue",
+          categoryId: o.categoryId ?? chargeCategory(db, o.recurringId),
+          scheduled: false,
+        })),
+      ...recurring.scheduled
+        .filter(
+          (c) =>
+            c.state !== "matched" && monthOf(c.dueDate) >= addMonths(month, -1),
+        )
+        .map((c) => ({
+          id: c.id,
+          recurringId: "",
+          name: c.merchant,
+          dueDate: c.dueDate,
+          amountCents: c.amountCents,
+          status: (c.dueDate < today ? "overdue" : "expected") as
+            "expected" | "overdue",
+          categoryId:
+            c.categoryId ??
+            (c.recurringId ? chargeCategory(db, c.recurringId) : null),
+          scheduled: true,
+        })),
+    ].sort(
+      (a, b) =>
+        a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name),
+    ),
+    missedCharges: recurring.scheduled
+      .filter((c) => c.state === "missed")
+      .map((c) => ({
+        id: c.id,
+        merchant: c.merchant,
+        amountCents: c.amountCents,
+        dueDate: c.dueDate,
+        daysLate: c.daysLate ?? 0,
+        possibleCount: c.possible.length,
       })),
     net: {
       incomeCents: net.incomeCents,

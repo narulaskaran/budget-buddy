@@ -1,6 +1,7 @@
 // What an agent with the `write` scope can change. There is no tool for deleting
 // anything the bank sent, for keys and tokens, or for linking a bank, and none
-// takes an amount or a date.
+// changes an amount or a date the bank gave. The one amount and date an agent
+// can give are those of a charge that has not happened yet (scheduled.ts).
 import { createHash, randomUUIDv7 } from "node:crypto";
 import { z } from "zod";
 import { getActivity, listActivity } from "@budget-buddy/db/activity";
@@ -27,6 +28,7 @@ import { SHOWS } from "@budget-buddy/domain";
 import type { Tool, ToolContext } from "./index.ts";
 import type { Names } from "./names.ts";
 import { ToolError, brief, clip, dollars, reply, toCents } from "./reply.ts";
+import { SCHEDULED_WRITE_TOOLS } from "./scheduled.ts";
 import { question, toQuestion } from "./tools.ts";
 
 const tool = <Shape extends z.ZodRawShape>(definition: {
@@ -569,6 +571,7 @@ export const WRITE_TOOLS: Tool[] = [
   linkTool,
   unlinkTool,
   widgetTool,
+  ...SCHEDULED_WRITE_TOOLS,
   syncTool,
   historyTool,
   undoTool,

@@ -37,6 +37,11 @@ import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
 import { MOVED, VENMO_ACCOUNT } from "./payment-sql.ts";
 import { replaceSplits, splitState } from "./split-store.ts";
+import {
+  coveredOccurrenceIds,
+  listScheduled,
+  scheduledTaken,
+} from "./scheduled.ts";
 import { retype } from "./typing.ts";
 import type { Page } from "./accounts.ts";
 
@@ -566,14 +571,16 @@ export function rebuildOccurrences(
   for (const o of stored) storedOf.get(o.recurring_id)!.push(o);
   const marks = prefetched?.marks ?? userMarks(db);
   const taken = new Set(
-    db
-      .prepare(
-        `SELECT matched_transaction_id FROM recurring_occurrences
+    (
+      db
+        .prepare(
+          `SELECT matched_transaction_id FROM recurring_occurrences
          WHERE deleted_at IS NULL AND matched_transaction_id IS NOT NULL
            AND recurring_id NOT IN (SELECT value FROM json_each(?))`,
-      )
-      .pluck()
-      .all(ids) as string[],
+        )
+        .pluck()
+        .all(ids) as string[]
+    ).concat(scheduledTaken(db)),
   );
   const billMerchants = bills.flatMap((b) => b.merchant ?? []);
   let transactions: RecurringTx[];
@@ -1445,11 +1452,14 @@ export function monthRecurring(db: Db, month: string, today: string) {
   };
   const ended = endedBills(db, today);
   const leftOut = leftOutCategories(db);
+  // A bill's estimate gives way to the charge somebody has scheduled for it.
+  const covered = coveredOccurrenceIds(db);
   let stillToComeCents = 0;
   const upcoming: Item[] = [];
   const paid: Item[] = [];
   const overdue: Item[] = [];
   for (const row of rows) {
+    if (covered.has(row.id)) continue;
     const view = viewOccurrence(db, row, today);
     const tx = liveTx(db, view.matchedTransactionId);
     const bill = billById(db, row.recurring_id)!;
@@ -1483,11 +1493,30 @@ export function monthRecurring(db: Db, month: string, today: string) {
     if (open && !item.income && !leftOut.has(row.category_id ?? ""))
       stillToComeCents += row.amount_cents;
   }
+  // Charges somebody knows are coming: this month's, what is carried from the
+  // last, and every one that is missed, whatever month it was due in.
+  const scheduled = listScheduled(db, today).filter((c) => {
+    if (c.state === "missed") return true;
+    const dueMonth = monthOf(c.dueDate);
+    if (c.state === "matched") return dueMonth === month;
+    return (
+      dueMonth === month || (dueMonth === previous && month <= monthOf(today))
+    );
+  });
+  for (const c of scheduled)
+    if (
+      c.state !== "matched" &&
+      !leftOut.has(c.categoryId ?? "") &&
+      (monthOf(c.dueDate) === month ||
+        (monthOf(c.dueDate) === previous && month <= monthOf(today)))
+    )
+      stillToComeCents += c.amountCents;
   return {
     month,
     upcoming,
     paid,
     overdue,
+    scheduled,
     stillToComeCents,
     yearly: yearlyTotals(db, today),
   };

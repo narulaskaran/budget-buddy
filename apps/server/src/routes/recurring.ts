@@ -18,6 +18,7 @@ import {
 import type { AppDeps } from "../app.ts";
 import { ApiError } from "../errors.ts";
 import { ErrorSchema, PageQuery } from "./common.ts";
+import { ScheduledSchema } from "./scheduled.ts";
 
 const Interval = z.enum([
   "weekly",
@@ -142,6 +143,7 @@ const summaryRoute = createRoute({
             upcoming: z.array(DueSchema),
             paid: z.array(DueSchema),
             overdue: z.array(DueSchema),
+            scheduled: z.array(ScheduledSchema),
             stillToComeCents: z.number().int(),
             yearly: z.object({
               items: z.array(
