@@ -4,13 +4,13 @@ Read this before building a screen. The gallery (`/gallery`) shows every compone
 
 ## 1. Point of view: cobalt on graphite
 
-**Clear, exact, warm, a little playful.** A household's own statement: a white working surface by day and a near-black one by night, neutral ink, hairlines, and figures that line up. Cobalt is the one working colour. The one bit of gold is the coin that smiles.
+**Clear, exact, warm, a little playful.** A household's own statement: a white working surface by day and a near-black one by night, neutral ink, hairlines, and figures that line up. Cobalt is the one working colour. The one bit of gold is the coin, and the budget ring around the buddy that smiles.
 
 - **One answer first.** A page about money opens with its `Statement`: one quiet strip holding the figure people came for and the sum behind it. It is in the same place on every page, and there is one at most.
 - **Then what to do about it.** What needs an answer comes before what is only interesting, and what could change the big number stands right under it with the way to settle it.
 - **The page is the surface.** Lists sit straight on it as rows with hairlines between them. A box is for something that has to hold together: a form, a dashboard card, an empty state.
 - **Blue acts, status judges.** Blue is for what can be pressed, what is picked and what is measured. Green, amber and red only ever judge money, in a few words with a mark, never as a slab.
-- **Gold is the coin**: the logo, and today on the pace chart. Nothing else.
+- **Gold is the coin**: the ring in the logo, and today on the pace chart. Nothing else.
 - **Kind, never cute.** Playfulness lives in small moments (a tick that draws itself, the coin), not in mascots, confetti or slogans.
 
 Why: a household opens this for two minutes a day, often on a phone. It has to be read in a glance and acted on without scrolling about, and feel like something that's on your side.
@@ -34,6 +34,7 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 | `good` / `warn` / `over`    | green, amber, red             | brighter steps                | status in words (+ `-wash` behind a notice)           |
 | `good-mark`, `warn-mark`, … | livelier steps                | brighter steps                | status as a filled bar (3:1)                          |
 | `coin`                      | `#ffd166`                     | the same                      | the logo, today on a chart                            |
+| `logo-track`, `logo-face`   | `#35506f` `#ffffff`           | the same                      | the logo's unfilled ring, its face                    |
 | `info`, `focus`             | blue                          | pale blue                     | links, focus ring                                     |
 
 - Status colour always comes with a word and a shape: `Verdict` beside a figure, "Over by $8" with an alert mark on a budget. Status colours are never series colours. A budget merely running ahead of the month says so in neutral ink.

@@ -108,26 +108,34 @@ export const MoonIcon = icon(
 );
 export const SystemIcon = icon("M4 5h16v11H4zM9 20h6M12 16v4");
 
-/** The buddy: a gold coin that smiles. */
+/** The buddy: a smiling face in a part-filled budget ring. Same as icon.svg. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 64 64"
       width="28"
       height="28"
       aria-hidden="true"
       focusable="false"
       className={className}
+      fill="none"
+      strokeLinecap="round"
     >
-      <circle cx="16" cy="16" r="15" fill="var(--coin)" />
-      <circle cx="11.2" cy="13" r="1.9" fill="var(--on-coin)" />
-      <circle cx="20.8" cy="13" r="1.9" fill="var(--on-coin)" />
+      <rect width="64" height="64" rx="15" fill="var(--on-coin)" />
+      <circle
+        cx="32"
+        cy="32"
+        r="25"
+        stroke="var(--logo-track)"
+        strokeWidth="6"
+      />
+      <path d="M32 7A25 25 0 1 1 7 32" stroke="var(--coin)" strokeWidth="6" />
+      <circle cx="24" cy="27" r="4.2" fill="var(--logo-face)" />
+      <circle cx="40" cy="27" r="4.2" fill="var(--logo-face)" />
       <path
-        d="M9.5 19.2c1.7 3 3.9 4.5 6.5 4.500s4.8-1.500 6.5-4.500"
-        fill="none"
-        stroke="var(--on-coin)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+        d="M21.5 36.5c2.4 4.6 5.9 6.9 10.5 6.9s8.1-2.3 10.5-6.9"
+        stroke="var(--logo-face)"
+        strokeWidth="5"
       />
     </svg>
   );

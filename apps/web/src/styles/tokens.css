@@ -43,6 +43,9 @@
   /* The gold coin: the mark, and today on a chart. The same day and night. */
   --coin: #ffd166;
   --on-coin: #142840;
+  /* The logo's unfilled ring and its face, on an on-coin tile. */
+  --logo-track: #35506f;
+  --logo-face: #ffffff;
 
   --chart-1: #0083f6;
   --chart-2: #c75a00;
