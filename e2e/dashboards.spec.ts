@@ -11,7 +11,7 @@ import {
   type SavedView,
 } from "../apps/web/src/screens/views/words.ts";
 import type { Dashboard } from "../apps/web/src/screens/dashboards/words.ts";
-import { expect, settled, test } from "./support/app.ts";
+import { expect, pickFromSubmenu, settled, test } from "./support/app.ts";
 
 const get = async (api: APIRequestContext, url: string) =>
   (await (await api.get(url)).json()).items;
@@ -278,8 +278,7 @@ test("dashboards are made, named, pinned to, deleted and brought back", async ({
     .getByRole("link", { name: "Spending by month" })
     .click();
   await page.getByRole("button", { name: "More for this view" }).click();
-  await page.getByRole("menuitem", { name: "Pin to a dashboard" }).click();
-  await page.getByRole("menuitem", { name: "At a glance" }).click();
+  await pickFromSubmenu(page, "Pin to a dashboard", "At a glance");
   await expect.poll(async () => (await kept(request, url)).length).toBe(8);
 
   await page.goto(url + "/dashboards");

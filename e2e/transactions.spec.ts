@@ -2,7 +2,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { formatMoney } from "../apps/web/src/lib/money.ts";
-import { test, expect } from "./support/app.ts";
+import { test, expect, pickFromSubmenu } from "./support/app.ts";
 
 interface Row {
   id: string;
@@ -185,8 +185,7 @@ test("filters are added, negated, edited and removed, and survive a reload and g
   const url = await demo();
   await page.goto(url + "/transactions");
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Category" }).click();
-  await page.getByRole("menuitem", { name: "Coffee" }).click();
+  await pickFromSubmenu(page, "Category", "Coffee");
   const chip = page.getByRole("group", { name: /^Category is/ });
   await chip.getByRole("button", { name: /switch to is not/ }).click();
   await expect(page).toHaveURL(/not\.categories=/);
@@ -201,8 +200,7 @@ test("filters are added, negated, edited and removed, and survive a reload and g
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Amount" }).click();
-  await page.getByRole("menuitem", { name: "Other amount…" }).click();
+  await pickFromSubmenu(page, "Amount", "Other amount…");
   await page.getByLabel("At least").fill("12.50");
   await page.getByRole("button", { name: "Apply filter" }).click();
   await expect(

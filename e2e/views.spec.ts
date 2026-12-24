@@ -11,7 +11,7 @@ import {
   type Result,
   type SavedQuery,
 } from "../apps/web/src/screens/views/words.ts";
-import { expect, settled, test } from "./support/app.ts";
+import { expect, pickFromSubmenu, settled, test } from "./support/app.ts";
 
 const YEAR = { last: 12, unit: "month", until: "today" } as const;
 const money = (cents: number) => formatMoney(cents);
@@ -230,8 +230,7 @@ test("a view is built, saved, changed, undone, copied and deleted", async ({
   await expect(shows).toHaveText(["Bars", "Line", "Table"]);
   await shows.filter({ hasText: "Line" }).click();
   await page.getByRole("button", { name: "Filter" }).click();
-  await page.getByRole("menuitem", { name: "Group", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Food", exact: true }).click();
+  await pickFromSubmenu(page, "Group", "Food");
 
   const { groups } = await (
     await request.get(url + "/api/v1/category-groups?limit=100")
