@@ -35,7 +35,7 @@ test("rules can be written, previewed, applied, undone and removed", async () =>
       return { status: response.status, body: await response.json() };
     };
     const food = api.db
-      .prepare("SELECT id FROM categories")
+      .prepare("SELECT id FROM categories WHERE name='Food'")
       .pluck()
       .get() as string;
     const definition = {
