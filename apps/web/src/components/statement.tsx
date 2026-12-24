@@ -3,7 +3,7 @@ import { AlertIcon, CheckIcon, ClockIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /**
- * The top of a page about money: its few figures on one quiet blue ground, as
+ * The top of a page about money: its few figures on one quiet ground, as
  * on a bank statement. One to a page, and never another surface inside it.
  */
 export function Statement({ className, ...props }: ComponentProps<"section">) {

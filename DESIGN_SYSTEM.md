@@ -2,11 +2,11 @@
 
 Read this before building a screen. The gallery (`/gallery`) shows every component and state; tokens live in `apps/web/src/styles/tokens.css`. If a screen needs something this page doesn't give, add it here and in the gallery first.
 
-## 1. Point of view: blue ink on cool paper
+## 1. Point of view: cobalt on graphite
 
-**Clear, exact, warm, a little playful.** A household's own statement: a white working surface, blue ink, hairlines, and figures that line up. The one bit of gold is the coin that smiles.
+**Clear, exact, warm, a little playful.** A household's own statement: a white working surface by day and a near-black one by night, neutral ink, hairlines, and figures that line up. Cobalt is the one working colour. The one bit of gold is the coin that smiles.
 
-- **One answer first.** A page about money opens with its `Statement`: one quiet blue strip holding the figure people came for and the sum behind it. It is in the same place on every page, and there is one at most.
+- **One answer first.** A page about money opens with its `Statement`: one quiet strip holding the figure people came for and the sum behind it. It is in the same place on every page, and there is one at most.
 - **Then what to do about it.** What needs an answer comes before what is only interesting, and what could change the big number stands right under it with the way to settle it.
 - **The page is the surface.** Lists sit straight on it as rows with hairlines between them. A box is for something that has to hold together: a form, a dashboard card, an empty state.
 - **Blue acts, status judges.** Blue is for what can be pressed, what is picked and what is measured. Green, amber and red only ever judge money, in a few words with a mark, never as a slab.
@@ -21,16 +21,16 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 
 | Token                       | Light                         | Dark                          | Use                                                   |
 | --------------------------- | ----------------------------- | ----------------------------- | ----------------------------------------------------- |
-| `bg`, `surface`             | `#ffffff`                     | `#101c2b` `#19283b`           | the page; a box on it                                 |
-| `rail`                      | `#f3f6fa`                     | `#0c1623`                     | navigation, the band over a day or part of a list     |
-| `statement`                 | `#e9f1fc`                     | `#192c43`                     | the strip that opens a page, through `Statement` only |
-| `sunken`                    | `#e8eef6`                     | `#24374d`                     | wells, tracks, segmented controls                     |
-| `raised`                    | `#ffffff`                     | `#22354b`                     | popovers, dialogs                                     |
-| `ink` / `ink-2` / `ink-3`   | `#142840` `#39506a` `#50647a` | `#f2f7ff` `#c6d5e7` `#a6bbd2` | text, secondary, quiet                                |
-| `line`, `line-strong`       | `#d9e2ec` `#b9c7d6`           | `#2c4157` `#476079`           | between rows; above a list, around a button           |
-| `control`                   | `#738399`                     | `#8198b3`                     | input and checkbox borders (3:1)                      |
-| `accent` + `on-accent`      | `#154fba` `#ffffff`           | `#9ec5ff` `#102540`           | primary button, things switched on, budget bars       |
-| `accent-ink`, `accent-wash` | `#154fba` `#e1edff`           | `#9ec5ff` `#213f64`           | links, the current page, selected, waiting            |
+| `bg`, `surface`             | `#ffffff`                     | `#090a0c` `#121315`           | the page; a box on it                                 |
+| `rail`                      | `#f4f6f8`                     | `#050506`                     | navigation, the band over a day or part of a list     |
+| `statement`                 | `#eaf1fd`                     | `#17191f`                     | the strip that opens a page, through `Statement` only |
+| `sunken`                    | `#e9ebef`                     | `#212326`                     | wells, tracks, segmented controls                     |
+| `raised`                    | `#ffffff`                     | `#1a1c1e`                     | popovers, dialogs                                     |
+| `ink` / `ink-2` / `ink-3`   | `#191d25` `#484d56` `#5e636d` | `#eff0f2` `#bfc1c5` `#999ba1` | text, secondary, quiet                                |
+| `line`, `line-strong`       | `#dfe1e5` `#bec1c7`           | `#26282b` `#414449`           | between rows; above a list, around a button           |
+| `control`                   | `#7c8089`                     | `#71747b`                     | input and checkbox borders (3:1)                      |
+| `accent` + `on-accent`      | `#0f55db` `#ffffff`           | `#286bef` `#ffffff`           | primary button, things switched on, budget bars       |
+| `accent-ink`, `accent-wash` | `#0f55db` `#e3edff`           | `#86b2fa` `#192948`           | links, the current page, selected, waiting            |
 | `good` / `warn` / `over`    | green, amber, red             | brighter steps                | status in words (+ `-wash` behind a notice)           |
 | `good-mark`, `warn-mark`, … | livelier steps                | brighter steps                | status as a filled bar (3:1)                          |
 | `coin`                      | `#ffd166`                     | the same                      | the logo, today on a chart                            |
@@ -39,6 +39,7 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 - Status colour always comes with a word and a shape: `Verdict` beside a figure, "Over by $8" with an alert mark on a budget. Status colours are never series colours. A budget merely running ahead of the month says so in neutral ink.
 - A budget's bar is blue while there is room; only one nearly used or over it takes a status colour, so those are the ones seen.
 - Panels have a hairline border and no shadow. Elevation in dark mode is **lighter surfaces**, not bigger shadows. No pure black.
+- **Greys are neutral in both themes**: the blue of a page comes from what is blue on it, not from tinted grounds. The strip that opens a page is a pale blue by day and plain graphite by night.
 - Skeletons use `--skeleton`, which stays visible on every ground in both themes.
 - Fills of `accent` carry `on-accent` text.
 

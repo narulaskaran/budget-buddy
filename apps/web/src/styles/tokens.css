@@ -8,37 +8,37 @@
   color-scheme: light;
 
   --bg: #ffffff;
-  --rail: #f3f6fa;
-  --statement: #e9f1fc;
+  --rail: #f4f6f8;
+  --statement: #eaf1fd;
   --surface: #ffffff;
-  --sunken: #e8eef6;
-  --skeleton: #e4ebf4;
+  --sunken: #e9ebef;
+  --skeleton: #e6e8eb;
   --raised: #ffffff;
-  --hover: #eef4fb;
-  --ink: #142840;
-  --ink-2: #39506a;
-  --ink-3: #50647a;
-  --line: #d9e2ec;
-  --line-strong: #b9c7d6;
-  --control: #738399;
-  --accent: #154fba;
-  --accent-hover: #0f3f98;
+  --hover: #f2f4f7;
+  --ink: #191d25;
+  --ink-2: #484d56;
+  --ink-3: #5e636d;
+  --line: #dfe1e5;
+  --line-strong: #bec1c7;
+  --control: #7c8089;
+  --accent: #0f55db;
+  --accent-hover: #0040bb;
   --on-accent: #ffffff;
-  --accent-ink: #154fba;
-  --accent-wash: #e1edff;
-  --good: #086447;
-  --good-wash: #def5eb;
-  --warn: #894506;
-  --warn-wash: #ffefcc;
-  --over: #b02142;
-  --over-wash: #ffe6ec;
+  --accent-ink: #0f55db;
+  --accent-wash: #e3edff;
+  --good: #056641;
+  --good-wash: #dcf8ea;
+  --warn: #88470d;
+  --warn-wash: #fff0d3;
+  --over: #ac1635;
+  --over-wash: #ffe8eb;
   /* Filled bars: large enough to be livelier than text of the same meaning. */
   --good-mark: #12966a;
   --warn-mark: #d97706;
   --over-mark: #d92f4b;
-  --info: #154fba;
-  --focus: #154fba;
-  --scrim: rgb(13 27 45 / 0.42);
+  --info: #0f55db;
+  --focus: #0f55db;
+  --scrim: rgb(12 14 20 / 0.42);
 
   /* The gold coin: the mark, and today on a chart. The same day and night. */
   --coin: #ffd166;
@@ -53,47 +53,47 @@
   --chart-7: #7850c6;
   --chart-8: #c23933;
   --chart-other: #7d8894;
-  --chart-grid: #e4ebf3;
+  --chart-grid: #e8e9ed;
 
-  --shadow-raised: 0 8px 24px rgb(20 40 64 / 0.14);
-  --shadow-modal: 0 24px 64px rgb(20 40 64 / 0.24);
+  --shadow-raised: 0 8px 24px rgb(16 20 28 / 0.14);
+  --shadow-modal: 0 24px 64px rgb(16 20 28 / 0.24);
   --panel-edge: var(--line);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #101c2b;
-  --rail: #0c1623;
-  --statement: #192c43;
-  --surface: #19283b;
-  --sunken: #24374d;
-  --skeleton: #26394f;
-  --raised: #22354b;
-  --hover: #21344a;
-  --ink: #f2f7ff;
-  --ink-2: #c6d5e7;
-  --ink-3: #a6bbd2;
-  --line: #2c4157;
-  --line-strong: #476079;
-  --control: #8198b3;
-  --accent: #9ec5ff;
-  --accent-hover: #bdd7ff;
-  --on-accent: #102540;
-  --accent-ink: #9ec5ff;
-  --accent-wash: #213f64;
-  --good: #70e0b9;
-  --good-wash: #163f39;
-  --warn: #ffd18a;
-  --warn-wash: #46351d;
-  --over: #ff9eb0;
-  --over-wash: #4b283a;
-  --good-mark: #4fcf98;
-  --warn-mark: #ffb066;
-  --over-mark: #ff8080;
-  --info: #9ec5ff;
-  --focus: #9ec5ff;
-  --scrim: rgb(4 9 16 / 0.66);
+  --bg: #090a0c;
+  --rail: #050506;
+  --statement: #17191f;
+  --surface: #121315;
+  --sunken: #212326;
+  --skeleton: #25262a;
+  --raised: #1a1c1e;
+  --hover: #16171a;
+  --ink: #eff0f2;
+  --ink-2: #bfc1c5;
+  --ink-3: #999ba1;
+  --line: #26282b;
+  --line-strong: #414449;
+  --control: #71747b;
+  --accent: #286bef;
+  --accent-hover: #1f5ed9;
+  --on-accent: #ffffff;
+  --accent-ink: #86b2fa;
+  --accent-wash: #192948;
+  --good: #6ed2a0;
+  --good-wash: #112d21;
+  --warn: #eeba70;
+  --warn-wash: #36250d;
+  --over: #f88d96;
+  --over-wash: #421b1f;
+  --good-mark: #45bf82;
+  --warn-mark: #f1a048;
+  --over-mark: #f36069;
+  --info: #86b2fa;
+  --focus: #86b2fa;
+  --scrim: rgb(0 0 0 / 0.7);
 
   --chart-1: #3476ed;
   --chart-2: #d87228;
@@ -104,11 +104,11 @@
   --chart-7: #a787e7;
   --chart-8: #e16059;
   --chart-other: #7a8a92;
-  --chart-grid: #2c4157;
+  --chart-grid: #212325;
 
   /* Depth at night comes from lighter surfaces, not shadows. */
-  --shadow-raised: 0 12px 32px rgb(3 8 15 / 0.6);
-  --shadow-modal: 0 28px 72px rgb(3 8 15 / 0.75);
+  --shadow-raised: 0 12px 32px rgb(0 0 0 / 0.7);
+  --shadow-modal: 0 28px 72px rgb(0 0 0 / 0.85);
   --panel-edge: var(--line-strong);
 }
 
