@@ -73,7 +73,8 @@ for (const scheme of ["light", "dark"] as const) {
     });
 
     test("open overlays", async ({ page }) => {
-      test.setTimeout(60_000);
+      // GitHub's slowest machines need 55 seconds.
+      test.setTimeout(process.env.GITHUB_ACTIONS ? 120_000 : 60_000);
       await open(page, gallery);
       for (const name of [
         "Open drawer",

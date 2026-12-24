@@ -35,7 +35,7 @@ This machine runs other services, and several agents work at once. A test that u
 
 ## Before you report
 
-Spend effort where a mistake would hurt. Run `check:full` once when you think you're done, not after every edit; run `check:release` too if you changed the container, startup, migrations or backups. No tool enforces this, so don't skip it. Run everything in the foreground, and don't end your turn before you report.
+Spend effort where a mistake would hurt. Run `check:full` once when you think you're done, not after every edit; run `check:release` too if you changed the container, startup, migrations or backups. GitHub Actions runs `check:full` on every pull request to `main` (`.github/workflows/checks.yml`); nothing runs `check:release` for you, so don't skip it. Run everything in the foreground, and don't end your turn before you report.
 
 Reviews keep finding these. Each has failed a change already.
 

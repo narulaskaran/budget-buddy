@@ -182,3 +182,16 @@ export async function waitForTransitions(page: Page) {
 /** Violations recorded since the last navigation. */
 export const cspViolations = (page: Page) =>
   page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);
+
+/**
+ * Picks an item from a submenu once it has opened. A click that lands while it
+ * still moves makes Playwright scroll and try again, which moves the menu off
+ * the pointer and closes it.
+ */
+export async function pickFromSubmenu(page: Page, menu: string, item: string) {
+  await page.getByRole("menuitem", { name: menu, exact: true }).click();
+  const choice = page.getByRole("menuitem", { name: item, exact: true });
+  await expect(choice).toBeVisible();
+  await waitForTransitions(page);
+  await choice.click();
+}

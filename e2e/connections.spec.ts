@@ -139,8 +139,11 @@ test("the first real bank: the key first, then Plaid, then its history", async (
   await expect(
     page.getByRole("button", { name: "Connect a bank" }),
   ).toBeEnabled();
+  // The page tells the server after Plaid's window has closed.
+  await expect
+    .poll(() => bank.linking.list())
+    .toMatchObject({ used: 0, session: null });
   expect(exchanges(bank)).toBe(0);
-  expect(bank.linking.list()).toMatchObject({ used: 0, session: null });
 
   await page.getByRole("button", { name: "Connect a bank" }).click();
   await sheet.getByRole("button", { name: "Continue to Plaid" }).click();

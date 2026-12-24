@@ -124,8 +124,9 @@ export function Transactions(p: TransactionsProps) {
   }
   const total = p.count ?? 0;
   const count = selection === "all" ? total : (selection?.length ?? 0);
-  // The queue takes the keys when it opens, which may be before its rows come.
-  const ready = query.review && !!current;
+  // The queue takes the keys when it opens, which may be before its rows come,
+  // or after them while something else is still loading.
+  const ready = p.status === "ready" && query.review && !!current;
   useEffect(() => {
     if (ready && document.activeElement?.closest("input") === null)
       queue.current?.focus({ preventScroll: true });
