@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import {
   test as base,
   expect,
+  type Locator,
   type Page,
   type Request as Request_,
 } from "@playwright/test";
@@ -177,6 +178,18 @@ export async function waitForTransitions(page: Page) {
         .map((a) => a.finished.catch(() => {})),
     );
   });
+}
+
+/** Goes down the review queue, a row at a time, to the one that shows `wanted`. */
+export async function reviewUntil(page: Page, wanted: Locator) {
+  const row = page.locator("main [data-selected]");
+  await expect(row).toBeVisible();
+  while (!(await wanted.isVisible())) {
+    // The queue stops at its end, so a press too many would never come back.
+    const id = (await row.getAttribute("data-txn"))!;
+    await page.keyboard.press("j");
+    await expect(row).not.toHaveAttribute("data-txn", id);
+  }
 }
 
 /** Violations recorded since the last navigation. */

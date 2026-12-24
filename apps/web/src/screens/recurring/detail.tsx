@@ -34,6 +34,7 @@ import {
   type Interval,
   type Suggested,
 } from "./data";
+import { BillCategory } from "./bill-category";
 import { Sheet, useClose } from "./sheet";
 
 export default function BillDetail() {
@@ -487,7 +488,7 @@ function Edit({
   const write = useWrite();
   const amount = b.amountCents ?? 0;
   const [name, setName] = useState(b.name);
-  const [category, setCategory] = useState(categoryId ?? "");
+  const [category, setCategory] = useState(categoryId);
   const [size, setSize] = useState<number | null>(Math.abs(amount));
   const [interval, setInterval] = useState<Interval>(b.interval ?? "monthly");
   const [date, setDate] = useState(b.nextDate ?? "");
@@ -497,7 +498,7 @@ function Edit({
   const tooBig = !!share && !!size && share > size;
   const body = {
     ...(name.trim() !== b.name && { name: name.trim() }),
-    ...(category !== (categoryId ?? "") && { categoryId: category || null }),
+    ...(category !== categoryId && { categoryId: category }),
     ...(size !== null &&
       size !== Math.abs(amount) && {
         amountCents: amount > 0 ? size : -size,
@@ -558,15 +559,9 @@ function Edit({
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      <Select
-        label="Category"
-        options={[
-          { value: "", label: "Uncategorized" },
-          ...categories.map((c) => ({
-            value: c.id,
-            label: `${c.emoji} ${c.name}`,
-          })),
-        ]}
+      <BillCategory
+        income={amount > 0}
+        categories={categories}
         value={category}
         onChange={setCategory}
       />

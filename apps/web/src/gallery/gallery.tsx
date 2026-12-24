@@ -712,7 +712,7 @@ export default function Gallery() {
                 placeholder="Choose a category"
                 categories={allCategories}
                 type={filed.type}
-                switchable
+                rest="ask"
                 onPick={file}
               />
               <Switch

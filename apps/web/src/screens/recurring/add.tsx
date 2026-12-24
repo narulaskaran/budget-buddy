@@ -12,6 +12,7 @@ import { api, keys, unwrap } from "@/lib/api";
 import { shortDate } from "@/lib/date";
 import { useCategories, useStatus } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { BillCategory } from "./bill-category";
 import { intervalOptions, useWrite, type Interval } from "./data";
 import { Sheet } from "./sheet";
 
@@ -103,7 +104,7 @@ function ByHand({ today }: { today: string }) {
   const [size, setSize] = useState<number | null>(null);
   const [interval, setInterval] = useState<Interval>("monthly");
   const [date, setDate] = useState(today);
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
   const [share, setShare] = useState<number | null>(null);
   const [shareBad, setShareBad] = useState(false);
   const tooBig = way === "out" && !!share && !!size && share > size;
@@ -125,7 +126,7 @@ function ByHand({ today }: { today: string }) {
             amountCents: way === "out" ? -size : size,
             interval,
             nextDate: date,
-            categoryId: category || null,
+            categoryId: category,
             expectedCreditCents: way === "out" && share ? share : null,
           });
       }}
@@ -133,7 +134,15 @@ function ByHand({ today }: { today: string }) {
       <SegmentedControl
         label="Which way"
         value={way}
-        onChange={setWay}
+        onChange={(next) => {
+          setWay(next);
+          // Pay and the like is no reason for a bill.
+          if (
+            next === "out" &&
+            categories.find((c) => c.id === category)?.type === "income"
+          )
+            setCategory(null);
+        }}
         options={[
           { value: "out", label: "A bill" },
           { value: "in", label: "Income" },
@@ -158,15 +167,9 @@ function ByHand({ today }: { today: string }) {
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
-      <Select
-        label="Category"
-        options={[
-          { value: "", label: "Uncategorized" },
-          ...categories.map((c) => ({
-            value: c.id,
-            label: `${c.emoji} ${c.name}`,
-          })),
-        ]}
+      <BillCategory
+        income={way === "in"}
+        categories={categories}
         value={category}
         onChange={setCategory}
       />

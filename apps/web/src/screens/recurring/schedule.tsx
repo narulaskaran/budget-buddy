@@ -1,10 +1,11 @@
 // Schedule a charge that is coming: the amount and the day, from a bill's email.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MoneyField, Select, TextField } from "@/components/ui/field";
+import { MoneyField, TextField } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { useCategories, useStatus } from "@/lib/queries";
+import { BillCategory } from "./bill-category";
 import { scheduleCharge, useWrite } from "./data";
 import { Sheet, useClose } from "./sheet";
 
@@ -41,7 +42,7 @@ function Form({ today }: { today: string }) {
   const [size, setSize] = useState<number | null>(null);
   const [bad, setBad] = useState(false);
   const [date, setDate] = useState(today);
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const ok = !!merchant.trim() && !!size && !bad && !!date && !sent;
   return (
@@ -59,7 +60,7 @@ function Form({ today }: { today: string }) {
               merchant: name,
               amountCents: size,
               dueDate: date,
-              categoryId: category || null,
+              categoryId: category,
               note: note.trim() || null,
             }).catch((error) => {
               setSent(false);
@@ -89,15 +90,9 @@ function Form({ today }: { today: string }) {
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
-      <Select
-        label="Category"
-        options={[
-          { value: "", label: "Uncategorized" },
-          ...categories.map((c) => ({
-            value: c.id,
-            label: `${c.emoji} ${c.name}`,
-          })),
-        ]}
+      <BillCategory
+        income={false}
+        categories={categories}
         value={category}
         onChange={setCategory}
       />

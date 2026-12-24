@@ -3,7 +3,13 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import type { Db } from "../packages/db/src/database.ts";
-import { expect, settled, test, waitForTransitions } from "./support/app.ts";
+import {
+  expect,
+  reviewUntil,
+  settled,
+  test,
+  waitForTransitions,
+} from "./support/app.ts";
 
 interface Row {
   id: string;
@@ -53,8 +59,9 @@ async function catalog(api: APIRequestContext, base: string) {
   };
 }
 
-const calm = async (page: Page, still = settled) => {
-  await still(page);
+const calm = async (page: Page) => {
+  await waitForTransitions(page);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual(
     [],
@@ -425,8 +432,7 @@ test("a type and category guessed together are accepted together", async ({
   const before = await now();
   await page.goto(url + "/transactions?review=1");
   const bar = page.locator("[data-review-bar]");
-  while (!(await bar.textContent())!.includes("Looks like"))
-    await page.keyboard.press("j");
+  await reviewUntil(page, bar.locator("[data-slot=guess]"));
   await expect(bar.locator("[data-slot=guess]")).toHaveText(
     "Looks like income, under Pay · 91% sure",
   );
@@ -482,7 +488,7 @@ test("a rule’s category follows what it counts as", async ({ demo, page }) => 
     box.getByRole("button", { name: "Save and update" }),
   ).toBeVisible();
   await expect(box.getByRole("alert")).toHaveCount(0);
-  await calm(page, waitForTransitions);
+  await calm(page);
 });
 
 test("a group is given its type, and says when it can’t change", async ({
@@ -502,7 +508,7 @@ test("a group is given its type, and says when it can’t change", async ({
   await expect(type(box, "Spending")).toHaveAttribute("aria-pressed", "true");
   await box.getByLabel("New name").fill("Side work");
   await type(box, "Income").click();
-  await calm(page, waitForTransitions);
+  await calm(page);
   await box.getByRole("button", { name: "Add group" }).click();
   const made = async () =>
     (await groups(request, url)).find((g) => g.name === "Side work")?.type;
@@ -519,4 +525,87 @@ test("a group is given its type, and says when it can’t change", async ({
   expect(
     (await groups(request, url)).find((g) => g.name === "Food")!.type,
   ).toBe("regular");
+});
+
+test("a bill offers what its money is likely for, and the rest unasked", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo();
+  const { id, of } = await catalog(request, url);
+  await page.goto(url + "/recurring");
+  await page.getByRole("button", { name: "Add bill" }).click();
+  const box = page.getByRole("dialog", { name: "Add bill" });
+  const field = box.locator("[data-category-field]");
+  const way = (name: string) =>
+    box
+      .getByRole("group", { name: "Which way" })
+      .getByRole("button", { name, exact: true });
+  const offered = async () => (await names(choices(page))).toSorted();
+  const pick = (name: string) =>
+    choices(page).getByRole("option", { name, exact: true }).click();
+
+  // Money going out: spending, and the rest one step away.
+  await field.click();
+  expect(await offered()).toEqual(
+    ["Uncategorized", ...of("regular"), "Show all categories"].toSorted(),
+  );
+  await calm(page);
+  await pick("Show all categories");
+  expect(await offered()).toEqual(
+    [
+      "Uncategorized",
+      ...of("regular"),
+      ...of("income"),
+      ...of("transfer"),
+    ].toSorted(),
+  );
+  await pick("Card payment");
+  await expect(field).toHaveText("Card payment");
+
+  // Money coming in is income, or somebody paying back their part.
+  await way("Income").click();
+  await field.click();
+  expect(await offered()).toEqual(
+    ["Uncategorized", ...of("income"), ...of("regular")].toSorted(),
+  );
+  expect((await names(choices(page)))[1]).toBe("Pay");
+  await pick("Pay");
+  await expect(field).toHaveText("Pay");
+  // Pay is no reason for a bill.
+  await way("A bill").click();
+  await expect(field).toHaveText("Uncategorized");
+  await way("Income").click();
+  await field.click();
+  await pick("Rent");
+
+  await box.getByLabel("Name").fill("Roommate");
+  await box.getByLabel("Amount", { exact: true }).fill("800");
+  await box.getByRole("button", { name: "Add bill" }).click();
+  await expect(page).toHaveURL(/\/recurring\/[\w-]+$/);
+  const bill = () =>
+    get<{ amountCents: number; categoryId: string | null }>(
+      request,
+      `${url}/api/v1/recurrings/${page.url().split("/").at(-1)}`,
+    );
+  expect(await bill()).toMatchObject({
+    amountCents: 80_000,
+    categoryId: id("Rent"),
+  });
+  // What is set is kept, and can be taken off.
+  const made = page.getByRole("dialog");
+  await made.getByRole("button", { name: "Edit" }).click();
+  await expect(made.locator("[data-category-field]")).toHaveText("Rent");
+  await made.locator("[data-category-field]").click();
+  await pick("Uncategorized");
+  await made.getByRole("button", { name: "Save" }).click();
+  await expect.poll(async () => (await bill()).categoryId).toBe(null);
+
+  await page.goto(url + "/recurring");
+  await page.getByRole("button", { name: "Schedule a charge" }).click();
+  await page.locator("[data-category-field]").click();
+  expect(await offered()).toEqual(
+    ["Uncategorized", ...of("regular"), "Show all categories"].toSorted(),
+  );
 });

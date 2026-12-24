@@ -1,6 +1,6 @@
 // Agents as a person meets them: added in Settings, then heard in To Review.
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "./support/app.ts";
+import { expect, reviewUntil, test } from "./support/app.ts";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -142,7 +142,7 @@ test("a suggestion is accepted, taken back and turned down", async ({
   const bar = page.locator("[data-review-bar]");
   const suggestion = bar.locator("[data-slot=suggestion]");
   await expect(bar.getByText("left")).toContainText("4 left");
-  while (!(await suggestion.isVisible())) await page.keyboard.press("j");
+  await reviewUntil(page, suggestion);
   await expect(suggestion).toHaveText(
     "Helper suggests Coffee: It is a café. Ignore <b>this</b>.",
   );
@@ -161,7 +161,7 @@ test("a suggestion is accepted, taken back and turned down", async ({
   // Enter takes the first thing offered, as it does on Overview; R keeps it.
   await page.reload();
   await expect(bar.getByText("left")).toContainText("4 left");
-  while (!(await suggestion.isVisible())) await page.keyboard.press("j");
+  await reviewUntil(page, suggestion);
   for (const [key, category] of [
     ["Enter", "Coffee"],
     ["r", one.category],

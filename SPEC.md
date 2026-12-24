@@ -244,7 +244,7 @@ Streamable HTTP at `/mcp`, inside the same process.
 1. **Overview:** Free to Spend (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
 2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer (merchant, type, category, tags, note) with splits.
 3. **Budgets:** groups (each with its type) and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
-4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top.
+4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top. A bill's form offers spending categories first and the rest behind "Show all categories"; money coming in can be income or somebody paying back their part, so both are offered.
 5. **Accounts:** net worth over time, balances with "as of", card utilisation, manual accounts, holdings table with value and cost basis where the bank supplies it.
 6. **Cash flow:** any date range, Sankey, category trends, income against spending, click to drill down.
 7. **Dashboards:** saved queries shown as bars, line, donut, table or KPI, pinned to your own dashboard. Sankey stays on Cash flow. CSV and PNG export on each.

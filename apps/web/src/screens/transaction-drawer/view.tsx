@@ -538,7 +538,7 @@ function Details(
               }
               categories={p.categories}
               type={type}
-              switchable
+              rest="ask"
               onPick={(c) => act({ do: "category", value: c.id })}
               error={
                 misfit

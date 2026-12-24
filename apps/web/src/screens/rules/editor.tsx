@@ -322,7 +322,7 @@ function ActionFields({
             placeholder="Choose one"
             categories={choices.categories}
             type={type}
-            switchable
+            rest="ask"
             onPick={(c) =>
               type && c.type !== type
                 ? onType(c)
