@@ -1,3 +1,4 @@
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { createRoot } from "react-dom/client";
@@ -19,8 +20,11 @@ const client = new QueryClient({
 });
 
 createRoot(document.getElementById("root")!).render(
-  <QueryClientProvider client={client}>
-    <RouterProvider router={router} />
-    <Toaster />
-  </QueryClientProvider>,
+  // The page allows no inline styles, and nothing here needs those Base UI adds.
+  <CSPProvider disableStyleElements>
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+      <Toaster />
+    </QueryClientProvider>
+  </CSPProvider>,
 );

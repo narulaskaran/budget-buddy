@@ -27,10 +27,13 @@ interface ChoiceProps {
    */
   type?: TxnType;
   /**
-   * The others can be shown too, and picking one asks first: the type goes with
-   * it. Without this only those of `type` can be picked.
+   * What becomes of the others. Without this they can't be picked.
+   * - `ask`: behind "Show all categories", and picking one asks first, since
+   *   the type goes with it.
+   * - `behind`: there too, but unasked, for what has no type of its own (a bill).
+   * - `shown`: listed after those of `type`.
    */
-  switchable?: boolean;
+  rest?: "ask" | "behind" | "shown";
   /** What it counts as now, when `type` is only the likely answer. */
   now?: TxnType;
   /** Ids to offer first, the likeliest first. */
@@ -49,7 +52,7 @@ interface ChoiceProps {
 export function CategoryChoices({
   categories,
   type,
-  switchable,
+  rest,
   now = type,
   likely = [],
   current,
@@ -82,14 +85,18 @@ export function CategoryChoices({
     items: ofType(found, t).map(line),
   }));
   const hidden = others.reduce((sum, group) => sum + group.items.length, 0);
-  const open = !type || all;
+  const open = !type || all || rest === "shown";
   const groups = [
+    // Belongs to no type, so it stands before the first of their names.
+    {
+      value: "",
+      items: none && !wanted ? [{ id: NONE, name: none.label }] : [],
+    },
     {
       value: type ? typeNames[type] : "",
       items: [
-        ...(none && !wanted ? [{ id: NONE, name: none.label }] : []),
         ...fitting.map(line),
-        ...(switchable && !open && hidden > 0
+        ...(rest && !open && hidden > 0
           ? [{ id: REST, name: "Show all categories" }]
           : []),
       ],
@@ -100,7 +107,12 @@ export function CategoryChoices({
   function pick({ id, category }: Line) {
     if (id === REST) return showAll(true);
     if (!category) return none?.onPick();
-    if (type && category.type !== type && category.type !== now)
+    if (
+      rest === "ask" &&
+      type &&
+      category.type !== type &&
+      category.type !== now
+    )
       return ask(category);
     onPick(category);
   }
@@ -170,10 +182,10 @@ export function CategoryChoices({
               <Autocomplete.GroupLabel
                 className={cn(
                   "px-2 pt-2 pb-1 text-micro text-ink-3",
-                  !open && "sr-only",
+                  (!open || !group.value) && "sr-only",
                 )}
               >
-                {group.value || "Categories"}
+                {group.value || none?.label}
               </Autocomplete.GroupLabel>
               <Autocomplete.Collection>
                 {(item: Line) => (

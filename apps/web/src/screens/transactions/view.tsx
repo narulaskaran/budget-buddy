@@ -545,7 +545,7 @@ export function Transactions(p: TransactionsProps) {
                           categories={p.categories}
                           type={filedAs(t)}
                           now={typeOf(t)}
-                          switchable
+                          rest="ask"
                           likely={t.likely}
                           of={t.merchant}
                           onPick={(c) => p.onEdit([t.id], "Category", c.id)}
@@ -670,7 +670,7 @@ export function Transactions(p: TransactionsProps) {
                     categories={p.categories}
                     type={filedAs(current)}
                     now={typeOf(current)}
-                    switchable
+                    rest="ask"
                     likely={current.likely}
                     current={current.category?.id}
                     onPick={(c) => apply("Category", c.id)}
