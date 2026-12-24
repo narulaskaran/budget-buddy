@@ -371,6 +371,8 @@ for (const scenario of specScenarios)
   }
 
 test("100,000 transactions draw in under a second", async ({ demo, page }) => {
+  // Adding them takes GitHub's slowest machines most of the usual 30 seconds.
+  if (process.env.GITHUB_ACTIONS) test.setTimeout(90_000);
   const url = await demo({
     state: "empty",
     seed(db) {
