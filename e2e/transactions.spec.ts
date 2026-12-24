@@ -409,6 +409,24 @@ test("a row is marked reviewed where it stands, and the next one is ready", asyn
   expect(new Set(rights).size).toBe(1);
 });
 
+test("the queue takes the keys when its rows come before the categories", async ({
+  demo,
+  page,
+}) => {
+  const url = await demo();
+  let rows = false;
+  page.on("requestfinished", (request) => {
+    if (/\/api\/v1\/transactions\?/.test(request.url())) rows = true;
+  });
+  await page.route("**/api/v1/category-groups?*", async (route) => {
+    await expect.poll(() => rows).toBe(true);
+    await new Promise((done) => setTimeout(done, 300));
+    await route.continue();
+  });
+  await page.goto(url + "/transactions?review=1");
+  await expect(page.locator("[data-review-bar]")).toBeFocused();
+});
+
 test("the question being asked stays put when rows around it go", async ({
   demo,
   page,
