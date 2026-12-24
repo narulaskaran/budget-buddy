@@ -75,14 +75,15 @@ export function listReview(db: Db, page: { cursor?: string; limit: number }) {
 }
 
 /**
- * The first few waiting. Questions change the month's figure, so they lead, and
- * then what the classifier is least sure of.
+ * The first few waiting. Own-account questions and guesses of another type change
+ * the month's figure, so they lead, and then what the classifier is least sure of.
  */
 export function questionsFirst(db: Db, limit: number): ReviewItem[] {
   const rows = db
     .prepare(
       `${SELECT_WAITING}
- ORDER BY coalesce(t.type_reason,'')='unpaired-transfer' DESC,
+ ORDER BY (coalesce(t.type_reason,'')='unpaired-transfer' OR EXISTS(SELECT 1
+  FROM guesses g WHERE g.transaction_id=t.id AND g.type<>t.type)) DESC,
  (SELECT round(min(g.type_confidence, CASE WHEN g.category_id IS NULL
    THEN 1 ELSE g.category_confidence END), 1) FROM guesses g
   WHERE g.transaction_id=t.id), t.date DESC, t.id LIMIT ?`,

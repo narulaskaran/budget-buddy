@@ -180,6 +180,7 @@ export const PARTS: Part[] = [
     "colour",
     "position",
     "excluded",
+    "type",
   ]),
   part("categories", s.categories, [
     "id",

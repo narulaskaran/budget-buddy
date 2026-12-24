@@ -57,7 +57,13 @@ test("learns only from what a person chose or confirmed", () => {
       reviewed_source: "rule",
     });
     add("filed by a rule", { category_source: "rule", ...seen });
-    add("transfer", { category_source: "user", type: "transfer" });
+    add("transfer", {
+      category_source: "user",
+      type: "transfer",
+      user_type: "transfer",
+    });
+    // Filed under Food while it counts as a transfer: which was meant?
+    add("at odds", { category_source: "user", type: "transfer" });
     add("pending", { category_source: "user", pending: 1 });
     add("voided", { category_source: "user", voided: 1 });
     add("split", { category_source: "user", has_splits: 1 });
@@ -100,31 +106,28 @@ test("learns only from what a person chose or confirmed", () => {
   });
 });
 
-test("a seed is never offered a category that only holds transfers", () => {
+test("a seed is never offered a category for transfers", () => {
   withDb((db) => {
-    const group = db
-      .prepare("INSERT INTO category_groups(name) VALUES('G') RETURNING id")
-      .pluck()
-      .get();
-    for (const [name, ...keys] of [
-      ["Moves", "TRANSFER_OUT_TEST"],
-      ["Mixed", "TRANSFER_IN_TEST", "FOOD_TEST"],
-      ["Custom"],
-    ]) {
-      const id = db
+    for (const type of ["regular", "income", "transfer"]) {
+      const group = db
         .prepare(
-          "INSERT INTO categories(name,group_id) VALUES(?,?) RETURNING id",
+          "INSERT INTO category_groups(name,type) VALUES('G',?) RETURNING id",
         )
         .pluck()
-        .get(name, group);
-      for (const key of keys)
-        db.prepare(
-          "INSERT INTO category_provider_keys(provider_key,category_id) VALUES(?,?)",
-        ).run(key, id);
+        .get(type);
+      db.prepare("INSERT INTO categories(name,group_id) VALUES(?,?)").run(
+        `Only ${type}`,
+        group,
+      );
     }
-    const names = seedCategories(db)
-      .filter((c) => c.groupName === "G")
-      .map((c) => c.name);
-    expect(names.sort()).toEqual(["Custom", "Mixed"]);
+    expect(
+      seedCategories(db)
+        .filter((c) => c.groupName === "G")
+        .map((c) => [c.name, c.type])
+        .sort(),
+    ).toEqual([
+      ["Only income", "income"],
+      ["Only regular", "regular"],
+    ]);
   });
 });

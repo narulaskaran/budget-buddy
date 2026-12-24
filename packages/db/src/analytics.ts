@@ -1107,7 +1107,11 @@ export function overviewPage(db: Db, today: string): OverviewPage {
       ...month.budgets.map((b) => b.categoryId),
       ...month.bills.map((b) => b.categoryId),
       ...odd.map((i) => i.categoryId),
-      ...review.flatMap((r) => [r.categoryId, r.suggestedCategoryId]),
+      ...review.flatMap((r) => [
+        r.categoryId,
+        r.suggestedCategoryId,
+        r.guess?.categoryId,
+      ]),
     ]);
     const categories = db
       .prepare(

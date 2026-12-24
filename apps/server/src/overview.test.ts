@@ -125,7 +125,13 @@ test("the page holds the analytics answer, questions first, and one tap only whe
     [ids.money, null],
   ]);
   expect(page.categories).toEqual([
-    { id: ids.fun, name: "Arcades", emoji: "🎈", colour: "#0083f6" },
+    {
+      id: ids.fun,
+      name: "Arcades",
+      emoji: "🎈",
+      colour: "#0083f6",
+      type: "regular",
+    },
   ]);
   // Pay on its way in is no bill.
   expect(page.bills.map((b: { recurringId: string }) => b.recurringId)).toEqual(

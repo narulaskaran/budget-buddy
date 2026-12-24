@@ -618,9 +618,17 @@ export function seedStarterCategories(db: Db) {
   write(db, () => {
     if (alreadySeeded(db)) return;
     const insertGroup = db.prepare(
-      `INSERT INTO category_groups(id,name,emoji,colour,position,type)
-       VALUES(?,?,?,?,?,?)`,
+      `INSERT INTO category_groups(id,name,emoji,colour,position)
+       VALUES(?,?,?,?,?)`,
     );
+    // Before groups had types there was no column; the upgrade fills it in.
+    const setType = db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('category_groups') WHERE name='type'",
+      )
+      .get()
+      ? db.prepare("UPDATE category_groups SET type=? WHERE id=?")
+      : null;
     const insertCategory = db.prepare(
       `INSERT INTO categories(id,group_id,name,emoji,colour,position)
        VALUES(?,?,?,?,?,?)`,
@@ -639,8 +647,8 @@ export function seedStarterCategories(db: Db) {
         group.emoji,
         group.colour,
         groupIndex,
-        group.type ?? "regular",
       );
+      if (group.type) setType?.run(group.type, groupId);
       for (const key of group.plaid)
         insertGroupKey.run(randomUUIDv7(), key, groupId);
       group.categories.forEach((category, categoryIndex) => {

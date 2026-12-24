@@ -212,14 +212,14 @@ function withAnswers(db: Db, who: Actor, changes: Mutation[]): Mutation[] {
   );
 }
 /**
- * `then` runs after the changes and adds more to the same batch, so that one
- * undo takes back both. What it returns says for itself who set each value.
+ * Each `then` runs after the changes before it and adds more to the same batch, so
+ * that one undo takes back all. What it returns says for itself who set each value.
  */
 export function edit(
   db: Db,
   who: Actor,
   changes: Mutation[],
-  then?: () => Mutation[],
+  ...then: (() => Mutation[])[]
 ) {
   const all = withAnswers(db, who, withSources(who, changes));
   return apply(db, who, all, undefined, then);
@@ -235,7 +235,7 @@ function apply(
   who: Actor,
   changes: Mutation[],
   skipped?: Skip[],
-  then?: () => Mutation[],
+  then: (() => Mutation[])[] = [],
   undoes?: string,
 ) {
   return write(db, () => {
@@ -374,7 +374,7 @@ function apply(
           });
       }
     }
-    for (const change of then?.() ?? []) applyOne(change);
+    for (const step of then) for (const change of step()) applyOne(change);
     // Capture each creation after all edits in this batch, in creation order.
     for (const { entity, rowId } of creations) {
       const seq = cached(db, `SELECT sync_seq FROM "${entity}" WHERE id=?`)

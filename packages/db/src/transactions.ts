@@ -12,6 +12,7 @@ import {
 } from "./category-types.ts";
 import { linePayment, type LinePayment } from "./payments.ts";
 import { ruleChanges, type Cleared } from "./rules.ts";
+import { retype } from "./typing.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
@@ -456,7 +457,7 @@ export function patchTransaction(
   const current = loadTx(db, id);
   const changes = changesFor(db, current, patch);
   if (!changes.length) return { id, batch: null };
-  const batch = edit(db, actor, changes, restored(db, [id], patch));
+  const batch = edit(db, actor, changes, ...restored(db, [id], patch));
   return { id, batch };
 }
 
@@ -491,7 +492,7 @@ export function applyBulk(
       changesFor(db, loadTx(db, id), patch, types),
     );
     if (!changes.length) return { count: ids.length, batch: null };
-    const batch = edit(db, actor, changes, restored(db, ids, patch));
+    const batch = edit(db, actor, changes, ...restored(db, ids, patch));
     return { count: ids.length, batch };
   });
 }
@@ -748,7 +749,7 @@ function withoutMisfits(
   db: Db,
   types: CategoryTypes,
   current: TxRow,
-  type: string,
+  type: string | null,
   ownToo = true,
 ): Mutation[] {
   const changes: Mutation[] = [];
@@ -771,8 +772,15 @@ function withoutMisfits(
 export const refit = (db: Db, id: string, type: string): Mutation[] =>
   withoutMisfits(db, categoryTypes(db), loadTx(db, id), type);
 
-/** Once a choice is cleared, the rules' result for it comes back. */
-function restored(db: Db, ids: string[], patch: TransactionPatch) {
+/**
+ * Once a choice is cleared, the rules' result for it comes back. A cleared type
+ * is then worked out again, and only after that is it known what still fits.
+ */
+function restored(
+  db: Db,
+  ids: string[],
+  patch: TransactionPatch,
+): (() => Mutation[])[] {
   const names = {
     categoryId: "category",
     merchant: "merchant",
@@ -784,8 +792,24 @@ function restored(db: Db, ids: string[], patch: TransactionPatch) {
   const cleared: Cleared[] = [];
   for (const [key, name] of Object.entries(names))
     if (patch[key as keyof typeof names] === null) cleared.push(name);
-  if (!cleared.length) return undefined;
-  return () => ruleChanges(db, ids, cleared);
+  if (!cleared.length) return [];
+  const steps = [() => ruleChanges(db, ids, cleared)];
+  if (patch.type === null)
+    steps.push(() => {
+      retype(db);
+      const types = categoryTypes(db);
+      return ids.flatMap((id) => {
+        const current = loadTx(db, id);
+        if (patch.categoryId && !fits(types, patch.categoryId, current.type))
+          throw new TransactionError(
+            400,
+            misfit(types, patch.categoryId),
+            "categoryId",
+          );
+        return withoutMisfits(db, types, current, current.type);
+      });
+    });
+  return steps;
 }
 
 function resolveIds(

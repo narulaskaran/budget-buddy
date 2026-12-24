@@ -297,7 +297,7 @@ export function createRule(
   db: Db,
   input: RuleDefinition,
   actor: Actor = { actor: "user" },
-  then?: () => Mutation[],
+  ...then: (() => Mutation[])[]
 ) {
   return write(db, () => {
     const name = checkName(input.name);
@@ -321,7 +321,7 @@ export function createRule(
           },
         },
       ],
-      then,
+      ...then,
     );
     return { id, batch };
   });

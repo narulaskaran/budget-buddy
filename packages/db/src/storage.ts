@@ -343,11 +343,7 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
       )
         retype(db);
       if (
-        db
-          .prepare(
-            "SELECT 1 FROM pragma_table_info('category_groups') WHERE name='type'",
-          )
-          .get()
+        db.prepare("SELECT 1 FROM sqlite_master WHERE name='categories'").get()
       )
         seedStarterCategories(db);
     } catch (error) {

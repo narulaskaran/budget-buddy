@@ -250,6 +250,7 @@ test("what the user said of a bank line goes to its payment", () => {
     spreadMonths: 3,
     reviewed: true,
   });
+  patchTransaction(w.db, split, { type: "regular" });
   setSplits(w.db, split, [
     { categoryId: trip, amountCents: -1000 },
     { categoryId: null, amountCents: -4000, excluded: true },

@@ -150,6 +150,8 @@ Venmo's own emails fill a Venmo account with one transaction for each payment, o
 
 Categories start from Plaid's own primary (group) and detailed (category) taxonomy, with friendlier names. Users can rename, merge and add.
 
+**A category has one type,** its group's: `regular`, `income` or `transfer`. Nothing anyone chooses (by hand, in bulk, by split, rule, agent or suggestion) files a transaction under a category of another type. Changing a type drops a category that no longer fits, and undo restores both. A group's type can't change, nor a category move between types, while transactions of the old type are filed there. A transfer needs no category.
+
 **Transactions**
 - The bank's original description is immutable. The merchant name is editable.
 - Category source is one of user, rule, agent, provider or none. Automation never overwrites a user's choice.
@@ -212,8 +214,10 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 
 **Learning.** Off until turned on in Settings. A small classifier, trained on this server from what the person chose or confirmed, guesses the type and category of every posted row that no person, rule, card payment or matched pair settles.
 - **Order:** the person's choice, a rule or an agent, then the classifier, then the bank's category. It starts from the bank's category, and labels pull it away.
-- **Categories count at once.** One it is at least 50% sure of is filed as if the bank had said so, and waits in To Review. Confirming makes it the person's choice.
-- **Types are only offered.** A guess that a row is, or isn't, a transfer never changes a total until a person answers.
+- **A guess is a pair.** It guesses the type, then a category of that type, learned only from transactions of that type. A transfer gets no category.
+- **Categories count at once,** where the guessed type is what the row already counts as. One it is at least 50% sure of is filed as if the bank had said so, and waits in To Review. Confirming makes it the person's choice. Otherwise the pair is only offered, and the bank's category stays if it fits.
+- **Types are only offered.** A guess of another type never changes a total until a person answers.
+- **Contradictions teach nothing.** A category of another type than its transaction is not a label.
 - **It never learns from its own guesses,** and it trains again from every label after any change, so an undo is unlearned. Turning it off puts every unconfirmed row back.
 - **Seeds are optional.** `packages/db/seed-labels.ts` asks a decision model for first labels and is run by hand only: it sends those transactions to that service. The app itself never does. A seed teaches a tenth of what a person's word does, and a category only where the bank has none.
 - `packages/db/backtest-categories.ts` says how often it would have been right, guessing each label from earlier ones only.
