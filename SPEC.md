@@ -150,6 +150,12 @@ Venmo's own emails fill a Venmo account with one transaction for each payment, o
 
 Categories start from Plaid's own primary (group) and detailed (category) taxonomy, with friendlier names. Users can rename, merge and add.
 
+**A category has one type,** its group's: `regular`, `income` or `transfer`. A new group is for spending unless told otherwise. A group's type can't change, nor a category move between types, while transactions of the old type are filed there.
+- **Nobody files a transaction under another type's category,** whether by hand, in bulk, by split, rule, agent or suggestion. Wherever something is filed, the type comes first and only its own categories are offered. In the drawer, the list, To Review and a rule the others are behind "Show all categories", and picking one asks before it changes the type too, since that changes totals.
+- **A new type drops a category that no longer fits.** Undo restores both, and so does choosing the old type again straight after.
+- **A transfer needs no category,** and is never called uncategorized for lacking one.
+- One left out of place, because it was filed before this was so or the bank's later word changed its type, keeps its category and says so until somebody edits it.
+
 **Transactions**
 - The bank's original description is immutable. The merchant name is editable.
 - Category source is one of user, rule, agent, provider or none. Automation never overwrites a user's choice.
@@ -212,8 +218,10 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 
 **Learning.** Off until turned on in Settings. A small classifier, trained on this server from what the person chose or confirmed, guesses the type and category of every posted row that no person, rule, card payment or matched pair settles.
 - **Order:** the person's choice, a rule or an agent, then the classifier, then the bank's category. It starts from the bank's category, and labels pull it away.
-- **Categories count at once.** One it is at least 50% sure of is filed as if the bank had said so, and waits in To Review. Confirming makes it the person's choice.
-- **Types are only offered.** A guess that a row is, or isn't, a transfer never changes a total until a person answers.
+- **A guess is a pair.** It guesses the type, then a category of that type, learned only from transactions of that type. A transfer gets no category.
+- **Categories count at once,** where the guessed type is what the row already counts as. One it is at least 50% sure of is filed as if the bank had said so, and waits in To Review. Confirming makes it the person's choice. Otherwise the pair is only offered, and the bank's category stays if it fits.
+- **Types are only offered.** A guess of another type never changes a total until a person answers.
+- **Contradictions teach nothing.** A category of another type than its transaction is not a label.
 - **It never learns from its own guesses,** and it trains again from every label after any change, so an undo is unlearned. Turning it off puts every unconfirmed row back.
 - **Seeds are optional.** `packages/db/seed-labels.ts` asks a decision model for first labels and is run by hand only: it sends those transactions to that service. The app itself never does. A seed teaches a tenth of what a person's word does, and a category only where the bank has none.
 - `packages/db/backtest-categories.ts` says how often it would have been right, guessing each label from earlier ones only.
@@ -234,8 +242,8 @@ Streamable HTTP at `/mcp`, inside the same process.
 ## 7. Screens in v1
 
 1. **Overview:** Free to Spend (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
-2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer with splits, tags and notes.
-3. **Budgets:** groups and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
+2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer (merchant, type, category, tags, note) with splits.
+3. **Budgets:** groups (each with its type) and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
 4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top.
 5. **Accounts:** net worth over time, balances with "as of", card utilisation, manual accounts, holdings table with value and cost basis where the bank supplies it.
 6. **Cash flow:** any date range, Sankey, category trends, income against spending, click to drill down.

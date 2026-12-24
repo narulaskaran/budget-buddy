@@ -62,6 +62,7 @@ export function Sentence({
             name: piece.name,
             emoji: "?",
             color: 1,
+            type: "regular",
           }
         }
         className="-my-1 align-middle"

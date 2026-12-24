@@ -1,7 +1,7 @@
 // One transaction, beside the list it came from. Every change is saved as it is
 // made and can be undone; only a split and a spread wait for a Save, because
 // they have to be seen whole first.
-import { transferWords } from "@/lib/question";
+import { otherWord } from "@/lib/question";
 import {
   useEffect,
   useRef,
@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Link } from "@tanstack/react-router";
 import { addMonths, spreadAmount } from "@budget-buddy/domain";
+import { CategoryField } from "@/components/category-picker";
 import { MoneyAmount } from "@/components/money-amount";
 import {
   ChevronLeftIcon,
@@ -21,27 +22,31 @@ import {
 import { Tag } from "@/components/tag";
 import { Button, IconButton, buttonClass } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
-import { Checkbox, Select, TextField } from "@/components/ui/field";
+import { Checkbox, TextField } from "@/components/ui/field";
 import { KeyHints } from "@/components/ui/kbd";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { fullDate, monthAndYear } from "@/lib/date";
 import { fieldText } from "@/lib/money";
+import {
+  categoryKind,
+  noCategory,
+  typeNames,
+  typeOf,
+  typeOptions,
+} from "@/lib/txn-type";
 import type { LinePayment } from "@budget-buddy/api-client";
-import type { Category, Suggestion, Txn } from "@/types";
+import type { Category, Suggestion, Txn, TxnType } from "@/types";
 import { SuggestionWords } from "../transactions/suggestion";
 import { meta, row, stack, type Status } from "../shared";
 import { Venmo } from "./venmo.tsx";
 import { partCents, type Part } from "./split.ts";
 
-export type Kind = "regular" | "income" | "transfer" | "refund";
-
 export interface Detail {
   txn: Txn;
-  kind: Kind;
-  /** The kind was chosen by the user, so it can be handed back. */
-  kindChosen: boolean;
+  /** The type was chosen by the user, so it can be handed back. */
+  typeChosen: boolean;
   /** The user renamed the merchant, so the bank's name can come back. */
   renamed: boolean;
   /** "Set by you", "From your bank". */
@@ -82,7 +87,7 @@ export interface Detail {
 export type Action =
   | { do: "merchant"; value: string | null }
   | { do: "category"; value: string | null }
-  | { do: "kind"; value: Exclude<Kind, "refund"> | null }
+  | { do: "type"; value: TxnType | null }
   | { do: "tag"; value: string }
   | { do: "note"; value: string }
   | { do: "exclude" }
@@ -137,7 +142,7 @@ export function TransactionDrawer(p: DetailProps) {
       show("Split");
       requestAnimationFrame(() =>
         body.current
-          ?.querySelector<HTMLElement>('fieldset [role="combobox"]')
+          ?.querySelector<HTMLElement>("fieldset [data-category-field]")
           ?.focus(),
       );
       return;
@@ -146,7 +151,7 @@ export function TransactionDrawer(p: DetailProps) {
     requestAnimationFrame(() =>
       body.current
         ?.querySelector<HTMLElement>(
-          `[data-key="${key}"] :is(input, [role="combobox"])`,
+          `[data-key="${key}"] :is(input, [data-category-field])`,
         )
         ?.focus(),
     );
@@ -157,10 +162,7 @@ export function TransactionDrawer(p: DetailProps) {
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     // The drawer is a dialog, so ask about what is inside it.
-    if (
-      event.defaultPrevented ||
-      target.closest('input, [role="combobox"], [role="listbox"]')
-    )
+    if (event.defaultPrevented || target.closest("input, [data-choices]"))
       return;
     const press = (run: (() => void) | undefined) => {
       event.preventDefault();
@@ -352,7 +354,7 @@ function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
     return (
       <div className="grid gap-2 rounded-panel bg-accent-wash p-3">
         <p className="text-ink-2">
-          <SuggestionWords {...suggestion} />
+          <SuggestionWords {...suggestion} now={typeOf(d.txn)} />
         </p>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="primary" onClick={() => accept(suggestion, act)}>
@@ -385,7 +387,7 @@ function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
           Own account
         </Button>
         <Button onClick={() => act({ do: "answer", spending: true })}>
-          {transferWords(d.txn.amountCents).other}
+          {otherWord(d.txn.amountCents)}
         </Button>
       </div>
     </div>
@@ -447,12 +449,9 @@ function Details(
   p: DetailProps & { d: Detail; rest: () => void; onEditSplit: () => void },
 ) {
   const { d, onAction: act } = p;
-  const kinds = [
-    { value: "regular", label: "Spending" },
-    { value: "income", label: "Income" },
-    { value: "transfer", label: "Transfer" },
-    ...(d.kind === "refund" ? [{ value: "refund", label: "Refund" }] : []),
-  ];
+  const type = typeOf(d.txn);
+  const { category } = d.txn;
+  const misfit = category && category.type !== type;
   return (
     <>
       <Commit
@@ -474,13 +473,44 @@ function Details(
           </Button>
         </Under>
       )}
+      <div className="flex flex-col gap-1">
+        <span aria-hidden="true" className="text-small font-medium text-ink-2">
+          Type
+        </span>
+        <SegmentedControl
+          label="Type"
+          value={type}
+          options={typeOptions}
+          onChange={(value) => act({ do: "type", value })}
+          className="flex"
+        />
+      </div>
+      {(d.typeChosen || d.txn.refund) && (
+        <Under>
+          <span>
+            {d.typeChosen
+              ? "Set by you"
+              : "A refund, so it takes back some spending"}
+          </span>
+          <Button
+            size="sm"
+            variant="quiet"
+            className={linkButton}
+            onClick={() =>
+              act({ do: "type", value: d.typeChosen ? null : "regular" })
+            }
+          >
+            {d.typeChosen ? "Work it out for me" : "Not a refund"}
+          </Button>
+        </Under>
+      )}
       {d.txn.splits ? (
         <div className="flex flex-col gap-1">
           <span className="text-small font-medium text-ink-2">Category</span>
           <div className="flex min-h-11 items-center justify-between gap-3 rounded-control border border-line bg-sunken px-3 md:min-h-10">
             <span className="min-w-0 truncate text-ink-2">
               {d.txn.splits
-                .map((part) => part.category?.name ?? "Uncategorized")
+                .map((part) => part.category?.name ?? noCategory(type))
                 .join(", ")}
             </span>
             <Button
@@ -500,20 +530,25 @@ function Details(
       ) : (
         <>
           <div data-key="c">
-            <Select
-              label="Category"
-              value={d.categoryId}
-              options={[
-                ...(d.categoryId
-                  ? []
-                  : [{ value: "", label: "Uncategorized" }]),
-                ...p.categories.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-              onChange={(value) => value && act({ do: "category", value })}
+            <CategoryField
+              label={type === "transfer" ? "Category (optional)" : "Category"}
+              category={category}
+              placeholder={
+                type === "transfer" ? noCategory(type) : "Choose a category"
+              }
+              categories={p.categories}
+              type={type}
+              switchable
+              onPick={(c) => act({ do: "category", value: c.id })}
+              error={
+                misfit
+                  ? `${categoryKind(category)}. Pick another, or change the type.`
+                  : undefined
+              }
             />
           </div>
           <Under>
-            <span>{d.categoryFrom}</span>
+            <span>{category || type !== "transfer" ? d.categoryFrom : ""}</span>
             {d.categoryChanged && (
               <Button
                 size="sm"
@@ -526,29 +561,6 @@ function Details(
             )}
           </Under>
         </>
-      )}
-      <Select
-        label="Type"
-        value={d.kind}
-        options={kinds}
-        onChange={(value) =>
-          value !== "refund" &&
-          value !== d.kind &&
-          act({ do: "kind", value: value as Exclude<Kind, "refund"> })
-        }
-      />
-      {d.kindChosen && (
-        <Under>
-          <span>Set by you</span>
-          <Button
-            size="sm"
-            variant="quiet"
-            className={linkButton}
-            onClick={() => act({ do: "kind", value: null })}
-          >
-            Work it out for me
-          </Button>
-        </Under>
       )}
       <div data-key="t" className="grid gap-2">
         <Commit
@@ -683,19 +695,23 @@ function Details(
 function Split(p: DetailProps & { d: Detail }) {
   const { d, onAction: act } = p;
   const total = Math.abs(d.txn.amountCents);
+  // The parts count as the whole does.
+  const type = typeOf(d.txn);
+  const byId = (id: string) => p.categories.find((c) => c.id === id) ?? null;
+  const fits = (id: string) => (byId(id)?.type ?? type) === type;
   const blank: Part = { category: "", text: "", percent: false };
   const saved = d.parts?.length ? d.parts : null;
-  const starting = saved ?? [{ ...blank, category: d.categoryId }, blank];
+  const starting = saved ?? [
+    { ...blank, category: fits(d.categoryId) ? d.categoryId : "" },
+    blank,
+  ];
   // Until something is typed, the parts are whatever is saved.
   const [draft, split] = useState<Part[]>();
   const parts = draft ?? starting;
   const amounts = partCents(parts, total);
   const left = total - amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
-  const options = [
-    { value: "", label: "Uncategorized" },
-    ...p.categories.map((c) => ({ value: c.id, label: c.name })),
-  ];
   const ready = left === 0 && amounts.every((n) => n !== null && n > 0);
+  const filed = parts.every((part) => fits(part.category));
   if (!total) return <p className={meta}>There is nothing here to split.</p>;
   if (d.parts === null)
     return (
@@ -729,6 +745,7 @@ function Split(p: DetailProps & { d: Detail }) {
             parts.map((item, j) => (i === j ? { ...item, ...change } : item)),
           );
         const rest = left + (amounts[i] ?? 0);
+        const category = byId(part.category);
         return (
           <fieldset key={i} className="grid gap-2 border-t border-line pt-3">
             <legend className="sr-only">Part {i + 1}</legend>
@@ -737,11 +754,22 @@ function Split(p: DetailProps & { d: Detail }) {
                 Added for the difference when the bank amount changed
               </p>
             )}
-            <Select
+            <CategoryField
               label={`Part ${i + 1} category`}
-              value={part.category}
-              options={options}
-              onChange={(category) => update({ category })}
+              category={category}
+              placeholder={noCategory(type)}
+              categories={p.categories}
+              type={type}
+              onPick={(c) => update({ category: c.id })}
+              none={{
+                label: noCategory(type),
+                onPick: () => update({ category: "" }),
+              }}
+              error={
+                category && category.type !== type
+                  ? `${categoryKind(category)}. Pick another.`
+                  : undefined
+              }
             />
             <div className="flex items-end gap-2">
               <TextField
@@ -795,9 +823,12 @@ function Split(p: DetailProps & { d: Detail }) {
         );
       })}
       <Button onClick={() => split([...parts, blank])}>Add a part</Button>
+      <p className={meta}>
+        Every part counts as {typeNames[type]}. Change the type under Details.
+      </p>
       <Button
         variant="primary"
-        disabled={!ready || (!draft && !d.splitChanged)}
+        disabled={!ready || !filed || (!draft && !d.splitChanged)}
         onClick={() => {
           act({
             do: "split",

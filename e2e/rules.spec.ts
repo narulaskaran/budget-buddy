@@ -101,7 +101,10 @@ test("a rule is written with a live preview, applied to history and undone", asy
     `Matches ${noodles} transactions`,
   );
   await expect(box.getByRole("button", { name: "Save rule" })).toBeDisabled();
-  await choose(page, "Category", "Other shopping");
+  await box.locator("[data-category-field]").click();
+  await page
+    .getByRole("option", { name: "Other shopping", exact: true })
+    .click();
   await expect(box.locator("[data-would-change]")).toHaveText(
     `${noodles - 1} would change.`,
   );
@@ -258,9 +261,7 @@ test("a rule made from a transaction starts with sensible values", async ({
   await expect(page).toHaveURL(`${url}/rules?from=${row!.id}`);
   const box = drawer(page);
   await expect(box.getByLabel("Text to look for")).toHaveValue(row!.merchant);
-  await expect(box.getByRole("combobox", { name: "Category" })).toHaveText(
-    "Restaurants",
-  );
+  await expect(box.locator("[data-category-field]")).toHaveText("Restaurants");
   await expect(box.locator("[data-matches]")).toHaveText(
     `Matches ${count} transactions`,
   );

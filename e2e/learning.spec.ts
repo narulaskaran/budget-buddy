@@ -29,7 +29,7 @@ function household(db: Db) {
     "INSERT INTO accounts(kind,name) VALUES('checking','Checking')",
   );
   const dates = id(
-    "INSERT INTO categories(name,emoji,group_id) SELECT 'Date night','🌹',id FROM category_groups ORDER BY id LIMIT 1",
+    "INSERT INTO categories(name,emoji,group_id) SELECT 'Date night','🌹',id FROM category_groups WHERE type='regular' ORDER BY id LIMIT 1",
   );
   const add = (
     merchant: string,

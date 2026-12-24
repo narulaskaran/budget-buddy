@@ -52,6 +52,12 @@ function world() {
   const food = category("Food");
   const fun = category("Fun");
   const plaid = category("Restaurants");
+  const moves = one(
+    "INSERT INTO category_groups(name,type) VALUES('Own accounts','transfer')",
+  );
+  const [moved, stash] = ["Moved", "Stash"].map((name) =>
+    one("INSERT INTO categories(name,group_id) VALUES(?,?)", name, moves),
+  ) as [string, string];
   db.prepare(
     "INSERT INTO category_provider_keys(provider_key,category_id) VALUES('FOOD_AND_DRINK',?)",
   ).run(plaid);
@@ -87,6 +93,8 @@ function world() {
     food,
     fun,
     plaid,
+    moved,
+    stash,
     tag,
     insert,
     sync,
@@ -140,7 +148,7 @@ const sequence = (db: Db) =>
 
 const allActions = (w: ReturnType<typeof world>, tags: string[]) =>
   merchantIs("Corner Cafe", {
-    categoryId: w.food,
+    categoryId: w.moved,
     merchant: "Cafe",
     note: "coffee",
     excluded: true,
@@ -157,7 +165,7 @@ describe("through a sync", () => {
     const id = w.arrive();
     expect(state(w.db, id)).toEqual({
       merchant: "Cafe",
-      categoryId: w.food,
+      categoryId: w.moved,
       categorySource: "rule",
       notes: "coffee",
       excluded: true,
@@ -173,13 +181,13 @@ describe("through a sync", () => {
     const w = world();
     createRule(w.db, allActions(w, [w.tag("work")]));
     // A condition on what the first rule renames must not flip on a rerun.
-    createRule(w.db, merchantIs("Cafe", { categoryId: w.fun }));
+    createRule(w.db, merchantIs("Cafe", { categoryId: w.stash }));
     const id = w.arrive();
     const before = sequence(w.db);
     expect(applyRules(w.db, [id, id])).toEqual({ changed: 0 });
     expect(previewRules(w.db).count).toBe(0);
     expect(sequence(w.db)).toBe(before);
-    expect(state(w.db, id).categoryId).toBe(w.fun);
+    expect(state(w.db, id).categoryId).toBe(w.stash);
   });
 
   test("a changed row is judged again and falls back to the bank", () => {
@@ -194,7 +202,7 @@ describe("through a sync", () => {
         ],
       },
       actions: {
-        categoryId: w.food,
+        categoryId: w.moved,
         merchant: "Cafe",
         note: "coffee",
         excluded: true,
@@ -399,7 +407,7 @@ describe("the user's choice", () => {
     });
     const ruled = {
       merchant: "Cafe",
-      categoryId: w.food,
+      categoryId: w.moved,
       categorySource: "rule",
       notes: "coffee",
       excluded: true,
@@ -510,7 +518,7 @@ describe("a rule that changes after it was applied", () => {
       const rule = createRule(w.db, allActions(w, [tag]));
       const plain = w.arrive({ plaidPrimary: "FOOD_AND_DRINK" });
       const mine = w.arrive();
-      patchTransaction(w.db, mine, { categoryId: w.fun, notes: "mine" });
+      patchTransaction(w.db, mine, { categoryId: w.stash, notes: "mine" });
       const before = everything(w.db);
       change(w, rule.id);
       expect(everything(w.db)).toEqual(before);
@@ -529,7 +537,7 @@ describe("a rule that changes after it was applied", () => {
         tags: [],
       });
       expect(state(w.db, mine)).toMatchObject({
-        categoryId: w.fun,
+        categoryId: w.stash,
         categorySource: "user",
         notes: "mine",
       });
@@ -561,7 +569,7 @@ describe("applying to history", () => {
       },
       after: {
         merchant: "Cafe",
-        categoryId: w.food,
+        categoryId: w.moved,
         type: "transfer",
         note: "coffee",
         excluded: true,
@@ -653,7 +661,7 @@ describe("applying to history", () => {
     createRule(w.db, allActions(w, [tag]));
     const { batch } = applyHistory(w.db, previewRules(w.db).token);
     patchTransaction(w.db, a!, {
-      categoryId: w.fun,
+      categoryId: w.stash,
       excluded: false,
       tags: [],
     });
@@ -668,7 +676,7 @@ describe("applying to history", () => {
     const { skipped } = undoBatch(w.db, batch!);
     expect(state(w.db, a!)).toEqual({
       merchant: "Corner Cafe",
-      categoryId: w.fun,
+      categoryId: w.stash,
       categorySource: "user",
       notes: null,
       excluded: false,
@@ -835,7 +843,7 @@ describe("protected rows are counted for each kind of value", () => {
     const w = world();
     const id = w.arrive();
     patchTransaction(w.db, id, {
-      categoryId: w.food,
+      categoryId: w.moved,
       merchant: "Cafe",
       notes: "coffee",
       excluded: true,
@@ -845,7 +853,7 @@ describe("protected rows are counted for each kind of value", () => {
     createRule(w.db, {
       ...allActions(w, []),
       actions: {
-        categoryId: w.food,
+        categoryId: w.moved,
         merchant: "Cafe",
         note: "coffee",
         excluded: true,

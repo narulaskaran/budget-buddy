@@ -30,7 +30,10 @@ test("turned on in Settings, it learns by itself and says how much it knows", as
         .pluck()
         .get();
       const category = db
-        .prepare("SELECT id FROM categories ORDER BY id LIMIT 1")
+        .prepare(
+          `SELECT c.id FROM categories c JOIN category_groups g ON g.id=c.group_id
+ WHERE g.type='regular' LIMIT 1`,
+        )
         .pluck()
         .get();
       const add = db.prepare(

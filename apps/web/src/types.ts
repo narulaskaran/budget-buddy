@@ -9,11 +9,16 @@ export type { BackupCopy, Backups } from "@budget-buddy/api-client";
  */
 export type ChartColor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | "other";
 
+/** What a transaction counts as. `regular` is spending, refunds included. */
+export type TxnType = "regular" | "income" | "transfer";
+
 export interface Category {
   id: string;
   name: string;
   emoji: string;
   color: ChartColor;
+  /** Its group's. Only transactions of this type can be filed under it. */
+  type: TxnType;
 }
 
 export interface SplitPart {
@@ -30,10 +35,11 @@ export interface Suggestion {
 
 /** What Budget Buddy makes of a row, from how this person files things. */
 export interface Guess {
-  /** False when it looks like the person's own account. */
-  spending: boolean;
+  /** `transfer` when it looks like the person's own account. */
+  type: TxnType;
   /** From 0 to 1. */
   sure: number;
+  /** Always one of `type`. */
   category?: Category;
 }
 

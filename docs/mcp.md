@@ -98,7 +98,7 @@ No agent can delete accounts or transactions, change what the bank said, see you
 | `net_worth_history`   | Net worth over time                                                               |
 | `holdings`            | Investments held, with gains                                                      |
 | `unusual_spending`    | Large charges, price rises and categories well over average                       |
-| `list_categories`     | Categories, with ids                                                              |
+| `list_categories`     | Categories, with ids and the type each one is for                                 |
 | `list_tags`           | Tags, with ids                                                                    |
 | `suggest_categories`  | Suggesting categories (`suggest` and up)                                          |
 

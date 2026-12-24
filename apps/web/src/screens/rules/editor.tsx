@@ -1,10 +1,13 @@
 // Writing a rule: when this, do that, and what it would change, as you type.
 import { useState, type ReactNode } from "react";
 import { CloseIcon, PlusIcon } from "@/components/icons";
+import { CategoryField } from "@/components/category-picker";
 import { Button, IconButton } from "@/components/ui/button";
 import { MoneyField, Select, Switch, TextField } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { typeNames } from "@/lib/txn-type";
 import { cn } from "@/lib/utils";
+import type { Category, TxnType } from "@/types";
 import { PreviewList, PreviewSkeleton, times } from "./preview.tsx";
 import {
   ACTIONS,
@@ -12,6 +15,7 @@ import {
   HOWS,
   newAction,
   newCondition,
+  withAction,
   writeDraft,
   type ActionKind,
   type ActionRow,
@@ -23,7 +27,7 @@ import {
 
 type Named = { id: string; name: string };
 export interface Choices {
-  categories: Named[];
+  categories: Category[];
   accounts: Named[];
   tags: Named[];
 }
@@ -271,18 +275,25 @@ function TagChoice({
 
 function ActionFields({
   row,
+  type,
   choices,
   kinds,
   onChange,
+  onType,
   onCreateTag,
 }: {
   row: ActionRow;
+  /** What the rule makes them count as, if it does. */
+  type?: TxnType;
   choices: Choices;
   /** Those no other row uses. */
   kinds: typeof ACTIONS;
   onChange: (row: ActionRow) => void;
+  /** A category of another type was picked, and its type with it. */
+  onType: (category: Category) => void;
   onCreateTag: (name: string) => Promise<string | null>;
 }) {
+  const category = choices.categories.find((c) => c.id === row.text) ?? null;
   const pick = (list: { value: string; label: string }[], label: string) => (
     <Select
       hideLabel
@@ -303,14 +314,22 @@ function ActionFields({
           options={kinds}
           onChange={(kind) => onChange({ ...newAction(kind), key: row.key })}
         />
-        {row.kind === "category" &&
-          pick(
-            [
-              ...(row.text ? [] : [{ value: NONE, label: "Choose one" }]),
-              ...options(choices.categories),
-            ],
-            "Category",
-          )}
+        {row.kind === "category" && (
+          <CategoryField
+            hideLabel
+            label="Category"
+            category={category}
+            placeholder="Choose one"
+            categories={choices.categories}
+            type={type}
+            switchable
+            onPick={(c) =>
+              type && c.type !== type
+                ? onType(c)
+                : onChange({ ...row, text: c.id })
+            }
+          />
+        )}
         {row.kind === "type" &&
           pick(
             [
@@ -347,6 +366,13 @@ function ActionFields({
           />
         )}
       </div>
+      {row.kind === "category" && category && !type && (
+        <p className="text-small text-ink-3">
+          Only for those that already count as{" "}
+          {typeNames[category.type].toLowerCase()}. Add “Count as” to change
+          that too.
+        </p>
+      )}
       {row.kind === "note" && (
         <TextField
           hideLabel
@@ -407,6 +433,17 @@ export function RuleEditor({
   const unused = ACTIONS.filter(
     ({ value }) => !draft.actions.some((row) => row.kind === value),
   );
+  const countAs = draft.actions.find((row) => row.kind === "type")?.text as
+    TxnType | undefined;
+  const act = (next: ActionRow) =>
+    onChange({
+      ...draft,
+      actions: withAction(
+        draft.actions,
+        next,
+        (id) => choices.categories.find((c) => c.id === id)?.type,
+      ),
+    });
   const nth = (label: string, i: number, all: unknown[]) =>
     all.length > 1 ? `${label} ${i + 1}` : label;
   return (
@@ -504,8 +541,19 @@ export function RuleEditor({
                 ({ value }) =>
                   value === row.kind || unused.some((u) => u.value === value),
               )}
-              onChange={(next) =>
-                onChange({ ...draft, actions: replace(all, next) })
+              type={countAs}
+              onChange={act}
+              onType={(category) =>
+                onChange({
+                  ...draft,
+                  actions: all.map((a) =>
+                    a === row
+                      ? { ...a, text: category.id }
+                      : a.kind === "type"
+                        ? { ...a, text: category.type }
+                        : a,
+                  ),
+                })
               }
               onCreateTag={onCreateTag}
             />
@@ -517,13 +565,7 @@ export function RuleEditor({
             variant="quiet"
             className="-ml-2 justify-self-start"
             onClick={() =>
-              onChange({
-                ...draft,
-                actions: [
-                  ...draft.actions,
-                  newAction(unused[0]!.value satisfies ActionKind),
-                ],
-              })
+              act(newAction(unused[0]!.value satisfies ActionKind))
             }
           >
             <PlusIcon /> Also do this

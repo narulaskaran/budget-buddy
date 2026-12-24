@@ -2,9 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { relativeDay } from "@/lib/date";
-import { guessWords, transferWords } from "@/lib/question";
+import { guessWords, otherWord, transferWords } from "@/lib/question";
+import { typeNames, typeOf } from "@/lib/txn-type";
 import { cn } from "@/lib/utils";
-import type { Category, Guess, Txn } from "@/types";
+import type { Category, Guess, Txn, TxnType } from "@/types";
 import { CategoryMark } from "./category.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
 import { Button, buttonClass } from "./ui/button.tsx";
@@ -47,6 +48,8 @@ export interface ReviewItem {
   txn: Txn;
   /** The likely category. Without one the row asks about a transfer. */
   suggested?: Category;
+  /** What accepting makes it count as, when that is something else. */
+  retype?: TxnType;
   /** The agent that suggested it, if not Budget Buddy. */
   agent?: string;
   /** The likelier answer to a question. Enter takes it. */
@@ -54,6 +57,18 @@ export interface ReviewItem {
   /** Why it needs more than one tap; the row then opens the transaction. */
   why?: string;
 }
+
+/** Two answers are asked for only where nothing is offered to accept. */
+const isQuestion = (item: ReviewItem) =>
+  !item.suggested && !item.retype && !item.why;
+
+/** "Pay, as income?" */
+const offer = ({ txn, suggested, retype }: ReviewItem) =>
+  !retype
+    ? suggested!.name
+    : suggested
+      ? `${suggested.name}, as ${typeNames[retype]}`
+      : `${typeNames[retype]}, not ${typeNames[typeOf(txn)]}`;
 
 /**
  * To Review: a short queue cleared one decision at a time. J and K (or arrows)
@@ -129,8 +144,8 @@ export function ReviewList({
       <Rows className="@container">
         <ul ref={list} aria-label="Transactions to review">
           {items.map((item, index) => {
-            const { txn, suggested, agent, guess, why } = item;
-            const question = !suggested && !why;
+            const { txn, suggested, retype, agent, guess, why } = item;
+            const question = isQuestion(item);
             const name = txn.merchant;
             return (
               <li
@@ -167,7 +182,9 @@ export function ReviewList({
                           (key === "s" && "spending") ||
                           (key === "enter" &&
                             guess &&
-                            (guess.spending ? "spending" : "own-account"));
+                            (guess.type === "transfer"
+                              ? "own-account"
+                              : "spending"));
                       if (key === "j" || key === "arrowdown") move(row, 1);
                       else if (key === "k" || key === "arrowup") move(row, -1);
                       else if (why && key === "enter") onOpen?.(item);
@@ -219,10 +236,10 @@ export function ReviewList({
                       >
                         {relativeDay(txn.date, today)} ·{" "}
                         {why ??
-                          (suggested
+                          (suggested || retype
                             ? agent
-                              ? `${agent} suggests ${suggested.name}`
-                              : `${suggested.name}?`
+                              ? `${agent} suggests ${offer(item)}`
+                              : `${offer(item)}?`
                             : guess
                               ? guessWords(guess, txn.amountCents)
                               : transferWords(txn.amountCents).short)}
@@ -245,11 +262,11 @@ export function ReviewList({
                         >
                           Look
                         </Link>
-                      ) : suggested ? (
+                      ) : suggested || retype ? (
                         <Button
                           size="sm"
-                          aria-label={`File ${name} under ${suggested.name}`}
-                          title={`File under ${suggested.name}`}
+                          aria-label={`File ${name} ${suggested ? "under" : "as"} ${offer(item)}`}
+                          title={`File ${suggested ? "under" : "as"} ${offer(item)}`}
                           onClick={() => answer(item, "confirm")}
                           className="min-w-11 px-0 md:min-w-9"
                         >
@@ -260,7 +277,7 @@ export function ReviewList({
                           <Button
                             size="sm"
                             variant={
-                              guess && !guess.spending ? "primary" : undefined
+                              guess?.type === "transfer" ? "primary" : undefined
                             }
                             onClick={() => answer(item, "own-account")}
                           >
@@ -268,10 +285,14 @@ export function ReviewList({
                           </Button>
                           <Button
                             size="sm"
-                            variant={guess?.spending ? "primary" : undefined}
+                            variant={
+                              guess && guess.type !== "transfer"
+                                ? "primary"
+                                : undefined
+                            }
                             onClick={() => answer(item, "spending")}
                           >
-                            {transferWords(txn.amountCents).other}
+                            {otherWord(txn.amountCents, guess)}
                           </Button>
                         </>
                       )}
@@ -284,16 +305,14 @@ export function ReviewList({
         </ul>
       </Rows>
       <Hints
-        question={items.some((item) => !item.suggested && !item.why)}
+        question={items.some(isQuestion)}
         other={
-          items.some(
-            (item) => !item.suggested && !item.why && item.txn.amountCents > 0,
-          )
+          items.some((item) => isQuestion(item) && item.txn.amountCents > 0)
             ? "the other"
             : undefined
         }
         accept={items.some(
-          (item) => (item.suggested || item.guess) && !item.why,
+          (item) => (item.suggested || item.retype || item.guess) && !item.why,
         )}
       />
     </div>

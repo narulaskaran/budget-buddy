@@ -2,7 +2,9 @@
 // re-types in the same transaction. Merge never drops a budgeted amount.
 import { randomUUIDv7 } from "node:crypto";
 import { edit, type Actor } from "./audit.ts";
+import type { TransactionType } from "@budget-buddy/domain";
 import type { Db } from "./database.ts";
+import { isType } from "./category-types.ts";
 import { getCategory, getCategoryGroup } from "./categories.ts";
 
 export class CatalogError extends Error {
@@ -93,6 +95,46 @@ function liveCategory(db: Db, id: string) {
   return category;
 }
 
+function groupType(value: unknown): TransactionType {
+  if (!isType(value))
+    throw new CatalogError(400, "Check the highlighted fields.", {
+      type: "Choose spending, income or transfer.",
+    });
+  return value;
+}
+
+/**
+ * Refuses to turn these categories into another type while transactions of
+ * their own type are filed there, since those would no longer fit.
+ */
+function mayBecome(
+  db: Db,
+  ids: readonly string[],
+  from: TransactionType,
+  to: TransactionType,
+  field: string,
+) {
+  if (from === to) return;
+  const filed = db
+    .prepare(
+      `SELECT EXISTS(SELECT 1 FROM transactions t WHERE t.deleted_at IS NULL
+  AND t.type=@from AND t.category_id IN (SELECT value FROM json_each(@ids)))
+ OR EXISTS(SELECT 1 FROM transaction_splits s JOIN transactions t ON t.id=s.transaction_id
+  WHERE s.deleted_at IS NULL AND t.deleted_at IS NULL AND t.type=@from
+  AND s.category_id IN (SELECT value FROM json_each(@ids)))`,
+    )
+    .pluck()
+    .get({ from, ids: JSON.stringify(ids) });
+  if (filed)
+    throw new CatalogError(
+      400,
+      "Transactions filed here are of another type. Move them to other categories first.",
+      {
+        [field]: "This would leave transactions in a category of another type.",
+      },
+    );
+}
+
 function nextPosition(
   db: Db,
   table: "category_groups" | "categories",
@@ -122,6 +164,7 @@ export function createGroup(
     colour?: string | null;
     position?: number;
     excluded?: boolean;
+    type?: TransactionType;
   },
   who: Actor = USER,
 ) {
@@ -141,6 +184,7 @@ export function createGroup(
           colour: colour(input.colour) ?? null,
           position: input.position ?? nextPosition(db, "category_groups"),
           excluded: Number(input.excluded ?? false),
+          type: groupType(input.type ?? "regular"),
         },
       },
     ],
@@ -158,11 +202,23 @@ export function updateGroup(
     colour?: string | null;
     position?: number;
     excluded?: boolean;
+    type?: TransactionType;
   },
   who: Actor = USER,
 ) {
-  liveGroup(db, id);
+  const group = liveGroup(db, id);
   const changes: Mutation[] = [];
+  if (input.type !== undefined) {
+    const value = groupType(input.type);
+    const inside = group.categories.map((c) => c.id);
+    mayBecome(db, inside, group.type, value, "type");
+    changes.push({
+      entity: "category_groups",
+      rowId: id,
+      field: "type",
+      value,
+    });
+  }
   if (input.name !== undefined)
     changes.push({
       entity: "category_groups",
@@ -261,10 +317,11 @@ export function updateCategory(
   },
   who: Actor = USER,
 ) {
-  liveCategory(db, id);
+  const { type } = liveCategory(db, id);
   const changes: Mutation[] = [];
   if (input.groupId !== undefined) {
-    liveGroup(db, input.groupId);
+    const group = liveGroup(db, input.groupId);
+    mayBecome(db, [id], type, group.type, "groupId");
     changes.push({
       entity: "categories",
       rowId: id,
@@ -711,8 +768,11 @@ export function mergeCategories(
     throw new CatalogError(400, "Choose a different category to merge into.", {
       intoId: "Choose a different category.",
     });
-  liveCategory(db, sourceId);
-  liveCategory(db, targetId);
+  // Rules and budgets move too, and those can't follow to another type.
+  if (liveCategory(db, sourceId).type !== liveCategory(db, targetId).type)
+    throw new CatalogError(400, "Choose a category of the same type.", {
+      intoId: "Choose a category of the same type.",
+    });
   const changes: Mutation[] = [];
   collectCategoryMove(db, changes, sourceId, targetId, today);
   changes.push({
@@ -779,7 +839,13 @@ export function mergeGroups(
       intoId: "Choose a different group.",
     });
   const source = liveGroup(db, sourceId);
-  liveGroup(db, targetId);
+  mayBecome(
+    db,
+    source.categories.map((c) => c.id),
+    source.type,
+    liveGroup(db, targetId).type,
+    "intoId",
+  );
   const changes: Mutation[] = [];
   for (const category of source.categories)
     changes.push({

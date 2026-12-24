@@ -149,10 +149,10 @@ function steps() {
   const { db } = made;
   const other = db
     .prepare(
-      "INSERT INTO categories(name,group_id) SELECT 'Other',group_id FROM categories LIMIT 1 RETURNING id",
+      "INSERT INTO categories(name,group_id) SELECT 'Other',group_id FROM categories WHERE id=? RETURNING id",
     )
     .pluck()
-    .get() as string;
+    .get(made.groceries) as string;
   return { ...made, other };
 }
 

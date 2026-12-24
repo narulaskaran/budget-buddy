@@ -33,7 +33,7 @@ export const ReviewItem = z
       .object({
         type: z.enum(["regular", "income", "transfer"]),
         typeConfidence: z.number(),
-        categoryId: z.string(),
+        categoryId: z.string().nullable(),
         categoryConfidence: z.number(),
       })
       .nullable()

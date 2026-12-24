@@ -21,6 +21,7 @@ const row: Labels["open"][number] = {
   plaidPrimary: "TRANSFER_OUT",
   plaidDetailed: null,
   paid: false,
+  type: "transfer",
   categoryId: null,
   typeHint: "transfer",
   categoryHint: null,
@@ -99,7 +100,7 @@ test("a category seed only fills a gap the bank left", () => {
     { ...row, id: "t2" },
     { ...row, id: "t3", categoryHint: "food" },
   ];
-  const found = seedLabels(seeds, { open }, new Set(["fun"]), 0.4);
+  const found = seedLabels(seeds, { open }, new Map([["fun", "regular"]]), 0.4);
   expect(found.types.map((l) => [l.answer, l.weight])).toEqual([
     ["regular", 0.4],
     ["transfer", 0.4],
@@ -108,7 +109,7 @@ test("a category seed only fills a gap the bank left", () => {
   expect(found.categories.map((l) => [l.answer, l.weight])).toEqual([
     ["fun", 0.2],
   ]);
-  expect(seedLabels(seeds, { open }, new Set(), 0.4).categories).toEqual([]);
+  expect(seedLabels(seeds, { open }, new Map(), 0.4).categories).toEqual([]);
 });
 
 test("the command saves what it got, and asks only for the rest", async () => {

@@ -3,6 +3,8 @@ import { transferWords } from "@/lib/question";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { api, keys, unwrap } from "@/lib/api";
+import { readType, typeNames } from "@/lib/txn-type";
+import type { Category, TxnType } from "@/types";
 import { useChanges } from "@/lib/changes";
 import { patchRows, waiting, type Item, type Patch } from "./data.ts";
 import type { Edit } from "./view.tsx";
@@ -10,6 +12,7 @@ import type { Edit } from "./view.tsx";
 /** Fields the server takes as they stand. */
 type Fields = {
   categoryId?: string;
+  type?: TxnType;
   excluded?: boolean;
   reviewed?: boolean;
   notes?: string | null;
@@ -22,14 +25,14 @@ export function useEdits({
   rows,
   matches,
   tags,
-  categoryName,
+  category,
 }: {
   /** The loaded matches, in the order shown. */
   rows: Item[];
   /** The count and the filters shown, for "all matches". */
   matches: { count: number; filters: string } | undefined;
   tags: { id: string; name: string }[];
-  categoryName: (id: string) => string | undefined;
+  category: (id: string) => Category | undefined;
 }) {
   const client = useQueryClient();
   const changes = useChanges();
@@ -60,15 +63,14 @@ export function useEdits({
   function answer(row: Item, spending: boolean, categoryId?: string) {
     change(
       categoryId
-        ? `Spending, under ${categoryName(categoryId)}`
+        ? `Spending, under ${category(categoryId)?.name}`
         : spending
           ? transferWords(row.amountCents).done
           : "Kept as your own transfer",
       [row.id],
-      () => ({
+      (row) => ({
         ...answered,
-        type: spending ? "regular" : "transfer",
-        typeReason: "user",
+        ...retyped(row, spending ? "regular" : "transfer"),
         ...(categoryId && { categoryId }),
       }),
       () =>
@@ -82,6 +84,16 @@ export function useEdits({
           }),
         ),
     );
+  }
+
+  /** A new type lets go of a category that is not one of its own. */
+  function retyped(row: Item, type: TxnType): Patch {
+    const now = category(row.categoryId ?? "");
+    return {
+      type,
+      typeReason: "user",
+      ...(now && now.type !== type && { categoryId: null }),
+    };
   }
 
   function tag(row: Item, name: string) {
@@ -134,7 +146,17 @@ export function useEdits({
     );
   }
 
-  return function edit(ids: string[] | "all", kind: Edit, value = "") {
+  /**
+   * `value` is a category id, a tag name or the note. With "Category" it may be
+   * empty, for a transfer needs none; `type` is what the rows are to count as,
+   * given only to change it.
+   */
+  return function edit(
+    ids: string[] | "all",
+    kind: Edit,
+    value = "",
+    type?: TxnType,
+  ) {
     const chosen = new Set(ids === "all" ? rows.map((r) => r.id) : ids);
     const targets = rows.filter((r) => chosen.has(r.id));
     const one = ids !== "all" && ids.length === 1 ? targets[0] : undefined;
@@ -142,14 +164,21 @@ export function useEdits({
       const question = one.typeReason === "unpaired-transfer" && waiting(one);
       if (kind === "Own account") return answer(one, false);
       if (kind === "Spending") return answer(one, true, value || undefined);
-      if (kind === "Category" && question) return answer(one, true, value);
+      if (kind === "Category") {
+        const now = readType(one.type);
+        const next = type ?? category(value)?.type ?? now;
+        if (question && next === "regular")
+          return answer(one, true, value || undefined);
+        // Said even when it stays a transfer: that answers the question.
+        if (question || next !== now) type = next;
+      }
       if (kind === "Tag") return tag(one, value);
     }
     const count = ids === "all" ? (matches?.count ?? 0) : targets.length;
     if (!count) return;
     let body: Fields;
     let title: string;
-    let patch: Patch;
+    let patch: Patch | ((row: Item) => Patch);
     if (kind === "Mark reviewed") {
       // Naming the category seen: another may have been guessed since.
       const seen = one && value ? { categoryId: value } : {};
@@ -160,11 +189,24 @@ export function useEdits({
       // Filing a whole selection must not silently answer a transfer question.
       const settle =
         !!one ||
+        !!type ||
         (ids !== "all" &&
           !targets.some((r) => r.typeReason === "unpaired-transfer"));
-      body = { categoryId: value, ...(settle && { reviewed: true }) };
-      patch = { categoryId: value, ...(settle && answered) };
-      title = `Filed under ${categoryName(value)}`;
+      const filed = value ? { categoryId: value } : {};
+      body = {
+        ...(type && { type }),
+        ...filed,
+        ...(settle && { reviewed: true }),
+      };
+      patch = (row) => ({
+        ...(type && retyped(row, type)),
+        ...filed,
+        ...(settle && answered),
+      });
+      const under = value && `under ${category(value)?.name}`;
+      title = type
+        ? [typeNames[type], under].filter(Boolean).join(", ")
+        : `Filed ${under}`;
     } else if (kind === "Exclude" && one?.excluded) {
       body = { excluded: false };
       patch = body;
@@ -182,7 +224,7 @@ export function useEdits({
     change(
       one ? title : `${title}: ${many(count)}`,
       targets.map((r) => r.id),
-      () => patch,
+      (row) => (typeof patch === "function" ? patch(row) : patch),
       one
         ? save(one.id, body)
         : () =>

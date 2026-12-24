@@ -12,6 +12,7 @@ import type { Address } from "@/lib/address";
 import { csvAddress, rememberFilters } from "@/lib/exports";
 import { useChanges } from "@/lib/changes";
 import { useAccounts, useCategories, useStatus, useTags } from "@/lib/queries";
+import { readType } from "@/lib/txn-type";
 import { useSettled } from "@/lib/use-settled";
 import type { Txn } from "@/types";
 import { useLedger, useReview, useTotals, waiting, type Item } from "./data.ts";
@@ -100,8 +101,10 @@ export default function TransactionsScreen() {
         about: row.bankNote ?? undefined,
         likely: wait?.likelyCategories.map((c) => c.id),
         suggestion: suggestionOf(wait?.suggestion, categories.data?.byId),
-        guess: guessOf(wait?.guess, question, (id) =>
-          categories.data?.byId.get(id),
+        guess: guessOf(
+          wait?.guess,
+          !question && wait?.guess?.type === readType(row.type),
+          (id) => categories.data?.byId.get(id),
         ),
         currency: row.currency === "USD" ? undefined : row.currency,
       };
@@ -115,7 +118,7 @@ export default function TransactionsScreen() {
     rows: visible,
     matches: staleCount ? undefined : totals.data,
     tags: tags.data ?? [],
-    categoryName: (id) => categories.data?.byId.get(id)?.name,
+    category: (id) => categories.data?.byId.get(id),
   });
 
   const { hasNextPage, isFetching, isError, fetchNextPage } = list;

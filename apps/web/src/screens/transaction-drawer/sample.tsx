@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { transactions, categories, TODAY } from "@/sample/data";
+import { transactions, allCategories, TODAY } from "@/sample/data";
 import { TransactionList } from "@/components/transaction-list";
 import { notify } from "@/components/ui/toast";
 import { PageHeader } from "@/shell/page-header";
@@ -44,14 +44,7 @@ export function SampleDrawer({
         status === "ready"
           ? {
               txn: t,
-              kind: t.transfer
-                ? "transfer"
-                : t.income
-                  ? "income"
-                  : t.refund
-                    ? "refund"
-                    : "regular",
-              kindChosen: false,
+              typeChosen: false,
               renamed: false,
               categoryFrom: "From your bank",
               categoryChanged: false,
@@ -92,7 +85,7 @@ export function SampleDrawer({
             }
           : null
       }
-      categories={Object.values(categories)}
+      categories={allCategories}
       knownTags={["Weekend", "Trip"]}
       onClose={() => set(-1)}
       previous={index ? () => set(index - 1) : undefined}

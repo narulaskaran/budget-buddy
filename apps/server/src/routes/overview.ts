@@ -28,6 +28,7 @@ const Page = Overview.omit({ kind: true })
         name: z.string(),
         emoji: z.string(),
         colour: z.string().nullable(),
+        type: z.enum(["regular", "income", "transfer"]),
       }),
     ),
     connections: z.array(Bank).openapi({

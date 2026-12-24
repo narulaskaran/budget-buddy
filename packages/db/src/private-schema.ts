@@ -192,9 +192,17 @@ const guess = {
   categoryConfidence: real("category_confidence").notNull(),
 };
 /** What the classifier makes of each row nobody has looked at. */
-export const guesses = sqliteTable("guesses", guess, () => [
-  check("valid_guess", sql`type in ('regular','income','transfer')`),
-]);
+export const guesses = sqliteTable(
+  "guesses",
+  {
+    ...guess,
+    /** Of the guessed type. A transfer needs none. */
+    categoryId: text("category_id").references(() => categories.id, {
+      onDelete: "restrict",
+    }),
+  },
+  () => [check("valid_guess", sql`type in ('regular','income','transfer')`)],
+);
 /** First labels from a decision model, for the classifier to start from. */
 export const guessSeeds = sqliteTable("guess_seeds", guess, () => [
   check("valid_seed", sql`type in ('regular','income','transfer')`),

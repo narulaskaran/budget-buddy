@@ -22,6 +22,10 @@ import type { AppDeps } from "../app.ts";
 import { ErrorSchema, PageQuery } from "./common.ts";
 import { fromCatalog } from "./catalog.ts";
 
+const Type = z.enum(["regular", "income", "transfer"]).openapi({
+  description: "What its transactions are: spending, income or transfers.",
+});
+
 const CategorySchema = z
   .object({
     id: z.string(),
@@ -31,6 +35,7 @@ const CategorySchema = z
     colour: z.string().nullable(),
     position: z.number().int(),
     excluded: z.boolean(),
+    type: Type,
     rolloverStartMonth: z.string().nullable(),
     /** Set on writes, for Undo. */
     batch: z.string().nullable().optional(),
@@ -45,6 +50,7 @@ const CategoryGroupSchema = z
     colour: z.string().nullable(),
     position: z.number().int(),
     excluded: z.boolean(),
+    type: Type,
     categories: z.array(CategorySchema),
     batch: z.string().nullable().optional(),
   })
@@ -58,17 +64,15 @@ const Deleted = z.object({
 
 const IdParam = z.object({ id: z.string().min(1) });
 
-const GroupWrite = z.object({
+const Write = z.object({
   name: z.string().optional(),
   emoji: z.string().nullable().optional(),
   colour: z.string().nullable().optional(),
   position: z.number().int().optional(),
   excluded: z.boolean().optional(),
 });
-
-const CategoryWrite = GroupWrite.extend({
-  groupId: z.string().optional(),
-});
+const GroupWrite = Write.extend({ type: Type.optional() });
+const CategoryWrite = Write.extend({ groupId: z.string().optional() });
 
 const MergeBody = z.object({ intoId: z.string().min(1) });
 const DeleteQuery = z.object({ moveToId: z.string().min(1).optional() });

@@ -14,11 +14,7 @@ if (!file) {
 }
 const db = open(file, true);
 const labels = loadLabels(db);
-const live = db
-  .prepare("SELECT id FROM categories WHERE deleted_at IS NULL")
-  .pluck()
-  .all() as string[];
-const allowed = new Set(seedCategories(db).map((c) => c.id));
+const allowed = new Map(seedCategories(db).map((c) => [c.id, c.type]));
 db.close();
 const seeds = seedLabels(
   seedFile ? readSeeds(seedFile) : [],
@@ -75,4 +71,14 @@ function report(
   );
 }
 report("Type", labels.types, TYPES, seeds.types, true);
-report("Category", labels.categories, live, seeds.categories, false);
+for (const [what, type] of [
+  ["Spending category", "regular"],
+  ["Income category", "income"],
+] as const)
+  report(
+    what,
+    labels.categories.filter((label) => label.type === type),
+    [...allowed.keys()].filter((id) => allowed.get(id) === type),
+    seeds.categories.filter((label) => label.type === type),
+    false,
+  );

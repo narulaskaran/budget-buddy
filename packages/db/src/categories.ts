@@ -1,6 +1,7 @@
 import type { Db } from "./database.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import type { Page } from "./accounts.ts";
+import type { TransactionType } from "@budget-buddy/domain";
 
 export type CategoryRow = {
   id: string;
@@ -10,6 +11,8 @@ export type CategoryRow = {
   colour: string | null;
   position: number;
   excluded: boolean;
+  /** Its group's. */
+  type: TransactionType;
   rolloverStartMonth: string | null;
 };
 
@@ -20,6 +23,7 @@ export type CategoryGroupRow = {
   colour: string | null;
   position: number;
   excluded: boolean;
+  type: TransactionType;
   categories: CategoryRow[];
 };
 
@@ -33,7 +37,7 @@ export function groupPageSql(cursor: boolean) {
     "position",
   );
   return (
-    `SELECT id, name, emoji, colour, position, excluded
+    `SELECT id, name, emoji, colour, position, excluded, type
      FROM category_groups WHERE deleted_at IS NULL` +
     after.sql +
     " ORDER BY position, id LIMIT ?"
@@ -43,7 +47,7 @@ export function groupPageSql(cursor: boolean) {
 export function getCategoryGroup(db: Db, id: string) {
   const group = db
     .prepare(
-      `SELECT id, name, emoji, colour, position, excluded
+      `SELECT id, name, emoji, colour, position, excluded, type
        FROM category_groups WHERE id=? AND deleted_at IS NULL`,
     )
     .get(id) as Omit<CategoryGroupRow, "categories"> | undefined;
@@ -51,7 +55,8 @@ export function getCategoryGroup(db: Db, id: string) {
   const categories = db
     .prepare(
       `SELECT id, group_id AS groupId, name, emoji, colour, position, excluded,
-              rollover_start_month AS rolloverStartMonth
+              rollover_start_month AS rolloverStartMonth,
+              (SELECT g.type FROM category_groups g WHERE g.id=group_id) AS type
        FROM categories WHERE deleted_at IS NULL AND group_id=?
        ORDER BY position, id`,
     )
@@ -70,7 +75,8 @@ export function getCategory(db: Db, id: string) {
   const category = db
     .prepare(
       `SELECT id, group_id AS groupId, name, emoji, colour, position, excluded,
-              rollover_start_month AS rolloverStartMonth
+              rollover_start_month AS rolloverStartMonth,
+              (SELECT g.type FROM category_groups g WHERE g.id=group_id) AS type
        FROM categories WHERE id=? AND deleted_at IS NULL`,
     )
     .get(id) as (CategoryRow & { excluded: number | boolean }) | undefined;
@@ -136,7 +142,8 @@ function categoryStatement(db: Db, count: number) {
   if (existing) return existing;
   const statement = db.prepare(
     `SELECT id, group_id AS groupId, name, emoji, colour, position, excluded,
-            rollover_start_month AS rolloverStartMonth
+            rollover_start_month AS rolloverStartMonth,
+              (SELECT g.type FROM category_groups g WHERE g.id=group_id) AS type
      FROM categories WHERE deleted_at IS NULL AND group_id IN (${Array.from({ length: count }, () => "?").join(",")})
      ORDER BY position, id`,
   );

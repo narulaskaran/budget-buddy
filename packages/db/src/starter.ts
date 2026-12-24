@@ -1,6 +1,7 @@
 // Starter groups and categories from Plaid's personal-finance taxonomy, with
 // friendlier names. Seeded once on a database that has never had a category.
 // A later start does not put back anything the user deleted.
+import type { TransactionType } from "@budget-buddy/domain";
 import { randomUUIDv7 } from "node:crypto";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
@@ -16,6 +17,8 @@ export type StarterCategory = {
 export type StarterGroup = {
   key: string;
   name: string;
+  /** Spending, unless it says otherwise. */
+  type?: TransactionType;
   emoji: string;
   colour: string;
   plaid: readonly string[];
@@ -25,6 +28,7 @@ export type StarterGroup = {
 export const STARTER_GROUPS: readonly StarterGroup[] = [
   {
     key: "income",
+    type: "income",
     name: "Income",
     emoji: "💵",
     colour: "#2F9E44",
@@ -455,13 +459,6 @@ export const STARTER_GROUPS: readonly StarterGroup[] = [
         ],
       },
       {
-        key: "card-payment",
-        name: "Card payment",
-        emoji: "💳",
-        colour: "#212529",
-        plaid: ["LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"],
-      },
-      {
         key: "bank-fees",
         name: "Bank fees",
         emoji: "🏧",
@@ -540,6 +537,7 @@ export const STARTER_GROUPS: readonly StarterGroup[] = [
   },
   {
     key: "transfers",
+    type: "transfer",
     name: "Transfers",
     emoji: "🔁",
     colour: "#ADB5BD",
@@ -585,6 +583,13 @@ export const STARTER_GROUPS: readonly StarterGroup[] = [
           "TRANSFER_OUT_WITHDRAWAL",
         ],
       },
+      {
+        key: "card-payment",
+        name: "Card payment",
+        emoji: "💳",
+        colour: "#212529",
+        plaid: ["LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"],
+      },
     ],
   },
 ];
@@ -616,6 +621,14 @@ export function seedStarterCategories(db: Db) {
       `INSERT INTO category_groups(id,name,emoji,colour,position)
        VALUES(?,?,?,?,?)`,
     );
+    // Before groups had types there was no column; the upgrade fills it in.
+    const setType = db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('category_groups') WHERE name='type'",
+      )
+      .get()
+      ? db.prepare("UPDATE category_groups SET type=? WHERE id=?")
+      : null;
     const insertCategory = db.prepare(
       `INSERT INTO categories(id,group_id,name,emoji,colour,position)
        VALUES(?,?,?,?,?,?)`,
@@ -635,6 +648,7 @@ export function seedStarterCategories(db: Db) {
         group.colour,
         groupIndex,
       );
+      if (group.type) setType?.run(group.type, groupId);
       for (const key of group.plaid)
         insertGroupKey.run(randomUUIDv7(), key, groupId);
       group.categories.forEach((category, categoryIndex) => {

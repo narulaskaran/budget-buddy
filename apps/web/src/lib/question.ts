@@ -1,4 +1,5 @@
-import type { Guess } from "@/types";
+import { typeNames } from "@/lib/txn-type";
+import type { Category, Guess, TxnType } from "@/types";
 
 /**
  * How a payment that may be a transfer is asked about. Money coming in can't be
@@ -19,24 +20,34 @@ export const transferWords = (cents: number) =>
         done: "Counted as spending",
       };
 
+/**
+ * What the answer that isn't "own account" is called. Money that looks like
+ * income is said to be income, since that is what the answer then makes it.
+ */
+export const otherWord = (cents: number, guess?: Guess) =>
+  guess?.type === "income" ? typeNames.income : transferWords(cents).other;
+
 type Given = {
-  type: "regular" | "income" | "transfer";
+  type: TxnType;
   typeConfidence: number;
-  categoryId: string;
+  categoryId: string | null;
   categoryConfidence: number;
 };
-/** From the server's guess. For a question it is about the answer. */
+/**
+ * From the server's guess: a type, and a category of that type. `settled` when
+ * the type is not in doubt, so how sure it is speaks of the category.
+ */
 export function guessOf(
   given: Given | null | undefined,
-  question: boolean,
-  category: (id: string) => Guess["category"] | null | undefined,
+  settled: boolean,
+  category: (id: string) => Category | null | undefined,
 ): Guess | undefined {
   if (!given) return undefined;
-  const spending = given.type !== "transfer";
+  const found = category(given.categoryId ?? "");
   return {
-    spending,
-    sure: question ? given.typeConfidence : given.categoryConfidence,
-    category: (spending && category(given.categoryId)) || undefined,
+    type: given.type,
+    sure: settled ? given.categoryConfidence : given.typeConfidence,
+    category: found?.type === given.type ? found : undefined,
   };
 }
 
@@ -45,8 +56,23 @@ export const percent = (sure: number) => `${Math.floor(sure * 100)}% sure`;
 /** What the likelier answer to a question is. */
 export const guessWords = (guess: Guess, cents: number) =>
   `Probably ${
-    guess.spending
-      ? (cents > 0 ? "someone else" : "spending") +
+    guess.type === "transfer"
+      ? "your own account"
+      : (guess.type === "income"
+          ? "income"
+          : cents > 0
+            ? "someone else"
+            : "spending") +
         (guess.category ? `, under ${guess.category.name}` : "")
-      : "your own account"
+  } · ${percent(guess.sure)}`;
+
+const looks: Record<TxnType, string> = {
+  regular: "spending",
+  income: "income",
+  transfer: "a transfer",
+};
+/** A guess that what it counts as is wrong. Nothing changes until accepted. */
+export const doubtWords = (guess: Guess) =>
+  `Looks like ${looks[guess.type]}${
+    guess.category ? `, under ${guess.category.name}` : ""
   } · ${percent(guess.sure)}`;

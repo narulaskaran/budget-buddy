@@ -3,7 +3,7 @@
 // own word does, and a person's word on a row replaces its seed.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Label, TransactionType } from "@budget-buddy/domain";
-import type { Labels } from "./labels.ts";
+import type { CategoryLabel, Labels } from "./labels.ts";
 
 type Open = Labels["open"][number];
 export interface Seed {
@@ -125,12 +125,13 @@ export const SEED_WEIGHT = 0.1;
 export function seedLabels(
   seeds: readonly Seed[],
   { open }: Pick<Labels, "open">,
-  allowed: ReadonlySet<string>,
+  /** The categories it may teach, and the type each is for. */
+  allowed: ReadonlyMap<string, TransactionType>,
   weight = SEED_WEIGHT,
-): { types: Label[]; categories: Label[] } {
+): Pick<Labels, "types" | "categories"> {
   const rows = new Map(open.map((row) => [row.id, row]));
   const types: Label[] = [],
-    categories: Label[] = [];
+    categories: CategoryLabel[] = [];
   for (const seed of seeds) {
     const row = rows.get(seed.id);
     if (!row) continue;
@@ -140,15 +141,12 @@ export function seedLabels(
       answer: seed.type,
       weight: weight * seed.typeConfidence,
     });
-    if (
-      seed.type !== "transfer" &&
-      row.categoryHint === null &&
-      allowed.has(seed.categoryId)
-    )
+    if (row.categoryHint === null && allowed.get(seed.categoryId) === seed.type)
       categories.push({
         ...row,
         hint: row.categoryHint,
         answer: seed.categoryId,
+        type: seed.type,
         weight: weight * seed.categoryConfidence,
       });
   }

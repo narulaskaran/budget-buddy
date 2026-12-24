@@ -141,6 +141,13 @@
       "when": 1798072493851,
       "tag": "0019_guesses",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798101870861,
+      "tag": "0020_category_types",
+      "breakpoints": true
     }
   ]
 }

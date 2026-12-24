@@ -325,6 +325,7 @@ export type CategoryGroup = {
   colour: string | null;
   position: number;
   excluded: boolean;
+  type: "regular" | "income" | "transfer";
   categories: Category[];
   batch?: string | null;
 };
@@ -337,6 +338,7 @@ export type Category = {
   colour: string | null;
   position: number;
   excluded: boolean;
+  type: "regular" | "income" | "transfer";
   rolloverStartMonth: string | null;
   batch?: string | null;
 };
@@ -510,6 +512,7 @@ export type OverviewPage = {
     name: string;
     emoji: string;
     colour: string | null;
+    type: "regular" | "income" | "transfer";
   }[];
   connections: Bank[];
   backups: {
@@ -543,7 +546,7 @@ export type ReviewItem = {
   guess: {
     type: "regular" | "income" | "transfer";
     typeConfidence: number;
-    categoryId: string;
+    categoryId: string | null;
     categoryConfidence: number;
   } | null;
 };
@@ -1858,6 +1861,7 @@ export interface paths {
             colour?: string | null;
             position?: number;
             excluded?: boolean;
+            type?: "regular" | "income" | "transfer";
           };
         };
       };
@@ -2106,6 +2110,7 @@ export interface paths {
             colour?: string | null;
             position?: number;
             excluded?: boolean;
+            type?: "regular" | "income" | "transfer";
           };
         };
       };

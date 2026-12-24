@@ -141,7 +141,8 @@ Look here first; then the gallery. Paths start at `@/`.
 | Date range                      | `DateRangePicker`                                         | `components/date-range`                    | `value`, `today`, `onChange`; `onAsk` keeps "Last month" as said               |
 | A category                      | `CategoryMark`, `CategoryChip`                            | `components/category`                      | `category`; emoji appear nowhere else                                          |
 | State of a row                  | `Tag`                                                     | `components/tag`                           | `tone`, `icon`                                                                 |
-| A category changed in place     | `CategoryPicker`                                          | `components/category-picker`               | `category`, `categories`, `likely`, `onPick`                                   |
+| A category changed in place     | `CategoryPicker`                                          | `components/category-picker`               | `category`, `type`, `categories`, `switchable`, `onPick`                       |
+| A category in a form            | `CategoryField`; `CategoryChoices` is the list alone      | `components/category-picker`               | `label`, `category`, `type`, `switchable`, `none`, `onPick`                    |
 | Spend against a budget          | `BudgetBar`                                               | `components/budget-bar`                    | `category`, `spentCents`, `budgetCents`, `rolloverCents`, `day`, `daysInMonth` |
 | The month's answer              | `FreeToSpend`                                             | `components/free-to-spend`                 | `month`, cents free, budget, bills, spent; `daysLeft`, `ahead`, `wide`         |
 | Money in against out            | `MonthFlow`                                               | `components/month-flow`                    | `inCents`, `outCents`                                                          |
@@ -172,6 +173,8 @@ Look here first; then the gallery. Paths start at `@/`.
 **The ledger's columns**: from 1280 px, given `filing`, a row is one line of a table: merchant, category, account, state, amount. The category is a control, so refiling is one click and a few letters. The columns hold while rows are being selected. Narrower, the row says the rest under the name, and the drawer changes it.
 
 **Budgets in a list** are one line each from 40 rem of room (name, bar, spent of the limit, left), so they read down their columns; narrower, the bar has its own line. Pace leaves bills out: a bill that is paid is never "running ahead".
+
+**Type, then category**: a category belongs to spending, income or transfers, so wherever both are set the type stands first, as a `SegmentedControl`, and the category list holds only what fits it. `switchable` adds "Show all categories" at the end; picking one of those asks first, in place, because the type goes with it. Names and rules for types are in `@/lib/txn-type`: never tell a category's type from its name.
 
 **What is ahead comes first**: a list that mixes what is due with what is done puts what is due on top, under its own heading.
 
