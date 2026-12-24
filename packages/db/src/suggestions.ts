@@ -5,6 +5,11 @@ import { randomUUIDv7 } from "node:crypto";
 import { edit, type Mutation } from "./audit.ts";
 import { write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
+import { categoryTypes, fits } from "./category-types.ts";
+
+/** Why an agent's category is refused. Only the user changes a type. */
+export const OTHER_TYPE =
+  "that category is for another type; list_categories says which";
 
 export type Suggestion = {
   categoryId: string;
@@ -57,6 +62,7 @@ export function suggestCategories(
  FROM ai_suggestions
  WHERE transaction_id=? AND deleted_at IS NULL AND decision='suggested'`,
     );
+    const types = categoryTypes(db);
     const changes: Mutation[] = [];
     const suggested: string[] = [];
     const skipped: Proposed["skipped"] = [];
@@ -88,6 +94,7 @@ export function suggestCategories(
       else if (row.pending) skip("still pending; suggest once it has posted");
       else if (row.split) skip("split across categories by hand");
       else if (row.type === "transfer") skip("a transfer has no category");
+      else if (!fits(types, categoryId, row.type)) skip(OTHER_TYPE);
       else if (row.categoryId && row.source === "user")
         skip("the user chose its category");
       else if (row.reviewed) skip("already reviewed");

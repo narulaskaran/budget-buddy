@@ -5,7 +5,9 @@ import { randomUUIDv7 } from "node:crypto";
 import { edit, type Actor, type Mutation } from "./audit.ts";
 import { write, type Db } from "./database.ts";
 import { VISIBLE } from "./filters.ts";
-import { TransactionError } from "./transactions.ts";
+import { OTHER_TYPE } from "./suggestions.ts";
+import { categoryTypes, fits } from "./category-types.ts";
+import { refit, TransactionError } from "./transactions.ts";
 
 /** In one call. */
 export const MOST_ROWS = 500;
@@ -121,6 +123,7 @@ export function changeTransactions(
       ).map((row) => [row.id, row]),
     );
     const found = [...rows.keys()];
+    const types = categoryTypes(db);
     const categorySettled = settled(
       db,
       found,
@@ -166,6 +169,7 @@ export function changeTransactions(
           else if (row.split) skip("category", "split across categories");
           else if (row.type === "transfer")
             skip("category", "a transfer has no category");
+          else if (!fits(types, want, row.type)) skip("category", OTHER_TYPE);
           else if (row.categoryId === want) same++;
           else if (categorySettled(id, row.categorySource, want))
             skip("category", "the user chose its category");
@@ -471,6 +475,7 @@ export function unlinkTransfer(
         field: "user_type",
         value: type,
       });
+      changes.push(...refit(db, rowId, type));
     }
     const batch = changes.length ? edit(db, actorOf(agentId), changes) : null;
     const now = pairOf(db, pair.outId);

@@ -19,6 +19,7 @@ import {
 import { negate, total } from "../../domain/src/money.ts";
 import { completeMonths } from "./budgets.ts";
 import type { Db } from "./database.ts";
+import { categoryTypes, fits } from "./category-types.ts";
 import { loadBudgetFacts } from "./facts.ts";
 import {
   FilterError,
@@ -206,6 +207,7 @@ export type OverviewPage = Omit<Overview, "kind"> & {
     name: string;
     emoji: string;
     colour: string | null;
+    type: "regular" | "income" | "transfer";
   }[];
 };
 
@@ -1088,15 +1090,17 @@ const UNUSUAL_ROWS = 3;
 export function overviewPage(db: Db, today: string): OverviewPage {
   return db.transaction(() => {
     const { kind: _kind, ...month } = overview(db, today);
+    const types = categoryTypes(db);
     const review = questionsFirst(db, REVIEW_ROWS).map((item) => ({
       ...item,
       suggestedCategoryId:
         item.question || item.why.some((why) => why !== PLAIN_REASON)
           ? null
-          : (item.suggestion?.categoryId ??
-            item.categoryId ??
-            item.likelyCategories[0]?.id ??
-            null),
+          : ([
+              item.suggestion?.categoryId,
+              item.categoryId,
+              ...item.likelyCategories.map((c) => c.id),
+            ].find((id) => id && fits(types, id, item.type)) ?? null),
     }));
     const odd = unusual(db, today).items.slice(0, UNUSUAL_ROWS);
     const ids = new Set([
@@ -1108,7 +1112,7 @@ export function overviewPage(db: Db, today: string): OverviewPage {
     const categories = db
       .prepare(
         `SELECT c.id, c.name, coalesce(c.emoji, g.emoji, '🏷️') AS emoji,
- coalesce(c.colour, g.colour) AS colour
+ coalesce(c.colour, g.colour) AS colour, g.type
  FROM categories c JOIN category_groups g ON g.id=c.group_id
  WHERE c.id IN (SELECT value FROM json_each(?)) ORDER BY c.name, c.id`,
       )

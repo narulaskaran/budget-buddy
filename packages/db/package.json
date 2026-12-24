@@ -28,6 +28,7 @@
     "./balances": "./src/balances.ts",
     "./holdings": "./src/holdings.ts",
     "./categories": "./src/categories.ts",
+    "./category-types": "./src/category-types.ts",
     "./catalog": "./src/catalog.ts",
     "./starter": "./src/starter.ts",
     "./facts": "./src/facts.ts",

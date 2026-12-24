@@ -292,6 +292,8 @@ export const groups = table("category_groups", {
   ...named(),
   ...appearance(),
   excluded: excluded(),
+  /** What its categories are for. A transaction's category is of its own type. */
+  type: text().notNull().default("regular"),
 });
 export const categories = table("categories", {
   ...named(),

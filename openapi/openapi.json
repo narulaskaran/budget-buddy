@@ -1386,6 +1386,11 @@
           "excluded": {
             "type": "boolean"
           },
+          "type": {
+            "type": "string",
+            "enum": ["regular", "income", "transfer"],
+            "description": "What its transactions are: spending, income or transfers."
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -1404,6 +1409,7 @@
           "colour",
           "position",
           "excluded",
+          "type",
           "categories"
         ]
       },
@@ -1433,6 +1439,11 @@
           "excluded": {
             "type": "boolean"
           },
+          "type": {
+            "type": "string",
+            "enum": ["regular", "income", "transfer"],
+            "description": "What its transactions are: spending, income or transfers."
+          },
           "rolloverStartMonth": {
             "type": "string",
             "nullable": true
@@ -1450,6 +1461,7 @@
           "colour",
           "position",
           "excluded",
+          "type",
           "rolloverStartMonth"
         ]
       },
@@ -2181,9 +2193,13 @@
                 "colour": {
                   "type": "string",
                   "nullable": true
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["regular", "income", "transfer"]
                 }
               },
-              "required": ["id", "name", "emoji", "colour"]
+              "required": ["id", "name", "emoji", "colour", "type"]
             }
           },
           "connections": {
@@ -2330,7 +2346,8 @@
                 "type": "number"
               },
               "categoryId": {
-                "type": "string"
+                "type": "string",
+                "nullable": true
               },
               "categoryConfidence": {
                 "type": "number"
@@ -5226,6 +5243,11 @@
                   },
                   "excluded": {
                     "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["regular", "income", "transfer"],
+                    "description": "What its transactions are: spending, income or transfers."
                   }
                 },
                 "required": ["name"]
@@ -5568,6 +5590,11 @@
                   },
                   "excluded": {
                     "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["regular", "income", "transfer"],
+                    "description": "What its transactions are: spending, income or transfers."
                   }
                 }
               }

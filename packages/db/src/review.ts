@@ -6,12 +6,14 @@ import { edit, type Actor } from "./audit.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { suggestionsFor, type Suggestion } from "./suggestions.ts";
-import { TransactionError } from "./transactions.ts";
+import { categoryTypes, fits, misfit } from "./category-types.ts";
+import { refit, TransactionError } from "./transactions.ts";
 
 export type Guessed = {
   type: "regular" | "income" | "transfer";
   typeConfidence: number;
-  categoryId: string;
+  /** Of that type. Null for a transfer, which needs none. */
+  categoryId: string | null;
   categoryConfidence: number;
 };
 
@@ -81,7 +83,8 @@ export function questionsFirst(db: Db, limit: number): ReviewItem[] {
     .prepare(
       `${SELECT_WAITING}
  ORDER BY coalesce(t.type_reason,'')='unpaired-transfer' DESC,
- (SELECT round(min(g.type_confidence, g.category_confidence), 1) FROM guesses g
+ (SELECT round(min(g.type_confidence, CASE WHEN g.category_id IS NULL
+   THEN 1 ELSE g.category_confidence END), 1) FROM guesses g
   WHERE g.transaction_id=t.id), t.date DESC, t.id LIMIT ?`,
     )
     .all(limit) as Record<string, unknown>[];
@@ -101,7 +104,7 @@ export function answerReview(
   const row = db
     .prepare(
       `SELECT t.id, t.merchant, t.account_id AS accountId, t.amount_cents AS amountCents,
- t.type_reason AS typeReason, t.needs_review AS needsReview
+ t.type, t.type_reason AS typeReason, t.needs_review AS needsReview
  FROM transactions t WHERE t.id=? AND t.deleted_at IS NULL AND t.voided=0
  AND NOT (t.pending=1 AND EXISTS(
   SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
@@ -113,6 +116,7 @@ export function answerReview(
         merchant: string;
         accountId: string;
         amountCents: number;
+        type: string | null;
         typeReason: string | null;
         needsReview: number;
       }
@@ -149,6 +153,19 @@ export function answerReview(
       "choice",
     );
 
+  // A category that the answer leaves out of place goes with it.
+  const type =
+    answer.choice === "own-account"
+      ? "transfer"
+      : answer.choice === "spending"
+        ? "regular"
+        : null;
+  if (type)
+    changes.push(
+      ...refit(db, id, type).filter(
+        (change) => !(answer.categoryId && "field" in change),
+      ),
+    );
   if (answer.categoryId) {
     const category = db
       .prepare("SELECT id FROM categories WHERE id=? AND deleted_at IS NULL")
@@ -157,6 +174,13 @@ export function answerReview(
       throw new TransactionError(
         400,
         "That category does not exist.",
+        "categoryId",
+      );
+    const types = categoryTypes(db);
+    if (!fits(types, answer.categoryId, type ?? row.type))
+      throw new TransactionError(
+        400,
+        misfit(types, answer.categoryId),
         "categoryId",
       );
     changes.push(
@@ -193,7 +217,6 @@ export function answerReview(
           .pluck()
           .get(),
       ) + 1;
-    const type = answer.choice === "own-account" ? "transfer" : "regular";
     const direction = row.amountCents < 0 ? "out" : "in";
     const categoryName = answer.categoryId
       ? (db
@@ -245,8 +268,8 @@ function reviewItems(db: Db, rows: Record<string, unknown>[]): ReviewItem[] {
       db
         .prepare(
           `SELECT g.transaction_id id, g.type, g.type_confidence typeConfidence,
- g.category_id categoryId, g.category_confidence categoryConfidence
- FROM guesses g JOIN categories c ON c.id=g.category_id AND c.deleted_at IS NULL
+ c.id categoryId, g.category_confidence categoryConfidence
+ FROM guesses g LEFT JOIN categories c ON c.id=g.category_id AND c.deleted_at IS NULL
  WHERE g.transaction_id IN (SELECT value FROM json_each(?))`,
         )
         .all(JSON.stringify(rows.map((row) => row.id))) as (Guessed & {
@@ -286,7 +309,7 @@ function reviewItem(
     typeReason: (row.typeReason as string | null) ?? null,
     pending: Boolean(row.pending),
     why,
-    likelyCategories: likely(db, String(row.merchant), String(row.id)),
+    likelyCategories: likely(db, row),
     question: unanswered ? "own-account-or-spending" : null,
     suggestion,
     guess,
@@ -322,16 +345,23 @@ function reasons(db: Db, row: Record<string, unknown>): string[] {
   return why;
 }
 
-function likely(db: Db, merchant: string, exceptId: string) {
+/** For an own-account question they go with the other answer, spending. */
+function likely(db: Db, row: Record<string, unknown>) {
+  const type = row.type === "income" ? "income" : "regular";
   return db
     .prepare(
       `SELECT c.id, c.name, count(*) AS count
  FROM transactions t JOIN categories c ON c.id=t.category_id
+ JOIN category_groups g ON g.id=c.group_id AND g.type=?
  WHERE t.deleted_at IS NULL AND t.merchant=? AND t.id<>? AND t.category_id IS NOT NULL
  AND c.deleted_at IS NULL
  GROUP BY c.id, c.name
  ORDER BY count(*) DESC, c.name, c.id
  LIMIT 5`,
     )
-    .all(merchant, exceptId) as { id: string; name: string; count: number }[];
+    .all(type, String(row.merchant), String(row.id)) as {
+    id: string;
+    name: string;
+    count: number;
+  }[];
 }

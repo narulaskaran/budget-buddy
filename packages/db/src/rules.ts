@@ -17,6 +17,12 @@
 //
 // A value nobody is recorded as having set, but which is not the bank's fact,
 // counts as a choice.
+import {
+  categoryTypes,
+  fits,
+  misfit,
+  type CategoryTypes,
+} from "./category-types.ts";
 import { createHash, randomUUIDv7 } from "node:crypto";
 import {
   TRANSFER_WINDOW_DAYS,
@@ -182,6 +188,17 @@ function missing(
   return null;
 }
 
+/** A rule that sets both must set a category of that type. */
+const mismatched = (types: CategoryTypes, actions: RuleActions) =>
+  actions.categoryId &&
+  actions.type &&
+  !fits(types, actions.categoryId, actions.type)
+    ? {
+        field: "actions.categoryId",
+        message: misfit(types, actions.categoryId),
+      }
+    : null;
+
 function parsed(row: RuleRow, refs: References) {
   let conditions = { all: [] } as RuleConditions;
   let actions = {} as RuleActions;
@@ -261,7 +278,8 @@ function checkDefinition(
 ) {
   const problem =
     ruleError(conditions, actions) ??
-    missing(references(db), conditions, actions);
+    missing(references(db), conditions, actions) ??
+    mismatched(categoryTypes(db), actions);
   if (problem) throw new RuleError(400, problem.message, problem.field);
 }
 
@@ -612,7 +630,10 @@ function subjects(
   const usesType = rules.some((r) =>
     conditionList(r.conditions).some((c) => c.field === "type"),
   );
-  const typeOf = usesType ? bankType(db, accounts) : null;
+  const typeOf =
+    usesType || rules.some((r) => r.actions.categoryId)
+      ? bankType(db, accounts)
+      : null;
   return (row: Row) => {
     const bankMerchant =
       row.merchantSource === "provider"
@@ -626,6 +647,7 @@ function subjects(
       bankMerchant,
       merchantByUser,
       noteByUser,
+      typeOf,
       subject: {
         description: row.description,
         merchant: merchantByUser ? row.merchant : bankMerchant,
@@ -662,11 +684,13 @@ function plan(
   const read = subjects(db, rules, prefetched?.shared.accounts);
   const providerKeys =
     prefetched?.shared.providerKeys ?? loadProviderCategories(db);
+  const types = categoryTypes(db);
   const wants = (name: Cleared) => !only || only.has(name);
   const noTags: Tags = { live: [], removed: new Set() };
   const plans: Plan[] = [];
   for (const row of rows) {
-    const { subject, bankMerchant, merchantByUser, noteByUser } = read(row);
+    const { subject, bankMerchant, merchantByUser, noteByUser, typeOf } =
+      read(row);
     const outcome = evaluate(subject);
 
     const set: Plan["set"] = {};
@@ -676,7 +700,14 @@ function plan(
     };
     // A user's split is their choice of categories.
     if (wants("category")) {
-      const want = outcome.categoryId;
+      // A rule's category is only for rows of its type. The type is worked out
+      // afresh, not read back, so that a second run finds the same.
+      const wish = outcome.categoryId;
+      const want =
+        wish &&
+        fits(types, wish, row.userType ?? outcome.type ?? typeOf?.(row) ?? null)
+          ? wish
+          : undefined;
       if (chosen(row.categorySource) || row.split)
         hold(
           row.split ? "split" : "category",

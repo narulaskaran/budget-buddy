@@ -659,12 +659,13 @@ const listCategories = tool({
   name: "list_categories",
   title: "Categories",
   description:
-    "Every category with its id and group. Other tools take a category's name or its id.",
+    "Every category with its id, group and type: spending, income or transfer. A transaction only takes a category of its own type. Other tools take a category's name or its id.",
   input: { cursor },
   run(given, { db }) {
     const rows = db
       .prepare(
         `SELECT c.id, c.name, g.name AS "group",
+ CASE g.type WHEN 'regular' THEN 'spending' ELSE g.type END AS type,
  (c.excluded OR g.excluded) AS left_out_of_totals
  FROM categories c JOIN category_groups g ON g.id=c.group_id
  WHERE c.deleted_at IS NULL ORDER BY g.position, g.id, c.position, c.id`,
@@ -673,6 +674,7 @@ const listCategories = tool({
       id: string;
       name: string;
       group: string;
+      type: string;
       left_out_of_totals: number;
     }[];
     return paged(

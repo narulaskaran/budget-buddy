@@ -2,9 +2,23 @@
 // keeps its guess for every row nobody has looked at, and files those rows under
 // the category it finds likely. Nothing here touches what a person, a rule or an
 // agent chose. A guess about the type is only ever offered: it moves no total.
-import { classify, trainClassifier } from "@budget-buddy/domain";
+// Categories are learned and guessed within a type, so that a guess is always a
+// pair that goes together.
+import {
+  classify,
+  trainClassifier,
+  type Example,
+  type Guess,
+  type TransactionType,
+} from "@budget-buddy/domain";
+import { categoryTypes, fits } from "./category-types.ts";
 import { write, type Db } from "./database.ts";
-import { loadLabels, seedCategories, TYPES } from "./labels.ts";
+import {
+  loadLabels,
+  seedCategories,
+  TYPES,
+  type CategoryLabel,
+} from "./labels.ts";
 import { seedLabels, type Seed } from "./seeds.ts";
 import { retype } from "./typing.ts";
 
@@ -78,7 +92,31 @@ export function importSeeds(db: Db, seeds: readonly Seed[]): number {
   });
 }
 
-type Stored = Seed;
+type Stored = Omit<Seed, "categoryId"> & { categoryId: string | null };
+
+/**
+ * One classifier for spending and one for income. Each only knows its own
+ * categories. A transfer needs none, so nothing guesses one.
+ */
+export function trainCategories(
+  labels: readonly CategoryLabel[],
+  live: ReadonlyMap<string, TransactionType>,
+): (example: Example, type: TransactionType) => Guess[] {
+  const models = new Map(
+    (["regular", "income"] as const).flatMap((type) => {
+      const choices = [...live.keys()].filter((id) => live.get(id) === type);
+      const own = labels.filter((label) => label.type === type);
+      return choices.length
+        ? [[type, trainClassifier(own, choices)] as const]
+        : [];
+    }),
+  );
+  return (example, type) => {
+    const model = type === "transfer" ? undefined : models.get(type);
+    return model ? classify(model, example) : [];
+  };
+}
+
 const SELECT = `SELECT transaction_id id, type, type_confidence typeConfidence,
  category_id categoryId, category_confidence categoryConfidence`;
 
@@ -93,34 +131,36 @@ export function learn(db: Db, now = new Date()): boolean {
     seq: clock(db),
     labels: loadLabels(db),
     seeds: db.prepare(`${SELECT} FROM guess_seeds`).all() as Seed[],
-    allowed: new Set(seedCategories(db).map((c) => c.id)),
+    allowed: new Map(seedCategories(db).map((c) => [c.id, c.type])),
+    kinds: categoryTypes(db),
     live: db
       .prepare("SELECT id FROM categories WHERE deleted_at IS NULL")
       .pluck()
       .all() as string[],
   }))();
-  const { labels } = read;
+  const { labels, kinds } = read;
   const found = new Map<string, Stored>();
   if (on && read.live.length) {
     const seeded = seedLabels(read.seeds, labels, read.allowed);
     const types = trainClassifier([...seeded.types, ...labels.types], TYPES);
-    const categories = trainClassifier(
+    const categoriesFor = trainCategories(
       [...seeded.categories, ...labels.categories],
-      read.live,
+      new Map(read.live.map((id) => [id, kinds.get(id)!])),
     );
     const round = (p: number) => Math.round(p * 1000) / 1000;
     for (const row of labels.open) {
       const type = classify(types, { ...row, hint: row.typeHint })[0]!;
-      const category = classify(categories, {
-        ...row,
-        hint: row.categoryHint,
-      })[0]!;
+      const kind = type.answer as TransactionType;
+      const category = categoriesFor(
+        { ...row, hint: row.categoryHint },
+        kind,
+      )[0];
       found.set(row.id, {
         id: row.id,
-        type: type.answer as Stored["type"],
+        type: kind,
         typeConfidence: round(type.confidence),
-        categoryId: category.answer,
-        categoryConfidence: round(category.confidence),
+        categoryId: category?.answer ?? null,
+        categoryConfidence: round(category?.confidence ?? 0),
       });
     }
   }
@@ -158,12 +198,17 @@ export function learn(db: Db, now = new Date()): boolean {
     );
     for (const row of labels.open) {
       const guess = found.get(row.id);
-      const wanted =
-        guess &&
-        guess.type !== "transfer" &&
-        guess.categoryConfidence >= FILE_AT
+      // Filed only as what it counts as now. If that is in doubt, the pair is
+      // offered, and until then the bank's category stands where it fits.
+      const wanted = !guess
+        ? row.categoryHint
+        : guess.type === row.type &&
+            guess.categoryId &&
+            guess.categoryConfidence >= FILE_AT
           ? guess.categoryId
-          : row.categoryHint;
+          : fits(kinds, row.categoryHint, row.type)
+            ? row.categoryHint
+            : null;
       if (wanted !== row.categoryId)
         file.run(wanted, wanted ? "provider" : "none", row.id);
     }

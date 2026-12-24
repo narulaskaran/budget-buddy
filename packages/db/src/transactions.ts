@@ -3,7 +3,13 @@
 import { randomUUIDv7 } from "node:crypto";
 import { splitError, type Split } from "@budget-buddy/domain";
 import { skipWords } from "./activity.ts";
-import { edit, undo, type Actor } from "./audit.ts";
+import { edit, undo, type Actor, type Mutation } from "./audit.ts";
+import {
+  categoryTypes,
+  fits,
+  misfit,
+  type CategoryTypes,
+} from "./category-types.ts";
 import { linePayment, type LinePayment } from "./payments.ts";
 import { ruleChanges, type Cleared } from "./rules.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
@@ -480,7 +486,10 @@ export function applyBulk(
         "The number of transactions has changed. Check the count and try again.",
         "count",
       );
-    const changes = ids.flatMap((id) => changesFor(db, loadTx(db, id), patch));
+    const types = categoryTypes(db);
+    const changes = ids.flatMap((id) =>
+      changesFor(db, loadTx(db, id), patch, types),
+    );
     if (!changes.length) return { count: ids.length, batch: null };
     const batch = edit(db, actor, changes, restored(db, ids, patch));
     return { count: ids.length, batch };
@@ -508,6 +517,7 @@ export function setSplits(
   }));
   const error = splitError({ id, amountCents: current.amountCents }, splits);
   if (error) throw new TransactionError(400, error, "splits");
+  const types = categoryTypes(db);
   for (const split of splits) {
     if (!Number.isInteger(split.amountCents))
       throw new TransactionError(
@@ -515,7 +525,14 @@ export function setSplits(
         "Split amounts must be whole cents.",
         "splits",
       );
-    if (split.categoryId) requireCategory(db, split.categoryId);
+    if (!split.categoryId) continue;
+    requireCategory(db, split.categoryId);
+    if (!fits(types, split.categoryId, current.type))
+      throw new TransactionError(
+        400,
+        misfit(types, split.categoryId),
+        "splits",
+      );
   }
   const batch = edit(db, actor, [
     { entity: "transactions", rowId: id, parts: splits },
@@ -562,6 +579,7 @@ type TxRow = {
   merchantSource: string;
   bankMerchant: string | null;
   userType: string | null;
+  type: string | null;
   excluded: number;
   reviewed: number;
   spreadMonths: number;
@@ -575,7 +593,7 @@ function loadTx(db: Db, id: string): TxRow {
       `SELECT id, amount_cents AS amountCents, merchant, description, notes,
  category_id AS categoryId, category_source AS categorySource,
  merchant_source AS merchantSource, bank_merchant AS bankMerchant,
- user_type AS userType, excluded, reviewed,
+ user_type AS userType, type, excluded, reviewed,
  spread_months AS spreadMonths, plaid_primary AS plaidPrimary,
  plaid_detailed AS plaidDetailed
  FROM transactions t WHERE t.id=? AND ${VISIBLE}`,
@@ -585,7 +603,12 @@ function loadTx(db: Db, id: string): TxRow {
   return row;
 }
 
-function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
+function changesFor(
+  db: Db,
+  current: TxRow,
+  patch: TransactionPatch,
+  types = categoryTypes(db),
+) {
   const changes: Parameters<typeof edit>[2] = [];
   const set = (field: string, value: string | number | null) =>
     changes.push({
@@ -595,17 +618,31 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
       value,
     });
 
-  if ("categoryId" in patch) {
-    if (patch.categoryId === null) {
-      const restored = providerCategory(db, current);
-      set("category_id", restored);
-      set("category_source", restored ? "provider" : "none");
-    } else if (patch.categoryId !== undefined) {
-      requireCategory(db, patch.categoryId);
-      set("category_id", patch.categoryId);
-      set("category_source", "user");
-    }
+  // What it will count as. Clearing the choice leaves that to typing.
+  const type = patch.type === undefined ? current.type : patch.type;
+  if (patch.categoryId === null)
+    changes.push(...bankCategoryBack(db, types, current, type));
+  else if (patch.categoryId !== undefined) {
+    requireCategory(db, patch.categoryId);
+    if (!fits(types, patch.categoryId, type))
+      throw new TransactionError(
+        400,
+        misfit(types, patch.categoryId),
+        "categoryId",
+      );
+    set("category_id", patch.categoryId);
+    set("category_source", "user");
   }
+  if (patch.type)
+    changes.push(
+      ...withoutMisfits(
+        db,
+        types,
+        current,
+        patch.type,
+        patch.categoryId === undefined,
+      ),
+    );
   if ("merchant" in patch) {
     if (patch.merchant === null) {
       set(
@@ -644,6 +681,7 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
       !("categoryId" in patch) &&
       current.categoryId &&
       current.categorySource === "provider" &&
+      fits(types, current.categoryId, type) &&
       db.prepare("SELECT 1 FROM guesses WHERE transaction_id=?").get(current.id)
     ) {
       set("category_id", current.categoryId);
@@ -688,6 +726,50 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
   }
   return changes;
 }
+
+/** The bank's category, unless that is for another type. */
+function bankCategoryBack(
+  db: Db,
+  types: CategoryTypes,
+  current: TxRow,
+  type: string | null,
+): Mutation[] {
+  const bank = providerCategory(db, current);
+  const value = fits(types, bank, type) ? bank : null;
+  const at = { entity: "transactions", rowId: current.id };
+  return [
+    { ...at, field: "category_id", value },
+    { ...at, field: "category_source", value: value ? "provider" : "none" },
+  ];
+}
+
+/** Takes away the categories that a new type leaves out of place. */
+function withoutMisfits(
+  db: Db,
+  types: CategoryTypes,
+  current: TxRow,
+  type: string,
+  ownToo = true,
+): Mutation[] {
+  const changes: Mutation[] = [];
+  if (ownToo && !fits(types, current.categoryId, type))
+    changes.push(...bankCategoryBack(db, types, current, type));
+  const parts = splitState(db, current.id);
+  if (parts.some((part) => !fits(types, part.categoryId, type)))
+    changes.push({
+      entity: "transactions",
+      rowId: current.id,
+      parts: parts.map((part) => ({
+        ...part,
+        categoryId: fits(types, part.categoryId, type) ? part.categoryId : null,
+      })),
+    });
+  return changes;
+}
+
+/** The same, for a type set by something other than a patch. */
+export const refit = (db: Db, id: string, type: string): Mutation[] =>
+  withoutMisfits(db, categoryTypes(db), loadTx(db, id), type);
 
 /** Once a choice is cleared, the rules' result for it comes back. */
 function restored(db: Db, ids: string[], patch: TransactionPatch) {
