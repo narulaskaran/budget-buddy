@@ -744,7 +744,10 @@ function bankCategoryBack(
   ];
 }
 
-/** Takes away the categories that a new type leaves out of place. */
+/**
+ * Takes away the categories that a new type leaves out of place. A row without
+ * one gets the bank's, which may have been taken away the same way.
+ */
 function withoutMisfits(
   db: Db,
   types: CategoryTypes,
@@ -753,7 +756,10 @@ function withoutMisfits(
   ownToo = true,
 ): Mutation[] {
   const changes: Mutation[] = [];
-  if (ownToo && !fits(types, current.categoryId, type))
+  if (
+    ownToo &&
+    (current.categoryId === null || !fits(types, current.categoryId, type))
+  )
     changes.push(...bankCategoryBack(db, types, current, type));
   const parts = splitState(db, current.id);
   if (parts.some((part) => !fits(types, part.categoryId, type)))

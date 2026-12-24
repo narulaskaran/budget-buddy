@@ -145,6 +145,35 @@ test("a new type takes away a category that no longer fits, and undo brings it b
   expect(row(moved)).toEqual(["regular", null, "none"]);
 });
 
+test("likely categories are of the row's own type", () => {
+  const { db, food, pay, add } = world();
+  patchTransaction(db, add("Shop", FOOD), { categoryId: food });
+  patchTransaction(db, add("Shop", "INCOME_WAGES", 5000), { categoryId: pay });
+  const waiting = [add("Shop", FOOD), add("Shop", "INCOME_WAGES", 5000)];
+  for (const id of waiting)
+    db.prepare("INSERT INTO guesses VALUES(?,'regular',0.9,?,0.9)").run(
+      id,
+      food,
+    );
+  retype(db);
+  const offered = new Map(
+    listReview(db, { limit: 50 }).items.map((i) => [
+      i.id,
+      i.likelyCategories.map((c) => c.id),
+    ]),
+  );
+  expect(waiting.map((id) => offered.get(id))).toEqual([[food], [pay]]);
+});
+
+test("going back to the first type brings the bank's category back", () => {
+  const { db, food, add, row } = world();
+  const id = add("Cafe", FOOD);
+  patchTransaction(db, id, { type: "transfer" });
+  expect(row(id)).toEqual(["transfer", null, "none"]);
+  patchTransaction(db, id, { type: "regular" });
+  expect(row(id)).toEqual(["regular", food, "provider"]);
+});
+
 test("clearing the type drops what no longer fits the one worked out", () => {
   const { db, food, pay, add, row } = world();
   const id = add("Cafe", FOOD);
