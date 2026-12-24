@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import { createApp, serve } from "../../apps/server/src/app.ts";
 import { createMail } from "../../apps/server/src/mail.ts";
 import { createWebhooks } from "../../apps/server/src/webhooks.ts";
+import { createLearning } from "../../apps/server/src/learning.ts";
 import { createLinking } from "../../apps/server/src/linking.ts";
 import { createSync } from "../../apps/server/src/sync.ts";
 import {
@@ -77,6 +78,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     log,
   });
   const webhooks = createWebhooks({ db, key, dateOf: today, log });
+  const learning = createLearning({ db, log });
   const app = createApp({
     db,
     today,
@@ -92,6 +94,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     linking,
     mail,
     webhooks,
+    learning,
   });
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   await once(server, "listening");
@@ -105,6 +108,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
     linking,
     google,
     webhooks,
+    learning,
     code: checkCode(key),
     async close() {
       if ("closeAllConnections" in server) server.closeAllConnections();
@@ -112,6 +116,7 @@ export async function bankServer(environment: PlaidEnvironment = "production") {
       await linking.stop();
       await mail.stop();
       await webhooks.stop();
+      await learning.stop();
       await sync.stop();
       await linking.idle();
       store.close();

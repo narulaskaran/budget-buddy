@@ -141,7 +141,7 @@ export function useEdits({
     if (one) {
       const question = one.typeReason === "unpaired-transfer" && waiting(one);
       if (kind === "Own account") return answer(one, false);
-      if (kind === "Spending") return answer(one, true);
+      if (kind === "Spending") return answer(one, true, value || undefined);
       if (kind === "Category" && question) return answer(one, true, value);
       if (kind === "Tag") return tag(one, value);
     }
@@ -151,8 +151,10 @@ export function useEdits({
     let title: string;
     let patch: Patch;
     if (kind === "Mark reviewed") {
-      body = { reviewed: true };
-      patch = answered;
+      // Naming the category seen: another may have been guessed since.
+      const seen = one && value ? { categoryId: value } : {};
+      body = { ...seen, reviewed: true };
+      patch = { ...seen, ...answered };
       title = "Marked reviewed";
     } else if (kind === "Category") {
       // Filing a whole selection must not silently answer a transfer question.

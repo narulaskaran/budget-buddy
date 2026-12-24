@@ -2,11 +2,12 @@ import {
   sqliteTable,
   text,
   integer,
+  real,
   check,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
-import { connections, sessions, transactions } from "./schema.ts";
+import { categories, connections, sessions, transactions } from "./schema.ts";
 // Changed rows waiting to be typed, filled by triggers (migration 0002).
 export const typingQueue = sqliteTable("typing_queue", {
   transactionId: text("transaction_id"),
@@ -163,3 +164,38 @@ export const webhookEvents = sqliteTable(
       .where(sql`closed_at is null`),
   ],
 );
+
+/** There once learning from the person's own categories has been turned on. */
+export const classifier = sqliteTable(
+  "classifier",
+  {
+    id: integer().primaryKey(),
+    enabled: integer({ mode: "boolean" }).notNull(),
+    /** The sync clock when it last learned. A different one means news. */
+    seq: integer(),
+    learnedAt: text("learned_at"),
+    /** How many types and categories a person has taught it. */
+    typeLabels: integer("type_labels").notNull().default(0),
+    categoryLabels: integer("category_labels").notNull().default(0),
+  },
+  () => [check("one_classifier", sql`id=1`)],
+);
+const guess = {
+  transactionId: text("transaction_id")
+    .primaryKey()
+    .references(() => transactions.id, { onDelete: "restrict" }),
+  type: text().notNull(),
+  typeConfidence: real("type_confidence").notNull(),
+  categoryId: text("category_id")
+    .notNull()
+    .references(() => categories.id, { onDelete: "restrict" }),
+  categoryConfidence: real("category_confidence").notNull(),
+};
+/** What the classifier makes of each row nobody has looked at. */
+export const guesses = sqliteTable("guesses", guess, () => [
+  check("valid_guess", sql`type in ('regular','income','transfer')`),
+]);
+/** First labels from a decision model, for the classifier to start from. */
+export const guessSeeds = sqliteTable("guess_seeds", guess, () => [
+  check("valid_seed", sql`type in ('regular','income','transfer')`),
+]);

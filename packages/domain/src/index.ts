@@ -120,3 +120,7 @@ export type {
 export { noteCategory, noteKey, noteNames } from "./notes.ts";
 export { couldBe, madeOf, matchVenmo } from "./venmo.ts";
 export type { VenmoLine, VenmoPayment } from "./venmo.ts";
+export { classify, trainClassifier } from "./classifier.ts";
+export type { Classifier, Example, Guess, Label } from "./classifier.ts";
+export { backtest } from "./backtest.ts";
+export type { Backtest, Score } from "./backtest.ts";

@@ -1821,6 +1821,38 @@
           "ticker"
         ]
       },
+      "Learning": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "learnedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "typeLabels": {
+            "type": "integer"
+          },
+          "categoryLabels": {
+            "type": "integer"
+          },
+          "unconfirmed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "on",
+          "learnedAt",
+          "typeLabels",
+          "categoryLabels",
+          "unconfirmed"
+        ]
+      },
       "Mail": {
         "type": "object",
         "properties": {
@@ -2285,6 +2317,32 @@
           },
           "suggestion": {
             "$ref": "#/components/schemas/Suggestion"
+          },
+          "guess": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["regular", "income", "transfer"]
+              },
+              "typeConfidence": {
+                "type": "number"
+              },
+              "categoryId": {
+                "type": "string"
+              },
+              "categoryConfidence": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "typeConfidence",
+              "categoryId",
+              "categoryConfidence"
+            ],
+            "description": "What Budget Buddy makes of it from your own categories, with how sure it is, from 0 to 1. Null when learning is off."
           }
         },
         "required": [
@@ -2301,7 +2359,8 @@
           "why",
           "likelyCategories",
           "question",
-          "suggestion"
+          "suggestion",
+          "guess"
         ]
       },
       "Recurring": {
@@ -7551,6 +7610,73 @@
           },
           "404": {
             "description": "Missing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Learning from your own categories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Learning"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["on"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Learning from your own categories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Learning"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not possible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not possible",
             "content": {
               "application/json": {
                 "schema": {

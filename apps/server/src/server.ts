@@ -11,6 +11,7 @@ import { backUpAfterLink, backupService } from "./backups.ts";
 import { calendarToday, daily, type config } from "./config.ts";
 import { openDemo } from "./demo.ts";
 import { ApiError } from "./errors.ts";
+import { createLearning } from "./learning.ts";
 import { createLinking } from "./linking.ts";
 import { createMail } from "./mail.ts";
 import { createSync } from "./sync.ts";
@@ -39,12 +40,13 @@ export async function createServer(settings: ReturnType<typeof config>) {
 
   async function run(demo: boolean): Promise<Running> {
     // The demo has no way to reach Plaid or backups: only the real database gets them.
-    const { store, sync, linking, mail, webhooks, backups } = demo
+    const { store, sync, linking, mail, webhooks, learning, backups } = demo
       ? {
           ...(await openDemo(demoDir, today)),
           linking: undefined,
           mail: undefined,
           webhooks: undefined,
+          learning: undefined,
           backups: undefined,
         }
       : openReal();
@@ -68,6 +70,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
         linking,
         mail,
         webhooks,
+        learning,
         setDemo,
       });
       // Tokens are handed to sync before its first run.
@@ -79,6 +82,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
       sync.start();
       mail?.start();
       webhooks?.start();
+      learning?.start();
       return {
         demo,
         app,
@@ -95,6 +99,7 @@ export async function createServer(settings: ReturnType<typeof config>) {
           await linking?.stop();
           await mail?.stop();
           await webhooks?.stop();
+          await learning?.stop();
           await sync.stop();
           await linking?.idle();
           // A copy being made is finished first.
@@ -171,7 +176,11 @@ export async function createServer(settings: ReturnType<typeof config>) {
       dateOf: (at) => calendarToday(settings.timeZone, at),
       waitForWrite: sync.waitForWrite,
     });
-    return { store, sync, linking, mail, webhooks, backups };
+    const learning = createLearning({
+      db: store.db,
+      waitForWrite: sync.waitForWrite,
+    });
+    return { store, sync, linking, mail, webhooks, learning, backups };
   }
 
   // One switch at a time.

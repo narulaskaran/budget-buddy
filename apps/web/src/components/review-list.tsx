@@ -2,9 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { relativeDay } from "@/lib/date";
-import { transferWords } from "@/lib/question";
+import { guessWords, transferWords } from "@/lib/question";
 import { cn } from "@/lib/utils";
-import type { Category, Txn } from "@/types";
+import type { Category, Guess, Txn } from "@/types";
 import { CategoryMark } from "./category.tsx";
 import { MoneyAmount } from "./money-amount.tsx";
 import { Button, buttonClass } from "./ui/button.tsx";
@@ -49,6 +49,8 @@ export interface ReviewItem {
   suggested?: Category;
   /** The agent that suggested it, if not Budget Buddy. */
   agent?: string;
+  /** The likelier answer to a question. Enter takes it. */
+  guess?: Guess;
   /** Why it needs more than one tap; the row then opens the transaction. */
   why?: string;
 }
@@ -56,7 +58,7 @@ export interface ReviewItem {
 /**
  * To Review: a short queue cleared one decision at a time. J and K (or arrows)
  * move and Enter accepts a suggestion. A question has no suggestion, so Enter
- * does nothing there: it takes O (own account) or S (spending).
+ * does nothing there without a guess: it takes O (own account) or S (spending).
  */
 export function ReviewList({
   items,
@@ -127,7 +129,7 @@ export function ReviewList({
       <Rows className="@container">
         <ul ref={list} aria-label="Transactions to review">
           {items.map((item, index) => {
-            const { txn, suggested, agent, why } = item;
+            const { txn, suggested, agent, guess, why } = item;
             const question = !suggested && !why;
             const name = txn.merchant;
             return (
@@ -146,7 +148,9 @@ export function ReviewList({
                     tabIndex={0}
                     role="group"
                     aria-label={`${name}, review ${index + 1} of ${items.length}`}
-                    aria-keyshortcuts={question ? "o s" : "Enter"}
+                    aria-keyshortcuts={
+                      !question ? "Enter" : guess ? "Enter o s" : "o s"
+                    }
                     onKeyDown={(event) => {
                       const row = event.currentTarget;
                       if (
@@ -160,7 +164,10 @@ export function ReviewList({
                       const choice = !question
                         ? key === "enter" && !why && "confirm"
                         : (key === "o" && "own-account") ||
-                          (key === "s" && "spending");
+                          (key === "s" && "spending") ||
+                          (key === "enter" &&
+                            guess &&
+                            (guess.spending ? "spending" : "own-account"));
                       if (key === "j" || key === "arrowdown") move(row, 1);
                       else if (key === "k" || key === "arrowup") move(row, -1);
                       else if (why && key === "enter") onOpen?.(item);
@@ -216,7 +223,9 @@ export function ReviewList({
                             ? agent
                               ? `${agent} suggests ${suggested.name}`
                               : `${suggested.name}?`
-                            : transferWords(txn.amountCents).short)}
+                            : guess
+                              ? guessWords(guess, txn.amountCents)
+                              : transferWords(txn.amountCents).short)}
                       </p>
                     </div>
                     <div
@@ -250,12 +259,16 @@ export function ReviewList({
                         <>
                           <Button
                             size="sm"
+                            variant={
+                              guess && !guess.spending ? "primary" : undefined
+                            }
                             onClick={() => answer(item, "own-account")}
                           >
                             Own account
                           </Button>
                           <Button
                             size="sm"
+                            variant={guess?.spending ? "primary" : undefined}
                             onClick={() => answer(item, "spending")}
                           >
                             {transferWords(txn.amountCents).other}
@@ -279,7 +292,9 @@ export function ReviewList({
             ? "the other"
             : undefined
         }
-        accept={items.some((item) => item.suggested && !item.why)}
+        accept={items.some(
+          (item) => (item.suggested || item.guess) && !item.why,
+        )}
       />
     </div>
   );
