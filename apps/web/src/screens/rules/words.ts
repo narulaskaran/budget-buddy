@@ -9,6 +9,8 @@ import type {
   RuleSample as Sample,
 } from "@budget-buddy/api-client";
 import { formatMoney } from "@/lib/money";
+import { noCategory, readType, typeNames } from "@/lib/txn-type";
+import type { TxnType } from "@/types";
 
 export type { Actions, Condition, Conditions, Preview, Rule, Sample };
 
@@ -217,10 +219,10 @@ export const HOWS: Record<Field, { value: string; label: string }[]> = {
   type: isOrNot,
 };
 export const ACTIONS: { value: ActionKind; label: string }[] = [
+  { value: "type", label: "Count as" },
   { value: "category", label: "Set category" },
   { value: "tags", label: "Add tags" },
   { value: "merchant", label: "Rename" },
-  { value: "type", label: "Count as" },
   { value: "totals", label: "Totals" },
   { value: "review", label: "To Review" },
   { value: "note", label: "Add note" },
@@ -253,6 +255,37 @@ export const newAction = (kind: ActionKind = "category"): ActionRow => ({
           : "",
   tags: [],
 });
+
+/**
+ * The actions with one of them changed or added. The type stands before the
+ * category and decides which there are: a type set beside a category starts as
+ * that category's, and changing it lets go of one that no longer fits.
+ */
+export function withAction(
+  rows: ActionRow[],
+  next: ActionRow,
+  typeOfCategory: (id: string) => TxnType | undefined,
+): ActionRow[] {
+  const old = rows.find((row) => row.key === next.key);
+  const category = rows.find((r) => r.kind === "category" && r !== old);
+  const kept = typeOfCategory(category?.text ?? "");
+  if (next.kind === "type" && old?.kind !== "type" && kept)
+    next = { ...next, text: kept };
+  const all = old
+    ? rows.map((row) => (row === old ? next : row))
+    : [...rows, next];
+  const type = all.find((row) => row.kind === "type");
+  return all
+    .map((row) => {
+      if (row.kind !== "category" || !type) return row;
+      const own = typeOfCategory(row.text);
+      return own && own !== type.text ? { ...row, text: "" } : row;
+    })
+    .toSorted((a, b) => rankOf(a) - rankOf(b));
+}
+/** Only these two depend on each other; the rest stay where they were put. */
+const rankOf = ({ kind }: ActionRow) =>
+  kind === "type" ? 0 : kind === "category" ? 1 : 2;
 
 export const emptyDraft = (): Draft => ({
   any: false,
@@ -296,10 +329,10 @@ export function readDraft(rule: {
   const actions: ActionRow[] = [];
   const add = (kind: ActionKind, text: string, tags: string[] = []) =>
     actions.push({ ...newAction(kind), text, tags });
+  if (a.type !== undefined) add("type", a.type);
   if (a.categoryId !== undefined) add("category", a.categoryId);
   if (a.tags?.length) add("tags", "", a.tags);
   if (a.merchant !== undefined) add("merchant", a.merchant);
-  if (a.type !== undefined) add("type", a.type);
   if (a.excluded !== undefined) add("totals", a.excluded ? "out" : "in");
   if (a.reviewed !== undefined) add("review", a.reviewed ? "done" : "waiting");
   if (a.note !== undefined) add("note", a.note);
@@ -381,7 +414,7 @@ export function draftFrom(t: {
   if (t.typeReason === "user" && t.type)
     actions.push({ ...newAction("type"), text: t.type });
   if (t.categoryId || !actions.length)
-    actions.unshift({ ...newAction("category"), text: t.categoryId ?? "" });
+    actions.push({ ...newAction("category"), text: t.categoryId ?? "" });
   // A name given by hand goes on to the rest of them.
   if (t.merchant !== t.bankMerchant)
     actions.push({ ...newAction("merchant"), text: t.merchant });
@@ -463,20 +496,16 @@ export function changesOf(
   names: Names,
 ): { from: string; to: string }[] {
   const pairs: { from: string; to: string }[] = [];
-  const category = (id: string | null) =>
-    id === null ? "Uncategorized" : (names.category(id) ?? "Deleted category");
+  const category = ({ categoryId: id, type }: Sample["before"]) =>
+    id === null
+      ? noCategory(readType(type))
+      : (names.category(id) ?? "Deleted category");
   const type = (value: string | null) =>
-    value === "regular"
-      ? "Spending"
-      : value === "income"
-        ? "Income"
-        : value === "transfer"
-          ? "Transfer"
-          : "Unknown";
+    value === null ? "Unknown" : typeNames[readType(value)];
   if (before.categoryId !== after.categoryId)
     pairs.push({
-      from: category(before.categoryId),
-      to: category(after.categoryId),
+      from: category(before),
+      to: category(after),
     });
   if (before.merchant !== after.merchant)
     pairs.push({ from: before.merchant, to: after.merchant });

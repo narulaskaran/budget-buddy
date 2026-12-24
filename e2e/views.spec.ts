@@ -347,7 +347,10 @@ test("a view outlives its category, and trouble says what is wrong", async ({
     },
   });
   const { view } = await made.json();
-  const kept = groups.flatMap((g) => g.categories).find((c) => c !== coffee)!;
+  // Only a category of the same type can take over from another.
+  const kept = groups
+    .find((g) => g.categories.includes(coffee))!
+    .categories.find((c) => c !== coffee)!;
   const gone = await request.post(
     `${url}/api/v1/categories/${coffee.id}/merge`,
     { headers, data: { intoId: kept.id } },

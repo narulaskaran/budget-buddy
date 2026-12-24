@@ -10,6 +10,8 @@ import { useChanges } from "@/lib/changes";
 import { fullDate, shortDate } from "@/lib/date";
 import { fieldText } from "@/lib/money";
 import { useAccounts, useCategories, useTags } from "@/lib/queries";
+import { categoryKind, readType, typeNames } from "@/lib/txn-type";
+import type { TxnType } from "@/types";
 import { changeList } from "../transaction-drawer/changes.ts";
 import {
   TransactionDrawer,
@@ -93,7 +95,13 @@ export default function TransactionDetail() {
       resetScroll: false,
     });
 
-  const categoryName = (of: string) => categories.data?.byId.get(of)?.name;
+  const categoryOf = (of: string | null) => categories.data?.byId.get(of ?? "");
+  const categoryName = (of: string) => categoryOf(of)?.name;
+  // The category a new type let go of comes back with the old type, as long as
+  // nothing else was set in between.
+  const dropped = useRef<{ id: string; type: TxnType; categoryId: string }>(
+    undefined,
+  );
   const item: Item | undefined = data && {
     ...data,
     type: data.type as Item["type"],
@@ -103,16 +111,18 @@ export default function TransactionDetail() {
     rows: item ? [item] : [],
     matches: undefined,
     tags: tags.data ?? [],
-    categoryName,
+    category: categoryOf,
   });
 
   function save(
     title: string,
     patch: Partial<Item> & Record<string, unknown>,
     send: () => Promise<{ batch: string | null }>,
+    note?: string,
   ) {
     void changes.run({
       title,
+      detail: note,
       apply: () => patchRows(client, new Set([id]), () => patch),
       send,
     });
@@ -120,8 +130,8 @@ export default function TransactionDetail() {
   const path = { params: { path: { id } } };
   const send = (body: {
     merchant?: string | null;
-    categoryId?: null;
-    type?: "regular" | "income" | "transfer" | null;
+    categoryId?: string | null;
+    type?: TxnType | null;
     reviewed?: boolean;
     spreadMonths?: 1 | 3 | 6 | 12;
   }) => {
@@ -130,8 +140,10 @@ export default function TransactionDetail() {
   };
 
   function act(row: Row, action: Action) {
-    if (["merchant", "category", "kind", "answer"].includes(action.do))
+    if (["merchant", "category", "type", "answer"].includes(action.do))
       touched((ids) => new Set(ids).add(id));
+    const before = dropped.current;
+    dropped.current = undefined;
     switch (action.do) {
       case "merchant":
         if (action.value === null)
@@ -153,12 +165,30 @@ export default function TransactionDetail() {
             send({ categoryId: null }),
           );
         return edit([id], "Category", action.value);
-      case "kind":
+      case "type": {
+        const type = action.value;
+        if (!type)
+          return save("Type left to Budget Buddy", {}, send({ type: null }));
+        const now = categoryOf(row.categoryId);
+        const lost = !row.splits.length && now && now.type !== type;
+        if (lost && now.type === readType(row.type))
+          dropped.current = { id, type: now.type, categoryId: now.id };
+        const back =
+          before && before.id === id && before.type === type && !row.categoryId
+            ? { categoryId: before.categoryId }
+            : {};
         return save(
-          action.value ? "Type changed" : "Type left to Budget Buddy",
-          action.value ? { type: action.value, typeReason: "user" } : {},
-          send({ type: action.value }),
+          `Counted as ${typeNames[type]}`,
+          {
+            type,
+            typeReason: "user",
+            ...(lost && { categoryId: null, categorySource: "none" }),
+            ...back,
+          },
+          send({ type, ...back }),
+          lost ? `${categoryKind(now)}, so it was cleared.` : undefined,
         );
+      }
       case "tag":
         return edit([id], "Tag", action.value);
       case "note":
@@ -284,8 +314,7 @@ export default function TransactionDetail() {
         suggestion: suggestionOf(row.suggestion, categories.data?.byId),
         currency: row.currency === "USD" ? undefined : row.currency,
       },
-      kind: refunded ? "refund" : ((row.type ?? "regular") as Detail["kind"]),
-      kindChosen: row.userType !== null,
+      typeChosen: row.userType !== null,
       renamed: row.merchantSource === "user",
       categoryFrom: categoryFrom[row.categorySource] ?? "Not set yet",
       categoryChanged: ["user", "rule", "agent"].includes(row.categorySource),

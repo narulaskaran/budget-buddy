@@ -8,6 +8,8 @@ import { MoneyAmount } from "@/components/money-amount";
 import { monthName } from "@/lib/date";
 import { stack, meta } from "../shared";
 import { chartColor, swatches } from "@/lib/colour";
+import { typeNames, typeOptions } from "@/lib/txn-type";
+import type { TxnType } from "@/types";
 import { api, unwrap } from "@/lib/api";
 import { monthKeys, type Group } from "./data";
 import { Reorder } from "@/components/reorder";
@@ -17,7 +19,8 @@ export type Change =
   | { type: "rename"; group: boolean; id: string; name: string }
   | { type: "recolour"; group: boolean; id: string; colour: string }
   | { type: "exclude"; group: boolean; id: string; excluded: boolean }
-  | { type: "add-group"; name: string }
+  | { type: "retype"; id: string; to: TxnType }
+  | { type: "add-group"; name: string; of: TxnType }
   | { type: "add-category"; groupId: string; name: string }
   | { type: "move"; id: string; groupId: string }
   | { type: "merge"; group: boolean; id: string; intoId: string }
@@ -28,6 +31,7 @@ export type Change =
 type Action =
   | "Rename"
   | "Recolour"
+  | "Change type"
   | "Move to group"
   | "Add category"
   | "Add group"
@@ -58,6 +62,8 @@ export function Organise({
   const [chosen, choose] = useState<Action>("Rename");
   const [name, type] = useState("");
   const [target, to] = useState("");
+  // What a group's transactions count as. A new group is for spending.
+  const [kind, count] = useState<TxnType>();
   const [colour, set] = useState<string>(swatches[0].hex);
   const [ordered, orderIn] = useState("");
 
@@ -74,7 +80,9 @@ export function Organise({
     ? [
         "Rename",
         "Recolour",
-        ...(item.group ? [] : (["Move to group"] as const)),
+        ...(item.group
+          ? (["Change type"] as const)
+          : (["Move to group"] as const)),
         "Add category",
         "Add group",
         item.excluded ? "Include again" : "Exclude",
@@ -85,9 +93,14 @@ export function Organise({
   const action = actions.includes(chosen) ? chosen : actions[0]!;
   const moving = action === "Merge" || action === "Delete";
   const naming = action === "Rename" || action.startsWith("Add");
+  // What is filed keeps its type, so it only moves to more of the same.
   const options = entities.filter(
-    (i) => i.group === item?.group && i.id !== item?.id,
+    (i) =>
+      i.group === item?.group && i.id !== item?.id && i.type === item?.type,
   );
+  const typing = action === "Change type" || action === "Add group";
+  const wanted = kind ?? (action === "Change type" ? item?.type : "regular");
+  const group = groups.find((g) => g.id === target);
   const into = options.find((i) => i.id === target);
   const line = lines.find((l) => l.category.id === item?.id);
 
@@ -114,8 +127,11 @@ export function Organise({
   function submit() {
     if (!item && action !== "Add group") return;
     const trimmed = name.trim();
-    if (action === "Add group") apply({ type: "add-group", name: trimmed });
+    if (action === "Add group")
+      apply({ type: "add-group", name: trimmed, of: wanted ?? "regular" });
     else if (!item) return;
+    else if (action === "Change type")
+      apply({ type: "retype", id: item.id, to: wanted! });
     else if (action === "Rename")
       apply({
         type: "rename",
@@ -207,16 +223,17 @@ export function Organise({
               value={item.id}
               options={entities.map((i) => ({
                 value: i.id,
-                label: `${i.group ? "" : "\u2003"}${i.name}${i.excluded ? " (excluded)" : ""}`,
+                label: `${i.group ? "" : "\u2003"}${i.name}${i.group && i.type !== "regular" ? ` · ${typeNames[i.type]}` : ""}${i.excluded ? " (excluded)" : ""}`,
               }))}
               onChange={(v) => {
                 pick(v);
                 to("");
                 type("");
+                count(undefined);
               }}
             />
           )}
-          {item && !item.group && !item.excluded && (
+          {item && !item.group && !item.excluded && item.type === "regular" && (
             <Button onClick={() => budget(item.id)}>
               {line?.budgeted ? "Change budget" : "Set a budget"}
             </Button>
@@ -228,6 +245,7 @@ export function Organise({
             onChange={(v) => {
               choose(v);
               to("");
+              count(undefined);
             }}
           />
           {naming && (
@@ -242,6 +260,27 @@ export function Organise({
                   : undefined
               }
             />
+          )}
+          {typing && (
+            <div className="grid gap-1">
+              <span
+                aria-hidden="true"
+                className="text-small font-medium text-ink-2"
+              >
+                Type
+              </span>
+              <SegmentedControl
+                label="Type"
+                value={wanted!}
+                options={typeOptions}
+                onChange={count}
+                className="flex"
+              />
+              <p className={meta}>
+                Only {typeNames[wanted!].toLowerCase()} can be filed in this
+                group.
+              </p>
+            </div>
           )}
           {action === "Recolour" && (
             <Select
@@ -272,9 +311,25 @@ export function Organise({
               onChange={to}
               options={groups
                 .filter((g) => g.id !== item.groupId)
-                .map((g) => ({ value: g.id, label: g.name }))}
+                .map((g) => ({
+                  value: g.id,
+                  label:
+                    g.type === item.type
+                      ? g.name
+                      : `${g.name} · ${typeNames[g.type]}`,
+                }))}
             />
           )}
+          {action === "Move to group" &&
+            item &&
+            group &&
+            group.type !== item.type && (
+              <p className={meta} data-preview="">
+                {item.name} becomes a category for{" "}
+                {typeNames[group.type].toLowerCase()}. First move what is filed
+                under it to other categories.
+              </p>
+            )}
           {(action === "Exclude" || action === "Include again") && item && (
             <p className={meta} data-preview="">
               {action === "Include again" ? (
@@ -366,6 +421,7 @@ export function Organise({
               unknown ||
               (needsTarget && !into) ||
               (action === "Move to group" && !target) ||
+              (action === "Change type" && wanted === item?.type) ||
               (naming && !name.trim())
             }
             onClick={submit}

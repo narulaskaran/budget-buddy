@@ -1,5 +1,6 @@
 // The audit log of one transaction, said in plain words.
 import { fullDate } from "../../lib/date.ts";
+import { readType, typeNames } from "../../lib/txn-type.ts";
 import type { Detail } from "./view.tsx";
 
 export interface Logged {
@@ -20,12 +21,6 @@ export const actors: Record<string, string> = {
   rule: "A rule",
   agent: "Your agent",
   sync: "Bank sync",
-};
-
-export const typeNames: Record<string, string> = {
-  regular: "Spending",
-  income: "Income",
-  transfer: "Transfer",
 };
 
 const time = new Intl.DateTimeFormat("en-US", {
@@ -84,7 +79,7 @@ export function changeList(
       case "user_type":
       case "rule_type":
         return after
-          ? `Type: ${typeNames[after] ?? after}`
+          ? `Type: ${typeNames[readType(after)]}`
           : "Type worked out again";
       case "excluded":
         if (before === after) return;

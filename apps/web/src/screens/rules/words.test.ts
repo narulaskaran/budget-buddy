@@ -4,12 +4,14 @@ import {
   covers,
   doing,
   draftFrom,
+  newAction,
   readDraft,
   ruleName,
   sameForAll,
   sentence,
   spoken,
   whyHeld,
+  withAction,
   writeDraft,
   type Actions,
   type Condition,
@@ -237,6 +239,71 @@ test("before and after say only what differs, and why something stays", () => {
   expect(whyHeld(["category", "type", "notes"])).toBe(
     "You chose its category, chose its type and wrote its note.",
   );
+});
+
+test("a transfer without a category lacks nothing", () => {
+  const row = {
+    merchant: "CARD",
+    categoryId: "food",
+    type: "regular",
+    note: null,
+    excluded: false,
+    reviewed: false,
+    tagIds: [],
+  };
+  expect(
+    changesOf(
+      {
+        before: row,
+        after: { ...row, categoryId: null, type: "transfer" },
+      } as unknown as Sample,
+      names,
+    ),
+  ).toEqual([
+    { from: "Food", to: "No category" },
+    { from: "Spending", to: "Transfer" },
+  ]);
+});
+
+describe("what a rule counts as decides its category", () => {
+  const types = { food: "regular", pay: "income" } as const;
+  const typeOf = (id: string) => types[id as keyof typeof types];
+  const category = { ...newAction("category"), text: "pay" };
+  const note = { ...newAction("note"), text: "hello" };
+  const short = (rows: { kind: string; text: string }[]) =>
+    rows.map(({ kind, text }) => [kind, text]);
+
+  test("a type starts as the category’s, and stands before it", () => {
+    expect(
+      short(withAction([note, category], newAction("type"), typeOf)),
+    ).toEqual([
+      ["type", "income"],
+      ["category", "pay"],
+      ["note", "hello"],
+    ]);
+    // With no category to follow it is spending.
+    expect(short(withAction([note], newAction("type"), typeOf))).toEqual([
+      ["type", "regular"],
+      ["note", "hello"],
+    ]);
+  });
+
+  test("changing it lets go of a category that no longer fits, and of no other", () => {
+    const type = { ...newAction("type"), text: "income" };
+    const rows = [type, category, note];
+    expect(
+      short(withAction(rows, { ...type, text: "regular" }, typeOf)),
+    ).toEqual([
+      ["type", "regular"],
+      ["category", ""],
+      ["note", "hello"],
+    ]);
+    expect(short(withAction(rows, { ...note, text: "bye" }, typeOf))).toEqual([
+      ["type", "income"],
+      ["category", "pay"],
+      ["note", "bye"],
+    ]);
+  });
 });
 
 describe("the same for all with a name", () => {

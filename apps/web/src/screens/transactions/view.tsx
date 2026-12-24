@@ -6,8 +6,7 @@ import {
   type Filter,
   type FilterField,
 } from "@/components/filter-bar";
-import { CategoryMark } from "@/components/category";
-import { CategoryPicker } from "@/components/category-picker";
+import { CategoryChoices, CategoryPicker } from "@/components/category-picker";
 import { MoneyAmount } from "@/components/money-amount";
 import {
   CheckIcon,
@@ -27,9 +26,17 @@ import { EmptyState } from "@/components/ui/states";
 import { TransactionsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import { isBusy } from "@/shell/shortcuts";
-import { guessWords, percent, transferWords } from "@/lib/question";
+import {
+  doubtWords,
+  guessWords,
+  otherWord,
+  percent,
+  transferWords,
+} from "@/lib/question";
+import { noCategory, typeOf } from "@/lib/txn-type";
 import { usePhone } from "@/lib/use-media";
-import type { Txn, Category } from "@/types";
+import type { Txn, Category, TxnType } from "@/types";
+import { FileSelection } from "./file-selection.tsx";
 import { SuggestionWords } from "./suggestion";
 import { Content, type Status, row, meta, stack } from "../shared";
 const keys = {
@@ -85,10 +92,29 @@ export type TransactionsProps = Status & {
   /** The row whose detail is open, kept in view. */
   openId?: string;
   onUndo: () => void;
-  /** `value` is a category id, a tag name or the note. */
-  onEdit: (ids: string[] | "all", edit: Edit, value?: string) => void;
+  /**
+   * `value` is a category id, a tag name or the note. `type` comes with
+   * "Category" when the rows are to count as something else.
+   */
+  onEdit: (
+    ids: string[] | "all",
+    edit: Edit,
+    value?: string,
+    type?: TxnType,
+  ) => void;
   onConnect: () => void;
 };
+/**
+ * What a row is most likely filed as. One that may be a transfer is asked about
+ * as if it is not: the other answer needs no category.
+ */
+const filedAs = (t: Txn): TxnType =>
+  !t.question ? typeOf(t) : t.guess?.type === "income" ? "income" : "regular";
+
+/** A guess that a row counts as the wrong thing, for a person to settle. */
+const doubtOf = (t: Txn) =>
+  !t.question && t.guess && t.guess.type !== typeOf(t) ? t.guess : undefined;
+
 export function Transactions(p: TransactionsProps) {
   const { txns, query, onQuery } = p;
   const phone = usePhone();
@@ -135,10 +161,10 @@ export function Transactions(p: TransactionsProps) {
     select(null);
     onQuery({ ...query, ...q });
   }
-  function apply(edit: Edit, v?: string) {
+  function apply(edit: Edit, v?: string, type?: TxnType) {
     letGo.current = false;
-    if (selection) p.onEdit(selection, edit, v);
-    else if (current) p.onEdit([current.id], edit, v);
+    if (selection) p.onEdit(selection, edit, v, type);
+    else if (current) p.onEdit([current.id], edit, v, type);
     show(null);
     select(null);
     // Back to the queue at once: the next key shouldn't wait for the sheet.
@@ -161,22 +187,29 @@ export function Transactions(p: TransactionsProps) {
     }
     if (key === "d") return p.onOpen(current);
     const { guess } = current;
-    if (current.question && guess && ["enter", "s"].includes(key))
-      return key === "s" || guess.spending
+    if (current.question && guess && ["enter", "s"].includes(key)) {
+      if (guess.type === "income")
+        return apply("Category", guess.category?.id, "income");
+      return key === "s" || guess.type === "regular"
         ? apply("Spending", guess.category?.id)
         : apply("Own account");
+    }
     if (current.question && ["enter", "r"].includes(key)) return;
     if (!current.question && ["o", "s"].includes(key)) return;
     // Enter takes what the bar offers first, here as on Overview.
     const { suggestion } = current;
-    if (key === "a" || (key === "enter" && suggestion)) {
+    const doubt = doubtOf(current);
+    if (key === "a" || (key === "enter" && (suggestion || doubt))) {
       if (suggestion) apply("Category", suggestion.category.id);
+      else if (doubt) apply("Category", doubt.category?.id, doubt.type);
       return;
     }
     if (key === "enter" || key === "r")
       return apply(
         "Mark reviewed",
-        guess && !current.transfer ? current.category?.id : undefined,
+        guess && current.category?.type === typeOf(current)
+          ? current.category.id
+          : undefined,
       );
     const edit = keys[key as keyof typeof keys] as Edit;
     if (["c", "t", "n"].includes(key)) open(edit);
@@ -207,25 +240,11 @@ export function Transactions(p: TransactionsProps) {
     return () => window.removeEventListener("keydown", handle);
   });
   const filtered = query.search || query.filters.length;
-  const found = p.categories.filter((c) =>
-    c.name.toLowerCase().includes(value.trim().toLowerCase()),
-  );
-  // What this merchant usually is comes first, then names that start so.
-  const likely = (!selection && current?.likely) || [];
-  const rank = (c: Category) => {
-    const usual = likely.indexOf(c.id);
-    if (usual >= 0) return usual;
-    return c.name.toLowerCase().startsWith(value.trim().toLowerCase())
-      ? likely.length
-      : likely.length + 1;
-  };
-  const choices = found.toSorted((a, b) => rank(a) - rank(b));
   const effect = (edit: Edit) =>
     edit === "Exclude"
       ? "left out of spending totals"
-      : edit === "Category"
-        ? "filed under the category you pick"
-        : "marked reviewed. Unanswered transfers stay out of spending";
+      : "marked reviewed. Unanswered transfers stay out of spending";
+  const doubt = current && doubtOf(current);
   return (
     <>
       <PageHeader
@@ -386,7 +405,7 @@ export function Transactions(p: TransactionsProps) {
               <p className="-mt-1 truncate text-small text-ink-3">
                 {current.question
                   ? transferWords(current.amountCents).ask
-                  : `${current.category?.name ?? "Uncategorized"}${
+                  : `${current.category?.name ?? noCategory(typeOf(current))}${
                       current.guess?.category &&
                       current.guess.category.id === current.category?.id
                         ? `, ${percent(current.guess.sure)}`
@@ -398,21 +417,29 @@ export function Transactions(p: TransactionsProps) {
                   {guessWords(current.guess, current.amountCents)}
                 </p>
               )}
+              {doubt && !current.suggestion && (
+                <p data-slot="guess" className="text-small text-ink-2">
+                  {doubtWords(doubt)}
+                </p>
+              )}
               {current.suggestion && (
                 <p
                   data-slot="suggestion"
                   className="line-clamp-2 text-small text-ink-2"
                 >
-                  <SuggestionWords {...current.suggestion} />
+                  <SuggestionWords
+                    {...current.suggestion}
+                    now={typeOf(current)}
+                  />
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex w-full gap-1 md:w-auto md:gap-2">
                   {(current.question
-                    ? current.guess?.spending
+                    ? current.guess && current.guess.type !== "transfer"
                       ? (["s", "o", "c"] as const)
                       : (["o", "s", "c"] as const)
-                    : current.suggestion
+                    : current.suggestion || doubt
                       ? (["enter", "r", "c"] as const)
                       : (["enter", "c", "x"] as const)
                   ).map((k, i) => (
@@ -428,12 +455,12 @@ export function Transactions(p: TransactionsProps) {
                       onClick={() => run(k)}
                     >
                       {k === "s"
-                        ? transferWords(current.amountCents).other
+                        ? otherWord(current.amountCents, current.guess)
                         : k === "r"
                           ? "Keep as is"
                           : k !== "enter"
                             ? keys[k]
-                            : current.suggestion
+                            : current.suggestion || doubt
                               ? "Accept"
                               : "Mark reviewed"}
                       {!phone && (
@@ -473,7 +500,10 @@ export function Transactions(p: TransactionsProps) {
                     {(["d", "t", "n", "x"] as const)
                       .filter(
                         (k) =>
-                          k !== "x" || current.question || current.suggestion,
+                          k !== "x" ||
+                          current.question ||
+                          current.suggestion ||
+                          doubt,
                       )
                       .map((k) => (
                         <MenuItem key={k} onSelect={() => run(k)}>
@@ -508,15 +538,17 @@ export function Transactions(p: TransactionsProps) {
                   ? // The columns stay where they are while choosing rows.
                     () => null
                   : (t) =>
-                      // A split has several, and a transfer needs none.
-                      !t.splits &&
-                      !t.transfer && (
+                      // A split has several.
+                      !t.splits && (
                         <CategoryPicker
                           category={t.category}
                           categories={p.categories}
+                          type={filedAs(t)}
+                          now={typeOf(t)}
+                          switchable
                           likely={t.likely}
                           of={t.merchant}
-                          onPick={(id) => p.onEdit([t.id], "Category", id)}
+                          onPick={(c) => p.onEdit([t.id], "Category", c.id)}
                         />
                       )
               }
@@ -608,6 +640,45 @@ export function Transactions(p: TransactionsProps) {
               </div>
             ))}
           </dl>
+        ) : shown === "Category" ? (
+          <div className={stack}>
+            {selection ? (
+              <FileSelection
+                // What was not loaded can't be known to be alike.
+                rows={
+                  selection === "all"
+                    ? txns
+                    : txns.filter((t) => selection.includes(t.id))
+                }
+                count={count}
+                categories={p.categories}
+                disabled={
+                  selection === "all" &&
+                  (p.count === undefined || !!p.staleCount)
+                }
+                input={field}
+                onFile={(id, type) => apply("Category", id, type)}
+              />
+            ) : (
+              current && (
+                <>
+                  <p className="text-ink-2">{current.merchant}</p>
+                  <CategoryChoices
+                    key={current.id}
+                    className="rounded-control border border-line"
+                    input={field}
+                    categories={p.categories}
+                    type={filedAs(current)}
+                    now={typeOf(current)}
+                    switchable
+                    likely={current.likely}
+                    current={current.category?.id}
+                    onPick={(c) => apply("Category", c.id)}
+                  />
+                </>
+              )
+            )}
+          </div>
         ) : (
           <form
             className={stack}
@@ -618,9 +689,7 @@ export function Transactions(p: TransactionsProps) {
                 (p.count === undefined || p.staleCount)
               )
                 return;
-              if (shown === "Category") {
-                if (value.trim() && choices[0]) apply(shown, choices[0].id);
-              } else if (shown !== "Tag" || value.trim()) apply(shown, value);
+              if (shown !== "Tag" || value.trim()) apply(shown, value);
             }}
           >
             <p className="text-ink-2">
@@ -628,90 +697,44 @@ export function Transactions(p: TransactionsProps) {
                 ? `${count.toLocaleString("en-US")} ${count === 1 ? "transaction" : "transactions"} will be ${effect(shown)}.`
                 : current?.merchant}
             </p>
-            {["Category", "Tag", "Note"].includes(shown) && (
+            {["Tag", "Note"].includes(shown) && (
               <TextField
                 ref={field}
                 autoComplete="off"
-                label={
-                  shown === "Category"
-                    ? "Find category"
-                    : shown === "Tag"
-                      ? "Tag name"
-                      : "Note"
-                }
-                hint={
-                  shown === "Category"
-                    ? "Type a few letters, then Enter."
-                    : undefined
-                }
+                label={shown === "Tag" ? "Tag name" : "Note"}
                 value={value}
                 onChange={(e) => type(e.target.value)}
               />
             )}
-            {shown === "Category" ? (
-              <ul className="grid gap-1">
-                {choices.map((c, i) => (
-                  <li key={c.id}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={
+                selection === "all" && (p.count === undefined || p.staleCount)
+              }
+            >
+              {selection
+                ? `Apply to ${count.toLocaleString("en-US")}`
+                : "Apply"}
+            </Button>
+            {shown === "Tag" && !!p.tags?.length && (
+              <div className="flex flex-wrap gap-2">
+                {p.tags.map((tag) => {
+                  const on = !!current?.tags?.includes(tag);
+                  return (
                     <Button
-                      variant="quiet"
-                      disabled={
-                        selection === "all" &&
-                        (p.count === undefined || p.staleCount)
-                      }
-                      className={
-                        "w-full justify-start! px-2 text-ink" +
-                        (value.trim() && i === 0 ? " bg-accent-wash" : "")
-                      }
-                      onClick={() => apply(shown, c.id)}
+                      key={tag}
+                      size="sm"
+                      aria-pressed={on}
+                      className={on ? "bg-accent-wash" : undefined}
+                      onClick={() => apply("Tag", tag)}
                     >
-                      <CategoryMark category={c} size="sm" />
-                      <span className="min-w-0 truncate">{c.name}</span>
-                      {likely.includes(c.id) && (
-                        <span className="ml-auto text-micro text-ink-3">
-                          Usual here
-                        </span>
-                      )}
+                      {on && <CheckIcon width="14" height="14" />}
+                      {tag}
                     </Button>
-                  </li>
-                ))}
-                {!choices.length && (
-                  <li className={meta}>No category by that name.</li>
-                )}
-              </ul>
-            ) : (
-              <>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    selection === "all" &&
-                    (p.count === undefined || p.staleCount)
-                  }
-                >
-                  {selection
-                    ? `Apply to ${count.toLocaleString("en-US")}`
-                    : "Apply"}
-                </Button>
-                {shown === "Tag" && !!p.tags?.length && (
-                  <div className="flex flex-wrap gap-2">
-                    {p.tags.map((tag) => {
-                      const on = !!current?.tags?.includes(tag);
-                      return (
-                        <Button
-                          key={tag}
-                          size="sm"
-                          aria-pressed={on}
-                          className={on ? "bg-accent-wash" : undefined}
-                          onClick={() => apply("Tag", tag)}
-                        >
-                          {on && <CheckIcon width="14" height="14" />}
-                          {tag}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                )}
-              </>
+                  );
+                })}
+              </div>
             )}
           </form>
         )}

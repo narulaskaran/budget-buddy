@@ -49,9 +49,11 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { lazyPart } from "@/components/ui/lazy-part";
 import { notify, notifyLoadFailure } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
+import { CategoryField } from "@/components/category-picker";
 import { ReviewList } from "@/components/review-list";
 import type { DateRange } from "@/lib/range";
 import {
+  allCategories,
   categories,
   DAYS_IN_MONTH,
   inOut,
@@ -68,7 +70,7 @@ import { sampleAgents } from "@/sample/agents";
 import { sampleBackups, sampleBackupsNow } from "@/sample/backups";
 import { PageHeader } from "@/shell/page-header";
 import { setTheme, useThemeChoice } from "@/theme/theme";
-import type { Txn } from "@/types";
+import type { Category, Txn } from "@/types";
 
 const Palette = lazyPart(() => import("@/components/command-palette"));
 
@@ -113,6 +115,7 @@ const rows: { state: string; txn: Txn }[] = [
         name: "Home improvement and seasonal gardening supplies",
         emoji: "🪴",
         color: 8,
+        type: "regular",
       },
       pending: true,
       needsReview: true,
@@ -231,6 +234,7 @@ export default function Gallery() {
   });
   const [on, setOn] = useState(true);
   const [checked, setChecked] = useState(true);
+  const [filed, file] = useState<Category>(categories.dining);
   const [view, setView] = useState<"month" | "year">("month");
   const [account, setAccount] = useState<"all" | "card" | "joint">("all");
   const [selected, setSelected] = useState("coffee");
@@ -702,6 +706,15 @@ export default function Gallery() {
                   ]}
                 />
               </div>
+              <CategoryField
+                label="Category"
+                category={filed}
+                placeholder="Choose a category"
+                categories={allCategories}
+                type={filed.type}
+                switchable
+                onPick={file}
+              />
               <Switch
                 label="Budgets"
                 hint="Turn off to compare with your usual spend."

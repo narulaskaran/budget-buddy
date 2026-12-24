@@ -64,7 +64,9 @@ const tab = (page: Page, name: string) =>
   drawer(page).getByRole("button", { name, exact: true }).click();
 
 async function choose(page: Page, label: string, option: string) {
-  await drawer(page).getByRole("combobox", { name: label }).click();
+  await drawer(page)
+    .getByRole("button", { name: new RegExp(`^${label}: `) })
+    .click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
@@ -103,7 +105,7 @@ test("opens from the list, steps without closing, follows the pair, and every ed
   await expect.poll(async () => (await server()).merchant).toBe(row.merchant);
 
   const currentCategory = await drawer(page)
-    .getByRole("combobox", { name: "Category" })
+    .locator("[data-category-field]")
     .textContent();
   await choose(
     page,
@@ -114,7 +116,7 @@ test("opens from the list, steps without closing, follows the pair, and every ed
   await expect
     .poll(async () => (await server()).categoryId)
     .not.toBe(row.categoryId);
-  await choose(page, "Type", "Income");
+  await tab(page, "Income");
   await expect.poll(async () => (await server()).type).toBe("income");
 
   await drawer(page).getByLabel("Add a tag").fill("Trip");
@@ -228,9 +230,7 @@ test("a split waits until it adds up, and a spread shows each month first", asyn
 
   // Details shows the split's categories instead of editing the parent's, and C opens Split.
   await tab(page, "Details");
-  await expect(
-    drawer(page).getByRole("combobox", { name: "Category" }),
-  ).toHaveCount(0);
+  await expect(drawer(page).locator("[data-category-field]")).toHaveCount(0);
   await expect(drawer(page)).toContainText("Split into 2 parts");
   await page.keyboard.press("c");
   await expect(save).toBeVisible();
@@ -318,9 +318,7 @@ test("the keyboard alone opens it, moves, edits, undoes and leaves", async ({
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await server()).reviewed).toBe(true);
   await page.keyboard.press("c");
-  await expect(
-    drawer(page).getByRole("combobox", { name: "Category" }),
-  ).toBeFocused();
+  await expect(drawer(page).locator("[data-category-field]")).toBeFocused();
 
   await page.keyboard.press("Escape");
   await expect(drawer(page)).toHaveCount(0);
@@ -385,7 +383,7 @@ test("what was set on one can be done for all with its name, and undone as one",
   await page.goto(`${url}/transactions/${row.id}`);
   await shows(page, request, url, row.id);
   await expect(offer).toHaveCount(0);
-  await choose(page, "Type", "Transfer");
+  await tab(page, "Transfer");
   await expect(offer).toContainText(`Same for every “${name}”?`);
   await expect(offer).toContainText("Count it as a transfer");
   await waitForTransitions(page);

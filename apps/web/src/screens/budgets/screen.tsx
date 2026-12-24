@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api, unwrap } from "@/lib/api";
 import { addMonths, monthOf } from "@/lib/months";
-import type { Category } from "@/types";
+import type { Category, TxnType } from "@/types";
 import { isTouch } from "@/lib/budget";
 import { chartColor } from "@/lib/colour";
 import {
@@ -15,6 +15,7 @@ import {
   type Write,
 } from "./data";
 import { CategoryActivity } from "./activity";
+import { typeNames } from "@/lib/txn-type";
 import type { Change } from "./organise";
 import { predictPage } from "./predict";
 import { Budgets, type GroupLines, type Line } from "./view";
@@ -37,6 +38,7 @@ export default function BudgetsScreen() {
     name: c.name,
     emoji: c.emoji ?? group.emoji ?? "🏷️",
     color: chartColor(c.colour ?? group.colour),
+    type: group.type,
   });
   const totals = new Map(budgets?.groups.map((g) => [g.groupId, g]));
   const lines: GroupLines[] = ready
@@ -211,7 +213,12 @@ function manage(change: Change, groups: Group[]): Write {
   const fields = (
     group: boolean,
     id: string,
-    body: { name?: string; colour?: string; excluded?: boolean },
+    body: {
+      name?: string;
+      colour?: string;
+      excluded?: boolean;
+      type?: TxnType;
+    },
     title: string,
   ): Write => ({
     title,
@@ -264,13 +271,20 @@ function manage(change: Change, groups: Group[]): Write {
         { excluded: change.excluded },
         `${name(change.id)} ${change.excluded ? "excluded" : "included"}`,
       );
+    case "retype":
+      return fields(
+        true,
+        change.id,
+        { type: change.to },
+        `${name(change.id)} is now ${typeNames[change.to]}`,
+      );
     case "add-group":
       return {
         title: `Added ${change.name}`,
         run: () =>
           unwrap(
             api.POST("/api/v1/category-groups", {
-              body: { name: change.name },
+              body: { name: change.name, type: change.of },
             }),
           ),
       };
@@ -297,7 +311,7 @@ function manage(change: Change, groups: Group[]): Write {
               categories: [
                 ...g.categories.filter((c) => c.id !== change.id),
                 ...(moved && g.id === change.groupId
-                  ? [{ ...moved, groupId: g.id }]
+                  ? [{ ...moved, groupId: g.id, type: g.type }]
                   : []),
               ],
             }));
