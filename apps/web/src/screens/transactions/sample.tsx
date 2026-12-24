@@ -1,10 +1,18 @@
 import { SampleDrawer } from "../transaction-drawer/sample";
 import { useState } from "react";
-import { categories, transactions, TODAY } from "@/sample/data";
+import { allCategories, categories, transactions, TODAY } from "@/sample/data";
 import { notify } from "@/components/ui/toast";
 import { state, type Demo } from "../demo";
 import { Transactions, type Query } from "./view";
-import type { Txn } from "@/types";
+import type { Category, Txn } from "@/types";
+/** Under a category, and counted as what it is. */
+function filed(category?: Category, type = category?.type) {
+  return {
+    category: category ?? null,
+    income: type === "income",
+    transfer: type === "transfer",
+  };
+}
 export default function Sample(d: Demo) {
   const [index, open] = useState(-1);
   const [query, set] = useState<Query>({
@@ -54,7 +62,7 @@ export default function Sample(d: Demo) {
     ...transactions.toReversed(),
   ]);
   const [prior, save] = useState<Txn[]>();
-  const cats = Object.values(categories);
+  const cats = allCategories;
   const txns: Txn[] = rows
     .map<Txn>((t) => ({ ...t, question: t.needsReview && t.transfer }))
     .filter(
@@ -111,7 +119,7 @@ export default function Sample(d: Demo) {
             save(undefined);
           }
         }}
-        onEdit={(ids, edit, value) => {
+        onEdit={(ids, edit, value, type) => {
           save(rows);
           update(
             rows.map((t) =>
@@ -120,7 +128,10 @@ export default function Sample(d: Demo) {
                     ...t,
                     needsReview: false,
                     ...(edit === "Category"
-                      ? { category: cats.find((c) => c.id === value) ?? null }
+                      ? filed(
+                          cats.find((c) => c.id === value),
+                          type,
+                        )
                       : edit === "Exclude"
                         ? { excluded: true }
                         : edit === "Spending"

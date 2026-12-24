@@ -150,7 +150,11 @@ Venmo's own emails fill a Venmo account with one transaction for each payment, o
 
 Categories start from Plaid's own primary (group) and detailed (category) taxonomy, with friendlier names. Users can rename, merge and add.
 
-**A category has one type,** its group's: `regular`, `income` or `transfer`. Nothing anyone chooses (by hand, in bulk, by split, rule, agent or suggestion) files a transaction under a category of another type. Changing a type drops a category that no longer fits, and undo restores both. A group's type can't change, nor a category move between types, while transactions of the old type are filed there. A transfer needs no category.
+**A category has one type,** its group's: `regular`, `income` or `transfer`. A new group is for spending unless told otherwise. A group's type can't change, nor a category move between types, while transactions of the old type are filed there.
+- **Nobody files a transaction under another type's category,** whether by hand, in bulk, by split, rule, agent or suggestion. Wherever something is filed, the type comes first and only its own categories are offered. In the drawer, the list, To Review and a rule the others are behind "Show all categories", and picking one asks before it changes the type too, since that changes totals.
+- **A new type drops a category that no longer fits.** Undo restores both, and so does choosing the old type again straight after.
+- **A transfer needs no category,** and is never called uncategorized for lacking one.
+- One left out of place, because it was filed before this was so or the bank's later word changed its type, keeps its category and says so until somebody edits it.
 
 **Transactions**
 - The bank's original description is immutable. The merchant name is editable.
@@ -238,8 +242,8 @@ Streamable HTTP at `/mcp`, inside the same process.
 ## 7. Screens in v1
 
 1. **Overview:** Free to Spend (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
-2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer with splits, tags and notes.
-3. **Budgets:** groups and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
+2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer (merchant, type, category, tags, note) with splits.
+3. **Budgets:** groups (each with its type) and categories, what needs a look, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
 4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top.
 5. **Accounts:** net worth over time, balances with "as of", card utilisation, manual accounts, holdings table with value and cost basis where the bank supplies it.
 6. **Cash flow:** any date range, Sankey, category trends, income against spending, click to drill down.

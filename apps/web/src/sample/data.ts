@@ -9,19 +9,75 @@ export const MONTH = "2026-03";
 export const DAYS_IN_MONTH = 31;
 
 export const categories = {
-  groceries: { id: "groceries", name: "Groceries", emoji: "🥦", color: 6 },
-  dining: { id: "dining", name: "Dining out", emoji: "🍜", color: 2 },
-  transport: { id: "transport", name: "Getting around", emoji: "🚲", color: 1 },
-  fun: { id: "fun", name: "Fun", emoji: "🎟️", color: 5 },
-  utilities: { id: "utilities", name: "Utilities", emoji: "💡", color: 4 },
+  groceries: {
+    id: "groceries",
+    name: "Groceries",
+    emoji: "🥦",
+    color: 6,
+    type: "regular",
+  },
+  dining: {
+    id: "dining",
+    name: "Dining out",
+    emoji: "🍜",
+    color: 2,
+    type: "regular",
+  },
+  transport: {
+    id: "transport",
+    name: "Getting around",
+    emoji: "🚲",
+    color: 1,
+    type: "regular",
+  },
+  fun: { id: "fun", name: "Fun", emoji: "🎟️", color: 5, type: "regular" },
+  utilities: {
+    id: "utilities",
+    name: "Utilities",
+    emoji: "💡",
+    color: 4,
+    type: "regular",
+  },
   subscriptions: {
     id: "subscriptions",
     name: "Subscriptions",
     emoji: "📺",
     color: 7,
+    type: "regular",
   },
-  rent: { id: "rent", name: "Rent", emoji: "🏡", color: 3 },
+  rent: { id: "rent", name: "Rent", emoji: "🏡", color: 3, type: "regular" },
 } satisfies Record<string, Category>;
+
+/** Those that are not spending, so have no budget. */
+export const otherCategories = {
+  pay: { id: "pay", name: "Pay", emoji: "💼", color: 6, type: "income" },
+  interest: {
+    id: "interest",
+    name: "Interest and dividends",
+    emoji: "📈",
+    color: 3,
+    type: "income",
+  },
+  savings: {
+    id: "savings",
+    name: "Savings",
+    emoji: "🐷",
+    color: "other",
+    type: "transfer",
+  },
+  cardPayment: {
+    id: "card-payment",
+    name: "Card payment",
+    emoji: "💳",
+    color: "other",
+    type: "transfer",
+  },
+} satisfies Record<string, Category>;
+
+export const allCategories: Category[] = [
+  ...Object.values(categories),
+  ...Object.values(otherCategories),
+];
 
 export type CategoryId = keyof typeof categories;
 

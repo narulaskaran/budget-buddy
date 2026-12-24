@@ -1,5 +1,6 @@
 // What an agent suggests, said the same way wherever a person can answer it.
-import type { Category, Suggestion } from "@/types";
+import { typeNames } from "@/lib/txn-type";
+import type { Category, Suggestion, TxnType } from "@/types";
 
 /** From the server's ids. One whose category is gone says nothing. */
 export function suggestionOf(
@@ -15,11 +16,20 @@ export function suggestionOf(
     : undefined;
 }
 
-export function SuggestionWords({ agent, category, reason }: Suggestion) {
+export function SuggestionWords({
+  agent,
+  category,
+  reason,
+  now,
+}: Suggestion & {
+  /** What the transaction counts as: accepting may change that too. */
+  now: TxnType;
+}) {
   return (
     <>
       {agent} suggests{" "}
       <strong className="font-semibold text-ink">{category.name}</strong>
+      {category.type !== now && `, which makes it ${typeNames[category.type]}`}
       {reason && `: ${reason}`}
     </>
   );

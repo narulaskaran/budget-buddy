@@ -42,6 +42,7 @@ export function useCategories() {
             name: c.name,
             emoji: c.emoji ?? group.emoji ?? "🏷️",
             color: chartColor(c.colour ?? group.colour),
+            type: group.type,
             groupId: group.id,
             groupName: group.name,
             excluded: c.excluded || group.excluded,

@@ -8,6 +8,7 @@ import {
   SplitIcon,
   TransferIcon,
 } from "@/components/icons";
+import { noCategory, typeOf } from "@/lib/txn-type";
 import { cn } from "@/lib/utils";
 import type { Txn } from "@/types";
 import { CategoryMark } from "./category.tsx";
@@ -64,7 +65,7 @@ function tags(txn: Txn): ReactNode[] {
 function subtitle(txn: Txn): string {
   if (txn.splits)
     return txn.splits
-      .map((part) => part.category?.name ?? "Uncategorized")
+      .map((part) => part.category?.name ?? noCategory(typeOf(txn)))
       .join(", ");
   if (txn.category) return txn.category.name;
   if (txn.transfer) return "Between accounts";

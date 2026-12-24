@@ -8,6 +8,7 @@ import { api, keys, unwrap } from "@/lib/api";
 import { useChanges } from "@/lib/changes";
 import { chartColor } from "@/lib/colour";
 import { formatMoney } from "@/lib/money";
+import { readType, typeNames } from "@/lib/txn-type";
 import { OverviewFirstRun } from "@/screens/first-run";
 import type { Category } from "@/types";
 import { OverviewView, type OverviewData } from "./view.tsx";
@@ -18,12 +19,40 @@ type Page =
 /** Under `months`, so a change or Undo anywhere reads it again. */
 const key = [...keys.months, "overview"];
 
+/** What one tap would settle about a row, or what has to be asked. */
+function offered(
+  row: Page["review"][number],
+  category: (id: string | null) => Category | null,
+): Omit<ReviewItem, "txn"> {
+  const now = readType(row.type);
+  const suggested = category(row.suggestedCategoryId);
+  if (row.question) return { guess: guessOf(row.guess, false, category) };
+  // It looks like something else altogether: the pair is offered as one.
+  if (!row.suggestion && row.guess && row.guess.type !== now) {
+    const guess = guessOf(row.guess, false, category)!;
+    return { suggested: guess.category, retype: guess.type };
+  }
+  return suggested
+    ? {
+        suggested,
+        retype: suggested.type === now ? undefined : suggested.type,
+        agent: row.suggestion?.agent,
+      }
+    : { why: row.why.join(" ") };
+}
+
 export function toView(page: Page): OverviewData {
   const { summary: month } = page;
   const categories = new Map<string, Category>(
     page.categories.map((c) => [
       c.id,
-      { id: c.id, name: c.name, emoji: c.emoji, color: chartColor(c.colour) },
+      {
+        id: c.id,
+        name: c.name,
+        emoji: c.emoji,
+        color: chartColor(c.colour),
+        type: c.type,
+      },
     ]),
   );
   const category = (id: string | null) => categories.get(id ?? "") ?? null;
@@ -65,13 +94,10 @@ export function toView(page: Page): OverviewData {
         account: row.accountId,
         category: category(row.categoryId),
         pending: row.pending,
-        transfer: row.question !== null,
+        transfer: row.question !== null || row.type === "transfer",
+        income: row.type === "income",
       },
-      suggested: category(row.suggestedCategoryId) ?? undefined,
-      agent: row.suggestion?.agent,
-      guess: row.question ? guessOf(row.guess, true, category) : undefined,
-      why:
-        row.question || row.suggestedCategoryId ? undefined : row.why.join(" "),
+      ...offered(row, category),
     })),
     reviewCount: page.reviewCount,
     incomeCents: page.net.incomeCents,
@@ -82,6 +108,7 @@ export function toView(page: Page): OverviewData {
         name: b.name,
         emoji: "🏷️",
         color: "other",
+        type: "regular",
       },
       budgetCents: budgetOf.get(b.categoryId)?.budgetCents ?? b.effectiveCents,
       rolloverCents: budgetOf.get(b.categoryId)?.rolloverInCents,
@@ -128,12 +155,20 @@ export default function OverviewScreen() {
     }),
   });
 
-  const answer = ({ txn, suggested, guess }: ReviewItem, choice: Answer) => {
+  const answer = (item: ReviewItem, choice: Answer) => {
+    const { txn, suggested, retype, guess } = item;
     const params = { path: { id: txn.id } };
+    // Income is not one of the two answers, so it is set outright.
+    const income = choice === "spending" && guess?.type === "income";
+    const category = choice === "confirm" ? suggested : guess?.category;
+    const type =
+      choice === "confirm" ? retype : income ? guess.type : undefined;
     void changes.run({
       title:
-        choice === "confirm"
-          ? `Filed under ${suggested!.name}`
+        choice === "confirm" || income
+          ? type
+            ? `Counted as ${typeNames[type]}${category ? `, under ${category.name}` : ""}`
+            : `Filed under ${category!.name}`
           : choice === "spending"
             ? transferWords(txn.amountCents).done
             : "Kept as your own transfer",
@@ -162,11 +197,15 @@ export default function OverviewScreen() {
           );
       },
       send: () =>
-        choice === "confirm"
+        choice === "confirm" || income
           ? unwrap(
               api.PATCH("/api/v1/transactions/{id}", {
                 params,
-                body: { categoryId: suggested!.id, reviewed: true },
+                body: {
+                  ...(type && { type }),
+                  ...(category && { categoryId: category.id }),
+                  reviewed: true,
+                },
               }),
             )
           : unwrap(
