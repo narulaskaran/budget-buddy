@@ -66,17 +66,20 @@ const SUGGESTED = `EXISTS(SELECT 1 FROM ai_suggestions s WHERE s.transaction_id=
 const UNEVEN = `EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id=t.id
  AND s.deleted_at IS NULL AND s.flagged=1) AS uneven`;
 
+/** The classifier has filled this in, and nobody has said whether it is right. */
+const GUESSED = `EXISTS(SELECT 1 FROM guesses g WHERE g.transaction_id=t.id) AS guessed`;
+
 const SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, ${PAYMENT}, ${ACTIVE} AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${GUESSED}, ${UNEVEN}, ${PAYMENT}, ${ACTIVE} AS active
  FROM transactions t`;
 const CANDIDATE_SELECT = `SELECT t.id, t.account_id, t.date, t.amount_cents, t.merchant,
  t.pending, t.category_id, t.category_source, t.plaid_primary, t.plaid_detailed,
  t.user_type, t.rule_type, t.excluded, t.type, t.type_reason, t.refund_of,
  t.needs_review, t.pending_ask, t.reviewed, t.inherits_category, t.inherited_category_id,
- t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${UNEVEN}, ${PAYMENT}, 1 AS active
+ t.inherited_excluded, t.pair_candidate, ${SUGGESTED}, ${GUESSED}, ${UNEVEN}, ${PAYMENT}, 1 AS active
  FROM transactions t`;
 
 /** The stored result of typing one row, in the order of the UPDATE below. */
@@ -108,6 +111,7 @@ interface Row extends Derived {
   excluded: number;
   pending_ask: number;
   suggested: number;
+  guessed: number;
   uneven: number;
   reviewed: number;
   active: number;
@@ -142,22 +146,45 @@ function toDomain(r: Row): Transaction {
   return t;
 }
 
+/** Nobody needs to confirm a guess about these. */
+const SETTLED = new Set<string | undefined>([
+  undefined,
+  "user",
+  "rule",
+  "card-payment",
+  "loan-inflow",
+  "transfer-pair",
+]);
+const CHOSEN = new Set(["user", "rule"]);
+
 /** What to store for a row. A row that no longer counts stores nothing. */
 function derived(
   typing: Typing | undefined,
   candidate: boolean,
-  row?: Pick<Row, "pending_ask" | "suggested" | "uneven" | "reviewed">,
+  row?: Pick<
+    Row,
+    | "pending_ask"
+    | "suggested"
+    | "guessed"
+    | "uneven"
+    | "reviewed"
+    | "category_source"
+  >,
 ): Derived {
   const inherits = typing?.inheritedCategoryId !== undefined;
   const asked =
     typing !== undefined &&
     Boolean(row?.pending_ask || row?.suggested || row?.uneven) &&
     !row?.reviewed;
+  const unconfirmed =
+    row?.guessed === 1 &&
+    !SETTLED.has(typing?.reason) &&
+    !CHOSEN.has(row.category_source);
   return {
     type: typing?.type ?? null,
     type_reason: typing?.reason ?? null,
     refund_of: typing?.refundOf ?? null,
-    needs_review: Number(Boolean(typing?.needsReview) || asked),
+    needs_review: Number(Boolean(typing?.needsReview) || asked || unconfirmed),
     inherits_category: Number(inherits),
     inherited_category_id: typing?.inheritedCategoryId ?? null,
     inherited_excluded: Number(typing?.inheritedExcluded ?? false),

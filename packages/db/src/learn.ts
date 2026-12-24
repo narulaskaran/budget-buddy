@@ -1,0 +1,181 @@
+// Learning from the person's own types and categories: trains the classifier,
+// keeps its guess for every row nobody has looked at, and files those rows under
+// the category it finds likely. Nothing here touches what a person, a rule or an
+// agent chose. A guess about the type is only ever offered: it moves no total.
+import { classify, trainClassifier } from "@budget-buddy/domain";
+import { write, type Db } from "./database.ts";
+import { loadLabels, seedCategories, TYPES } from "./labels.ts";
+import { seedLabels, type Seed } from "./seeds.ts";
+import { retype } from "./typing.ts";
+
+/** Below this, a row stays where the bank's category puts it. */
+export const FILE_AT = 0.5;
+
+export type Learning = {
+  on: boolean;
+  learnedAt: string | null;
+  typeLabels: number;
+  categoryLabels: number;
+  /** Rows it filled in or filed that wait for a person. */
+  unconfirmed: number;
+};
+
+export function readLearning(db: Db): Learning {
+  const row = db
+    .prepare(
+      `SELECT enabled "on", learned_at learnedAt, type_labels typeLabels,
+ category_labels categoryLabels FROM classifier`,
+    )
+    .get() as
+    (Omit<Learning, "on" | "unconfirmed"> & { on: number }) | undefined;
+  return {
+    learnedAt: row?.learnedAt ?? null,
+    typeLabels: row?.typeLabels ?? 0,
+    categoryLabels: row?.categoryLabels ?? 0,
+    on: row?.on === 1,
+    unconfirmed: db
+      .prepare("SELECT count(*) FROM guesses")
+      .pluck()
+      .get() as number,
+  };
+}
+
+/** Takes effect the next time `learn` runs. */
+export function setLearning(db: Db, on: boolean): Learning {
+  db.prepare(
+    `INSERT INTO classifier(id,enabled) VALUES(1,?)
+ ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, seq=NULL`,
+  ).run(Number(on));
+  return readLearning(db);
+}
+
+const clock = (db: Db) =>
+  db.prepare("SELECT seq FROM sync_clock").pluck().get() as number;
+
+/** Whether anything has changed since it last learned. */
+export function shouldLearn(db: Db): boolean {
+  const row = db.prepare("SELECT enabled, seq FROM classifier").get() as
+    { enabled: number; seq: number | null } | undefined;
+  if (!row) return false;
+  return row.enabled ? row.seq !== clock(db) : row.seq === null;
+}
+
+/** Seeds that name a transaction and category this database has. */
+export function importSeeds(db: Db, seeds: readonly Seed[]): number {
+  return write(db, () => {
+    const add = db.prepare(
+      `INSERT INTO guess_seeds(transaction_id,type,type_confidence,category_id,category_confidence)
+ SELECT t.id,@type,@typeConfidence,c.id,@categoryConfidence
+ FROM transactions t JOIN categories c ON c.id=@categoryId WHERE t.id=@id
+ ON CONFLICT(transaction_id) DO UPDATE SET type=excluded.type,
+ type_confidence=excluded.type_confidence, category_id=excluded.category_id,
+ category_confidence=excluded.category_confidence`,
+    );
+    let added = 0;
+    for (const seed of seeds) added += add.run(seed).changes;
+    db.prepare("UPDATE classifier SET seq=NULL").run();
+    return added;
+  });
+}
+
+type Stored = Seed;
+const SELECT = `SELECT transaction_id id, type, type_confidence typeConfidence,
+ category_id categoryId, category_confidence categoryConfidence`;
+
+/**
+ * False if something else was written meanwhile: nothing is stored then, and the
+ * caller tries again. Training happens before the lock is taken, so that nobody
+ * waits for it.
+ */
+export function learn(db: Db, now = new Date()): boolean {
+  const { on } = readLearning(db);
+  const read = db.transaction(() => ({
+    seq: clock(db),
+    labels: loadLabels(db),
+    seeds: db.prepare(`${SELECT} FROM guess_seeds`).all() as Seed[],
+    allowed: new Set(seedCategories(db).map((c) => c.id)),
+    live: db
+      .prepare("SELECT id FROM categories WHERE deleted_at IS NULL")
+      .pluck()
+      .all() as string[],
+  }))();
+  const { labels } = read;
+  const found = new Map<string, Stored>();
+  if (on && read.live.length) {
+    const seeded = seedLabels(read.seeds, labels, read.allowed);
+    const types = trainClassifier([...seeded.types, ...labels.types], TYPES);
+    const categories = trainClassifier(
+      [...seeded.categories, ...labels.categories],
+      read.live,
+    );
+    const round = (p: number) => Math.round(p * 1000) / 1000;
+    for (const row of labels.open) {
+      const type = classify(types, { ...row, hint: row.typeHint })[0]!;
+      const category = classify(categories, {
+        ...row,
+        hint: row.categoryHint,
+      })[0]!;
+      found.set(row.id, {
+        id: row.id,
+        type: type.answer as Stored["type"],
+        typeConfidence: round(type.confidence),
+        categoryId: category.answer,
+        categoryConfidence: round(category.confidence),
+      });
+    }
+  }
+
+  return write(db, () => {
+    if (clock(db) !== read.seq || readLearning(db).on !== on) return false;
+    const drop = db.prepare("DELETE FROM guesses WHERE transaction_id=?");
+    const put = db.prepare(
+      `INSERT INTO guesses(transaction_id,type,type_confidence,category_id,category_confidence)
+ VALUES(@id,@type,@typeConfidence,@categoryId,@categoryConfidence)
+ ON CONFLICT(transaction_id) DO UPDATE SET type=excluded.type,
+ type_confidence=excluded.type_confidence, category_id=excluded.category_id,
+ category_confidence=excluded.category_confidence`,
+    );
+    const before = new Map(
+      (db.prepare(`${SELECT} FROM guesses`).all() as Stored[]).map((g) => [
+        g.id,
+        g,
+      ]),
+    );
+    for (const id of before.keys()) if (!found.has(id)) drop.run(id);
+    for (const [id, guess] of found) {
+      const old = before.get(id);
+      if (
+        old?.type !== guess.type ||
+        old.typeConfidence !== guess.typeConfidence ||
+        old.categoryId !== guess.categoryId ||
+        old.categoryConfidence !== guess.categoryConfidence
+      )
+        put.run(guess);
+    }
+    const file = db.prepare(
+      `UPDATE transactions SET category_id=?, category_source=?
+ WHERE id=? AND category_source IN ('provider','none')`,
+    );
+    for (const row of labels.open) {
+      const guess = found.get(row.id);
+      const wanted =
+        guess &&
+        guess.type !== "transfer" &&
+        guess.categoryConfidence >= FILE_AT
+          ? guess.categoryId
+          : row.categoryHint;
+      if (wanted !== row.categoryId)
+        file.run(wanted, wanted ? "provider" : "none", row.id);
+    }
+    retype(db);
+    db.prepare(
+      `UPDATE classifier SET seq=?, learned_at=?, type_labels=?, category_labels=?`,
+    ).run(
+      clock(db),
+      now.toISOString(),
+      labels.types.length,
+      labels.categories.length,
+    );
+    return true;
+  });
+}

@@ -113,11 +113,13 @@ export function asToday<T>(db: Db, run: () => T): T {
   db.exec(`ALTER TABLE recurrings ADD share_out_since text;
  ALTER TABLE transactions ADD has_splits integer NOT NULL DEFAULT 0;
  CREATE TABLE venmo_matches(transaction_id text, payment_id text);
+ CREATE TABLE guesses(transaction_id text);
  ${SCHEDULED_STUB}`);
   try {
     return run();
   } finally {
-    db.exec(`DROP TABLE scheduled_charges;
+    db.exec(`DROP TABLE guesses;
+ DROP TABLE scheduled_charges;
  DROP TABLE venmo_matches;
  ALTER TABLE transactions DROP COLUMN has_splits;
  ALTER TABLE recurrings DROP COLUMN share_out_since`);

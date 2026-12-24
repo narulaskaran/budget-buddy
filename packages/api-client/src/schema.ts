@@ -432,6 +432,15 @@ export type InvestmentTransaction = {
   ticker: string | null;
 };
 
+export type Learning = {
+  available: boolean;
+  on: boolean;
+  learnedAt: string | null;
+  typeLabels: number;
+  categoryLabels: number;
+  unconfirmed: number;
+};
+
 export type Mail = {
   available: boolean;
   checking: boolean;
@@ -531,6 +540,12 @@ export type ReviewItem = {
   likelyCategories: { id: string; name: string; count: number }[];
   question: "own-account-or-spending" | null;
   suggestion: Suggestion;
+  guess: {
+    type: "regular" | "income" | "transfer";
+    typeConfidence: number;
+    categoryId: string;
+    categoryConfidence: number;
+  } | null;
 };
 
 export type Recurring = {
@@ -3358,6 +3373,66 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v1/learning": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Learning;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: { content: { "application/json": { on: boolean } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Learning;
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+        503: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
     trace?: never;
   };
   "/api/v1/mail": {

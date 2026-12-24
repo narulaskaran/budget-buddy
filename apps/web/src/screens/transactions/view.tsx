@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/ui/states";
 import { TransactionsArt } from "@/shell/art";
 import { PageHeader } from "@/shell/page-header";
 import { isBusy } from "@/shell/shortcuts";
-import { transferWords } from "@/lib/question";
+import { guessWords, percent, transferWords } from "@/lib/question";
 import { usePhone } from "@/lib/use-media";
 import type { Txn, Category } from "@/types";
 import { SuggestionWords } from "./suggestion";
@@ -160,6 +160,11 @@ export function Transactions(p: TransactionsProps) {
       return;
     }
     if (key === "d") return p.onOpen(current);
+    const { guess } = current;
+    if (current.question && guess && ["enter", "s"].includes(key))
+      return key === "s" || guess.spending
+        ? apply("Spending", guess.category?.id)
+        : apply("Own account");
     if (current.question && ["enter", "r"].includes(key)) return;
     if (!current.question && ["o", "s"].includes(key)) return;
     // Enter takes what the bar offers first, here as on Overview.
@@ -168,7 +173,11 @@ export function Transactions(p: TransactionsProps) {
       if (suggestion) apply("Category", suggestion.category.id);
       return;
     }
-    if (key === "enter" || key === "r") return apply("Mark reviewed");
+    if (key === "enter" || key === "r")
+      return apply(
+        "Mark reviewed",
+        guess && !current.transfer ? current.category?.id : undefined,
+      );
     const edit = keys[key as keyof typeof keys] as Edit;
     if (["c", "t", "n"].includes(key)) open(edit);
     else apply(edit);
@@ -377,8 +386,18 @@ export function Transactions(p: TransactionsProps) {
               <p className="-mt-1 truncate text-small text-ink-3">
                 {current.question
                   ? transferWords(current.amountCents).ask
-                  : `${current.category?.name ?? "Uncategorized"} · ${current.account}`}
+                  : `${current.category?.name ?? "Uncategorized"}${
+                      current.guess?.category &&
+                      current.guess.category.id === current.category?.id
+                        ? `, ${percent(current.guess.sure)}`
+                        : ""
+                    } · ${current.account}`}
               </p>
+              {current.question && current.guess && (
+                <p data-slot="guess" className="text-small text-ink-2">
+                  {guessWords(current.guess, current.amountCents)}
+                </p>
+              )}
               {current.suggestion && (
                 <p
                   data-slot="suggestion"
@@ -390,7 +409,9 @@ export function Transactions(p: TransactionsProps) {
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex w-full gap-1 md:w-auto md:gap-2">
                   {(current.question
-                    ? (["o", "s", "c"] as const)
+                    ? current.guess?.spending
+                      ? (["s", "o", "c"] as const)
+                      : (["o", "s", "c"] as const)
                     : current.suggestion
                       ? (["enter", "r", "c"] as const)
                       : (["enter", "c", "x"] as const)
@@ -400,7 +421,9 @@ export function Transactions(p: TransactionsProps) {
                       size="sm"
                       className="max-md:flex-1 max-md:px-2"
                       variant={
-                        i === 0 && !current.question ? "primary" : "secondary"
+                        i === 0 && (!current.question || current.guess)
+                          ? "primary"
+                          : "secondary"
                       }
                       onClick={() => run(k)}
                     >

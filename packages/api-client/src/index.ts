@@ -20,6 +20,7 @@ export type {
   LinkResult,
   Mail,
   Webhook,
+  Learning,
   Page,
   Rule,
   RuleActions,

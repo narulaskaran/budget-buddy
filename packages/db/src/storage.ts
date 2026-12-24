@@ -337,7 +337,7 @@ export function start(paths: Paths, steps = migrations(), fresh = false) {
       if (
         db
           .prepare(
-            "SELECT 1 FROM sqlite_master WHERE name='typing_payment_insert'",
+            "SELECT 1 FROM sqlite_master WHERE name='typing_guess_insert'",
           )
           .get()
       )

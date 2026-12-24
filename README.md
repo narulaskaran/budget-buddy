@@ -10,6 +10,7 @@ Your money, on your own server. Budget Buddy brings in your bank accounts throug
 - **Overview** answers one question: am I okay this month?
 - **Transactions** with search, filters, splits, tags, notes, rules and a review queue. Every change can be undone
 - **Budgets** with rollover, for one month or from now on
+- **Learning**, if you turn it on: it files new transactions the way you do, on your own server, and you confirm each with one key
 - **Recurring** bills, subscriptions and pay, found by themselves, with price rises pointed out
 - **Accounts**, net worth over time and investments
 - **Cash flow**, saved views and **dashboards** you put together yourself

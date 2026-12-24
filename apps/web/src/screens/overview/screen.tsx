@@ -1,5 +1,5 @@
 // Overview on the server: one request draws the whole page.
-import { transferWords } from "@/lib/question";
+import { guessOf, transferWords } from "@/lib/question";
 import type { paths } from "@budget-buddy/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -69,6 +69,7 @@ export function toView(page: Page): OverviewData {
       },
       suggested: category(row.suggestedCategoryId) ?? undefined,
       agent: row.suggestion?.agent,
+      guess: row.question ? guessOf(row.guess, true, category) : undefined,
       why:
         row.question || row.suggestedCategoryId ? undefined : row.why.join(" "),
     })),
@@ -127,7 +128,7 @@ export default function OverviewScreen() {
     }),
   });
 
-  const answer = ({ txn, suggested }: ReviewItem, choice: Answer) => {
+  const answer = ({ txn, suggested, guess }: ReviewItem, choice: Answer) => {
     const params = { path: { id: txn.id } };
     void changes.run({
       title:
@@ -171,7 +172,12 @@ export default function OverviewScreen() {
           : unwrap(
               api.POST("/api/v1/review/{id}/answer", {
                 params,
-                body: { choice },
+                body: {
+                  choice,
+                  ...(choice === "spending" && {
+                    categoryId: guess?.category?.id,
+                  }),
+                },
               }),
             ),
     });

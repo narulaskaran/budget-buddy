@@ -29,6 +29,18 @@ export const ReviewItem = z
     ),
     question: z.literal("own-account-or-spending").nullable(),
     suggestion: SuggestionSchema.nullable(),
+    guess: z
+      .object({
+        type: z.enum(["regular", "income", "transfer"]),
+        typeConfidence: z.number(),
+        categoryId: z.string(),
+        categoryConfidence: z.number(),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "What Budget Buddy makes of it from your own categories, with how sure it is, from 0 to 1. Null when learning is off.",
+      }),
   })
   .openapi("ReviewItem");
 

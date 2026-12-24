@@ -28,6 +28,15 @@ export interface Suggestion {
   reason: string | null;
 }
 
+/** What Budget Buddy makes of a row, from how this person files things. */
+export interface Guess {
+  /** False when it looks like the person's own account. */
+  spending: boolean;
+  /** From 0 to 1. */
+  sure: number;
+  category?: Category;
+}
+
 export interface Txn {
   id: string;
   date: string;
@@ -53,6 +62,7 @@ export interface Txn {
   /** Category ids this merchant usually gets, the likeliest first. */
   likely?: string[];
   suggestion?: Suggestion;
+  guess?: Guess;
   /** Set for amounts that are not in dollars. */
   currency?: string;
 }

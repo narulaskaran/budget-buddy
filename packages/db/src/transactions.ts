@@ -636,6 +636,19 @@ function changesFor(db: Db, current: TxRow, patch: TransactionPatch) {
     const value = patch[field];
     if (value === undefined) continue;
     set(field, value ? 1 : 0);
+    // Saying a filled-in category is right makes it this person's own, so that
+    // no later sync or lesson moves it.
+    if (
+      field === "reviewed" &&
+      value &&
+      !("categoryId" in patch) &&
+      current.categoryId &&
+      current.categorySource === "provider" &&
+      db.prepare("SELECT 1 FROM guesses WHERE transaction_id=?").get(current.id)
+    ) {
+      set("category_id", current.categoryId);
+      set("category_source", "user");
+    }
     if (value === null) set(field + "_source", "none");
   }
   if (patch.spreadMonths !== undefined) {

@@ -18,6 +18,7 @@ import { useLedger, useReview, useTotals, waiting, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
 import { Neighbors } from "./neighbors.ts";
 import { FilterEditor, filterFields, type Editing } from "./filters.tsx";
+import { guessOf } from "@/lib/question";
 import { suggestionOf } from "./suggestion.tsx";
 import { Transactions, type Query } from "./view.tsx";
 
@@ -68,6 +69,9 @@ export default function TransactionsScreen() {
     const txn = (row: Item): Txn => {
       const category = categories.data?.byId.get(row.categoryId ?? "") ?? null;
       const wait = waits.data?.get(row.id);
+      const question =
+        waiting(row) &&
+        (row.typeReason === "unpaired-transfer" || wait?.question != null);
       return {
         id: row.id,
         date: row.date,
@@ -82,7 +86,7 @@ export default function TransactionsScreen() {
         refund: row.typeReason === "refund",
         recurring: row.recurring,
         needsReview: waiting(row),
-        question: waiting(row) && row.typeReason === "unpaired-transfer",
+        question,
         spreadMonths: row.spreadMonths > 1 ? row.spreadMonths : undefined,
         splits: row.splits.length
           ? row.splits.map((part) => ({
@@ -96,6 +100,9 @@ export default function TransactionsScreen() {
         about: row.bankNote ?? undefined,
         likely: wait?.likelyCategories.map((c) => c.id),
         suggestion: suggestionOf(wait?.suggestion, categories.data?.byId),
+        guess: guessOf(wait?.guess, question, (id) =>
+          categories.data?.byId.get(id),
+        ),
         currency: row.currency === "USD" ? undefined : row.currency,
       };
     };

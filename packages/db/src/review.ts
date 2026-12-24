@@ -8,6 +8,13 @@ import type { Db } from "./database.ts";
 import { suggestionsFor, type Suggestion } from "./suggestions.ts";
 import { TransactionError } from "./transactions.ts";
 
+export type Guessed = {
+  type: "regular" | "income" | "transfer";
+  typeConfidence: number;
+  categoryId: string;
+  categoryConfidence: number;
+};
+
 export type ReviewItem = {
   id: string;
   date: string;
@@ -24,6 +31,8 @@ export type ReviewItem = {
   question: "own-account-or-spending" | null;
   /** What an agent would file it under. Counts for nothing until accepted. */
   suggestion: Suggestion | null;
+  /** What the classifier makes of it, until a person says. */
+  guess: Guessed | null;
 };
 
 /** The rows of `transactions t` that are waiting in To Review. */
@@ -63,12 +72,17 @@ export function listReview(db: Db, page: { cursor?: string; limit: number }) {
   return takePage(items, page.limit, (row) => row.date);
 }
 
-/** The first few waiting. Questions change the month's figure, so they lead. */
+/**
+ * The first few waiting. Questions change the month's figure, so they lead, and
+ * then what the classifier is least sure of.
+ */
 export function questionsFirst(db: Db, limit: number): ReviewItem[] {
   const rows = db
     .prepare(
       `${SELECT_WAITING}
- ORDER BY coalesce(t.type_reason,'')='unpaired-transfer' DESC, t.date DESC, t.id LIMIT ?`,
+ ORDER BY coalesce(t.type_reason,'')='unpaired-transfer' DESC,
+ (SELECT round(min(g.type_confidence, g.category_confidence), 1) FROM guesses g
+  WHERE g.transaction_id=t.id), t.date DESC, t.id LIMIT ?`,
     )
     .all(limit) as Record<string, unknown>[];
   return reviewItems(db, rows);
@@ -226,8 +240,27 @@ function reviewItems(db: Db, rows: Record<string, unknown>[]): ReviewItem[] {
     db,
     rows.map((row) => String(row.id)),
   );
+  const guesses = new Map(
+    (
+      db
+        .prepare(
+          `SELECT g.transaction_id id, g.type, g.type_confidence typeConfidence,
+ g.category_id categoryId, g.category_confidence categoryConfidence
+ FROM guesses g JOIN categories c ON c.id=g.category_id AND c.deleted_at IS NULL
+ WHERE g.transaction_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(rows.map((row) => row.id))) as (Guessed & {
+        id: string;
+      })[]
+    ).map(({ id, ...guess }) => [id, guess]),
+  );
   return rows.map((row) =>
-    reviewItem(db, row, suggestions.get(String(row.id)) ?? null),
+    reviewItem(
+      db,
+      row,
+      suggestions.get(String(row.id)) ?? null,
+      guesses.get(String(row.id)) ?? null,
+    ),
   );
 }
 
@@ -235,9 +268,12 @@ function reviewItem(
   db: Db,
   row: Record<string, unknown>,
   suggestion: Suggestion | null,
+  guess: Guessed | null,
 ): ReviewItem {
   const why = reasons(db, row);
-  const unanswered = row.typeReason === "unpaired-transfer";
+  const unanswered =
+    row.typeReason === "unpaired-transfer" ||
+    (guess?.type === "transfer" && row.type !== "transfer");
   return {
     id: String(row.id),
     date: String(row.date),
@@ -253,6 +289,7 @@ function reviewItem(
     likelyCategories: likely(db, String(row.merchant), String(row.id)),
     question: unanswered ? "own-account-or-spending" : null,
     suggestion,
+    guess,
   };
 }
 
