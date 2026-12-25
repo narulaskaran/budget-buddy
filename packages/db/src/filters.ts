@@ -41,6 +41,9 @@ export type Filter = {
   notExcluded?: boolean;
   needsReview?: boolean;
   notNeedsReview?: boolean;
+  /** The transfers `unansweredTotals` adds up, marked reviewed or not. */
+  unanswered?: boolean;
+  notUnanswered?: boolean;
   uncategorized?: boolean;
   notUncategorized?: boolean;
 };
@@ -72,12 +75,14 @@ const TEXT_KEYS = [
   "not.search",
   "not.tags",
   "not.types",
+  "not.unanswered",
   "not.uncategorized",
   "pending",
   "search",
   "tags",
   "to",
   "types",
+  "unanswered",
   "uncategorized",
 ] as const;
 
@@ -176,12 +181,14 @@ export function filterText(filter: Filter): string {
   add("not.search", filter.notSearch);
   add("not.tags", list(filter.notTags));
   add("not.types", filter.notTypes?.join(","));
+  add("not.unanswered", boolText(filter.notUnanswered));
   add("not.uncategorized", boolText(filter.notUncategorized));
   add("pending", boolText(filter.pending));
   add("search", filter.search);
   add("tags", list(filter.tags));
   add("to", filter.to);
   add("types", filter.types?.join(","));
+  add("unanswered", boolText(filter.unanswered));
   add("uncategorized", boolText(filter.uncategorized));
   parts.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return parts
@@ -205,6 +212,13 @@ export function filterNeedsLines(filter: Filter): boolean {
     filter.notUncategorized !== undefined,
   );
 }
+
+/**
+ * Transfers with no pair that nobody has explained. Marking one reviewed only
+ * takes it out of To Review; excluding it is an answer.
+ */
+export const UNANSWERED = `SELECT x.id FROM transactions x JOIN accounts xa ON xa.id=x.account_id
+ WHERE x.type_reason='unpaired-transfer' AND x.excluded=0 AND xa.currency='USD'`;
 
 export const VISIBLE = `t.deleted_at IS NULL AND t.voided=0
  AND NOT (t.pending=1 AND EXISTS(
@@ -325,6 +339,14 @@ export function transactionFilterSql(filter: Filter): FilterSql {
       clauses.push("(t.needs_review=1 AND t.reviewed=0) = ?");
       params.push(value !== negate ? 1 : 0);
     }
+  for (const [value, negate] of [
+    [filter.unanswered, false],
+    [filter.notUnanswered, true],
+  ] as const)
+    if (value !== undefined)
+      clauses.push(
+        `t.id ${value !== negate ? "IN" : "NOT IN"} (${UNANSWERED})`,
+      );
   return { sql: clauses.join(" AND "), params };
 }
 
@@ -393,6 +415,14 @@ export function filterSql(filter: Filter, alias = "l"): FilterSql {
         col("transaction_id") +
           (value !== negate ? " IN" : " NOT IN") +
           " (SELECT id FROM transactions WHERE needs_review=1 AND reviewed=0)",
+      );
+  for (const [value, negate] of [
+    [filter.unanswered, false],
+    [filter.notUnanswered, true],
+  ] as const)
+    if (value !== undefined)
+      clauses.push(
+        `${col("transaction_id")} ${value !== negate ? "IN" : "NOT IN"} (${UNANSWERED})`,
       );
   if (filter.uncategorized === true)
     clauses.push(col("category_id") + " IS NULL");
@@ -682,6 +712,13 @@ function validateFilter(raw: Record<string, unknown>): Filter {
     get("not.needsReview", "notNeedsReview"),
     "not.needsReview",
   );
+  assignBool(filter, "unanswered", get("unanswered"), "unanswered");
+  assignBool(
+    filter,
+    "notUnanswered",
+    get("not.unanswered", "notUnanswered"),
+    "not.unanswered",
+  );
   assignBool(filter, "uncategorized", get("uncategorized"), "uncategorized");
   assignBool(
     filter,
@@ -737,6 +774,9 @@ function validateFilter(raw: Record<string, unknown>): Filter {
         "needsReview",
         "not.needsReview",
         "notNeedsReview",
+        "unanswered",
+        "not.unanswered",
+        "notUnanswered",
         "uncategorized",
         "not.uncategorized",
         "notUncategorized",
@@ -828,6 +868,8 @@ function assignBool(
     | "notExcluded"
     | "needsReview"
     | "notNeedsReview"
+    | "unanswered"
+    | "notUnanswered"
     | "uncategorized"
     | "notUncategorized",
   value: unknown,

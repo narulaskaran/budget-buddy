@@ -3202,6 +3202,7 @@ export interface paths {
           pending?: string;
           excluded?: string;
           needsReview?: string;
+          unanswered?: string;
           uncategorized?: string;
           "not.search"?: string;
           "not.accounts"?: string;
@@ -3212,6 +3213,7 @@ export interface paths {
           "not.pending"?: string;
           "not.excluded"?: string;
           "not.needsReview"?: string;
+          "not.unanswered"?: string;
           "not.uncategorized"?: string;
           "not.dates"?: string;
           "not.amount"?: string;
@@ -5275,6 +5277,7 @@ export interface paths {
           pending?: string;
           excluded?: string;
           needsReview?: string;
+          unanswered?: string;
           uncategorized?: string;
           "not.search"?: string;
           "not.accounts"?: string;
@@ -5285,6 +5288,7 @@ export interface paths {
           "not.pending"?: string;
           "not.excluded"?: string;
           "not.needsReview"?: string;
+          "not.unanswered"?: string;
           "not.uncategorized"?: string;
           "not.dates"?: string;
           "not.amount"?: string;
@@ -5348,6 +5352,7 @@ export interface paths {
           pending?: string;
           excluded?: string;
           needsReview?: string;
+          unanswered?: string;
           uncategorized?: string;
           "not.search"?: string;
           "not.accounts"?: string;
@@ -5358,6 +5363,7 @@ export interface paths {
           "not.pending"?: string;
           "not.excluded"?: string;
           "not.needsReview"?: string;
+          "not.unanswered"?: string;
           "not.uncategorized"?: string;
           "not.dates"?: string;
           "not.amount"?: string;

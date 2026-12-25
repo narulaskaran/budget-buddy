@@ -76,6 +76,16 @@ export function useReview(enabled: boolean) {
 
 export const waiting = (row: Item) => row.needsReview && !row.reviewed;
 
+/**
+ * Whether it still asks "own account, or spending?". Marking it reviewed takes
+ * it out of To Review but is no answer; leaving it out of the totals is.
+ */
+export const unanswered = (
+  row: Pick<Item, "typeReason" | "excluded" | "needsReview" | "reviewed">,
+) =>
+  row.typeReason === "unpaired-transfer" &&
+  (!row.excluded || (row.needsReview && !row.reviewed));
+
 export type Detail = Body<"/api/v1/transactions/{id}">;
 
 /**

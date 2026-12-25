@@ -241,7 +241,7 @@ function Notes({ data }: { data: OverviewData }) {
           <span>
             <Link
               to="/transactions"
-              search={{ needsReview: "1", types: "transfer" }}
+              search={{ unanswered: "1" }}
               className={link}
             >
               {[

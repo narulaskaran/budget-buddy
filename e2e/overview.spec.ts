@@ -255,6 +255,45 @@ test("a question is answered in place by keyboard, moves the number, and can be 
   await sameFigures(page, request, url);
 });
 
+test("transfers not counted can be found and answered after being marked reviewed", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo({
+    seed: (db) => db.prepare("UPDATE transactions SET reviewed=1").run(),
+  });
+  await start(page, url);
+  const { summary, reviewCount } = await read(request, url);
+  expect(reviewCount).toBe(0);
+  const cents = summary.unansweredOutCents + summary.unansweredInCents;
+  expect(cents).toBeGreaterThan(0);
+  await slot(page, "notes")
+    .locator("p", { hasText: "isn’t counted until you say" })
+    .getByRole("link")
+    .click();
+  await expect(page).toHaveURL(url + "/transactions?unanswered=1");
+  const rows = page.locator("[data-txn]");
+  const total = await request.get(
+    `${url}/api/v1/transactions/totals?unanswered=1`,
+  );
+  const { count } = (await total.json()) as { count: number };
+  expect(count).toBeGreaterThan(0);
+  await expect(rows).toHaveCount(count);
+  for (let left = count; left > 0; left--) {
+    await rows.first().getByRole("button").first().click();
+    const drawer = page.getByRole("dialog");
+    await drawer.getByRole("button", { name: "Own account" }).click();
+    await expect(
+      drawer.getByRole("button", { name: "Own account" }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(rows).toHaveCount(left - 1);
+  }
+  const after = (await read(request, url)).summary;
+  expect(after.unansweredOutCents + after.unansweredInCents).toBe(0);
+});
+
 test("an answer the server refuses comes back with a message", async ({
   demo,
   page,

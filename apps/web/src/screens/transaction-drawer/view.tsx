@@ -282,7 +282,7 @@ export function TransactionDrawer(p: DetailProps) {
                     <Button onClick={() => show("Split")}>Review split</Button>
                   </div>
                 )}
-                {d.txn.needsReview && (
+                {(d.txn.needsReview || d.txn.question) && (
                   <Question
                     d={d}
                     act={p.onAction}

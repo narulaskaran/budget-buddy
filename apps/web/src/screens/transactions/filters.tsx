@@ -126,6 +126,7 @@ export function filterFields({
         { id: "pending", label: "Pending" },
         { id: "excluded", label: "Excluded" },
         { id: "needsReview", label: "Needs review" },
+        { id: "unanswered", label: "Unanswered transfer" },
         { id: "uncategorized", label: "Uncategorized" },
         { id: "budgetDate", label: "By budget date" },
       ],

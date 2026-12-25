@@ -3,6 +3,7 @@
 // out transfers, income, excluded lines and other currencies.
 import type { LedgerLine } from "@budget-buddy/domain";
 import type { Db } from "./database.ts";
+import { UNANSWERED } from "./filters.ts";
 
 /** A line of the view. Booleans are booleans, as in the domain's LedgerLine. */
 export interface ViewLine extends LedgerLine {
@@ -203,8 +204,7 @@ export function unansweredTotals(
  FROM (SELECT DISTINCT l.transaction_id, l.bank_amount_cents cents
  FROM v_ledger_lines l
  WHERE l.transaction_id IN
-  (SELECT id FROM transactions WHERE type_reason='unpaired-transfer')
- AND l.transaction_excluded=0 AND l.is_foreign=0${where ? ` AND ${where.sql}` : ""})`;
+  (${UNANSWERED})${where ? ` AND ${where.sql}` : ""})`;
   const stmt = where
     ? db.prepare(sql).safeIntegers()
     : cachedStmt(unansweredCache, db, sql, true);

@@ -6,7 +6,7 @@ import { api, keys, unwrap } from "@/lib/api";
 import { readType, typeNames } from "@/lib/txn-type";
 import type { Category, TxnType } from "@/types";
 import { useChanges } from "@/lib/changes";
-import { patchRows, waiting, type Item, type Patch } from "./data.ts";
+import { patchRows, unanswered, type Item, type Patch } from "./data.ts";
 import type { Edit } from "./view.tsx";
 
 /** Fields the server takes as they stand. */
@@ -181,7 +181,7 @@ export function useEdits({
     const targets = rows.filter((r) => chosen.has(r.id));
     const one = ids !== "all" && ids.length === 1 ? targets[0] : undefined;
     if (one) {
-      const question = one.typeReason === "unpaired-transfer" && waiting(one);
+      const question = unanswered(one);
       if (kind === "Own account")
         return answer(one, "transfer", undefined, remember);
       if (kind === "Spending")

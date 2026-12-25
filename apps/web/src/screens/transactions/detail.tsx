@@ -18,7 +18,12 @@ import {
   type Action,
   type Detail,
 } from "../transaction-drawer/view.tsx";
-import { patchRows, type Detail as Row, type Item } from "./data.ts";
+import {
+  patchRows,
+  unanswered,
+  type Detail as Row,
+  type Item,
+} from "./data.ts";
 import { useEdits } from "./edits.ts";
 import { suggestionOf } from "./suggestion.tsx";
 import { Neighbors } from "./neighbors.ts";
@@ -319,10 +324,7 @@ export default function TransactionDetail() {
         income: row.type === "income",
         refund: refunded,
         needsReview: row.needsReview && !row.reviewed,
-        question:
-          row.needsReview &&
-          !row.reviewed &&
-          row.typeReason === "unpaired-transfer",
+        question: unanswered(row),
         spreadMonths: row.spreadMonths > 1 ? row.spreadMonths : undefined,
         splits: splits?.map((part) => ({
           amountCents: part.amountCents,

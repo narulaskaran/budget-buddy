@@ -5,6 +5,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { test } from "vitest";
 import { edit, undo } from "../src/audit.ts";
 import { write, type Db } from "../src/database.ts";
+import { filterSql, transactionFilterSql } from "../src/filters.ts";
 import { unansweredTotals } from "../src/ledger.ts";
 import { migrations, start } from "../src/storage.ts";
 import { retype } from "../src/typing.ts";
@@ -160,6 +161,40 @@ test("an unpaired transfer leaves the total when the transaction is excluded or 
     { entity: "transactions", rowId: rent, field: "excluded", value: 1 },
   ]);
   assert.deepEqual(unansweredTotals(db), { outCents: 0, inCents: 2000 });
+});
+
+test("the unanswered filter finds what the total counts, marked reviewed or not", () => {
+  const { db } = setup();
+  const f = fixture(db);
+  const rent = f.out(150000);
+  const left = f.out(70000);
+  const own = f.out(30000);
+  retype(db);
+  const set = (rowId: string, field: string, value: number | string) =>
+    edit(db, user, [{ entity: "transactions", rowId, field, value }]);
+  set(rent, "reviewed", 1);
+  set(left, "excluded", 1);
+  set(own, "user_type", "transfer");
+  retype(db);
+  const found = (filter: object) => {
+    const rows = transactionFilterSql(filter);
+    const lines = filterSql(filter);
+    const a = db
+      .prepare(`SELECT t.id FROM transactions t WHERE ${rows.sql} ORDER BY 1`)
+      .pluck()
+      .all(...rows.params);
+    const b = db
+      .prepare(
+        `SELECT l.transaction_id FROM v_ledger_lines l WHERE ${lines.sql} ORDER BY 1`,
+      )
+      .pluck()
+      .all(...lines.params);
+    assert.deepEqual(a, b);
+    return a;
+  };
+  assert.deepEqual(unansweredTotals(db), { outCents: 150000, inCents: 0 });
+  assert.deepEqual(found({ unanswered: true }), [rent]);
+  assert.deepEqual(found({ notUnanswered: true }), [left, own].sort());
 });
 
 test("edits and undo re-type, and only the user's fields are logged", () => {
