@@ -269,7 +269,7 @@ export default function CashFlowScreen() {
       })),
       unansweredOutCents: flow.data.unpaired.outCents,
       unansweredInCents: flow.data.unpaired.inCents,
-      unansweredSearch: { ...scope, needsReview: "1", types: "transfer" },
+      unansweredSearch: { ...scope, unanswered: "1" },
       foreignCount: flow.data.foreignCount,
       months: months.data.groups.map((g) => {
         const of = (type: string) =>

@@ -7387,6 +7387,14 @@
               "type": "string"
             },
             "required": false,
+            "name": "unanswered",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
             "name": "uncategorized",
             "in": "query"
           },
@@ -7460,6 +7468,14 @@
             },
             "required": false,
             "name": "not.needsReview",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "not.unanswered",
             "in": "query"
           },
           {
@@ -10651,6 +10667,14 @@
               "type": "string"
             },
             "required": false,
+            "name": "unanswered",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
             "name": "uncategorized",
             "in": "query"
           },
@@ -10724,6 +10748,14 @@
             },
             "required": false,
             "name": "not.needsReview",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "not.unanswered",
             "in": "query"
           },
           {
@@ -10940,6 +10972,14 @@
               "type": "string"
             },
             "required": false,
+            "name": "unanswered",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
             "name": "uncategorized",
             "in": "query"
           },
@@ -11013,6 +11053,14 @@
             },
             "required": false,
             "name": "not.needsReview",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "not.unanswered",
             "in": "query"
           },
           {

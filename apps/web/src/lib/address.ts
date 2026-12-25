@@ -5,7 +5,13 @@ import { parseDate } from "./date.ts";
 
 /** Fields whose ids share one parameter: any of them matches. */
 const LISTS = ["categories", "groups", "accounts", "tags", "types"] as const;
-const FLAGS = ["pending", "excluded", "needsReview", "uncategorized"] as const;
+const FLAGS = [
+  "pending",
+  "excluded",
+  "needsReview",
+  "unanswered",
+  "uncategorized",
+] as const;
 
 export type Address = Record<string, string>;
 
