@@ -80,6 +80,7 @@ export function buildLines(
   const byDate = new Map<string, LedgerLine[]>();
 
   for (const t of active) {
+    if (facts.startDate !== undefined && t.date < facts.startDate) continue;
     const account = accounts.get(t.accountId);
     const typing = typings.get(t.id);
     if (!account || !typing)

@@ -39,10 +39,15 @@ export function replaceSplits(db: Db, id: string, parts: Split[]) {
 /**
  * Whether two states hold the same parts. Undo rewrites rows, so `sync_seq`
  * moves, and changes from before parts had a date or payment don't name them.
+ * Older changes list the parts by id, so their order says nothing.
  */
 export function sameSplits(a: string, b: string) {
+  const byId = (parts: unknown) =>
+    Array.isArray(parts)
+      ? (parts as Split[]).toSorted((x, y) => (x.id < y.id ? -1 : 1))
+      : parts;
   const plain = (state: string) =>
-    JSON.stringify(JSON.parse(state), (key, value: unknown) =>
+    JSON.stringify(byId(JSON.parse(state) as unknown), (key, value: unknown) =>
       key === "sync_seq" ||
       (value === null && (key === "date" || key === "paymentId"))
         ? undefined
@@ -51,10 +56,11 @@ export function sameSplits(a: string, b: string) {
   return a === b || plain(a) === plain(b);
 }
 
+/** In the order they were saved, which is the order they are shown in. */
 export function splitState(db: Db, id: string) {
   return db
     .prepare(
-      "SELECT id,transaction_id transactionId,category_id categoryId,amount_cents amountCents,excluded,flagged,date,payment_id paymentId,sync_seq FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL ORDER BY id",
+      "SELECT id,transaction_id transactionId,category_id categoryId,amount_cents amountCents,excluded,flagged,date,payment_id paymentId,sync_seq FROM transaction_splits WHERE transaction_id=? AND deleted_at IS NULL ORDER BY rowid",
     )
     .all(id) as Split[];
 }

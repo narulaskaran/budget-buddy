@@ -252,3 +252,38 @@ test("totals by category and group are those of the lines themselves", () => {
       );
     }
 });
+
+test("split parts come back in the order they were saved", () => {
+  const { db, market, groceries, dining } = ledger();
+  // Ids made in the same millisecond sort at random, so one try proves little.
+  for (let round = 0; round < 20; round++) {
+    const total = getTransaction(db, market).amountCents;
+    const parts = [
+      { categoryId: groceries, amountCents: -1 },
+      { categoryId: dining, amountCents: -2 },
+      { categoryId: groceries, amountCents: -3 },
+      { categoryId: dining, amountCents: total + 6 },
+    ];
+    const { batch } = setSplits(db, market, parts);
+    const read = getTransaction(db, market).splits;
+    assert.deepEqual(
+      read.map((p) => p.amountCents),
+      parts.map((p) => p.amountCents),
+    );
+    // Changes saved before this listed the parts by id. They undo as well.
+    const row = db
+      .prepare(
+        "SELECT rowid, after FROM audit_log WHERE batch_id=? AND field='$splits'",
+      )
+      .get(batch) as { rowid: number; after: string };
+    const byId = (JSON.parse(row.after) as { id: string }[]).toSorted((a, b) =>
+      a.id < b.id ? -1 : 1,
+    );
+    db.prepare("UPDATE audit_log SET after=? WHERE rowid=?").run(
+      JSON.stringify(byId),
+      row.rowid,
+    );
+    assert.deepEqual(undo(db, { actor: "user" }, batch!).skipped, []);
+    assert.deepEqual(getTransaction(db, market).splits, []);
+  }
+});

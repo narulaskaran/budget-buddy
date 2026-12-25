@@ -111,6 +111,7 @@ export function stepsBefore(count: number) {
 /** Runs today's code on a database from before migration 0010. */
 export function asToday<T>(db: Db, run: () => T): T {
   db.exec(`ALTER TABLE recurrings ADD share_out_since text;
+ ALTER TABLE settings ADD start_date text;
  ALTER TABLE transactions ADD has_splits integer NOT NULL DEFAULT 0;
  CREATE TABLE venmo_matches(transaction_id text, payment_id text);
  CREATE TABLE guesses(transaction_id text);
@@ -121,6 +122,7 @@ export function asToday<T>(db: Db, run: () => T): T {
     db.exec(`DROP TABLE guesses;
  DROP TABLE scheduled_charges;
  DROP TABLE venmo_matches;
+ ALTER TABLE settings DROP COLUMN start_date;
  ALTER TABLE transactions DROP COLUMN has_splits;
  ALTER TABLE recurrings DROP COLUMN share_out_since`);
   }

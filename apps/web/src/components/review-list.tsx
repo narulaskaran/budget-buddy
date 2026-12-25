@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { relativeDay } from "@/lib/date";
+import { flowWord } from "@/lib/money";
 import { guessWords, otherWord, transferWords } from "@/lib/question";
 import { typeNames, typeOf } from "@/lib/txn-type";
 import { cn } from "@/lib/utils";
@@ -226,15 +227,18 @@ export function ReviewList({
                           kind="flow"
                           size="row"
                           neutral={txn.transfer}
+                          transfer={txn.transfer}
                         />
                       </div>
                       <p
+                        title={question ? txn.bankWords : undefined}
                         className={cn(
                           "text-small text-ink-3",
                           why ? "line-clamp-2" : "truncate",
                         )}
                       >
                         {relativeDay(txn.date, today)} ·{" "}
+                        {flowWord(txn.amountCents, txn.transfer)} ·{" "}
                         {why ??
                           (suggested || retype
                             ? agent
@@ -243,6 +247,7 @@ export function ReviewList({
                             : guess
                               ? guessWords(guess, txn.amountCents)
                               : transferWords(txn.amountCents).short)}
+                        {question && txn.bankWords && ` · ${txn.bankWords}`}
                       </p>
                     </div>
                     <div

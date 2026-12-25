@@ -8,6 +8,7 @@ import {
   SplitIcon,
   TransferIcon,
 } from "@/components/icons";
+import { flowWord } from "@/lib/money";
 import { noCategory, typeOf } from "@/lib/txn-type";
 import { cn } from "@/lib/utils";
 import type { Txn } from "@/types";
@@ -107,6 +108,7 @@ export function TransactionRow({
 }) {
   const marks = tags(txn);
   const quiet = txn.excluded;
+  const way = flowWord(txn.amountCents, txn.transfer);
   const wide = filing !== undefined;
   const body = (
     <>
@@ -136,24 +138,37 @@ export function TransactionRow({
       >
         {txn.merchant}
       </span>
-      <MoneyAmount
-        cents={txn.amountCents}
-        kind="flow"
-        size="row"
-        neutral={txn.transfer || quiet}
+      <span
         className={cn(
-          "text-right",
+          "flex flex-col items-end",
           wide && "xl:col-start-6 xl:row-start-1",
-          txn.transfer && "text-ink-2",
-          quiet && "font-medium text-ink-3",
-          txn.pending && "font-medium text-ink-2",
         )}
-      />
+      >
+        <MoneyAmount
+          cents={txn.amountCents}
+          kind="flow"
+          size="row"
+          neutral={txn.transfer || quiet}
+          transfer={txn.transfer}
+          className={cn(
+            txn.transfer && "text-ink-2",
+            quiet && "font-medium text-ink-3",
+            txn.pending && "font-medium text-ink-2",
+          )}
+        />
+        {wide && (
+          <span
+            aria-hidden="true"
+            className="hidden text-micro text-ink-3 xl:block"
+          >
+            {way}
+          </span>
+        )}
+      </span>
       <span
         className={cn(
           // A phone gives a second line before cutting an account's name.
           "col-start-2 line-clamp-2 min-w-0 text-small text-ink-3 sm:line-clamp-1",
-          !marks.length && "col-span-2",
           wide && "xl:col-span-1 xl:col-start-4 xl:row-start-1",
         )}
       >
@@ -171,22 +186,26 @@ export function TransactionRow({
           {subtitle(txn)}
         </span>
       )}
-      {marks.length > 0 && (
+      <span
+        className={cn(
+          "flex shrink-0 items-center justify-end gap-1",
+          wide &&
+            "xl:col-start-5 xl:row-start-1 xl:min-w-0 xl:flex-wrap xl:justify-start",
+        )}
+      >
         <span
-          className={cn(
-            "flex shrink-0 items-center justify-end gap-1",
-            wide &&
-              "xl:col-start-5 xl:row-start-1 xl:min-w-0 xl:flex-wrap xl:justify-start",
-          )}
+          aria-hidden="true"
+          className={cn("text-small text-ink-3", wide && "xl:hidden")}
         >
-          {/* A phone has room for one tag; the drawer shows the rest. */}
-          {marks.map((mark, index) => (
-            <span key={index} className={cn(index > 0 && "max-sm:sr-only")}>
-              {mark}
-            </span>
-          ))}
+          {way}
         </span>
-      )}
+        {/* A phone has room for one tag; the drawer shows the rest. */}
+        {marks.map((mark, index) => (
+          <span key={index} className={cn(index > 0 && "max-sm:sr-only")}>
+            {mark}
+          </span>
+        ))}
+      </span>
     </>
   );
   const layout = cn(

@@ -1,13 +1,16 @@
 // Review queue: why a row is waiting, likely categories from this owner's
 // history, and answers to "own account or spending?" that can be remembered.
+import { SHOWN } from "./filters.ts";
 import { PAYMENT } from "./payment-sql.ts";
 import { randomUUIDv7 } from "node:crypto";
+import type { RuleActions, RuleConditions } from "@budget-buddy/domain";
 import { edit, type Actor } from "./audit.ts";
 import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { suggestionsFor, type Suggestion } from "./suggestions.ts";
 import { categoryTypes, fits, misfit } from "./category-types.ts";
-import { refit, TransactionError } from "./transactions.ts";
+import { checkDefinition, nextPriority, RuleError } from "./rules.ts";
+import { bankDetails, refit, TransactionError } from "./transactions.ts";
 
 export type Guessed = {
   type: "regular" | "income" | "transfer";
@@ -23,6 +26,8 @@ export type ReviewItem = {
   amountCents: number;
   merchant: string;
   description: string;
+  /** Who else the bank names, besides the merchant shown. */
+  parties: string[];
   accountId: string;
   categoryId: string | null;
   type: string | null;
@@ -38,14 +43,15 @@ export type ReviewItem = {
 };
 
 /** The rows of `transactions t` that are waiting in To Review. */
-const WAITING = `t.deleted_at IS NULL AND t.voided=0 AND t.needs_review=1 AND t.reviewed=0
- AND NOT (t.pending=1 AND EXISTS(
-  SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
-  AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))`;
+const WAITING = `${SHOWN} AND t.needs_review=1 AND t.reviewed=0`;
 
 const SELECT_WAITING = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merchant, t.description,
  t.account_id AS accountId, t.category_id AS categoryId, t.type,
- t.type_reason AS typeReason, t.pending, t.needs_review AS needsReview
+ t.type_reason AS typeReason, t.pending, t.needs_review AS needsReview,
+ (SELECT p.payload FROM transaction_provider_links l
+  JOIN provider_transactions p ON p.id=l.provider_transaction_id
+  WHERE l.transaction_id=t.id AND l.deleted_at IS NULL AND p.deleted_at IS NULL
+  ORDER BY l.rowid DESC LIMIT 1) AS payload
  FROM transactions t WHERE ${WAITING}`;
 
 export function reviewCount(db: Db): number {
@@ -92,11 +98,19 @@ export function questionsFirst(db: Db, limit: number): ReviewItem[] {
   return reviewItems(db, rows);
 }
 
+/** What each answer makes a transaction count as. */
+const answerTypes = {
+  "own-account": "transfer",
+  spending: "regular",
+  income: "income",
+  exclude: null,
+} as const;
+
 export function answerReview(
   db: Db,
   id: string,
   answer: {
-    choice: "own-account" | "spending" | "exclude";
+    choice: "own-account" | "spending" | "income" | "exclude";
     remember?: boolean;
     categoryId?: string | null;
   },
@@ -126,19 +140,13 @@ export function answerReview(
   const changes: Parameters<typeof edit>[2] = [
     { entity: "transactions", rowId: id, field: "reviewed", value: 1 },
   ];
-  if (answer.choice === "own-account")
+  const type = answerTypes[answer.choice];
+  if (type)
     changes.push({
       entity: "transactions",
       rowId: id,
       field: "user_type",
-      value: "transfer",
-    });
-  else if (answer.choice === "spending")
-    changes.push({
-      entity: "transactions",
-      rowId: id,
-      field: "user_type",
-      value: "regular",
+      value: type,
     });
   else if (answer.choice === "exclude")
     changes.push({
@@ -150,17 +158,11 @@ export function answerReview(
   else
     throw new TransactionError(
       400,
-      "Choose own account, spending or exclude.",
+      "Choose own account, spending, income or exclude.",
       "choice",
     );
 
   // A category that the answer leaves out of place goes with it.
-  const type =
-    answer.choice === "own-account"
-      ? "transfer"
-      : answer.choice === "spending"
-        ? "regular"
-        : null;
   if (type)
     changes.push(
       ...refit(db, id, type).filter(
@@ -202,22 +204,12 @@ export function answerReview(
 
   let ruleId: string | undefined;
   if (answer.remember) {
-    if (answer.choice === "exclude")
+    if (!type)
       throw new TransactionError(
         400,
-        "Remember own account or spending, not exclude.",
+        "Remember own account, spending or income, not exclude.",
         "remember",
       );
-    ruleId = randomUUIDv7();
-    const priority =
-      Number(
-        db
-          .prepare(
-            "SELECT coalesce(max(priority),0) FROM rules WHERE deleted_at IS NULL",
-          )
-          .pluck()
-          .get(),
-      ) + 1;
     const direction = row.amountCents < 0 ? "out" : "in";
     const categoryName = answer.categoryId
       ? (db
@@ -225,34 +217,58 @@ export function answerReview(
           .pluck()
           .get(answer.categoryId) as string | undefined)
       : undefined;
-    const name =
-      answer.choice === "own-account"
-        ? `Treat ${row.merchant} money ${direction} on this account as own account`
-        : categoryName
-          ? `Treat ${row.merchant} money ${direction} on this account as spending in ${categoryName}`
-          : `Treat ${row.merchant} money ${direction} on this account as spending`;
-    changes.push({
-      entity: "rules",
-      rowId: ruleId,
-      create: {
-        name,
-        priority,
-        conditions: JSON.stringify({
-          all: [
-            { field: "merchant", op: "eq", value: row.merchant },
-            { field: "account", op: "eq", value: row.accountId },
-            { field: "direction", op: "eq", value: direction },
-          ],
-        }),
-        actions: JSON.stringify({
-          type,
-          ...(answer.choice === "spending" && answer.categoryId
-            ? { categoryId: answer.categoryId }
-            : {}),
-        }),
-        stop: 0,
-      },
-    });
+    const words = {
+      transfer: "own account",
+      regular: "spending",
+      income: "income",
+    };
+    const name = `Treat ${row.merchant} money ${direction} on this account as ${words[type]}${
+      categoryName ? ` in ${categoryName}` : ""
+    }`;
+    const conditions: RuleConditions = {
+      all: [
+        { field: "merchant", op: "eq", value: row.merchant },
+        { field: "account", op: "eq", value: row.accountId },
+        { field: "direction", op: "eq", value: direction },
+      ],
+    };
+    const actions: RuleActions = {
+      type,
+      ...(answer.categoryId && { categoryId: answer.categoryId }),
+    };
+    try {
+      checkDefinition(db, conditions, actions);
+    } catch (error) {
+      if (!(error instanceof RuleError)) throw error;
+      throw new TransactionError(
+        400,
+        "A rule can’t be made for that name.",
+        "remember",
+      );
+    }
+    // Said again of another row, it is already the last word.
+    const latest = db
+      .prepare(
+        `SELECT id, actions FROM rules WHERE conditions=? AND enabled=1
+ AND deleted_at IS NULL ORDER BY priority DESC, id DESC LIMIT 1`,
+      )
+      .get(JSON.stringify(conditions)) as
+      { id: string; actions: string } | undefined;
+    if (latest?.actions === JSON.stringify(actions)) ruleId = latest.id;
+    else {
+      ruleId = randomUUIDv7();
+      changes.push({
+        entity: "rules",
+        rowId: ruleId,
+        create: {
+          name,
+          priority: nextPriority(db),
+          conditions: JSON.stringify(conditions),
+          actions: JSON.stringify(actions),
+          stop: 0,
+        },
+      });
+    }
   }
 
   const batch = edit(db, actor, changes);
@@ -304,6 +320,9 @@ function reviewItem(
     amountCents: Number(row.amountCents),
     merchant: String(row.merchant),
     description: String(row.description),
+    parties: row.payload
+      ? (bankDetails(String(row.payload), String(row.merchant))?.parties ?? [])
+      : [],
     accountId: String(row.accountId),
     categoryId: (row.categoryId as string | null) ?? null,
     type: (row.type as string | null) ?? null,

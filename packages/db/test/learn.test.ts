@@ -128,6 +128,62 @@ test("confirming makes it the person's own, and undo takes that back", () => {
   expect(readLearning(db)).toMatchObject({ categoryLabels: 6, unconfirmed: 1 });
 });
 
+test("confirming saves the category that was seen, whatever is guessed since", () => {
+  const { db, food, dates, gifts, add, row } = household();
+  const seenGuess = add("Trattoria"),
+    seenNone = add("Trattoria"),
+    inBulk = add("Trattoria"),
+    unseen = add("Trattoria"),
+    byAgent = add("Trattoria", {
+      category_id: gifts,
+      category_source: "agent",
+    }),
+    byHand = add("Trattoria", { category_id: gifts, category_source: "user" });
+  for (let i = 0; i < 5; i += 1)
+    add("Trattoria", { category_id: dates, category_source: "user" });
+  // The screen still says Food when this files them under Dates.
+  teach(db);
+  for (const tx of [seenGuess, seenNone, inBulk, unseen])
+    expect(row(tx).category).toBe(dates);
+
+  const { batch } = patchTransaction(db, seenGuess, {
+    reviewed: true,
+    seenCategoryId: food,
+  });
+  patchTransaction(db, seenNone, { reviewed: true, seenCategoryId: null });
+  patchTransaction(db, byAgent, { reviewed: true, seenCategoryId: food });
+  patchTransaction(db, byHand, { reviewed: true, seenCategoryId: food });
+  applyBulk(db, { ids: [inBulk, unseen] }, 2, { reviewed: true }, undefined, {
+    [inBulk]: food,
+  });
+  const saved = () =>
+    [seenGuess, seenNone, inBulk, unseen, byAgent, byHand].map((tx) => {
+      const { category, source, reviewed } = row(tx);
+      return [category, source, reviewed];
+    });
+  const expected = [
+    [food, "user", 1],
+    [null, "none", 1],
+    [food, "user", 1],
+    [dates, "user", 1],
+    [food, "user", 1],
+    // Chosen by the person meanwhile, somewhere else.
+    [gifts, "user", 1],
+  ];
+  expect(saved()).toEqual(expected);
+  learn(db);
+  expect(saved()).toEqual(expected);
+  undoBatch(db, batch!);
+  expect(row(seenGuess)).toMatchObject({
+    category: dates,
+    source: "provider",
+    reviewed: 0,
+  });
+  expect(() =>
+    patchTransaction(db, seenGuess, { reviewed: true, seenCategoryId: "gone" }),
+  ).toThrow("does not exist");
+});
+
 test("a guess that a row is a transfer is asked about, and moves nothing", () => {
   const { db, food, add, row } = household();
   for (let i = 0; i < 6; i += 1)

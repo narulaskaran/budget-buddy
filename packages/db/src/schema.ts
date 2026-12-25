@@ -631,6 +631,7 @@ export const settings = sqliteTable(
       .default(sql`(uuid7())`),
     budgetingOff: flag("budgeting_off"),
     historyStartDate: text("history_start_date"),
+    startDate: text("start_date"),
     keyConfirmed: flag("key_confirmed"),
   },
   (t) => [...constraints(t), uniqueIndex("singleton").on(sql`(1)`)],

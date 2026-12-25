@@ -57,12 +57,47 @@ export function formatMoney(
   return `${sign}$${dollars}${fraction && `.${fraction}`}`;
 }
 
+/**
+ * Which way money went, in words. A transfer is neither spent nor received: it
+ * left or reached the account named beside it.
+ */
+export const flowWord = (cents: number, transfer = false) =>
+  transfer
+    ? cents > 0
+      ? "Moved in"
+      : "Moved out"
+    : cents > 0
+      ? "Received"
+      : "Spent";
+
+/** The same with its account: "Left Checking", "Received in Checking". */
+export function flowPlace(txn: {
+  amountCents: number;
+  account: string;
+  transfer?: boolean;
+}): string {
+  const { amountCents, account, transfer } = txn;
+  const word = transfer
+    ? amountCents > 0
+      ? "Arrived in"
+      : "Left"
+    : amountCents > 0
+      ? "Received in"
+      : "Spent from";
+  return `${word} ${account}`;
+}
+
 /** What a screen reader hears for an amount in a ledger. */
-export function spokenMoney(cents: number | null, kind: MoneyKind): string {
+export function spokenMoney(
+  cents: number | null,
+  kind: MoneyKind,
+  transfer = false,
+): string {
   if (cents === null) return "unknown amount";
   const { dollars, fraction } = moneyParts(cents, "balance");
   const amount = `$${dollars}.${fraction}`;
-  if (kind === "flow") return `${cents > 0 ? "received" : "spent"} ${amount}`;
+  if (kind === "flow")
+    return `${flowWord(cents, transfer).toLowerCase()} ${amount}`;
   if (cents < 0) return `minus ${amount}`;
   return kind === "delta" && cents > 0 ? `plus ${amount}` : amount;
 }

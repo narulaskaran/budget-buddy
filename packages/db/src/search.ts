@@ -1,4 +1,5 @@
 import type { Db } from "./database.ts";
+import { STARTED } from "./filters.ts";
 
 /** FTS MATCH text for `input`, or null when it has no searchable terms. */
 export function ftsMatch(input: string): {
@@ -43,7 +44,7 @@ export function search(db: Db, input: string) {
   if (terms.length >= 5) {
     const recent = db
       .prepare(
-        "SELECT rowid,id FROM transactions WHERE deleted_at IS NULL ORDER BY date DESC,id ASC LIMIT 100",
+        `SELECT t.rowid,t.id FROM transactions t WHERE t.deleted_at IS NULL AND ${STARTED} ORDER BY t.date DESC,t.id ASC LIMIT 100`,
       )
       .all() as { rowid: number; id: string }[];
     const rows = recent.map((r) => r.rowid);
@@ -64,7 +65,7 @@ export function search(db: Db, input: string) {
   }
   const ids = db
     .prepare(
-      "SELECT t.id FROM transaction_search JOIN transactions t ON t.rowid=transaction_search.rowid WHERE transaction_search MATCH ? ORDER BY t.date DESC,t.id ASC LIMIT 100",
+      `SELECT t.id FROM transaction_search JOIN transactions t ON t.rowid=transaction_search.rowid WHERE transaction_search MATCH ? AND ${STARTED} ORDER BY t.date DESC,t.id ASC LIMIT 100`,
     )
     .pluck()
     .all(query) as string[];

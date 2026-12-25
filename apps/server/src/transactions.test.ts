@@ -804,7 +804,16 @@ test("detail says when each change was made, what it shared, when it was bought 
         "INSERT INTO provider_transactions(connection_id,provider_id,payload) VALUES(?,'row',?) RETURNING id",
       )
       .pluck()
-      .get(connection, JSON.stringify({ authorized_date: "2026-03-01" }));
+      .get(
+        connection,
+        JSON.stringify({
+          authorized_date: "2026-03-01",
+          website: "example.com",
+          location: { address: null, city: "Springfield", region: "IL" },
+          counterparties: [{ name: "Sample Payments" }, { name: null }],
+          payment_meta: { payer: "sample payments" },
+        }),
+      );
     ctx.db
       .prepare(
         "INSERT INTO transaction_provider_links(transaction_id,provider_transaction_id) VALUES(?,?)",
@@ -819,6 +828,12 @@ test("detail says when each change was made, what it shared, when it was bought 
       })
     ).json();
     expect(detail.authorizedDate).toBe("2026-03-01");
+    expect(detail.bankDetails).toEqual({
+      place: "Springfield, IL",
+      store: null,
+      website: "example.com",
+      parties: ["Sample Payments"],
+    });
     expect(detail.refunds).toEqual([{ id: second }]);
     expect(
       detail.history.map((h: { field: string; shared: boolean }) => [

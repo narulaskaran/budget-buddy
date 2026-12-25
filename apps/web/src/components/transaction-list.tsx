@@ -27,6 +27,8 @@ interface ListProps {
   txns: Txn[];
   today: string;
   selectedId?: string;
+  /** Just answered: it fades before the list closes over it. */
+  leavingId?: string;
   action?: (txn: Txn) => ReactNode;
   /** The category as a control, in the columns of a wide screen. */
   filing?: (txn: Txn) => ReactNode;
@@ -138,6 +140,7 @@ function Ledger({
   txns,
   today,
   selectedId,
+  leavingId,
   action,
   filing,
   onSelect,
@@ -255,7 +258,13 @@ function Ledger({
             }
           >
             {item.txn ? (
-              <div className={cn(!item.first && "border-t border-line")}>
+              <div
+                className={cn(
+                  "transition-opacity duration-(--dur-base) ease-(--ease)",
+                  !item.first && "border-t border-line",
+                  item.txn.id === leavingId && "opacity-0",
+                )}
+              >
                 <TransactionRow
                   txn={item.txn}
                   onSelect={onSelect}

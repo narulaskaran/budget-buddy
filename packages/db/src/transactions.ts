@@ -17,6 +17,7 @@ import { decodeCursor, takePage } from "./cursor.ts";
 import type { Db } from "./database.ts";
 import { write } from "./database.ts";
 import {
+  SHOWN,
   VISIBLE,
   filterNeedsLines,
   filterSql,
@@ -155,7 +156,7 @@ export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
           `SELECT count(*) AS count,
  sum(CASE WHEN a.currency<>'USD' THEN 1 ELSE 0 END) AS foreignCount
  FROM transactions t JOIN accounts a ON a.id=t.account_id
- WHERE ${VISIBLE}`,
+ WHERE ${SHOWN}`,
         )
         .safeIntegers()
         .get() as Record<string, bigint | null>)
@@ -209,6 +210,56 @@ export function matchingCount(db: Db, filter: Filter): number {
   );
 }
 
+export type BankDetails = {
+  /** "120 Main St, Springfield, IL". */
+  place: string | null;
+  store: string | null;
+  website: string | null;
+  /** Who was on the other side, when that adds to the merchant's name. */
+  parties: string[];
+};
+
+/** Reads Plaid's record, whose fields may all be missing, blank or null. */
+export function bankDetails(
+  payload: string,
+  merchant: string,
+): BankDetails | null {
+  const text = (value: unknown) =>
+    (typeof value === "string" && value.trim().slice(0, 200)) || null;
+  const object = (value: unknown) =>
+    (value && typeof value === "object" ? value : {}) as Record<
+      string,
+      unknown
+    >;
+  const raw = object(JSON.parse(payload));
+  const at = object(raw.location);
+  // A country alone says nothing about where a purchase was made.
+  const near = [at.address, at.city, at.region].map(text).filter(Boolean);
+  const names = (Array.isArray(raw.counterparties) ? raw.counterparties : [])
+    .map((party) => text(object(party).name))
+    .concat(
+      text(object(raw.payment_meta).payer),
+      text(object(raw.payment_meta).payee),
+    )
+    .filter((name) => name !== null);
+  const seen = new Set([merchant.trim().toLowerCase()]);
+  const details = {
+    place: near.join(", ") || null,
+    store: text(at.store_number),
+    website: text(raw.website),
+    parties: names.filter((name) => {
+      const key = name.toLowerCase();
+      return !seen.has(key) && !!seen.add(key);
+    }),
+  };
+  return details.place ||
+    details.store ||
+    details.website ||
+    details.parties.length
+    ? details
+    : null;
+}
+
 export type TransactionDetail = {
   id: string;
   date: string;
@@ -256,6 +307,8 @@ export type TransactionDetail = {
   } | null;
   /** The day the card was used, when the bank says; `date` is when it posted. */
   authorizedDate: string | null;
+  /** What else the bank's record says about who and where, if anything. */
+  bankDetails: BankDetails | null;
   /** Money that came back against this purchase. */
   refunds: { id: string }[];
   /** The Venmo payment it is, or could be. */
@@ -373,16 +426,15 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
       shared: number;
     })[]
   ).map((change) => ({ ...change, shared: Boolean(change.shared) }));
-  const authorizedDate = db
+  const bank = db
     .prepare(
-      `SELECT json_extract(p.payload,'$.authorized_date')
+      `SELECT json_extract(p.payload,'$.authorized_date') authorizedDate, p.payload
  FROM transaction_provider_links l
  JOIN provider_transactions p ON p.id=l.provider_transaction_id
  WHERE l.transaction_id=? AND l.deleted_at IS NULL AND p.deleted_at IS NULL
  ORDER BY l.rowid DESC LIMIT 1`,
     )
-    .pluck()
-    .get(id) as string | null | undefined;
+    .get(id) as { authorizedDate: string | null; payload: string } | undefined;
   const refunds = db
     .prepare(
       `SELECT t.id FROM transactions t WHERE t.refund_of=? AND ${VISIBLE}
@@ -425,7 +477,8 @@ export function getTransaction(db: Db, id: string): TransactionDetail {
         }
       : null,
     recurring: recurring ?? null,
-    authorizedDate: authorizedDate ?? null,
+    authorizedDate: bank?.authorizedDate ?? null,
+    bankDetails: bank ? bankDetails(bank.payload, row.merchant) : null,
     refunds,
     venmo: linePayment(db, row),
     suggestion: suggestionsFor(db, [id]).get(id) ?? null,
@@ -442,6 +495,11 @@ export type TransactionPatch = {
   /** Null withdraws the choice, leaving it to the rules. */
   excluded?: boolean | null;
   reviewed?: boolean | null;
+  /**
+   * With `reviewed`: the category that was on screen, null for none. What was
+   * seen is what is saved, though the classifier may have guessed again since.
+   */
+  seenCategoryId?: string | null;
   spreadMonths?: 1 | 3 | 6 | 12;
 };
 
@@ -475,6 +533,8 @@ export function applyBulk(
   expectedCount: number,
   patch: TransactionPatch & Record<string, unknown>,
   actor: Actor = { actor: "user" },
+  /** The category on screen for each row that was, as `seenCategoryId`. */
+  seen: Readonly<Record<string, string | null>> = {},
 ) {
   rejectBankFields(patch);
   if (!Number.isInteger(expectedCount) || expectedCount < 0)
@@ -489,7 +549,12 @@ export function applyBulk(
       );
     const types = categoryTypes(db);
     const changes = ids.flatMap((id) =>
-      changesFor(db, loadTx(db, id), patch, types),
+      changesFor(
+        db,
+        loadTx(db, id),
+        id in seen ? { ...patch, seenCategoryId: seen[id] } : patch,
+        types,
+      ),
     );
     if (!changes.length) return { count: ids.length, batch: null };
     const batch = edit(db, actor, changes, ...restored(db, ids, patch));
@@ -674,6 +739,25 @@ function changesFor(
     const value = patch[field];
     if (value === undefined) continue;
     set(field, value ? 1 : 0);
+    // Their own later choice, made elsewhere, outlasts an older screen.
+    if (
+      field === "reviewed" &&
+      value &&
+      patch.categoryId === undefined &&
+      patch.seenCategoryId !== undefined &&
+      patch.seenCategoryId !== current.categoryId &&
+      current.categorySource !== "user"
+    ) {
+      const seen = patch.seenCategoryId;
+      if (seen !== null) {
+        requireCategory(db, seen);
+        if (!fits(types, seen, type))
+          throw new TransactionError(400, misfit(types, seen), "categoryId");
+      }
+      set("category_id", seen);
+      set("category_source", seen === null ? "none" : "user");
+      continue;
+    }
     // Saying a filled-in category is right makes it this person's own, so that
     // no later sync or lesson moves it.
     if (

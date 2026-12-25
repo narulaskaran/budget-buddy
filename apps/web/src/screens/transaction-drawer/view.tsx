@@ -1,8 +1,9 @@
 // One transaction, beside the list it came from. Every change is saved as it is
 // made and can be undone; only a split and a spread wait for a Save, because
 // they have to be seen whole first.
-import { otherWord } from "@/lib/question";
+import { bankWords, otherWord } from "@/lib/question";
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -28,7 +29,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { fullDate, monthAndYear } from "@/lib/date";
-import { fieldText } from "@/lib/money";
+import { fieldText, flowPlace } from "@/lib/money";
 import {
   categoryKind,
   noCategory,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/txn-type";
 import type { LinePayment } from "@budget-buddy/api-client";
 import type { Category, Suggestion, Txn, TxnType } from "@/types";
+import { Remember } from "../transactions/remember.tsx";
 import { SuggestionWords } from "../transactions/suggestion";
 import { meta, row, stack, type Status } from "../shared";
 import { Venmo } from "./venmo.tsx";
@@ -61,6 +63,13 @@ export interface Detail {
   bankText: string;
   /** When the card was used, if the bank says it was another day. */
   boughtOn: string | null;
+  /** What else the bank says about who and where. */
+  bank?: {
+    place: string | null;
+    store: string | null;
+    website: string | null;
+    parties: string[];
+  } | null;
   /** The other side of a transfer or refund. */
   links: {
     id: string;
@@ -92,7 +101,7 @@ export type Action =
   | { do: "note"; value: string }
   | { do: "exclude" }
   | { do: "reviewed"; value: boolean }
-  | { do: "answer"; spending: boolean }
+  | { do: "answer"; spending: boolean; remember?: boolean }
   | { do: "split"; parts: { category: string; cents: number }[] }
   | { do: "spread"; months: number }
   | { do: "venmo"; paymentId: string | null }
@@ -125,6 +134,8 @@ export function TransactionDrawer(p: DetailProps) {
   const [tab, show] = useState<Tab>("Details");
   const d = p.detail;
   const id = d?.txn.id;
+  // "Do the same next time", for the row it was ticked on.
+  const [ticked, tick] = useState<string>();
 
   // A new row, or a finished field, hands the keys back to the drawer.
   const rest = () => body.current?.focus({ preventScroll: true });
@@ -177,7 +188,13 @@ export function TransactionDrawer(p: DetailProps) {
     if (d.txn.needsReview && d.txn.suggestion && key === "a")
       return press(() => accept(d.txn.suggestion!, p.onAction));
     if (d.txn.question && (key === "o" || key === "s"))
-      return press(() => p.onAction({ do: "answer", spending: key === "s" }));
+      return press(() =>
+        p.onAction({
+          do: "answer",
+          spending: key === "s",
+          remember: ticked === id,
+        }),
+      );
     if (
       key === "enter" &&
       !d.reviewed &&
@@ -219,12 +236,18 @@ export function TransactionDrawer(p: DetailProps) {
           <>
             <div className="flex min-h-12 items-center justify-between gap-3">
               {d ? (
-                <MoneyAmount
-                  cents={d.txn.amountCents}
-                  kind="flow"
-                  neutral={d.txn.transfer}
-                  size="large"
-                />
+                <div className="min-w-0">
+                  <MoneyAmount
+                    cents={d.txn.amountCents}
+                    kind="flow"
+                    neutral={d.txn.transfer}
+                    transfer={d.txn.transfer}
+                    size="large"
+                  />
+                  <p className="text-small break-words text-ink-2">
+                    {flowPlace(d.txn)}
+                  </p>
+                </div>
               ) : (
                 <Skeleton className="h-10 w-36" />
               )}
@@ -259,7 +282,14 @@ export function TransactionDrawer(p: DetailProps) {
                     <Button onClick={() => show("Split")}>Review split</Button>
                   </div>
                 )}
-                {d.txn.needsReview && <Question d={d} act={p.onAction} />}
+                {d.txn.needsReview && (
+                  <Question
+                    d={d}
+                    act={p.onAction}
+                    remember={ticked === id}
+                    onRemember={(on) => tick(on ? id : undefined)}
+                  />
+                )}
                 {d.venmo && (
                   <Venmo
                     key={`venmo ${d.txn.id}`}
@@ -348,7 +378,18 @@ const accept = (suggestion: Suggestion, act: DetailProps["onAction"]) =>
   act({ do: "category", value: suggestion.category.id });
 
 /** The same question the review queue asks, answered in place. */
-function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
+function Question({
+  d,
+  act,
+  remember,
+  onRemember,
+}: {
+  d: Detail;
+  act: DetailProps["onAction"];
+  remember: boolean;
+  onRemember: (on: boolean) => void;
+}) {
+  const words = bankWords(d.txn.merchant, d.bankText, d.bank?.parties);
   const { suggestion } = d.txn;
   if (suggestion && !d.txn.question)
     return (
@@ -382,11 +423,19 @@ function Question({ d, act }: { d: Detail; act: DetailProps["onAction"] }) {
           ? "Is this from your own account, or someone paying you?"
           : "Is this spending, or money moving between your own accounts?"}
       </p>
+      {words && (
+        <p className="text-small break-words text-ink-2">
+          Bank’s text: {words}
+        </p>
+      )}
+      <Remember txn={d.txn} checked={remember} onChange={onRemember} />
       <div className="grid grid-cols-2 gap-2">
-        <Button onClick={() => act({ do: "answer", spending: false })}>
+        <Button
+          onClick={() => act({ do: "answer", spending: false, remember })}
+        >
           Own account
         </Button>
-        <Button onClick={() => act({ do: "answer", spending: true })}>
+        <Button onClick={() => act({ do: "answer", spending: true, remember })}>
           {otherWord(d.txn.amountCents)}
         </Button>
       </div>
@@ -647,6 +696,7 @@ function Details(
                     cents={link.cents}
                     kind="flow"
                     neutral={link.neutral}
+                    transfer={link.neutral}
                   />
                   <ChevronRightIcon className="text-ink-3" />
                 </span>
@@ -675,6 +725,12 @@ function Details(
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
         <dt className="text-ink-3">Bank’s text</dt>
         <dd className="min-w-0 break-words">{d.bankText}</dd>
+        {bankFacts(d.bank).map(([term, words]) => (
+          <Fragment key={term}>
+            <dt className="text-ink-3">{term}</dt>
+            <dd className="min-w-0 break-words">{words}</dd>
+          </Fragment>
+        ))}
         <dt className="text-ink-3">Account</dt>
         <dd className="min-w-0 break-words">{d.txn.account}</dd>
         {d.boughtOn && (
@@ -691,6 +747,16 @@ function Details(
     </>
   );
 }
+
+const bankFacts = (bank: Detail["bank"]) =>
+  (
+    [
+      ["Where", bank?.place],
+      ["Store", bank?.store],
+      ["Website", bank?.website],
+      ["Also named", bank?.parties.join(", ")],
+    ] as const
+  ).filter(([, words]) => words);
 
 function Split(p: DetailProps & { d: Detail }) {
   const { d, onAction: act } = p;

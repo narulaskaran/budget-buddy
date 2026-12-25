@@ -147,6 +147,7 @@ const PatchBody = z
     type: z.enum(["regular", "income", "transfer"]).nullable().optional(),
     excluded: z.boolean().nullable().optional(),
     reviewed: z.boolean().nullable().optional(),
+    seenCategoryId: z.string().nullable().optional(),
     spreadMonths: z
       .union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)])
       .optional(),
@@ -257,6 +258,14 @@ const TransactionDetail = z
       })
       .nullable(),
     authorizedDate: z.string().nullable(),
+    bankDetails: z
+      .object({
+        place: z.string().nullable(),
+        store: z.string().nullable(),
+        website: z.string().nullable(),
+        parties: z.array(z.string()),
+      })
+      .nullable(),
     refunds: z.array(z.object({ id: z.string() })),
     venmo: LinePayment.nullable(),
     suggestion: SuggestionSchema.nullable(),
@@ -370,6 +379,7 @@ const bulkRoute = createRoute({
             ids: z.array(z.string()).optional(),
             filters: z.unknown().optional(),
             count: z.number().int(),
+            seen: z.record(z.string(), z.string().nullable()).optional(),
           }),
         },
       },
@@ -587,14 +597,15 @@ export function registerTransactions(
   app.openapi(bulkRoute, (c) => {
     try {
       const body = c.req.valid("json");
-      const { ids, filters, count, ...patch } = body;
+      const { ids, filters, count, seen, ...patch } = body;
       const target = {
         ids,
         filter: filters === undefined ? undefined : parseFilter(filters),
       };
       // Read first: the change can move rows out of what the filter finds.
-      const picked = patch.categoryId ? previewBulk(deps.db, target).ids : [];
-      const result = applyBulk(deps.db, target, count, patch);
+      const picked =
+        patch.categoryId || seen ? previewBulk(deps.db, target).ids : [];
+      const result = applyBulk(deps.db, target, count, patch, undefined, seen);
       if (picked.length) followPick(deps.db, picked, deps.today());
       return c.json(result, 200);
     } catch (error) {
@@ -615,7 +626,8 @@ export function registerTransactions(
       const { id } = c.req.valid("param");
       const patch = c.req.valid("json");
       const result = patchTransaction(deps.db, id, patch);
-      if (patch.categoryId) followPick(deps.db, [id], deps.today());
+      if (patch.categoryId || patch.seenCategoryId)
+        followPick(deps.db, [id], deps.today());
       return c.json(result, 200);
     } catch (error) {
       throw asApi(error);

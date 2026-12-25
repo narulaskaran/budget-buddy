@@ -44,7 +44,9 @@
     font-variant-numeric: lining-nums tabular-nums;
     -webkit-tap-highlight-color: transparent;
   }
-  :focus-visible {
+  :focus-visible,
+  /* On its calendar button a date field has focus, but not visibly by itself. */
+  input[type="date"]:focus-within {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }

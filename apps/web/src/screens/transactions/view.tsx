@@ -37,6 +37,7 @@ import { noCategory, typeOf } from "@/lib/txn-type";
 import { usePhone } from "@/lib/use-media";
 import type { Txn, Category, TxnType } from "@/types";
 import { FileSelection } from "./file-selection.tsx";
+import { Remember } from "./remember.tsx";
 import { SuggestionWords } from "./suggestion";
 import { Content, type Status, row, meta, stack } from "../shared";
 const keys = {
@@ -101,6 +102,8 @@ export type TransactionsProps = Status & {
     edit: Edit,
     value?: string,
     type?: TxnType,
+    /** Answers the next ones like it the same way. */
+    remember?: boolean,
   ) => void;
   onConnect: () => void;
 };
@@ -115,8 +118,26 @@ const filedAs = (t: Txn): TxnType =>
 const doubtOf = (t: Txn) =>
   !t.question && t.guess && t.guess.type !== typeOf(t) ? t.guess : undefined;
 
+/** As long as Overview takes to let an answered row go. */
+const LEAVING_MS = 200;
+
 export function Transactions(p: TransactionsProps) {
-  const { txns, query, onQuery } = p;
+  const { query, onQuery } = p;
+  // A click that answers a row holds the list still for a moment. The next row
+  // would otherwise slide under the pointer and take a second click. The keys
+  // have no such trouble: they move to the next row themselves.
+  const [still, hold] = useState<{ id: string; txns: Txn[] }>();
+  const txns = still?.txns ?? p.txns;
+  useEffect(() => {
+    if (!still) return;
+    const timer = setTimeout(() => hold(undefined), LEAVING_MS);
+    return () => clearTimeout(timer);
+  }, [still]);
+  function answerRow(t: Txn, edit: Edit, v?: string, keys = false) {
+    if (still && !keys) return;
+    if (query.review && !keys) hold({ id: t.id, txns });
+    p.onEdit([t.id], edit, v);
+  }
   const phone = usePhone();
   const queue = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -148,6 +169,9 @@ export function Transactions(p: TransactionsProps) {
     held.current = txns[place]?.id;
     move(place);
   }
+  // Ticked for one question only: the next starts unticked.
+  const [ticked, tick] = useState<string>();
+  const remember = !!current?.question && ticked === current.id;
   const total = p.count ?? 0;
   const count = selection === "all" ? total : (selection?.length ?? 0);
   // The queue takes the keys when it opens, which may be before its rows come.
@@ -157,14 +181,17 @@ export function Transactions(p: TransactionsProps) {
       queue.current?.focus({ preventScroll: true });
   }, [ready]);
   function change(q: Partial<Query>) {
+    hold(undefined);
     goTo(0);
     select(null);
     onQuery({ ...query, ...q });
   }
   function apply(edit: Edit, v?: string, type?: TxnType) {
+    if (still) return;
     letGo.current = false;
+    tick(undefined);
     if (selection) p.onEdit(selection, edit, v, type);
-    else if (current) p.onEdit([current.id], edit, v, type);
+    else if (current) p.onEdit([current.id], edit, v, type, remember);
     show(null);
     select(null);
     // Back to the queue at once: the next key shouldn't wait for the sheet.
@@ -180,7 +207,7 @@ export function Transactions(p: TransactionsProps) {
       letGo.current = true;
       return p.onUndo();
     }
-    if (!current || selection) return;
+    if (!current || selection || still) return;
     if (key === "j" || key === "k") {
       goTo(Math.max(0, Math.min(txns.length - 1, at + (key === "j" ? 1 : -1))));
       return;
@@ -204,13 +231,7 @@ export function Transactions(p: TransactionsProps) {
       else if (doubt) apply("Category", doubt.category?.id, doubt.type);
       return;
     }
-    if (key === "enter" || key === "r")
-      return apply(
-        "Mark reviewed",
-        guess && current.category?.type === typeOf(current)
-          ? current.category.id
-          : undefined,
-      );
+    if (key === "enter" || key === "r") return apply("Mark reviewed");
     const edit = keys[key as keyof typeof keys] as Edit;
     if (["c", "t", "n"].includes(key)) open(edit);
     else apply(edit);
@@ -404,7 +425,7 @@ export function Transactions(p: TransactionsProps) {
               </div>
               <p className="-mt-1 truncate text-small text-ink-3">
                 {current.question
-                  ? transferWords(current.amountCents).ask
+                  ? `${transferWords(current.amountCents).ask} · ${current.account}`
                   : `${current.category?.name ?? noCategory(typeOf(current))}${
                       current.guess?.category &&
                       current.guess.category.id === current.category?.id
@@ -415,6 +436,14 @@ export function Transactions(p: TransactionsProps) {
               {current.question && current.guess && (
                 <p data-slot="guess" className="text-small text-ink-2">
                   {guessWords(current.guess, current.amountCents)}
+                </p>
+              )}
+              {current.question && current.bankWords && (
+                <p
+                  data-slot="bank-words"
+                  className="line-clamp-2 text-small break-words text-ink-2"
+                >
+                  Bank’s text: {current.bankWords}
                 </p>
               )}
               {doubt && !current.suggestion && (
@@ -432,6 +461,13 @@ export function Transactions(p: TransactionsProps) {
                     now={typeOf(current)}
                   />
                 </p>
+              )}
+              {current.question && (
+                <Remember
+                  txn={current}
+                  checked={remember}
+                  onChange={(on) => tick(on ? current.id : undefined)}
+                />
               )}
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex w-full gap-1 md:w-auto md:gap-2">
@@ -532,7 +568,10 @@ export function Transactions(p: TransactionsProps) {
                 }
               }
               selectedId={query.review && !selection ? current?.id : p.openId}
-              onSelect={p.onOpen}
+              leavingId={still?.id}
+              onSelect={(t) => {
+                if (!still) p.onOpen(t);
+              }}
               filing={
                 selection
                   ? // The columns stay where they are while choosing rows.
@@ -548,7 +587,7 @@ export function Transactions(p: TransactionsProps) {
                           rest="ask"
                           likely={t.likely}
                           of={t.merchant}
-                          onPick={(c) => p.onEdit([t.id], "Category", c.id)}
+                          onPick={(c) => answerRow(t, "Category", c.id)}
                         />
                       )
               }
@@ -579,9 +618,10 @@ export function Transactions(p: TransactionsProps) {
                   : (t) => (
                       <MarkReviewed
                         txn={t}
-                        onClick={() => {
-                          p.onEdit([t.id], "Mark reviewed");
-                        }}
+                        still={!!still}
+                        onClick={(keys) =>
+                          answerRow(t, "Mark reviewed", undefined, keys)
+                        }
                       />
                     )
               }
@@ -778,7 +818,16 @@ function RowsSkeleton() {
  * Settles a waiting row in place. Beside other rows it leaves its room, so that
  * the amounts stay in line; a phone needs that room for the names.
  */
-function MarkReviewed({ txn, onClick }: { txn: Txn; onClick: () => void }) {
+function MarkReviewed({
+  txn,
+  still,
+  onClick,
+}: {
+  txn: Txn;
+  /** Another was just answered, and the list has yet to move. */
+  still: boolean;
+  onClick: (keys: boolean) => void;
+}) {
   if (!txn.needsReview)
     return (
       <span
@@ -791,15 +840,19 @@ function MarkReviewed({ txn, onClick }: { txn: Txn; onClick: () => void }) {
       label={`Mark reviewed: ${txn.merchant}`}
       title="Mark reviewed"
       data-mark-reviewed=""
+      aria-disabled={still || undefined}
       className="-mr-2 border border-line text-accent-ink xl:mr-0"
       onClick={(event) => {
+        // A key press on a button counts no clicks.
+        const keys = event.detail === 0;
+        if (still && !keys) return;
         // The button goes with the question, so the next one takes the focus.
         const all = [
           ...document.querySelectorAll<HTMLElement>("[data-mark-reviewed]"),
         ];
         const at = all.indexOf(event.currentTarget);
         (all[at + 1] ?? all[at - 1])?.focus({ preventScroll: true });
-        onClick();
+        onClick(keys);
       }}
     >
       <CheckIcon />

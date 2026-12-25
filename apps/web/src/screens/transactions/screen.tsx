@@ -19,7 +19,7 @@ import { useLedger, useReview, useTotals, waiting, type Item } from "./data.ts";
 import { useEdits } from "./edits.ts";
 import { Neighbors } from "./neighbors.ts";
 import { FilterEditor, filterFields, type Editing } from "./filters.tsx";
-import { guessOf } from "@/lib/question";
+import { bankWords, guessOf } from "@/lib/question";
 import { suggestionOf } from "./suggestion.tsx";
 import { Transactions, type Query } from "./view.tsx";
 
@@ -99,6 +99,8 @@ export default function TransactionsScreen() {
         tags: row.tags.map((t) => t.name),
         note: row.notes ?? undefined,
         about: row.bankNote ?? undefined,
+        bankWords:
+          wait && bankWords(row.merchant, wait.description, wait.parties),
         likely: wait?.likelyCategories.map((c) => c.id),
         suggestion: suggestionOf(wait?.suggestion, categories.data?.byId),
         guess: guessOf(

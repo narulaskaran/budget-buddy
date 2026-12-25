@@ -211,11 +211,20 @@ export const VISIBLE = `t.deleted_at IS NULL AND t.voided=0
   SELECT 1 FROM transactions p WHERE p.pending_transaction_id=t.id
   AND p.deleted_at IS NULL AND p.voided=0 AND p.pending=0))`;
 
+/** Not dated before the owner's start date, if they set one. */
+export const STARTED = `t.date>=coalesce((SELECT start_date FROM settings WHERE deleted_at IS NULL),'')`;
+
+/**
+ * What lists, searches and counts show. `VISIBLE` alone also finds the rows
+ * before the start date, which a link may still open and matching still reads.
+ */
+export const SHOWN = `${VISIBLE} AND ${STARTED}`;
+
 /** WHERE fragment for `transactions` aliased as `t`, for filters that do not need lines. */
 export function transactionFilterSql(filter: Filter): FilterSql {
   if (filterNeedsLines(filter))
     throw new FilterError("filters", "That filter needs ledger lines.");
-  const clauses: string[] = [VISIBLE];
+  const clauses: string[] = [SHOWN];
   const params: (string | number)[] = [];
   const addSearch = (text: string, negate: boolean) => {
     const { query } = ftsMatch(text);
