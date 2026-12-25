@@ -45,6 +45,8 @@ export interface MoneyAmountProps {
   size?: keyof typeof sizes;
   /** Ledger inflows are green unless this says otherwise (transfers). */
   neutral?: boolean;
+  /** Read out as moved in or out, not as received or spent. */
+  transfer?: boolean;
   className?: string;
 }
 
@@ -59,6 +61,7 @@ export function MoneyAmount({
     ? "auto"
     : "always",
   neutral,
+  transfer,
   className,
 }: MoneyAmountProps) {
   const classes = cn(
@@ -104,7 +107,7 @@ export function MoneyAmount({
     >
       {/* Symbols read badly aloud, so the sign is spoken in words. */}
       <span aria-hidden="true">{figure}</span>
-      <span className="sr-only">{spokenMoney(cents, kind)}</span>
+      <span className="sr-only">{spokenMoney(cents, kind, transfer)}</span>
     </span>
   );
 }

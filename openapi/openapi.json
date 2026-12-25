@@ -2284,6 +2284,13 @@
           "description": {
             "type": "string"
           },
+          "parties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who else the bank names, besides the merchant shown."
+          },
           "accountId": {
             "type": "string"
           },
@@ -2368,6 +2375,7 @@
           "amountCents",
           "merchant",
           "description",
+          "parties",
           "accountId",
           "categoryId",
           "type",
@@ -2963,6 +2971,24 @@
           "tagIds"
         ]
       },
+      "StartDate": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "hidden": {
+            "type": "integer"
+          }
+        },
+        "required": ["date", "firstDate", "hidden"],
+        "description": "Transactions before `date` are hidden and counted nowhere, but kept."
+      },
       "Status": {
         "type": "object",
         "properties": {
@@ -3373,6 +3399,31 @@
             "type": "string",
             "nullable": true
           },
+          "bankDetails": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "place": {
+                "type": "string",
+                "nullable": true
+              },
+              "store": {
+                "type": "string",
+                "nullable": true
+              },
+              "website": {
+                "type": "string",
+                "nullable": true
+              },
+              "parties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["place", "store", "website", "parties"]
+          },
           "refunds": {
             "type": "array",
             "items": {
@@ -3474,6 +3525,7 @@
           "pair",
           "recurring",
           "authorizedDate",
+          "bankDetails",
           "refunds",
           "venmo",
           "suggestion",
@@ -8327,7 +8379,7 @@
                 "properties": {
                   "choice": {
                     "type": "string",
-                    "enum": ["own-account", "spending", "exclude"]
+                    "enum": ["own-account", "spending", "income", "exclude"]
                   },
                   "remember": {
                     "type": "boolean"
@@ -10123,6 +10175,82 @@
         }
       }
     },
+    "/api/v1/start-date": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Where the data shown starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartDate"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": ["date"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "firstDate": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "hidden": {
+                      "type": "integer"
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["date", "firstDate", "hidden", "batch"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a date, or in the future",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/status": {
       "get": {
         "responses": {
@@ -11034,6 +11162,10 @@
                     "type": "boolean",
                     "nullable": true
                   },
+                  "seenCategoryId": {
+                    "type": "string",
+                    "nullable": true
+                  },
                   "spreadMonths": {
                     "anyOf": [
                       {
@@ -11065,6 +11197,13 @@
                   },
                   "count": {
                     "type": "integer"
+                  },
+                  "seen": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "nullable": true
+                    }
                   }
                 },
                 "required": ["count"],
@@ -11198,6 +11337,10 @@
                   },
                   "reviewed": {
                     "type": "boolean",
+                    "nullable": true
+                  },
+                  "seenCategoryId": {
+                    "type": "string",
                     "nullable": true
                   },
                   "spreadMonths": {

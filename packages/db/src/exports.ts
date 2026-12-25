@@ -12,7 +12,7 @@ import {
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import type { Db } from "./database.ts";
-import { VISIBLE, filterSql, type Filter } from "./filters.ts";
+import { SHOWN, VISIBLE, filterSql, type Filter } from "./filters.ts";
 import * as s from "./schema.ts";
 
 /** Sent on once this much text is waiting. */
@@ -116,7 +116,7 @@ export function exportedRange(
 ): DateRange {
   const { first, last } = db
     .prepare(
-      `SELECT min(t.date) first, max(t.date) last FROM transactions t WHERE ${VISIBLE}`,
+      `SELECT min(t.date) first, max(t.date) last FROM transactions t WHERE ${SHOWN}`,
     )
     .get() as { first: string | null; last: string | null };
   const from = filter.from ?? first ?? today;
@@ -128,8 +128,11 @@ export function exportedRange(
 
 export const JSON_VERSION = 1;
 
-/** Bank transactions still shown; one that was replaced or withdrawn is not. */
-const SHOWN = `IN (SELECT t.id FROM transactions t WHERE ${VISIBLE})`;
+/**
+ * Bank transactions that stand; one that was replaced or withdrawn does not.
+ * Those before the start date are only hidden, so they are here too.
+ */
+const KEPT = `IN (SELECT t.id FROM transactions t WHERE ${VISIBLE})`;
 
 type Columns<T extends SQLiteTable> = (keyof T["_"]["columns"] & string)[];
 interface Part {
@@ -150,7 +153,11 @@ const part = <T extends SQLiteTable>(
  * thought about it. No key, token, provider id or raw bank record is here.
  */
 export const PARTS: Part[] = [
-  part("settings", s.settings, ["budgetingOff", "historyStartDate"]),
+  part("settings", s.settings, [
+    "budgetingOff",
+    "historyStartDate",
+    "startDate",
+  ]),
   part("banks", s.connections, ["id", "name", "state"]),
   part("accounts", s.accounts, [
     "id",
@@ -222,25 +229,25 @@ export const PARTS: Part[] = [
       "needsReview",
       "reviewed",
     ],
-    `id ${SHOWN}`,
+    `id ${KEPT}`,
   ),
   part(
     "splits",
     s.splits,
     ["id", "transactionId", "categoryId", "amountCents", "excluded", "date"],
-    `transaction_id ${SHOWN}`,
+    `transaction_id ${KEPT}`,
   ),
   part(
     "transactionTags",
     s.transactionTags,
     ["transactionId", "tagId"],
-    `tag_source<>'removed' AND transaction_id ${SHOWN}`,
+    `tag_source<>'removed' AND transaction_id ${KEPT}`,
   ),
   part(
     "transferPairs",
     s.pairs,
     ["outId", "inId"],
-    `out_id ${SHOWN} AND in_id ${SHOWN}`,
+    `out_id ${KEPT} AND in_id ${KEPT}`,
   ),
   part("recurring", s.recurrings, [
     "id",

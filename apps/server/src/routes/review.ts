@@ -14,6 +14,9 @@ export const ReviewItem = z
     amountCents: z.number().int(),
     merchant: z.string(),
     description: z.string(),
+    parties: z.array(z.string()).openapi({
+      description: "Who else the bank names, besides the merchant shown.",
+    }),
     accountId: z.string(),
     categoryId: z.string().nullable(),
     type: z.string().nullable(),
@@ -78,7 +81,7 @@ const answerRoute = createRoute({
         "application/json": {
           schema: z
             .object({
-              choice: z.enum(["own-account", "spending", "exclude"]),
+              choice: z.enum(["own-account", "spending", "income", "exclude"]),
               remember: z.boolean().optional(),
               categoryId: z.string().nullable().optional(),
             })

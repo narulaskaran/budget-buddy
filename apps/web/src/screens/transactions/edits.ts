@@ -15,10 +15,17 @@ type Fields = {
   type?: TxnType;
   excluded?: boolean;
   reviewed?: boolean;
+  seenCategoryId?: string | null;
   notes?: string | null;
 };
 
 const many = (count: number) => `${count.toLocaleString("en-US")} transactions`;
+/** What the server calls each answer to a transfer question. */
+const choices = {
+  transfer: "own-account",
+  regular: "spending",
+  income: "income",
+} as const;
 const answered: Patch = { reviewed: true, needsReview: false };
 
 export function useEdits({
@@ -44,9 +51,11 @@ export function useEdits({
     ids: string[],
     patch: (row: Item) => Patch,
     send: () => Promise<{ batch: string | null }>,
+    detail?: string,
   ) {
     void changes.run({
       title,
+      detail,
       apply: () => patchRows(client, new Set(ids), patch),
       send,
     });
@@ -60,17 +69,24 @@ export function useEdits({
       }),
     );
 
-  function answer(row: Item, spending: boolean, categoryId?: string) {
+  function answer(
+    row: Item,
+    type: TxnType,
+    categoryId?: string,
+    remember?: boolean,
+  ) {
     change(
       categoryId
-        ? `Spending, under ${category(categoryId)?.name}`
-        : spending
-          ? transferWords(row.amountCents).done
-          : "Kept as your own transfer",
+        ? `${typeNames[type]}, under ${category(categoryId)?.name}`
+        : type === "transfer"
+          ? "Kept as your own transfer"
+          : type === "income"
+            ? typeNames.income
+            : transferWords(row.amountCents).done,
       [row.id],
       (row) => ({
         ...answered,
-        ...retyped(row, spending ? "regular" : "transfer"),
+        ...retyped(row, type),
         ...(categoryId && { categoryId }),
       }),
       () =>
@@ -78,11 +94,13 @@ export function useEdits({
           api.POST("/api/v1/review/{id}/answer", {
             params: { path: { id: row.id } },
             body: {
-              choice: spending ? "spending" : "own-account",
+              choice: choices[type],
               categoryId,
+              remember,
             },
           }),
         ),
+      remember ? "The next ones like it will be done the same way." : undefined,
     );
   }
 
@@ -149,26 +167,30 @@ export function useEdits({
   /**
    * `value` is a category id, a tag name or the note. With "Category" it may be
    * empty, for a transfer needs none; `type` is what the rows are to count as,
-   * given only to change it.
+   * given only to change it. `remember` makes the answer to a transfer question
+   * a rule for the next ones.
    */
   return function edit(
     ids: string[] | "all",
     kind: Edit,
     value = "",
     type?: TxnType,
+    remember?: boolean,
   ) {
     const chosen = new Set(ids === "all" ? rows.map((r) => r.id) : ids);
     const targets = rows.filter((r) => chosen.has(r.id));
     const one = ids !== "all" && ids.length === 1 ? targets[0] : undefined;
     if (one) {
       const question = one.typeReason === "unpaired-transfer" && waiting(one);
-      if (kind === "Own account") return answer(one, false);
-      if (kind === "Spending") return answer(one, true, value || undefined);
+      if (kind === "Own account")
+        return answer(one, "transfer", undefined, remember);
+      if (kind === "Spending")
+        return answer(one, "regular", value || undefined, remember);
       if (kind === "Category") {
         const now = readType(one.type);
         const next = type ?? category(value)?.type ?? now;
-        if (question && next === "regular")
-          return answer(one, true, value || undefined);
+        if (remember || (question && next === "regular"))
+          return answer(one, next, value || undefined, remember);
         // Said even when it stays a transfer: that answers the question.
         if (question || next !== now) type = next;
       }
@@ -180,10 +202,8 @@ export function useEdits({
     let title: string;
     let patch: Patch | ((row: Item) => Patch);
     if (kind === "Mark reviewed") {
-      // Naming the category seen: another may have been guessed since.
-      const seen = one && value ? { categoryId: value } : {};
-      body = { ...seen, reviewed: true };
-      patch = { ...seen, ...answered };
+      body = { reviewed: true };
+      patch = answered;
       title = "Marked reviewed";
     } else if (kind === "Category") {
       // Filing a whole selection must not silently answer a transfer question.
@@ -221,18 +241,28 @@ export function useEdits({
       patch = { notes: body.notes! };
       title = body.notes ? "Note saved" : "Note removed";
     } else return;
+    // Says which category was on screen: another may have been guessed since.
+    const confirms = body.reviewed && !body.categoryId && !body.type;
     change(
       one ? title : `${title}: ${many(count)}`,
       targets.map((r) => r.id),
       (row) => (typeof patch === "function" ? patch(row) : patch),
       one
-        ? save(one.id, body)
+        ? save(one.id, {
+            ...body,
+            ...(confirms && { seenCategoryId: one.categoryId }),
+          })
         : () =>
             unwrap(
               api.POST("/api/v1/transactions/bulk", {
                 body: {
                   ...body,
                   count,
+                  ...(confirms && {
+                    seen: Object.fromEntries(
+                      targets.map((r) => [r.id, r.categoryId]),
+                    ),
+                  }),
                   ...(ids === "all"
                     ? { filters: matches!.filters }
                     : { ids: targets.map((r) => r.id) }),

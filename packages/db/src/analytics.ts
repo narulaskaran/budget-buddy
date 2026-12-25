@@ -43,7 +43,7 @@ import {
   reviewCount,
   type ReviewItem,
 } from "./review.ts";
-import { firstDate, summarizeWithPace } from "./summary.ts";
+import { firstDate, historyFrom, summarizeWithPace } from "./summary.ts";
 
 export const MEASURES = [
   "spending",
@@ -1226,7 +1226,7 @@ const CYCLE_DAYS: Record<string, number> = {
 
 function billChanges(db: Db, today: string): UnusualItem[] {
   const since = addDays(today, -89);
-  const historyStart = loadBudgetFacts(db).historyStartDate ?? firstDate(db);
+  const historyStart = historyFrom(db, loadBudgetFacts(db));
   const items: UnusualItem[] = [];
   const none = { transactionId: null, categoryId: null };
   for (const bill of billHistory(db, today)) {

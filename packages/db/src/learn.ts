@@ -13,6 +13,7 @@ import {
 } from "@budget-buddy/domain";
 import { categoryTypes, fits } from "./category-types.ts";
 import { write, type Db } from "./database.ts";
+import { STARTED } from "./filters.ts";
 import {
   loadLabels,
   seedCategories,
@@ -48,7 +49,10 @@ export function readLearning(db: Db): Learning {
     categoryLabels: row?.categoryLabels ?? 0,
     on: row?.on === 1,
     unconfirmed: db
-      .prepare("SELECT count(*) FROM guesses")
+      .prepare(
+        `SELECT count(*) FROM guesses g JOIN transactions t ON t.id=g.transaction_id
+ WHERE ${STARTED}`,
+      )
       .pluck()
       .get() as number,
   };

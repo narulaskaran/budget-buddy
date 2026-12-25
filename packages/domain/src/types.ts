@@ -126,4 +126,9 @@ export interface Facts {
   budgetingOff?: boolean;
   /** When bank history starts. Without it, the earliest transaction's date. */
   historyStartDate?: string;
+  /**
+   * Where the owner wants their data to start. Transactions dated earlier make
+   * no lines and count nowhere, though typing still reads them.
+   */
+  startDate?: string;
 }

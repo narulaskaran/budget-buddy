@@ -65,6 +65,8 @@ export interface Txn {
   note?: string;
   /** What a payment was for, in the words sent with it. */
   about?: string;
+  /** What the bank says of it, when that is more than the name. */
+  bankWords?: string;
   /** Category ids this merchant usually gets, the likeliest first. */
   likely?: string[];
   suggestion?: Suggestion;

@@ -149,10 +149,15 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
   }));
   const settings = db
     .prepare(
-      "SELECT budgeting_off, history_start_date FROM settings WHERE deleted_at IS NULL",
+      "SELECT budgeting_off, history_start_date, start_date FROM settings WHERE deleted_at IS NULL",
     )
     .get() as
-    { budgeting_off: number; history_start_date: string | null } | undefined;
+    | {
+        budgeting_off: number;
+        history_start_date: string | null;
+        start_date: string | null;
+      }
+    | undefined;
   const facts: Facts = {
     accounts,
     groups,
@@ -167,5 +172,6 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
   };
   if (settings?.history_start_date)
     facts.historyStartDate = settings.history_start_date;
+  if (settings?.start_date) facts.startDate = settings.start_date;
   return facts;
 }

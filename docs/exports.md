@@ -52,7 +52,7 @@ One object. `format` is always `budget-buddy`, `version` is `1` and rises only i
 
 | List                                               | Holds                                                                                                                                                               |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`                                         | Whether budgeting is off, and where history starts                                                                                                                  |
+| `settings`                                         | Whether budgeting is off, where history starts, and the start date that hides older transactions                                                                    |
 | `banks`                                            | The banks linked, by name                                                                                                                                           |
 | `accounts`                                         | Name, kind, balance, and the last digits of the number. `userName` is your own name for it                                                                          |
 | `balances`                                         | Each account's balance by day. `estimated` ones were worked out backwards from transactions                                                                         |

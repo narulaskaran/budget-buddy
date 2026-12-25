@@ -97,6 +97,7 @@ Ease `cubic-bezier(.2,.8,.2,1)`. Motion explains where something went; nothing l
 | `delta`   | `−$40.00`      | `+$40.00`            | changes and differences                          |
 
 - The minus is U+2212. Screen readers hear "spent", "received" or "minus" as words.
+- **Which way it went** is written beside a transaction's amount: "Spent" or "Received", and "Moved out" or "Moved in" for a transfer. The drawer names the account too (`flowPlace`).
 - **Cents:** always in rows and tables. Headline figures drop `.00` (`$595`) and show other cents smaller (`$290.32`). A budget row's limit and what is left drop `.00` too: limits are nearly always whole dollars. Never round a number that was asked for exactly. Chart axes may compact (`$1.2k`).
 - **Typing money**: `MoneyField` takes a size, never a sign. The screen says whether it goes in or out. Everything stays in whole cents (`parseCents`, `fieldText`); never divide by 100 to make a number.
 - **Dates** are `YYYY-MM-DD` strings through `lib/date`, which refuses impossible ones.
@@ -207,7 +208,7 @@ Plain, warm, specific, brief. Second person, sentence case, no jargon, no blame.
 
 - **Labels** name the thing: "Free to spend", "Coming up", not "Liquidity" or "Upcoming obligations".
 - **Buttons** say what happens: "Connect a bank", "Mark reviewed". Destructive ones name the loss: "Disconnect Harbor Credit Union".
-- **To Review** lists questions that change the number (transfer or spending?) before confirmations.
+- **To Review** lists questions that change the number (transfer or spending?) before confirmations. A click that answers a row holds the list still for 200 ms, and ignores another click, so that the next row can’t slide under a second click.
 - **Empty states**: what will be here, then what to do next. "Your budgets will live here. Set one for groceries and we'll pace it for you."
 - **Errors**: what happened, what is safe, what to do. "Couldn't load transactions. Your data is fine. Try again."
 - **Asides** are honest, not cheerful about bad news: "A touch ahead of pace", never "Uh oh!".

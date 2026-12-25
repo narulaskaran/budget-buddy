@@ -51,6 +51,7 @@ export function checkFacts(facts: Facts): void {
   ids(facts.splits, "split");
   ids(facts.occurrences, "occurrence");
   if (facts.historyStartDate !== undefined) dayOfMonth(facts.historyStartDate);
+  if (facts.startDate !== undefined) dayOfMonth(facts.startDate);
 
   for (const c of facts.categories) known(groups, c.groupId, "group");
   for (const t of facts.transactions) {

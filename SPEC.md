@@ -143,7 +143,7 @@ Convert decimals to cents by rounding, never truncating (`19.99 * 100` is 1998.9
 4. A paired transfer between own accounts: opposite signs, equal amount, different accounts, same currency, within 5 days, at least one side categorised by Plaid as a transfer or card payment. The other side must be a transfer or card payment too, or have no Plaid category or `OTHER`, and no category chosen by the user, a rule or an agent: a purchase or a paycheck never pairs by coincidence. Both sides become `transfer`. Pairs with both sides categorised go first, then the closest dates. A row joins one pair at most.
 5. An inflow from the same merchant and account as a purchase in the last 90 days, no larger than that purchase, and not categorised by Plaid as income or a transfer: `regular`, a refund in the purchase's category. Of several purchases, prefer one that counts, then the same amount, then the latest. Several refunds can't take back more than the purchase. A refund of a split purchase is uncategorized and sent to To Review, unless the user chose its category.
 6. Plaid `INCOME`: `income`.
-8. Plaid `TRANSFER_IN` or `TRANSFER_OUT` with no pair: `transfer`, **and sent to To Review**. Zelle or Venmo rent looks like this, so the app asks "own account, or spending?" and offers to remember the answer. Overview shows the total still unanswered, over all time, money out and in separately, once per transaction at its bank amount. Excluding the transaction itself counts as an answer.
+8. Plaid `TRANSFER_IN` or `TRANSFER_OUT` with no pair: `transfer`, **and sent to To Review**. Zelle or Venmo rent looks like this, so the app asks "own account, or spending?" and shows the bank’s own text and anyone else it names. On Transactions and in the drawer it offers to do the same next time: unticked, and as a rule for that name, account and direction only. Overview shows the total still unanswered, over all time, money out and in separately, once per transaction at its bank amount. Excluding the transaction itself counts as an answer.
 8. Everything else, including mortgage and loan payments: `regular`. An inflow that lands here is sent to To Review, because it lowers spending.
 
 Venmo's own emails fill a Venmo account with one transaction for each payment, on the day it was made. These come right after rule 2: they are `regular`, and never paired unless the user links them. Money received lowers spending in its category, money paid is spending, and one without a category goes to To Review. One that equals a bill's expected credit closes that credit. The bank's line for a payment it funded, or for a transfer from Venmo, is matched by amount and day and is a `transfer`, before any rule but not before the user's own word. The payments count whether or not a bank line is found. The Venmo account has no balance: it is left out of net worth and the Accounts screen.
@@ -167,6 +167,10 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 **One analytical view** (`v_ledger_lines`) backs the UI, exports and MCP, so every surface agrees. It includes pending and posted rows, drops voided and deleted ones, keeps uncategorized rows, and exposes two dates:
 - `budget_date`, which honours spreading: budgets, pace, category trends.
 - `cash_date`, the bank date: cash flow by default, with a toggle.
+
+**Start date.** Set in Settings, off by default. A transaction whose bank date is earlier is hidden: it makes no ledger lines, so it is in no list, search, count, total, budget, report or CSV, and neither is any later month's share of it. Nothing is deleted, and clearing the date brings everything back.
+- Balances, transfer and refund matching, recurring bills and learning still read the hidden rows, a link to one still opens it, and the full JSON export keeps it.
+- Rollover starts no earlier than the start date's month, and a month is complete only if it began on or after the date.
 
 | Surface | Excluded items | Transfers |
 |---|---|---|
@@ -219,7 +223,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 **Learning.** Off until turned on in Settings. A small classifier, trained on this server from what the person chose or confirmed, guesses the type and category of every posted row that no person, rule, card payment or matched pair settles.
 - **Order:** the person's choice, a rule or an agent, then the classifier, then the bank's category. It starts from the bank's category, and labels pull it away.
 - **A guess is a pair.** It guesses the type, then a category of that type, learned only from transactions of that type. A transfer gets no category.
-- **Categories count at once,** where the guessed type is what the row already counts as. One it is at least 50% sure of is filed as if the bank had said so, and waits in To Review. Confirming makes it the person's choice. Otherwise the pair is only offered, and the bank's category stays if it fits.
+- **Categories count at once,** where the guessed type is what the row already counts as. One it is at least 50% sure of is filed as if the bank had said so, and waits in To Review. Confirming makes it the person's choice, and saves the category that was on their screen, even if another has been guessed since. Otherwise the pair is only offered, and the bank's category stays if it fits.
 - **Types are only offered.** A guess of another type never changes a total until a person answers.
 - **Contradictions teach nothing.** A category of another type than its transaction is not a label.
 - **It never learns from its own guesses,** and it trains again from every label after any change, so an undo is unlearned. Turning it off puts every unconfirmed row back.

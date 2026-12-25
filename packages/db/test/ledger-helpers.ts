@@ -143,7 +143,9 @@ type Raw = Record<string, never>;
 const rows = (db: Db, sql: string) => db.prepare(sql).all() as Raw[];
 
 export function factsFromDb(db: Db): Facts {
+  const settings: any = db.prepare("SELECT * FROM settings").get();
   return {
+    ...(settings?.start_date && { startDate: settings.start_date }),
     accounts: rows(db, "SELECT * FROM accounts").map((a: any) => ({
       id: a.id,
       kind: a.kind,

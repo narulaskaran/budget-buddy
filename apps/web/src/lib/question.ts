@@ -8,12 +8,14 @@ import type { Category, Guess, TxnType } from "@/types";
 export const transferWords = (cents: number) =>
   cents > 0
     ? {
+        like: "Money in from",
         short: "Transfer, or someone paying you?",
         ask: "Your own account, or someone paying you?",
         other: "Someone else",
         done: "Counted as money from someone else",
       }
     : {
+        like: "Money out to",
         short: "Transfer or spending?",
         ask: "Your own account, or spending?",
         other: "Spending",
@@ -26,6 +28,25 @@ export const transferWords = (cents: number) =>
  */
 export const otherWord = (cents: number, guess?: Guess) =>
   guess?.type === "income" ? typeNames.income : transferWords(cents).other;
+
+/**
+ * What the bank says beyond the name shown: its own text, then anyone else it
+ * names. Nothing when it only repeats the name.
+ */
+export function bankWords(
+  merchant: string,
+  text: string,
+  parties: readonly string[] = [],
+): string | undefined {
+  const plain = (words: string) =>
+    words.trim().replace(/\s+/g, " ").toLowerCase();
+  const seen = new Set([plain(merchant), ""]);
+  return (
+    [text, ...parties]
+      .filter((words) => !seen.has(plain(words)) && seen.add(plain(words)))
+      .join(" · ") || undefined
+  );
+}
 
 type Given = {
   type: TxnType;

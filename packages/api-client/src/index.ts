@@ -30,6 +30,7 @@ export type {
   RuleSample,
   SavedQuery,
   SavedView,
+  StartDate,
   Status,
 } from "./schema.ts";
 export type { Error as ApiErrorBody } from "./schema.ts";

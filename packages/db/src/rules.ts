@@ -39,7 +39,7 @@ import {
 import { edit, keepBankMerchant, type Actor, type Mutation } from "./audit.ts";
 import { afterCursor, decodeCursor, takePage } from "./cursor.ts";
 import { write, type Db } from "./database.ts";
-import { VISIBLE } from "./filters.ts";
+import { SHOWN, VISIBLE } from "./filters.ts";
 import { VENMO_ACCOUNT } from "./payment-sql.ts";
 import { scheduledTaken } from "./scheduled.ts";
 import { loadProviderCategories, bankCategory } from "./starter.ts";
@@ -271,7 +271,7 @@ function checkName(name: string) {
   return trimmed;
 }
 
-function checkDefinition(
+export function checkDefinition(
   db: Db,
   conditions: RuleConditions,
   actions: RuleActions,
@@ -283,7 +283,7 @@ function checkDefinition(
   if (problem) throw new RuleError(400, problem.message, problem.field);
 }
 
-const nextPriority = (db: Db) =>
+export const nextPriority = (db: Db) =>
   Number(
     db
       .prepare(
@@ -520,7 +520,7 @@ function loadRows(db: Db, ids: readonly string[] | null): Row[] {
   if (ids === null)
     return db
       .prepare(
-        `${ROW_COLUMNS} FROM transactions t WHERE ${VISIBLE}
+        `${ROW_COLUMNS} FROM transactions t WHERE ${SHOWN}
  ORDER BY t.date DESC, t.id ASC`,
       )
       .all() as Row[];

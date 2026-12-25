@@ -79,10 +79,11 @@ export function expectedByCategory(
 /**
  * Effective budget = budget + rollover in, where rollover in is last month's
  * effective budget less its net spend (it can be negative). It is 0 in the
- * start month, and earlier months are never read.
+ * start month, and earlier months are never read, nor those before the start
+ * date.
  */
 export function categoryBudget(
-  facts: Pick<Facts, "baselines" | "overrides" | "rollovers">,
+  facts: Pick<Facts, "baselines" | "overrides" | "rollovers" | "startDate">,
   lines: readonly LedgerLine[],
   categoryId: string,
   month: string,
@@ -92,7 +93,11 @@ export function categoryBudget(
   const rollover = facts.rollovers.find((r) => r.categoryId === categoryId);
   let rolloverInCents = 0;
   if (rollover) {
-    for (let m = rollover.startMonth; m < month; m = addMonths(m, 1)) {
+    // Months before the start date have no lines, so their budgets would look
+    // like money nobody spent.
+    const first = facts.startDate ? monthOf(facts.startDate) : "";
+    const from = first > rollover.startMonth ? first : rollover.startMonth;
+    for (let m = from; m < month; m = addMonths(m, 1)) {
       rolloverInCents = total([
         rolloverInCents,
         budgetFor(facts, categoryId, m) ?? 0,
@@ -163,6 +168,20 @@ export const daysLeft = (month: string, asOf: string): number => {
   return daysInMonth(month) - (month === current ? dayOfMonth(asOf) - 1 : 0);
 };
 
+/**
+ * The first day of whole months: where the bank history starts, given the date
+ * of its first transaction, or the owner's start date if that is later.
+ */
+export function completeFrom(
+  facts: Pick<Facts, "historyStartDate" | "startDate">,
+  first: string | undefined,
+): string | undefined {
+  const history = facts.historyStartDate ?? first;
+  return history && facts.startDate && facts.startDate > history
+    ? facts.startDate
+    : history;
+}
+
 export function monthSummary(
   facts: Facts,
   options: { asOf: string; month?: string },
@@ -184,7 +203,8 @@ export function monthSummary(
   const nonRecurring = netSpend(spend.filter((line) => !line.recurring));
 
   const excluded = excludedCategoryIds(facts);
-  const present = new Set(lines.map((line) => line.transactionId));
+  // A bill paid before the start date is still paid.
+  const present = new Set(active.map((t) => t.id));
   const previousMonth = addMonths(month, -1);
   const expected: Occurrence[] = [];
   for (const o of byId(facts.occurrences)) {
@@ -233,12 +253,13 @@ export function monthSummary(
   );
 
   // A month is complete when the bank history covers its 1st.
-  const historyStart =
-    facts.historyStartDate ??
-    lines.reduce<string | undefined>(
-      (first, l) => (first && first <= l.cashDate ? first : l.cashDate),
+  const historyStart = completeFrom(
+    facts,
+    active.reduce<string | undefined>(
+      (first, t) => (first && first <= t.date ? first : t.date),
       undefined,
-    );
+    ),
+  );
   const averageMonths: string[] = [];
   if (mode === "no-budget" && historyStart !== undefined) {
     for (let back = 1; back <= 3; back += 1) {
@@ -264,6 +285,7 @@ export function monthSummary(
       (t) =>
         typings.get(t.id)?.reason === "unpaired-transfer" &&
         !t.excluded &&
+        !(facts.startDate && t.date < facts.startDate) &&
         usd.has(t.accountId),
     )
     .map((t) => t.amountCents);

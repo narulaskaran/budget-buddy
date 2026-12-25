@@ -133,6 +133,7 @@ export default function TransactionDetail() {
     categoryId?: string | null;
     type?: TxnType | null;
     reviewed?: boolean;
+    seenCategoryId?: string;
     spreadMonths?: 1 | 3 | 6 | 12;
   }) => {
     return () =>
@@ -140,7 +141,11 @@ export default function TransactionDetail() {
   };
 
   function act(row: Row, action: Action) {
-    if (["merchant", "category", "type", "answer"].includes(action.do))
+    if (
+      ["merchant", "category", "type", "answer"].includes(action.do) &&
+      // It has its rule already.
+      !(action.do === "answer" && action.remember)
+    )
       touched((ids) => new Set(ids).add(id));
     const before = dropped.current;
     dropped.current = undefined;
@@ -182,10 +187,18 @@ export default function TransactionDetail() {
           {
             type,
             typeReason: "user",
+            // Saying what it is answers what To Review was asking.
+            reviewed: true,
+            needsReview: false,
             ...(lost && { categoryId: null, categorySource: "none" }),
             ...back,
           },
-          send({ type, ...back }),
+          send({
+            type,
+            reviewed: true,
+            ...(now && !lost && { seenCategoryId: now.id }),
+            ...back,
+          }),
           lost ? `${categoryKind(now)}, so it was cleared.` : undefined,
         );
       }
@@ -203,7 +216,13 @@ export default function TransactionDetail() {
           send({ reviewed: false }),
         );
       case "answer":
-        return edit([id], action.spending ? "Spending" : "Own account");
+        return edit(
+          [id],
+          action.spending ? "Spending" : "Own account",
+          undefined,
+          undefined,
+          action.remember,
+        );
       case "spread":
         return save(
           action.months > 1
@@ -327,6 +346,7 @@ export default function TransactionDetail() {
         row.authorizedDate && row.authorizedDate !== row.date
           ? row.authorizedDate
           : null,
+      bank: row.bankDetails,
       links: [
         ...link(row.pair?.partnerId, "Other side of this transfer", true),
         ...link(row.refundOf ?? undefined, "Refund of"),

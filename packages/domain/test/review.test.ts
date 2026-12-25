@@ -276,6 +276,59 @@ test("the bank history start decides which months are complete", () => {
   assert.deepEqual(months("2026-02-02"), []);
 });
 
+test("nothing before the start date counts, not even its later shares", () => {
+  const f = facts(
+    [
+      tx("old", "2025-12-31", -12000, { categoryId: "food", spreadMonths: 3 }),
+      tx("first", "2026-01-01", -700, { categoryId: "food" }),
+      tx("rent", "2025-12-30", -5000, { categoryId: "bills" }),
+    ],
+    {
+      startDate: "2026-01-01",
+      baselines: [
+        { categoryId: "food", fromMonth: "2025-10", amountCents: 1000 },
+      ],
+      rollovers: [{ categoryId: "food", startMonth: "2025-10" }],
+      occurrences: [
+        {
+          id: "o",
+          recurringId: "r",
+          dueDate: "2026-01-02",
+          amountCents: -5000,
+          categoryId: "bills",
+          matchedTransactionId: "rent",
+        },
+      ],
+    },
+  );
+  assert.deepEqual(
+    ledgerLines(f).map((l) => l.transactionId),
+    ["first"],
+  );
+  const january = monthSummary(f, { asOf: "2026-01-31" });
+  assert.equal(january.netSpendCents, 700);
+  assert.equal(january.recurringExpectedCents, 0, "a bill paid before is paid");
+  const food = monthSummary(f, { asOf: "2026-02-10" }).categories.find(
+    (c) => c.categoryId === "food",
+  )!;
+  assert.equal(food.netSpendCents, 0);
+  assert.equal(food.rolloverInCents, 300, "only January carries over");
+  const all = { ...f, startDate: undefined };
+  assert.equal(monthSummary(all, { asOf: "2026-01-31" }).netSpendCents, 4700);
+});
+
+test("a month cut by the start date is not complete", () => {
+  const f = facts([
+    tx("old", "2025-11-01", -100),
+    tx("jan", "2026-01-20", -1000),
+    tx("feb", "2026-02-05", -3000),
+  ]);
+  const months = (startDate: string) =>
+    monthSummary({ ...f, startDate }, march).averageMonths;
+  assert.deepEqual(months("2026-01-01"), ["2026-01", "2026-02"]);
+  assert.deepEqual(months("2026-01-02"), ["2026-02"]);
+});
+
 // --- Behaviour that a change could break without any other test noticing ----
 
 test("refunds prefer a counted purchase, then the same amount, then the latest", () => {

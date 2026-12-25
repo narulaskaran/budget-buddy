@@ -270,6 +270,8 @@ class Words {
         );
       case "accounts":
         return named(this.name("accounts", rowId));
+      case "settings":
+        return named("Settings");
     }
     return named(row?.name ?? undefined);
   }
@@ -337,6 +339,8 @@ class Words {
         return both("Type", (type) =>
           type === null ? "Worked out" : (TYPES[String(type)] ?? String(type)),
         );
+      case "start_date":
+        return both("Start date", text("None"));
       case "spread_months":
         return both("Spread", (n) =>
           Number(n) > 1 ? `Over ${n} months` : "Not spread",

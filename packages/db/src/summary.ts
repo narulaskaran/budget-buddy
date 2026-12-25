@@ -11,6 +11,7 @@ import {
 } from "@budget-buddy/domain";
 import {
   categoryBudget,
+  completeFrom,
   daysLeft,
   expectedByCategory,
   paced,
@@ -20,6 +21,7 @@ import { total } from "../../domain/src/money.ts";
 import { byId, compare } from "../../domain/src/order.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
+import { SHOWN, STARTED, VISIBLE } from "./filters.ts";
 import { monthTotals, unansweredTotals } from "./ledger.ts";
 import { chargeCategory, endedBills } from "./recurring.ts";
 
@@ -118,21 +120,22 @@ function transactionPresent(db: Db, id: string) {
   );
 }
 
-/** The date of the first transaction that shows. */
-export function firstDate(db: Db): string | undefined {
-  const date = db
-    .prepare(
-      `SELECT min(t.date) FROM transactions t
-       WHERE t.deleted_at IS NULL AND t.voided=0
-       AND NOT (t.pending=1 AND EXISTS(
-         SELECT 1 FROM transactions p
-         WHERE p.pending_transaction_id=t.id AND p.deleted_at IS NULL
-           AND p.voided=0 AND p.pending=0))`,
-    )
+const first = (db: Db, where: string) =>
+  (db
+    .prepare(`SELECT min(t.date) FROM transactions t WHERE ${where}`)
     .pluck()
-    .get() as string | null;
-  return date ?? undefined;
-}
+    .get() as string | null) ?? undefined;
+
+/** The date of the first transaction that shows. */
+export const firstDate = (db: Db) => first(db, SHOWN);
+
+/** Where the bank history starts, start date or not. */
+export const historyFrom = (db: Db, facts: Facts) =>
+  facts.historyStartDate ?? first(db, VISIBLE);
+
+/** From when a month counts as complete. */
+export const wholeFrom = (db: Db, facts: Facts) =>
+  completeFrom(facts, historyFrom(db, facts));
 
 export function summarizeMonth(
   db: Db,
@@ -228,7 +231,7 @@ function readSummary(
     categories.filter((c) => c.budgeted).map((c) => c.categoryId),
   );
 
-  const historyStart = facts.historyStartDate ?? firstDate(db);
+  const historyStart = wholeFrom(db, facts);
   const averageMonths: string[] = [];
   if (mode === "no-budget" && historyStart !== undefined) {
     for (let back = 1; back <= 3; back += 1) {
@@ -299,7 +302,8 @@ function readSummary(
           `SELECT id FROM accounts
            WHERE currency<>'USD' AND EXISTS(
              SELECT 1 FROM transactions t
-             WHERE t.account_id=accounts.id AND t.deleted_at IS NULL AND t.voided=0)`,
+             WHERE t.account_id=accounts.id AND t.deleted_at IS NULL AND t.voided=0
+             AND ${STARTED})`,
         )
         .pluck()
         .all() as string[]

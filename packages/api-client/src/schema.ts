@@ -534,6 +534,7 @@ export type ReviewItem = {
   amountCents: number;
   merchant: string;
   description: string;
+  parties: string[];
   accountId: string;
   categoryId: string | null;
   type: string | null;
@@ -708,6 +709,12 @@ export type RuleValues = {
   tagIds: string[];
 };
 
+export type StartDate = {
+  date: string | null;
+  firstDate: string | null;
+  hidden: number;
+};
+
 export type Status = {
   version: string;
   dataMode: string;
@@ -805,6 +812,12 @@ export type TransactionDetail = {
     amountCents: number;
   } | null;
   authorizedDate: string | null;
+  bankDetails: {
+    place: string | null;
+    store: string | null;
+    website: string | null;
+    parties: string[];
+  } | null;
   refunds: { id: string }[];
   venmo: LinePayment;
   suggestion: Suggestion;
@@ -3921,7 +3934,7 @@ export interface paths {
       requestBody?: {
         content: {
           "application/json": {
-            choice: "own-account" | "spending" | "exclude";
+            choice: "own-account" | "spending" | "income" | "exclude";
             remember?: boolean;
             categoryId?: string | null;
           };
@@ -5002,6 +5015,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/start-date": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": StartDate;
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: { content: { "application/json": { date: string | null } } };
+      responses: {
+        200: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": {
+              date: string | null;
+              firstDate: string | null;
+              hidden: number;
+              batch: string | null;
+            };
+          };
+        };
+        400: {
+          headers: { [name: string]: unknown };
+          content: {
+            "application/json": Error;
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
   "/api/v1/status": {
     parameters: {
       query?: never;
@@ -5386,10 +5458,12 @@ export interface paths {
             type?: "regular" | "income" | "transfer" | null | null;
             excluded?: boolean | null;
             reviewed?: boolean | null;
+            seenCategoryId?: string | null;
             spreadMonths?: 1 | 3 | 6 | 12;
             ids?: string[];
             filters?: unknown | null;
             count: number;
+            seen?: { [key: string]: string | null };
           };
         };
       };
@@ -5472,6 +5546,7 @@ export interface paths {
             type?: "regular" | "income" | "transfer" | null | null;
             excluded?: boolean | null;
             reviewed?: boolean | null;
+            seenCategoryId?: string | null;
             spreadMonths?: 1 | 3 | 6 | 12;
           };
         };

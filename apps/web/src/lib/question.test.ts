@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import type { Category } from "@/types";
-import { doubtWords, guessOf, guessWords, otherWord } from "./question.ts";
+import {
+  bankWords,
+  doubtWords,
+  guessOf,
+  guessWords,
+  otherWord,
+} from "./question.ts";
 
 const pay: Category = {
   id: "pay",
@@ -40,4 +46,14 @@ test("a category of another type is never part of it", () => {
   expect(guessWords(own, -5000)).toBe("Probably your own account · 91% sure");
   expect(doubtWords(own)).toBe("Looks like a transfer · 91% sure");
   expect(guessOf(null, false, find)).toBeUndefined();
+});
+
+test("the bank's words are shown only when they add something", () => {
+  expect(bankWords("ACH credit", "ACH  CREDIT", ["ach credit"])).toBe(
+    undefined,
+  );
+  expect(bankWords("ACH credit", "", [])).toBe(undefined);
+  expect(bankWords("Payer", "ACH CREDIT 0042", ["Example Payroll"])).toBe(
+    "ACH CREDIT 0042 · Example Payroll",
+  );
 });

@@ -4,6 +4,7 @@ import { BackupsSection } from "@/components/backups";
 import { ExportsSection } from "@/components/exports";
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
 import { LearningSection } from "@/components/learning";
+import { StartDateSection } from "@/components/start-date";
 import { WebhookSection } from "@/components/webhook";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Kbd } from "@/components/ui/kbd";
@@ -40,6 +41,7 @@ export function SettingsScreen() {
             </p>
           </Panel>
         </Section>
+        <StartDateSection />
         <LearningSection />
         <Section title="Backups" aside="A copy every day, on your own server.">
           <BackupsSection />

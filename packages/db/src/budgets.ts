@@ -1,15 +1,21 @@
 // Budgets, rollover, the month summary and copy-forward suggestions.
 // Arithmetic lives in the domain; this file loads facts and writes amounts.
 import { randomUUIDv7 } from "node:crypto";
-import { addMonths, monthOf, type MonthSummary } from "@budget-buddy/domain";
+import {
+  addMonths,
+  dayOfMonth,
+  monthOf,
+  type MonthSummary,
+} from "@budget-buddy/domain";
 import { total } from "../../domain/src/money.ts";
 import { edit, type Actor } from "./audit.ts";
 import { CatalogError } from "./catalog.ts";
 import { getCategory } from "./categories.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
+import { STARTED, VISIBLE } from "./filters.ts";
 import { categoryTotals, monthlyCategoryTotals } from "./ledger.ts";
-import { firstDate, summarizeMonth } from "./summary.ts";
+import { summarizeMonth, wholeFrom } from "./summary.ts";
 
 const USER: Actor = { actor: "user" };
 const MONTH = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
@@ -41,6 +47,14 @@ function centsOrThrow(amount: number) {
       amountCents: "Enter a whole number of cents.",
     });
   return amount;
+}
+
+function isDate(date: string) {
+  try {
+    return dayOfMonth(date) > 0;
+  } catch {
+    return false;
+  }
 }
 
 function liveCategory(db: Db, id: string) {
@@ -80,6 +94,57 @@ export function setBudgeting(db: Db, off: boolean, who: Actor = USER) {
     },
   ]);
   return { ...readBudgeting(db), batch };
+}
+
+export type StartDate = {
+  /** Null shows everything the banks have sent. */
+  date: string | null;
+  /** The first transaction there is, hidden or not. */
+  firstDate: string | null;
+  /** How many the date hides. */
+  hidden: number;
+};
+
+export function readStartDate(db: Db): StartDate {
+  const date = db
+    .prepare("SELECT start_date FROM settings WHERE deleted_at IS NULL")
+    .pluck()
+    .get() as string | null | undefined;
+  const all = db
+    .prepare(
+      `SELECT min(t.date) firstDate, count(*) FILTER (WHERE NOT ${STARTED}) hidden
+ FROM transactions t WHERE ${VISIBLE}`,
+    )
+    .get() as Omit<StartDate, "date">;
+  return { date: date ?? null, ...all };
+}
+
+/** Hides what is dated before `date`. Nothing is deleted: null shows it again. */
+export function setStartDate(
+  db: Db,
+  date: string | null,
+  today: string,
+  who: Actor = USER,
+) {
+  if (date !== null) {
+    if (!isDate(date))
+      throw new CatalogError(400, "Enter a real date.", {
+        date: "Enter a real date.",
+      });
+    if (date > today)
+      throw new CatalogError(400, "Choose today or earlier.", {
+        date: "Choose today or earlier.",
+      });
+  }
+  const batch = edit(db, who, [
+    {
+      entity: "settings",
+      rowId: settingsId(db),
+      field: "start_date",
+      value: date,
+    },
+  ]);
+  return { ...readStartDate(db), batch };
 }
 
 type RolloverMode = "on" | "off" | "reset";
@@ -415,7 +480,7 @@ export function readMonthSummary(
 /** Last three complete months, same completeness rule as the domain. */
 export function completeMonths(db: Db, month: string, asOf: string): string[] {
   const current = monthOf(asOf);
-  const start = loadBudgetFacts(db).historyStartDate ?? firstDate(db);
+  const start = wholeFrom(db, loadBudgetFacts(db));
   if (!start) return [];
   const months: string[] = [];
   const anchor = month < current ? month : current;

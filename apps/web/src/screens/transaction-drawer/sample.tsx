@@ -56,6 +56,12 @@ export function SampleDrawer({
                   ? "CONTACTLESS PURCHASE AT THE NEIGHBORHOOD COOPERATIVE MARKET AND COMMUNITY KITCHEN · TERMINAL 004"
                   : t.merchant.toUpperCase() + " · POS 004",
               boughtOn: null,
+              bank: {
+                place: "12 Sample Street, Springfield",
+                store: "004",
+                website: null,
+                parties: [],
+              },
               links: t.refund
                 ? [
                     {

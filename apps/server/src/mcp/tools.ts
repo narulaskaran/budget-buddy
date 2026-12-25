@@ -157,6 +157,7 @@ const getOne = tool({
         bank_merchant: t.bankMerchant === t.merchant ? null : t.bankMerchant,
         description:
           t.description === t.merchant ? null : clip(t.description, 1000),
+        bank_details: t.bankDetails && brief(t.bankDetails),
         account: names.of("account", t.accountId),
         category: names.of("category", t.categoryId),
         category_chosen_by: t.categoryId ? t.categorySource : null,

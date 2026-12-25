@@ -1,5 +1,5 @@
 // Overview on the server: one request draws the whole page.
-import { guessOf, transferWords } from "@/lib/question";
+import { bankWords, guessOf, transferWords } from "@/lib/question";
 import type { paths } from "@budget-buddy/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -96,6 +96,7 @@ export function toView(page: Page): OverviewData {
         pending: row.pending,
         transfer: row.question !== null || row.type === "transfer",
         income: row.type === "income",
+        bankWords: bankWords(row.merchant, row.description, row.parties),
       },
       ...offered(row, category),
     })),
