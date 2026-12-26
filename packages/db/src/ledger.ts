@@ -103,8 +103,6 @@ export interface MonthTotals {
   recurringPaidCents: number;
   /** Non-recurring spend up to and including `asOf`. */
   spentToDateCents: number;
-  /** Net spend bought in an earlier month and spread into this one. */
-  earlierSpendCents: number;
 }
 
 export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
@@ -116,21 +114,16 @@ export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
     `SELECT -sum(amount_cents) net,
  -sum(amount_cents) FILTER (WHERE recurring=0) other,
  -sum(amount_cents) FILTER (WHERE recurring=1) paid,
- -sum(amount_cents) FILTER (WHERE recurring=0 AND budget_date<=?) sofar,
- -sum(amount_cents) FILTER (WHERE cash_date<?) earlier
+ -sum(amount_cents) FILTER (WHERE recurring=0 AND budget_date<=?) sofar
  FROM v_ledger_lines
  WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?`,
     true,
-  ).get(asOf, `${month}-01`, ...monthRange(month)) as Record<
-    string,
-    bigint | null
-  >;
+  ).get(asOf, ...monthRange(month)) as Record<string, bigint | null>;
   return {
     netSpendCents: exact(row.net),
     nonRecurringSpendCents: exact(row.other),
     recurringPaidCents: exact(row.paid),
     spentToDateCents: exact(row.sofar),
-    earlierSpendCents: exact(row.earlier),
   };
 }
 

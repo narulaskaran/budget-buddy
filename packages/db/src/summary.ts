@@ -279,7 +279,6 @@ function readSummary(
     recurringPaidCents: totals.recurringPaidCents,
     recurringExpectedCents: recurringExpected,
     expectedBackCents: expectedBack(expected),
-    earlierSpendCents: totals.earlierSpendCents,
     billsCents: total([totals.recurringPaidCents, recurringExpected]),
     budgetCents: budget,
     freeToSpendCents:

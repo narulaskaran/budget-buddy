@@ -176,8 +176,6 @@ export interface MonthSummary {
   recurringExpectedCents: number;
   /** The paybacks in Rr, positive. Rr plus this is the bills still to come. */
   expectedBackCents: number;
-  /** Net spend here that was bought in an earlier month and spread into this. */
-  earlierSpendCents: number;
   /** Rp + Rr: with S, what comes out of B to leave what is free. */
   billsCents: number;
   /** B. Null in no-budget mode, as are the next two. */
@@ -346,9 +344,6 @@ export function monthSummary(
     recurringPaidCents: recurringPaid,
     recurringExpectedCents: recurringExpected,
     expectedBackCents: expectedBack(expected),
-    earlierSpendCents: netSpend(
-      spend.filter((line) => monthOf(line.cashDate) < month),
-    ),
     billsCents: total([recurringPaid, recurringExpected]),
     budgetCents: budget,
     freeToSpendCents:

@@ -468,37 +468,27 @@ test("overspending says how many months of budget pay it back", () => {
   assert.equal(months("fun", "2026-04", -1200001), null, "too long to say");
 });
 
-test("spending spread from an earlier month is told apart, as is a share left out", () => {
-  const f = facts(
-    [
-      tx("trip", "2026-02-20", -30000, { spreadMonths: 3 }),
-      tx("lunch", "2026-03-02", -1500),
+test("a share left out lowers the bill to come and is not a payback", () => {
+  const f = facts([tx("lunch", "2026-03-02", -1500)], {
+    occurrences: [
+      {
+        id: "bill",
+        recurringId: "r",
+        dueDate: "2026-03-05",
+        amountCents: -9000,
+        categoryId: null,
+      },
+      {
+        id: "share",
+        recurringId: "r",
+        dueDate: "2026-03-06",
+        amountCents: 4000,
+        categoryId: null,
+        leftOut: true,
+      },
     ],
-    {
-      occurrences: [
-        {
-          id: "bill",
-          recurringId: "r",
-          dueDate: "2026-03-05",
-          amountCents: -9000,
-          categoryId: null,
-        },
-        {
-          id: "share",
-          recurringId: "r",
-          dueDate: "2026-03-06",
-          amountCents: 4000,
-          categoryId: null,
-          leftOut: true,
-        },
-      ],
-    },
-  );
+  });
   const march = monthSummary(f, { asOf: "2026-03-10" });
-  assert.equal(march.netSpendCents, 11500);
-  assert.equal(march.earlierSpendCents, 10000);
   assert.equal(march.recurringExpectedCents, 5000);
   assert.equal(march.expectedBackCents, 0);
-  const february = monthSummary(f, { asOf: "2026-03-10", month: "2026-02" });
-  assert.equal(february.earlierSpendCents, 0);
 });

@@ -113,8 +113,6 @@ export default function BudgetsScreen() {
         summary
           ? {
               spentCents: summary.netSpendCents,
-              billsPaidCents: summary.recurringPaidCents,
-              earlierCents: summary.earlierSpendCents,
               toComeCents:
                 summary.recurringExpectedCents + summary.expectedBackCents,
               backCents: summary.expectedBackCents,

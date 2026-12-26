@@ -182,7 +182,6 @@ export type MonthSummary = {
   recurringPaidCents: number;
   recurringExpectedCents: number;
   expectedBackCents: number;
-  earlierSpendCents: number;
   budgetCents: number | null;
   freeToSpendCents: number | null;
   paceCeilingCents: number | null;

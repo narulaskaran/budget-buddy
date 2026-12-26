@@ -788,9 +788,6 @@
           "expectedBackCents": {
             "type": "integer"
           },
-          "earlierSpendCents": {
-            "type": "integer"
-          },
           "budgetCents": {
             "type": "integer",
             "nullable": true
@@ -892,7 +889,6 @@
           "recurringPaidCents",
           "recurringExpectedCents",
           "expectedBackCents",
-          "earlierSpendCents",
           "budgetCents",
           "freeToSpendCents",
           "paceCeilingCents",

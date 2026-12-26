@@ -75,7 +75,6 @@ const samplePage = (): Page => ({
     recurringPaidCents: 0,
     recurringExpectedCents: 10000,
     expectedBackCents: 0,
-    earlierSpendCents: 0,
     billsCents: 10000,
     budgetCents: 47000,
     freeToSpendCents: -4000,

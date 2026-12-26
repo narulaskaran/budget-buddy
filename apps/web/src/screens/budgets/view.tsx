@@ -79,12 +79,7 @@ export type BudgetProps = Status & {
   /** What the sum beside the figure needs that the figure does not. */
   parts: Pick<
     MonthSumProps,
-    | "spentCents"
-    | "billsPaidCents"
-    | "earlierCents"
-    | "toComeCents"
-    | "backCents"
-    | "rolledOverCents"
+    "spentCents" | "toComeCents" | "backCents" | "rolledOverCents"
   > | null;
   groups: GroupLines[];
   uncategorizedCents: number;

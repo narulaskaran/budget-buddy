@@ -40,10 +40,8 @@ const amounts = (part: Locator) =>
 /** Every amount in the month's sum, top to bottom. */
 const sumOf = (s: {
   netSpendCents: number;
-  recurringPaidCents: number;
   recurringExpectedCents: number;
   expectedBackCents: number;
-  earlierSpendCents: number;
   budgetCents: number;
   freeToSpendCents: number;
   categories: { rolloverInCents: number }[];
@@ -53,16 +51,12 @@ const sumOf = (s: {
   const some = (...cents: number[]) => cents.filter((c) => c !== 0);
   return [
     s.netSpendCents,
-    ...(s.recurringPaidCents
-      ? [s.recurringPaidCents, s.netSpendCents - s.recurringPaidCents]
-      : []),
-    ...some(s.earlierSpendCents, toCome, s.expectedBackCents),
+    ...some(toCome, s.expectedBackCents),
     ...(toCome || s.expectedBackCents
       ? [s.netSpendCents + toCome - s.expectedBackCents]
       : []),
-    s.budgetCents,
-    ...(rolled ? [s.budgetCents - rolled] : []),
-    rolled,
+    s.budgetCents - rolled,
+    Math.abs(rolled),
     Math.abs(s.freeToSpendCents),
   ];
 };
@@ -160,7 +154,7 @@ test("every figure on the screen is the API's", async ({
     .poll(() =>
       amounts(page.locator('dl[aria-label="How it adds up"]').locator("..")),
     )
-    .toContain(past.summary.nonRecurringSpendCents);
+    .toContain(past.summary.netSpendCents);
 });
 
 test("a budget shows where its money went, and the list narrows to what needs a look", async ({
@@ -605,8 +599,9 @@ test("overspending that rolls over is in the sum, with how long it takes to pay 
   expect(await amounts(sum)).toEqual(sumOf(summary));
   await expect(sum).toContainText(/Expected back− \$400/);
   expect(await amounts(sum.locator("div", { hasText: "Rolled over" }))).toEqual(
-    [rolloverInCents],
+    [-rolloverInCents],
   );
+  await expect(sum).toContainText(/Rolled over from earlier months− \$/);
 
   // A month that is over has already passed it on.
   await page.goto(url + "/budgets?month=2026-02");
@@ -626,13 +621,13 @@ test("a refunded month is never written with two minus signs", async ({
       json: {
         ...month,
         nonRecurringSpendCents: -2000,
-        netSpendCents: month.recurringPaidCents - 2000,
+        netSpendCents: -2000,
       },
     });
   });
   await page.goto(url + "/budgets");
   await expect(page.locator('dl[aria-label="How it adds up"]')).toContainText(
-    /Everything else−\$20(?!.*−\s*−)/,
+    /Spent so far−\$20(?!.*−\s*−)/,
   );
 });
 

@@ -66,8 +66,6 @@ export default function Sample(d: Demo) {
       catalog={[]}
       parts={{
         spentCents: f.outCents + extra,
-        billsPaidCents: f.paidCents,
-        earlierCents: 0,
         toComeCents: f.expectedCents,
         backCents: 0,
         rolledOverCents: 0,
