@@ -7,6 +7,7 @@ import {
   monthOf,
   type MonthSummary,
 } from "@budget-buddy/domain";
+import { payoffMonths } from "../../domain/src/budget.ts";
 import { total } from "../../domain/src/money.ts";
 import { edit, type Actor } from "./audit.ts";
 import { CatalogError } from "./catalog.ts";
@@ -438,14 +439,20 @@ export function readBudgets(db: Db, month: string, today = `${month}-01`) {
         baselines
           .filter((b) => b.categoryId === c.categoryId && b.fromMonth <= next)
           .at(-1)?.amountCents;
+      const leftCents = total([
+        c.effectiveCents,
+        -c.netSpendCents,
+        -c.expectedCents,
+      ]);
       return {
         ...c,
         /** After what is still expected, like Free to Spend. */
-        leftCents: total([
-          c.effectiveCents,
-          -c.netSpendCents,
-          -c.expectedCents,
-        ]),
+        leftCents,
+        /** A month that is over has already passed its overspending on. */
+        payoffMonths:
+          month < monthOf(today)
+            ? null
+            : payoffMonths(facts, c.categoryId, month, leftCents),
         nextMonthCents: nextAmount ?? null,
         /** When a later "from now on" amount takes over, if one does. */
         nextChangeMonth:

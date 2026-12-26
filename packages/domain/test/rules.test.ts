@@ -14,7 +14,7 @@ import {
   spreadAmount,
   typeTransactions,
 } from "../src/index.ts";
-import { paced } from "../src/budget.ts";
+import { paced, payoffMonths } from "../src/budget.ts";
 import type { Facts, Transaction } from "../src/index.ts";
 
 const account = (id: string, currency = "USD") => ({
@@ -283,6 +283,9 @@ test("Rr: last month's unpaid bill is carried, its late credit is not", () => {
   const march = monthSummary(f, { asOf: "2026-03-10" });
   assert.equal(march.recurringExpectedCents, 700);
   assert.equal(march.freeToSpendCents, 300);
+  assert.equal(march.expectedBackCents, 0, "a late credit is not carried");
+  const february = monthSummary(f, { asOf: "2026-03-10", month: "2026-02" });
+  assert.equal(february.expectedBackCents, 300);
   // A past month carries the month before it too: 700 - 300 + 1.
   assert.equal(
     monthSummary(f, { asOf: "2026-03-10", month: "2026-02" })
@@ -434,4 +437,64 @@ test("a refund too big for one purchase goes to an older one that can hold it", 
     tx("back", "2026-03-02", 900),
   ];
   assert.equal(typeTransactions(facts(rows)).get("back")?.refundOf, "old");
+});
+
+test("overspending says how many months of budget pay it back", () => {
+  const plan = {
+    baselines: [
+      { categoryId: "fun", fromMonth: "2026-01", amountCents: 10000 },
+      { categoryId: "none", fromMonth: "2026-01", amountCents: 0 },
+      { categoryId: "off", fromMonth: "2026-01", amountCents: 10000 },
+    ],
+    overrides: [{ categoryId: "fun", month: "2026-04", amountCents: 2500 }],
+    rollovers: [
+      { categoryId: "fun", startMonth: "2026-03" },
+      { categoryId: "none", startMonth: "2026-01" },
+    ],
+  };
+  const months = (id: string, month: string, left: number) =>
+    payoffMonths(plan, id, month, left);
+  assert.equal(months("fun", "2026-04", -18969), 2);
+  assert.equal(months("fun", "2026-04", -10000), 1, "paid to the cent");
+  assert.equal(months("fun", "2026-04", -10001), 2);
+  assert.equal(months("fun", "2026-03", -12501), 3, "April's own amount");
+  assert.equal(months("fun", "2026-04", 0), null);
+  assert.equal(months("fun", "2026-02", -100), null, "before rollover starts");
+  assert.equal(months("off", "2026-04", -100), null);
+  assert.equal(months("none", "2026-04", -100), null, "never");
+});
+
+test("spending spread from an earlier month is told apart, as is a share left out", () => {
+  const f = facts(
+    [
+      tx("trip", "2026-02-20", -30000, { spreadMonths: 3 }),
+      tx("lunch", "2026-03-02", -1500),
+    ],
+    {
+      occurrences: [
+        {
+          id: "bill",
+          recurringId: "r",
+          dueDate: "2026-03-05",
+          amountCents: -9000,
+          categoryId: null,
+        },
+        {
+          id: "share",
+          recurringId: "r",
+          dueDate: "2026-03-06",
+          amountCents: 4000,
+          categoryId: null,
+          leftOut: true,
+        },
+      ],
+    },
+  );
+  const march = monthSummary(f, { asOf: "2026-03-10" });
+  assert.equal(march.netSpendCents, 11500);
+  assert.equal(march.earlierSpendCents, 10000);
+  assert.equal(march.recurringExpectedCents, 5000);
+  assert.equal(march.expectedBackCents, 0);
+  const february = monthSummary(f, { asOf: "2026-03-10", month: "2026-02" });
+  assert.equal(february.earlierSpendCents, 0);
 });

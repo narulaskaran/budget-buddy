@@ -10,6 +10,7 @@ export type Predictable = {
   netSpendCents: number;
   expectedCents: number;
   leftCents: number;
+  payoffMonths: number | null;
   source: "this-month" | "from-now-on" | null;
   rolloverStartMonth: string | null;
 };
@@ -48,6 +49,8 @@ export function predict<T extends Predictable>(line: T, save: SaveChange): T {
     rolloverInCents,
     effectiveCents,
     leftCents: effectiveCents - line.netSpendCents - line.expectedCents,
+    // Depends on later months' budgets, which only the server has.
+    payoffMonths: null,
     source: amount !== undefined ? (save.scope ?? line.source) : line.source,
     rolloverStartMonth:
       save.rollover === undefined

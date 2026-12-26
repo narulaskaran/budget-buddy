@@ -181,6 +181,8 @@ export type MonthSummary = {
   spentToDateCents: number;
   recurringPaidCents: number;
   recurringExpectedCents: number;
+  expectedBackCents: number;
+  earlierSpendCents: number;
   budgetCents: number | null;
   freeToSpendCents: number | null;
   paceCeilingCents: number | null;
@@ -298,6 +300,7 @@ export type CategoryBudget = {
   overrideCents: number | null;
   rolloverStartMonth: string | null;
   leftCents: number;
+  payoffMonths: number | null;
   nextMonthCents: number | null;
   nextChangeMonth: string | null;
 };

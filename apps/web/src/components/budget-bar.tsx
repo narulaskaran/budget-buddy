@@ -113,6 +113,8 @@ export function BudgetBar({
       `${formatMoney(Math.abs(expectedCents), "balance", "auto")} ${toCome ? "still to come" : "expected back"}`,
     rolloverCents !== 0 &&
       `${formatMoney(rolloverCents, "delta", "auto")} rolled over`,
+    numbers.payoffMonths &&
+      `${numbers.payoffMonths} ${numbers.payoffMonths === 1 ? "month" : "months"} of budget to pay it back`,
   ].filter(Boolean);
 
   // "$22.24 left, nearly used": the amount, then how that is.

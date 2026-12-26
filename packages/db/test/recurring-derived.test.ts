@@ -633,6 +633,7 @@ test("pay (received and expected), bills, roommate credit and refunds agree in d
   assert.equal(sqlMar.nonRecurringSpendCents, 55_00);
   assert.equal(sqlMar.recurringPaidCents, 2_000_00);
   assert.equal(sqlMar.recurringExpectedCents, -900_00);
+  assert.equal(sqlMar.expectedBackCents, 1_000_00);
   assert.equal(sqlMar.freeToSpendCents, 1_845_00);
 
   // Roommate's share arrives: Rp drops to $1,000, Rr rises to $100 (electric).
@@ -828,6 +829,11 @@ test("a share left out counts your part alone, from the bill to its payment", ()
   // Next month: your part is still to come, then paid.
   detectAll(db, "2026-04-01");
   retype(db);
+  assert.equal(
+    summarizeMonth(db, { asOf: "2026-04-01" }).expectedBackCents,
+    0,
+    "a share left out is not a payback",
+  );
   assert.deepEqual(summary("2026-04-01"), [0, 1_200_00]);
   const april = add({
     date: "2026-04-01",

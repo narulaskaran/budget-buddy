@@ -106,6 +106,11 @@ export interface Occurrence {
   skipped?: boolean;
   /** Expected pay. It never lowers what bills still cost. */
   income?: boolean;
+  /**
+   * A share left out as the bill is paid: it lowers the bill still to come, and
+   * nobody is expected to pay it back.
+   */
+  leftOut?: boolean;
   matchedTransactionId?: string;
 }
 

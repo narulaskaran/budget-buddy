@@ -37,6 +37,36 @@ const amounts = (part: Locator) =>
       }),
     );
 
+/** Every amount in the month's sum, top to bottom. */
+const sumOf = (s: {
+  netSpendCents: number;
+  recurringPaidCents: number;
+  recurringExpectedCents: number;
+  expectedBackCents: number;
+  earlierSpendCents: number;
+  budgetCents: number;
+  freeToSpendCents: number;
+  categories: { rolloverInCents: number }[];
+}) => {
+  const rolled = s.categories.reduce((sum, c) => sum + c.rolloverInCents, 0);
+  const toCome = s.recurringExpectedCents + s.expectedBackCents;
+  const some = (...cents: number[]) => cents.filter((c) => c !== 0);
+  return [
+    s.netSpendCents,
+    ...(s.recurringPaidCents
+      ? [s.recurringPaidCents, s.netSpendCents - s.recurringPaidCents]
+      : []),
+    ...some(s.earlierSpendCents, toCome, s.expectedBackCents),
+    ...(toCome || s.expectedBackCents
+      ? [s.netSpendCents + toCome - s.expectedBackCents]
+      : []),
+    s.budgetCents,
+    ...(rolled ? [s.budgetCents - rolled] : []),
+    rolled,
+    Math.abs(s.freeToSpendCents),
+  ];
+};
+
 const line = (page: Page, id: string) => page.locator(`[data-line="${id}"]`);
 
 const drawer = (page: Page) => page.getByRole("dialog");
@@ -74,15 +104,10 @@ test("every figure on the screen is the API's", async ({
   const hero = page.locator('dl[aria-label="How it adds up"]');
   expect(await amounts(hero.locator(".."))).toEqual([
     Math.abs(summary.freeToSpendCents),
-    summary.budgetCents,
-    summary.billsCents,
-    summary.nonRecurringSpendCents,
+    ...sumOf(summary),
   ]);
-  // With bills beside it, the sum's "spent" is not the month's total.
-  expect(summary.billsCents).toBeGreaterThan(0);
-  expect(await amounts(page.locator("[data-total]"))).toEqual([
-    summary.netSpendCents,
-  ]);
+  // Bills still open must make the net differ from what has been spent.
+  expect(summary.recurringExpectedCents).not.toBe(0);
 
   const budgeted = api.budgets.items.filter(
     (i: { budgeted: boolean }) => i.budgeted,
@@ -460,9 +485,11 @@ test("what shows before the server answers agrees with itself", async ({
   const hero = page.locator('dl[aria-label="How it adds up"]');
   expect(await amounts(hero.locator(".."))).toEqual([
     Math.abs(api.summary.freeToSpendCents + delta),
-    api.summary.budgetCents + delta,
-    api.summary.billsCents,
-    api.summary.nonRecurringSpendCents,
+    ...sumOf({
+      ...api.summary,
+      budgetCents: api.summary.budgetCents + delta,
+      freeToSpendCents: api.summary.freeToSpendCents + delta,
+    }),
   ]);
   release();
 });
@@ -546,7 +573,7 @@ test("a refunded month is never written with two minus signs", async ({
   });
   await page.goto(url + "/budgets");
   await expect(page.locator('dl[aria-label="How it adds up"]')).toContainText(
-    "refunded+$20",
+    /Everything else−\$20(?!.*−\s*−)/,
   );
 });
 

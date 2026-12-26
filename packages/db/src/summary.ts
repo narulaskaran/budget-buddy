@@ -13,6 +13,7 @@ import {
   categoryBudget,
   completeFrom,
   daysLeft,
+  expectedBack,
   expectedByCategory,
   paced,
 } from "../../domain/src/budget.ts";
@@ -277,6 +278,8 @@ function readSummary(
     spentToDateCents: totals.spentToDateCents,
     recurringPaidCents: totals.recurringPaidCents,
     recurringExpectedCents: recurringExpected,
+    expectedBackCents: expectedBack(expected),
+    earlierSpendCents: totals.earlierSpendCents,
     billsCents: total([totals.recurringPaidCents, recurringExpected]),
     budgetCents: budget,
     freeToSpendCents:

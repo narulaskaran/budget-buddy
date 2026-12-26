@@ -26,6 +26,7 @@ export default function Sample(d: Demo) {
         spentCents,
         expectedCents,
         leftCents: budgets[k] - spentCents - expectedCents,
+        payoffMonths: null,
         source: "from-now-on" as const,
         nextMonthCents: budgets[k],
         nextChangeMonth: null,
@@ -63,7 +64,14 @@ export default function Sample(d: Demo) {
       month={MONTH}
       groups={groups}
       catalog={[]}
-      totalCents={f.outCents + extra}
+      parts={{
+        spentCents: f.outCents + extra,
+        billsPaidCents: f.paidCents,
+        earlierCents: 0,
+        toComeCents: f.expectedCents,
+        backCents: 0,
+        rolledOverCents: 0,
+      }}
       uncategorizedCents={0}
       planned={d.example !== "empty"}
       suggestions={groups[0]!.items.map((i) => ({
