@@ -57,9 +57,9 @@ export default function Sample(d: Demo) {
       summary={{
         ...f,
         month: MONTH,
-        billsCents: f.expectedCents + f.paidCents,
         freeCents: f.freeCents - extra,
-        spentCents: f.spentCents + extra,
+        spentCents: f.outCents + extra,
+        toComeCents: f.expectedCents,
       }}
       month={MONTH}
       groups={groups}

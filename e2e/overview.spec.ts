@@ -77,8 +77,11 @@ async function sameFigures(page: Page, api: APIRequestContext, base: string) {
       : [
           auto(Math.abs(s.freeToSpendCents)),
           auto(s.budgetCents),
-          auto(Math.abs(s.recurringPaidCents + s.recurringExpectedCents)),
-          auto(Math.abs(s.nonRecurringSpendCents)),
+          auto(Math.abs(s.netSpendCents)),
+          // Bills to come less paybacks expected, only when something is open.
+          ...(s.recurringExpectedCents
+            ? [auto(Math.abs(s.recurringExpectedCents))]
+            : []),
         ],
   );
   const pace = s.paceCeilingCents ?? s.averagePaceCents;
@@ -101,7 +104,7 @@ async function sameFigures(page: Page, api: APIRequestContext, base: string) {
         .flatMap((b) => [formatMoney(b.netSpendCents), auto(b.effectiveCents)]),
     );
   await expect(money(page, "upcoming")).toHaveText(
-    o.bills.slice(0, 5).map((b) => formatMoney(Math.abs(b.amountCents))),
+    o.bills.slice(0, 5).map((b) => formatMoney(b.amountCents, "flow")),
   );
   await expect(money(page, "flow")).toHaveText([
     formatMoney(o.net.incomeCents),
@@ -179,7 +182,7 @@ test("each part leads to its screen with its filters", async ({
   const link = (name: string, within = page.locator("main")) =>
     within.getByRole("link", { name, exact: true });
   await go(link("budgeted"), "/budgets", "Budgets");
-  await go(link("bills"), "/recurring", "Recurring");
+  await go(link("still to come"), "/recurring", "Recurring");
   await go(
     link("spent"),
     `/transactions?${month}&types=regular`,
@@ -207,6 +210,28 @@ test("each part leads to its screen with its filters", async ({
     slot(page, "unusual").getByRole("link").first(),
     /\/(transactions|recurring)/,
     "Transactions",
+  );
+});
+
+test("over budget, the card adds what is expected back and says how long is left", async ({
+  demo,
+  page,
+  request,
+}) => {
+  const url = await demo({
+    seed: (db) =>
+      db.exec(`INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents)
+        SELECT id,'2026-03-25',40000 FROM recurrings
+        WHERE merchant LIKE '%Rent%' AND deleted_at IS NULL LIMIT 1;
+        UPDATE budget_baselines SET amount_cents=amount_cents/2`),
+  });
+  await start(page, url);
+  const { summary: s } = await sameFigures(page, request, url);
+  expect(s.freeToSpendCents).toBeLessThan(0);
+  expect(s.recurringExpectedCents).toBeLessThan(0);
+  await expect(slot(page, "free")).toContainText("14 days left in March.");
+  await expect(slot(page, "free")).toContainText(
+    /\+\$[\d.,$]+expected back|expected back\+\$/,
   );
 });
 

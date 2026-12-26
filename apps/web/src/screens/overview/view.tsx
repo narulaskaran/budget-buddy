@@ -71,7 +71,7 @@ export interface OverviewData {
   /** Null until there is a budget. */
   free: Pick<
     FreeToSpendProps,
-    "freeCents" | "budgetCents" | "billsCents" | "spentCents" | "daysLeft"
+    "freeCents" | "budgetCents" | "spentCents" | "toComeCents" | "daysLeft"
   > | null;
   /** Spent by today, bills aside, and the pace to hold it against. */
   spentToDateCents: number;
@@ -450,8 +450,8 @@ export function OverviewView({
                   links={
                     spent && {
                       budgeted: { to: "/budgets" },
-                      bills: { to: "/recurring" },
                       spent,
+                      toCome: { to: "/recurring" },
                     }
                   }
                 />

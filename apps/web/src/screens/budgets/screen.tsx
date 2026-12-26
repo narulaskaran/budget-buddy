@@ -96,8 +96,8 @@ export default function BudgetsScreen() {
           month: summary.month,
           freeCents: summary.freeToSpendCents,
           budgetCents: summary.budgetCents,
-          billsCents: summary.billsCents,
-          spentCents: summary.nonRecurringSpendCents,
+          spentCents: summary.netSpendCents,
+          toComeCents: summary.recurringExpectedCents,
           daysLeft: summary.daysLeft,
           ahead: gap > 0 && !isTouch(gap, room),
         }

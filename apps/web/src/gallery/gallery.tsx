@@ -449,8 +449,8 @@ export default function Gallery() {
                   month={MONTH}
                   freeCents={59500}
                   budgetCents={259000}
-                  billsCents={169000}
-                  spentCents={30500}
+                  spentCents={180000}
+                  toComeCents={19500}
                   daysLeft={22}
                 />
               </Statement>
@@ -461,8 +461,8 @@ export default function Gallery() {
                   month={MONTH}
                   freeCents={26000}
                   budgetCents={259000}
-                  billsCents={169000}
-                  spentCents={64000}
+                  spentCents={213500}
+                  toComeCents={19500}
                   daysLeft={22}
                   ahead
                 />
@@ -474,8 +474,8 @@ export default function Gallery() {
                   month={MONTH}
                   freeCents={-12840}
                   budgetCents={259000}
-                  billsCents={169000}
-                  spentCents={102840}
+                  spentCents={290340}
+                  toComeCents={-18500}
                   daysLeft={4}
                 />
               </Statement>

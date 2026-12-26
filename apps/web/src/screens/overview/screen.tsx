@@ -69,8 +69,8 @@ export function toView(page: Page): OverviewData {
         : {
             freeCents: month.freeToSpendCents,
             budgetCents: month.budgetCents ?? 0,
-            billsCents: month.recurringPaidCents + month.recurringExpectedCents,
-            spentCents: month.nonRecurringSpendCents,
+            spentCents: month.netSpendCents,
+            toComeCents: month.recurringExpectedCents,
             daysLeft: month.daysInMonth - month.day + 1,
           },
     spentToDateCents: month.spentToDateCents,

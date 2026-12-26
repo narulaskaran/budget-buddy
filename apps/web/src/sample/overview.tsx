@@ -77,8 +77,8 @@ export default function SampleOverview() {
     free: {
       freeCents: figures.freeCents,
       budgetCents: figures.budgetCents,
-      billsCents: figures.paidCents + figures.expectedCents,
-      spentCents: figures.spentCents,
+      spentCents: figures.outCents,
+      toComeCents: figures.expectedCents,
       daysLeft: figures.daysLeft,
     },
     spentToDateCents: figures.spentCents,

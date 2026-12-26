@@ -247,7 +247,7 @@ Streamable HTTP at `/mcp`, inside the same process.
 
 ## 7. Screens in v1
 
-1. **Overview:** Free to Spend (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
+1. **Overview:** Free to Spend as the budget less all spending and what is still to come (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
 2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer (merchant, type, category, tags, note) with splits.
 3. **Budgets:** groups (each with its type) and categories, what needs a look, the month's sum from spent to left, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
 4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top. A bill's form offers spending categories first and the rest behind "Show all categories"; money coming in can be income or somebody paying back their part, so both are offered.

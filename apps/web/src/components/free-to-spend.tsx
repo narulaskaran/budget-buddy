@@ -11,9 +11,10 @@ export interface FreeToSpendProps {
   month: string;
   freeCents: number;
   budgetCents: number;
-  /** Recurring bills, paid and still to come. */
-  billsCents: number;
+  /** Net spend, bills included. */
   spentCents: number;
+  /** Bills not paid yet less paybacks expected: below 0 when more is due back. */
+  toComeCents: number;
   daysLeft: number;
   /** Spending is well ahead of an even pace. */
   ahead?: boolean;
@@ -21,7 +22,7 @@ export interface FreeToSpendProps {
   sum?: ReactNode;
   className?: string;
   /** Where each part of the sum came from. */
-  links?: { budgeted: LinkProps; bills: LinkProps; spent: LinkProps };
+  links?: { budgeted: LinkProps; spent: LinkProps; toCome: LinkProps };
 }
 
 const shape = (wide?: boolean) =>
@@ -42,8 +43,8 @@ export function FreeToSpend({
   month,
   freeCents,
   budgetCents,
-  billsCents,
   spentCents,
+  toComeCents,
   daysLeft,
   ahead,
   sum: fuller,
@@ -66,8 +67,15 @@ export function FreeToSpend({
       label: "budgeted",
       link: links?.budgeted,
     },
-    { ...takes(billsCents, "bills", "credits"), link: links?.bills },
     { ...takes(spentCents, "spent"), link: links?.spent },
+    ...(toComeCents
+      ? [
+          {
+            ...takes(toComeCents, "still to come", "expected back"),
+            link: links?.toCome,
+          },
+        ]
+      : []),
   ];
   const rushed = !!ahead && !over && !done;
   return (
@@ -89,7 +97,7 @@ export function FreeToSpend({
           {done ? (
             "The month is over."
           ) : over ? (
-            "Spending from here comes out of next month’s room."
+            `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left in ${monthName(month)}.`
           ) : (
             <>
               About{" "}
