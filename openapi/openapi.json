@@ -785,6 +785,9 @@
           "recurringExpectedCents": {
             "type": "integer"
           },
+          "expectedBackCents": {
+            "type": "integer"
+          },
           "budgetCents": {
             "type": "integer",
             "nullable": true
@@ -885,6 +888,7 @@
           "spentToDateCents",
           "recurringPaidCents",
           "recurringExpectedCents",
+          "expectedBackCents",
           "budgetCents",
           "freeToSpendCents",
           "paceCeilingCents",
@@ -1272,6 +1276,10 @@
           "leftCents": {
             "type": "integer"
           },
+          "payoffMonths": {
+            "type": "integer",
+            "nullable": true
+          },
           "nextMonthCents": {
             "type": "integer",
             "nullable": true
@@ -1295,6 +1303,7 @@
           "overrideCents",
           "rolloverStartMonth",
           "leftCents",
+          "payoffMonths",
           "nextMonthCents",
           "nextChangeMonth"
         ]

@@ -44,6 +44,36 @@ export function budgetFor(
   return latest?.amountCents ?? null;
 }
 
+/** Ten years: past this, or with no budget to come, there is no answer. */
+const PAYOFF_LIMIT = 120;
+
+/**
+ * How many whole months of budget, from next month on and with nothing else
+ * spent, bring an overspent category back to 0. Null when it is not overspent,
+ * does not roll over, or would take too long to say.
+ */
+export function payoffMonths(
+  facts: Pick<Facts, "baselines" | "overrides" | "rollovers">,
+  categoryId: string,
+  month: string,
+  leftCents: number,
+): number | null {
+  const start = facts.rollovers.find(
+    (r) => r.categoryId === categoryId,
+  )?.startMonth;
+  if (leftCents >= 0 || start === undefined || start > month) return null;
+  const own = {
+    baselines: facts.baselines.filter((b) => b.categoryId === categoryId),
+    overrides: facts.overrides.filter((o) => o.categoryId === categoryId),
+  };
+  let left = leftCents;
+  for (let n = 1; n <= PAYOFF_LIMIT; n += 1) {
+    left = total([left, budgetFor(own, categoryId, addMonths(month, n)) ?? 0]);
+    if (left >= 0) return n;
+  }
+  return null;
+}
+
 export interface CategoryBudget {
   categoryId: string;
   budgeted: boolean;
@@ -119,6 +149,14 @@ export function categoryBudget(
   };
 }
 
+/** Money still on its way back. A share left out only lowers its bill. */
+export const expectedBack = (open: readonly Occurrence[]): number =>
+  total(
+    open
+      .filter((o) => o.amountCents > 0 && !o.leftOut)
+      .map((o) => o.amountCents),
+  );
+
 export interface MonthSummary {
   month: string;
   /** D of N: today's day in the current month, N for past months, 0 for future ones. */
@@ -136,6 +174,8 @@ export interface MonthSummary {
   recurringPaidCents: number;
   /** Rr: still expected, less expected credits. */
   recurringExpectedCents: number;
+  /** The paybacks in Rr, positive. Rr plus this is the bills still to come. */
+  expectedBackCents: number;
   /** Rp + Rr: with S, what comes out of B to leave what is free. */
   billsCents: number;
   /** B. Null in no-budget mode, as are the next two. */
@@ -303,6 +343,7 @@ export function monthSummary(
     ),
     recurringPaidCents: recurringPaid,
     recurringExpectedCents: recurringExpected,
+    expectedBackCents: expectedBack(expected),
     billsCents: total([recurringPaid, recurringExpected]),
     budgetCents: budget,
     freeToSpendCents:

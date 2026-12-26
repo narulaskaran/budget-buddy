@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { Organise, type Change } from "./organise";
+import { MonthSum, type MonthSumProps } from "./month-sum";
 import type { Group } from "./data";
 import {
   FreeToSpend,
@@ -41,6 +42,7 @@ export type Line = {
   /** Bills to come less paybacks expected. */
   expectedCents: number;
   leftCents: number;
+  payoffMonths: number | null;
   source: "this-month" | "from-now-on" | null;
   /** What next month starts from, or null with no budget then. */
   nextMonthCents: number | null;
@@ -74,8 +76,11 @@ export type BudgetProps = Status & {
   month: string;
   /** Null when no budget applies: budgeting off, or nothing budgeted. */
   summary: FreeToSpendProps | null;
-  /** Everything spent this month, bills included. */
-  totalCents: number;
+  /** What the sum beside the figure needs that the figure does not. */
+  parts: Pick<
+    MonthSumProps,
+    "spentCents" | "toComeCents" | "backCents" | "rolledOverCents"
+  > | null;
   groups: GroupLines[];
   uncategorizedCents: number;
   /** Any budget ever set. Before that the screen offers some. */
@@ -180,7 +185,7 @@ export function Budgets(p: BudgetProps) {
             </Panel>
           ) : (
             <Statement aria-label="The month">
-              {!p.enabled || !p.summary ? (
+              {!p.enabled || !p.summary || !p.parts ? (
                 <div className="flex flex-wrap items-end gap-x-12 gap-y-3">
                   <Figure
                     label="Spent this month, bills aside"
@@ -199,23 +204,18 @@ export function Budgets(p: BudgetProps) {
                   </p>
                 </div>
               ) : (
-                <>
-                  <FreeToSpend wide {...p.summary} />
-                  {/* Without bills, the sum above already says it. */}
-                  {(p.summary.billsCents !== 0 ||
-                    p.totalCents !== p.summary.spentCents) && (
-                    <p
-                      className={cn(
-                        meta,
-                        "mt-3 border-t border-line-strong pt-2.5",
-                      )}
-                      data-total=""
-                    >
-                      <MoneyAmount cents={p.totalCents} display="auto" /> spent
-                      in {monthName(p.month)}, bills included.
-                    </p>
-                  )}
-                </>
+                <FreeToSpend
+                  {...p.summary}
+                  sum={
+                    <MonthSum
+                      {...p.parts}
+                      month={p.summary.month}
+                      done={p.summary.daysLeft === 0}
+                      budgetCents={p.summary.budgetCents}
+                      freeCents={p.summary.freeCents}
+                    />
+                  }
+                />
               )}
             </Statement>
           )}
@@ -417,9 +417,6 @@ function Loading() {
     <div role="status" aria-label="Loading" className="grid min-w-0 gap-6">
       <Statement aria-hidden>
         <FreeToSpendSkeleton wide />
-        <div className="mt-3 border-t border-line-strong pt-3">
-          <Skeleton className="h-3.5 w-56" />
-        </div>
       </Statement>
       {[1, 2].map((group) => (
         <div key={group} className="grid gap-3">

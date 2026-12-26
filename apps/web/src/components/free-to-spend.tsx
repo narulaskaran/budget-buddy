@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { MINUS, formatMoney } from "@/lib/money";
 import { monthName } from "@/lib/date";
@@ -10,25 +11,25 @@ export interface FreeToSpendProps {
   month: string;
   freeCents: number;
   budgetCents: number;
-  /** Recurring bills, paid and still to come. */
-  billsCents: number;
+  /** Net spend, bills included. */
   spentCents: number;
+  /** Bills not paid yet less paybacks expected: below 0 when more is due back. */
+  toComeCents: number;
   daysLeft: number;
   /** Spending is well ahead of an even pace. */
   ahead?: boolean;
-  /** The sum beside the figure, where the row is the page's whole width. */
-  wide?: boolean;
+  /** A fuller sum beside the figure, where the row is the page's whole width. */
+  sum?: ReactNode;
   className?: string;
   /** Where each part of the sum came from. */
-  links?: { budgeted: LinkProps; bills: LinkProps; spent: LinkProps };
+  links?: { budgeted: LinkProps; spent: LinkProps; toCome: LinkProps };
 }
 
 const shape = (wide?: boolean) =>
   wide
     ? "flex flex-wrap items-center justify-between gap-x-12 gap-y-3"
     : "flex flex-col";
-const sumShape = (wide?: boolean) =>
-  wide ? "md:gap-6" : "mt-auto border-t border-line-strong pt-3 max-md:mt-3";
+const sumShape = "mt-auto border-t border-line-strong pt-3 max-md:mt-3";
 
 /** A quiet link: the whole part of the sum is its target. */
 export const sumLink =
@@ -42,14 +43,15 @@ export function FreeToSpend({
   month,
   freeCents,
   budgetCents,
-  billsCents,
   spentCents,
+  toComeCents,
   daysLeft,
   ahead,
-  wide,
+  sum: fuller,
   className,
   links,
 }: FreeToSpendProps) {
+  const wide = fuller !== undefined;
   const over = freeCents < 0;
   const done = daysLeft === 0;
   const perDay = Math.floor(Math.max(0, freeCents) / Math.max(1, daysLeft));
@@ -65,8 +67,15 @@ export function FreeToSpend({
       label: "budgeted",
       link: links?.budgeted,
     },
-    { ...takes(billsCents, "bills", "credits"), link: links?.bills },
     { ...takes(spentCents, "spent"), link: links?.spent },
+    ...(toComeCents
+      ? [
+          {
+            ...takes(toComeCents, "still to come", "expected back"),
+            link: links?.toCome,
+          },
+        ]
+      : []),
   ];
   const rushed = !!ahead && !over && !done;
   return (
@@ -88,7 +97,7 @@ export function FreeToSpend({
           {done ? (
             "The month is over."
           ) : over ? (
-            "Spending from here comes out of next month’s room."
+            `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left in ${monthName(month)}.`
           ) : (
             <>
               About{" "}
@@ -100,49 +109,50 @@ export function FreeToSpend({
           )}
         </p>
       </div>
-      <dl
-        aria-label="How it adds up"
-        className={cn(
-          "flex w-fit max-w-full items-stretch gap-3 sm:gap-4",
-          sumShape(wide),
-        )}
-      >
-        {sum.map((part, index) => (
-          // The sign hangs in its own column, so each label starts under its number.
-          <div
-            key={index}
-            className={cn(
-              "relative flex flex-col-reverse",
-              part.sign && "pl-4 sm:pl-5",
-            )}
-          >
-            <dt className="text-micro text-ink-3">
-              {part.link ? (
-                <Link {...part.link} className={sumLink}>
-                  {part.label}
-                </Link>
-              ) : (
-                part.label
-              )}
-            </dt>
-            {/* A click on the number falls through to the link around it. */}
-            <dd
+      {fuller ?? (
+        <dl
+          aria-label="How it adds up"
+          className={cn(
+            "flex w-fit max-w-full items-stretch gap-3 sm:gap-4",
+            sumShape,
+          )}
+        >
+          {sum.map((part, index) => (
+            // The sign hangs in its own column, so each label starts under its number.
+            <div
+              key={index}
               className={cn(
-                "tabular font-semibold whitespace-nowrap",
-                wide && "md:text-figure",
-                part.link && "pointer-events-none",
+                "relative flex flex-col-reverse",
+                part.sign && "pl-4 sm:pl-5",
               )}
             >
-              {part.sign && (
-                <span className="absolute top-0 left-0 font-normal text-ink-3">
-                  {part.sign}
-                </span>
-              )}
-              <MoneyAmount cents={part.cents} display="auto" />
-            </dd>
-          </div>
-        ))}
-      </dl>
+              <dt className="text-micro text-ink-3">
+                {part.link ? (
+                  <Link {...part.link} className={sumLink}>
+                    {part.label}
+                  </Link>
+                ) : (
+                  part.label
+                )}
+              </dt>
+              {/* A click on the number falls through to the link around it. */}
+              <dd
+                className={cn(
+                  "tabular font-semibold whitespace-nowrap",
+                  part.link && "pointer-events-none",
+                )}
+              >
+                {part.sign && (
+                  <span className="absolute top-0 left-0 font-normal text-ink-3">
+                    {part.sign}
+                  </span>
+                )}
+                <MoneyAmount cents={part.cents} display="auto" />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
@@ -171,9 +181,9 @@ export function FreeToSpendSkeleton({
         </div>
       </div>
       <div
-        className={cn("h-[2.4375rem]", sumShape(wide), !wide && "h-[3.25rem]")}
+        className={wide ? "h-52 w-full md:w-80" : cn("h-[3.25rem]", sumShape)}
       >
-        <Skeleton className="h-8 w-64" />
+        <Skeleton className={wide ? "size-full rounded-control" : "h-8 w-64"} />
       </div>
     </div>
   );

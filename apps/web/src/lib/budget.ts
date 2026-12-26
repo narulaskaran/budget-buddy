@@ -16,6 +16,8 @@ export interface BudgetNumbers {
   rolloverCents?: number;
   /** The server's own figure; without it, worked out from the two above. */
   leftCents?: number;
+  /** Months of budget it takes to pay back what rolls over. */
+  payoffMonths?: number | null;
   /** Today's day of the month and its length, to tell whether it runs ahead. */
   day: number;
   daysInMonth: number;

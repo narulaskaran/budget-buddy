@@ -63,6 +63,7 @@ export default function BudgetsScreen() {
               billsPaidCents: item.recurringSpentCents,
               expectedCents: item.expectedCents,
               leftCents: item.leftCents,
+              payoffMonths: item.payoffMonths,
               source: item.source,
               nextMonthCents: item.nextMonthCents,
               nextChangeMonth: item.nextChangeMonth,
@@ -95,8 +96,8 @@ export default function BudgetsScreen() {
           month: summary.month,
           freeCents: summary.freeToSpendCents,
           budgetCents: summary.budgetCents,
-          billsCents: summary.billsCents,
-          spentCents: summary.nonRecurringSpendCents,
+          spentCents: summary.netSpendCents,
+          toComeCents: summary.recurringExpectedCents,
           daysLeft: summary.daysLeft,
           ahead: gap > 0 && !isTouch(gap, room),
         }
@@ -108,7 +109,20 @@ export default function BudgetsScreen() {
       retry={data.retry}
       month={month}
       summary={free}
-      totalCents={summary?.netSpendCents ?? 0}
+      parts={
+        summary
+          ? {
+              spentCents: summary.netSpendCents,
+              toComeCents:
+                summary.recurringExpectedCents + summary.expectedBackCents,
+              backCents: summary.expectedBackCents,
+              rolledOverCents: summary.categories.reduce(
+                (sum, c) => sum + c.rolloverInCents,
+                0,
+              ),
+            }
+          : null
+      }
       groups={lines}
       catalog={groups ?? []}
       uncategorizedCents={budgets?.uncategorizedSpendCents ?? 0}

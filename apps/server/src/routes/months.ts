@@ -27,6 +27,7 @@ export const MonthSummarySchema = z
     spentToDateCents: z.number().int(),
     recurringPaidCents: z.number().int(),
     recurringExpectedCents: z.number().int(),
+    expectedBackCents: z.number().int(),
     budgetCents: z.number().int().nullable(),
     freeToSpendCents: z.number().int().nullable(),
     paceCeilingCents: z.number().int().nullable(),

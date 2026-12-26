@@ -36,6 +36,7 @@ const CategoryBudgetSchema = z
     overrideCents: z.number().int().nullable(),
     rolloverStartMonth: z.string().nullable(),
     leftCents: z.number().int(),
+    payoffMonths: z.number().int().nullable(),
     nextMonthCents: z.number().int().nullable(),
     nextChangeMonth: z.string().nullable(),
   })

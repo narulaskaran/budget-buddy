@@ -73,7 +73,8 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
   const covered = coveredOccurrenceIds(db);
   const occurrences: Occurrence[] = rows(
     db,
-    `SELECT o.*, coalesce(r.amount_cents,0)>0 AS income
+    `SELECT o.*, coalesce(r.amount_cents,0)>0 AS income,
+      r.share_out_since IS NOT NULL AND o.amount_cents>0 AS left_out
      FROM recurring_occurrences o LEFT JOIN recurrings r ON r.id=o.recurring_id
      WHERE o.deleted_at IS NULL`,
   )
@@ -86,6 +87,7 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
       categoryId: (o.category_id as string | null) ?? null,
       skipped: o.status === "skipped",
       income: Boolean(o.income),
+      leftOut: Boolean(o.left_out),
       matchedTransactionId: o.matched_transaction_id
         ? String(o.matched_transaction_id)
         : undefined,

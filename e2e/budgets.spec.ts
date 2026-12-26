@@ -37,6 +37,30 @@ const amounts = (part: Locator) =>
       }),
     );
 
+/** Every amount in the month's sum, top to bottom. */
+const sumOf = (s: {
+  netSpendCents: number;
+  recurringExpectedCents: number;
+  expectedBackCents: number;
+  budgetCents: number;
+  freeToSpendCents: number;
+  categories: { rolloverInCents: number }[];
+}) => {
+  const rolled = s.categories.reduce((sum, c) => sum + c.rolloverInCents, 0);
+  const toCome = s.recurringExpectedCents + s.expectedBackCents;
+  const some = (...cents: number[]) => cents.filter((c) => c !== 0);
+  return [
+    s.netSpendCents,
+    ...some(toCome, s.expectedBackCents),
+    ...(toCome || s.expectedBackCents
+      ? [s.netSpendCents + toCome - s.expectedBackCents]
+      : []),
+    s.budgetCents - rolled,
+    Math.abs(rolled),
+    Math.abs(s.freeToSpendCents),
+  ];
+};
+
 const line = (page: Page, id: string) => page.locator(`[data-line="${id}"]`);
 
 const drawer = (page: Page) => page.getByRole("dialog");
@@ -74,15 +98,10 @@ test("every figure on the screen is the API's", async ({
   const hero = page.locator('dl[aria-label="How it adds up"]');
   expect(await amounts(hero.locator(".."))).toEqual([
     Math.abs(summary.freeToSpendCents),
-    summary.budgetCents,
-    summary.billsCents,
-    summary.nonRecurringSpendCents,
+    ...sumOf(summary),
   ]);
-  // With bills beside it, the sum's "spent" is not the month's total.
-  expect(summary.billsCents).toBeGreaterThan(0);
-  expect(await amounts(page.locator("[data-total]"))).toEqual([
-    summary.netSpendCents,
-  ]);
+  // Bills still open must make the net differ from what has been spent.
+  expect(summary.recurringExpectedCents).not.toBe(0);
 
   const budgeted = api.budgets.items.filter(
     (i: { budgeted: boolean }) => i.budgeted,
@@ -135,7 +154,7 @@ test("every figure on the screen is the API's", async ({
     .poll(() =>
       amounts(page.locator('dl[aria-label="How it adds up"]').locator("..")),
     )
-    .toContain(past.summary.nonRecurringSpendCents);
+    .toContain(past.summary.netSpendCents);
 });
 
 test("a budget shows where its money went, and the list narrows to what needs a look", async ({
@@ -460,9 +479,11 @@ test("what shows before the server answers agrees with itself", async ({
   const hero = page.locator('dl[aria-label="How it adds up"]');
   expect(await amounts(hero.locator(".."))).toEqual([
     Math.abs(api.summary.freeToSpendCents + delta),
-    api.summary.budgetCents + delta,
-    api.summary.billsCents,
-    api.summary.nonRecurringSpendCents,
+    ...sumOf({
+      ...api.summary,
+      budgetCents: api.summary.budgetCents + delta,
+      freeToSpendCents: api.summary.freeToSpendCents + delta,
+    }),
   ]);
   release();
 });
@@ -533,6 +554,61 @@ test("Undo of an older change, or a failed one, ends as the server has it", asyn
   expect(await amounts(line(page, id))).toContain(await budget());
 });
 
+test("overspending that rolls over is in the sum, with how long it takes to pay back", async ({
+  demo,
+  page,
+  request,
+}) => {
+  // A roommate's part of a bill, not here yet.
+  const url = await demo({
+    seed: (db) =>
+      db.exec(`INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents)
+        SELECT id,'2026-03-25',40000 FROM recurrings
+        WHERE merchant LIKE '%Rent%' AND deleted_at IS NULL LIMIT 1`),
+  });
+  const id = (await figures(request, url)).id("Groceries");
+  const save = (month: string, rollover?: { mode: "on"; month: string }) =>
+    request.put(`${url}/api/v1/budgets/${id}`, {
+      headers: { origin: url },
+      data: { month, amountCents: 20000, scope: "from-now-on", rollover },
+    });
+  expect((await save("2026-02")).ok()).toBe(true);
+  await page.goto(url + "/budgets");
+  await expect(line(page, id)).toContainText("Over by");
+  await expect(line(page, id)).not.toContainText("to pay it back");
+
+  expect((await save("2026-02", { mode: "on", month: "2026-02" })).ok()).toBe(
+    true,
+  );
+  const { summary, item } = await figures(request, url);
+  const { rolloverInCents, leftCents } = item("Groceries");
+  expect(rolloverInCents).toBeLessThan(0);
+  const months = Math.ceil(-leftCents / 20000);
+  expect(months).toBeGreaterThan(1);
+
+  await page.reload();
+  await expect(line(page, id)).toContainText(
+    `${months} months of budget to pay it back`,
+  );
+  await expect(line(page, id).getByRole("meter")).toHaveAttribute(
+    "aria-valuetext",
+    /months of budget to pay it back/,
+  );
+  const sum = page.locator('dl[aria-label="How it adds up"]');
+  expect(summary.expectedBackCents).toBe(40000);
+  expect(await amounts(sum)).toEqual(sumOf(summary));
+  await expect(sum).toContainText(/Expected back− \$400/);
+  expect(await amounts(sum.locator("div", { hasText: "Rolled over" }))).toEqual(
+    [-rolloverInCents],
+  );
+  await expect(sum).toContainText(/Rolled over from earlier months− \$/);
+
+  // A month that is over has already passed it on.
+  await page.goto(url + "/budgets?month=2026-02");
+  await expect(line(page, id)).toContainText("Over by");
+  await expect(line(page, id)).not.toContainText("to pay it back");
+});
+
 test("a refunded month is never written with two minus signs", async ({
   demo,
   page,
@@ -540,13 +616,18 @@ test("a refunded month is never written with two minus signs", async ({
   const url = await demo();
   await page.route("**/api/v1/months/*", async (route) => {
     const response = await route.fetch();
+    const month = await response.json();
     await route.fulfill({
-      json: { ...(await response.json()), nonRecurringSpendCents: -2000 },
+      json: {
+        ...month,
+        nonRecurringSpendCents: -2000,
+        netSpendCents: -2000,
+      },
     });
   });
   await page.goto(url + "/budgets");
   await expect(page.locator('dl[aria-label="How it adds up"]')).toContainText(
-    "refunded+$20",
+    /Spent so far−\$20(?!.*−\s*−)/,
   );
 });
 
