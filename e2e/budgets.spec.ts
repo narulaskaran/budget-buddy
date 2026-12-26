@@ -560,6 +560,60 @@ test("Undo of an older change, or a failed one, ends as the server has it", asyn
   expect(await amounts(line(page, id))).toContain(await budget());
 });
 
+test("overspending that rolls over is in the sum, with how long it takes to pay back", async ({
+  demo,
+  page,
+  request,
+}) => {
+  // A roommate's part of a bill, not here yet.
+  const url = await demo({
+    seed: (db) =>
+      db.exec(`INSERT INTO recurring_occurrences(recurring_id,due_date,amount_cents)
+        SELECT id,'2026-03-25',40000 FROM recurrings
+        WHERE merchant LIKE '%Rent%' AND deleted_at IS NULL LIMIT 1`),
+  });
+  const id = (await figures(request, url)).id("Groceries");
+  const save = (month: string, rollover?: { mode: "on"; month: string }) =>
+    request.put(`${url}/api/v1/budgets/${id}`, {
+      headers: { origin: url },
+      data: { month, amountCents: 20000, scope: "from-now-on", rollover },
+    });
+  expect((await save("2026-02")).ok()).toBe(true);
+  await page.goto(url + "/budgets");
+  await expect(line(page, id)).toContainText("Over by");
+  await expect(line(page, id)).not.toContainText("to pay it back");
+
+  expect((await save("2026-02", { mode: "on", month: "2026-02" })).ok()).toBe(
+    true,
+  );
+  const { summary, item } = await figures(request, url);
+  const { rolloverInCents, leftCents } = item("Groceries");
+  expect(rolloverInCents).toBeLessThan(0);
+  const months = Math.ceil(-leftCents / 20000);
+  expect(months).toBeGreaterThan(1);
+
+  await page.reload();
+  await expect(line(page, id)).toContainText(
+    `${months} months of budget to pay it back`,
+  );
+  await expect(line(page, id).getByRole("meter")).toHaveAttribute(
+    "aria-valuetext",
+    /months of budget to pay it back/,
+  );
+  const sum = page.locator('dl[aria-label="How it adds up"]');
+  expect(summary.expectedBackCents).toBe(40000);
+  expect(await amounts(sum)).toEqual(sumOf(summary));
+  await expect(sum).toContainText(/Expected back− \$400/);
+  expect(await amounts(sum.locator("div", { hasText: "Rolled over" }))).toEqual(
+    [rolloverInCents],
+  );
+
+  // A month that is over has already passed it on.
+  await page.goto(url + "/budgets?month=2026-02");
+  await expect(line(page, id)).toContainText("Over by");
+  await expect(line(page, id)).not.toContainText("to pay it back");
+});
+
 test("a refunded month is never written with two minus signs", async ({
   demo,
   page,
@@ -567,8 +621,13 @@ test("a refunded month is never written with two minus signs", async ({
   const url = await demo();
   await page.route("**/api/v1/months/*", async (route) => {
     const response = await route.fetch();
+    const month = await response.json();
     await route.fulfill({
-      json: { ...(await response.json()), nonRecurringSpendCents: -2000 },
+      json: {
+        ...month,
+        nonRecurringSpendCents: -2000,
+        netSpendCents: month.recurringPaidCents - 2000,
+      },
     });
   });
   await page.goto(url + "/budgets");

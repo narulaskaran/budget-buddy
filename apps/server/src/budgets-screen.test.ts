@@ -350,3 +350,68 @@ test("merge preview counts a matched refund in an excluded category", async () =
     ctx.close();
   }
 });
+
+test("overspending that rolls over says how many months of budget pay it back", async () => {
+  const { ctx, ok } = setUp();
+  try {
+    const { a, b } = await household(ok);
+    const account = ctx.db
+      .prepare("INSERT INTO accounts(kind) VALUES ('checking') RETURNING id")
+      .pluck()
+      .get();
+    const spend = ctx.db.prepare(
+      `INSERT INTO transactions(account_id,date,amount_cents,merchant,category_id)
+       VALUES(?,?,?,'Corner Shop',?)`,
+    );
+    for (const { id } of [a, b]) {
+      await ok("PUT", `/budgets/${id}`, {
+        month: "2026-02",
+        amountCents: 10000,
+        scope: "from-now-on",
+      });
+      spend.run(account, "2026-02-05", -15000, id);
+      spend.run(account, "2026-03-05", -23969, id);
+    }
+    await ok("PATCH", `/categories/${a.id}/rollover`, {
+      mode: "on",
+      month: "2026-02",
+    });
+    const read = async (month: string, id: string) =>
+      budgetOf(await ok("GET", `/budgets?month=${month}`), id);
+
+    expect(await read("2026-03", a.id)).toMatchObject({
+      rolloverInCents: -5000,
+      leftCents: -18969,
+      payoffMonths: 2,
+    });
+    // Overspent as well, but nothing is carried on.
+    expect(await read("2026-03", b.id)).toMatchObject({
+      leftCents: -13969,
+      payoffMonths: null,
+    });
+    // February is over, and March already holds what it overspent.
+    expect(await read("2026-02", a.id)).toMatchObject({
+      leftCents: -5000,
+      payoffMonths: null,
+    });
+    // April's own, smaller amount makes it take longer.
+    await ok("PUT", `/budgets/${a.id}`, {
+      month: "2026-04",
+      amountCents: 2500,
+      scope: "this-month",
+    });
+    expect((await read("2026-03", a.id)).payoffMonths).toBe(3);
+    // More budget this month, and nothing is left to pay back.
+    await ok("PUT", `/budgets/${a.id}`, {
+      month: "2026-03",
+      amountCents: 28969,
+      scope: "this-month",
+    });
+    expect(await read("2026-03", a.id)).toMatchObject({
+      leftCents: 0,
+      payoffMonths: null,
+    });
+  } finally {
+    ctx.close();
+  }
+});

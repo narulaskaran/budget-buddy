@@ -94,15 +94,21 @@ export function MonthSum(p: MonthSumProps) {
           />
         </>
       )}
+      {/* Out of the column: it is inside the rows above, not one more to add. */}
       {p.earlierCents !== 0 && (
-        <Row
-          part
-          label="Includes, spread from earlier months"
-          cents={p.earlierCents}
-        />
+        <div className="pt-0.5 pl-4 text-micro text-ink-3">
+          <dt className="inline">Of that, spread from earlier months:</dt>{" "}
+          <dd className="tabular inline whitespace-nowrap">
+            <MoneyAmount cents={p.earlierCents} />
+          </dd>
+        </div>
       )}
       {p.toComeCents !== 0 && (
-        <Row label="Bills still to come" sign="+" cents={p.toComeCents} />
+        <Row
+          label={p.done ? "Bills not paid" : "Bills still to come"}
+          sign="+"
+          cents={p.toComeCents}
+        />
       )}
       {p.backCents !== 0 && (
         <Row

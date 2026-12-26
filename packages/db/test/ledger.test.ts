@@ -31,6 +31,7 @@ function sameTotals(db: Db, asOf: string, month = asOf.slice(0, 7)) {
     nonRecurringSpendCents: want.nonRecurringSpendCents,
     recurringPaidCents: want.recurringPaidCents,
     spentToDateCents: want.spentToDateCents,
+    earlierSpendCents: want.earlierSpendCents,
   });
   const byCategory = categoryTotals(db, month);
   for (const c of want.categories)
