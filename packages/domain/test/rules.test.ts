@@ -450,6 +450,7 @@ test("overspending says how many months of budget pay it back", () => {
     rollovers: [
       { categoryId: "fun", startMonth: "2026-03" },
       { categoryId: "none", startMonth: "2026-01" },
+      { categoryId: "bare", startMonth: "2026-01" },
     ],
   };
   const months = (id: string, month: string, left: number) =>
@@ -462,6 +463,9 @@ test("overspending says how many months of budget pay it back", () => {
   assert.equal(months("fun", "2026-02", -100), null, "before rollover starts");
   assert.equal(months("off", "2026-04", -100), null);
   assert.equal(months("none", "2026-04", -100), null, "never");
+  assert.equal(months("bare", "2026-04", -100), null, "no budget at all");
+  assert.equal(months("fun", "2026-04", -1200000), 120, "ten years");
+  assert.equal(months("fun", "2026-04", -1200001), null, "too long to say");
 });
 
 test("spending spread from an earlier month is told apart, as is a share left out", () => {
