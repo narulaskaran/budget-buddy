@@ -395,6 +395,10 @@ test("what is still to come is above what is paid", async ({
   const s = await summary(request, url);
   const due = [...s.overdue, ...s.upcoming].map((d) => d.id).sort();
   expect(due.length).toBeGreaterThan(0);
+  const upcoming = page.locator("[data-part=due]");
+  await expect(upcoming.getByRole("heading")).toContainText(/bill.*deposit/);
+  await expect(row(page, "Employer Payroll")).toContainText("Expected");
+  await expect(row(page, "Renters Insurance")).toContainText("Due");
   const order = await rows(page).evaluateAll((all) =>
     all.map((el) => el.getAttribute("data-occurrence")!),
   );
@@ -496,7 +500,7 @@ test.describe("on a phone", () => {
       .locator("main button:visible, main a:visible")
       .all())
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
-    await page.getByRole("link", { name: /suggestions to check/ }).tap();
+    await page.getByRole("link", { name: /Review .* possible repeats/ }).tap();
     await expect(page.locator("[data-suggestion]").first()).toBeInViewport();
     const card = page.locator("[data-suggestion]").first();
     const id = await card.getAttribute("data-suggestion");

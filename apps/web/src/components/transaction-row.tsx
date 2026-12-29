@@ -81,6 +81,24 @@ function subtitle(txn: Txn): string {
 const columns =
   "xl:grid-cols-[1.75rem_minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.1fr)_7rem_2.25rem] xl:gap-x-4";
 
+export function LedgerHeadings() {
+  return (
+    <div
+      data-ledger-headings=""
+      className={cn(
+        "hidden text-small font-semibold text-ink-2 xl:grid",
+        columns,
+      )}
+    >
+      <span className="col-span-2">Merchant</span>
+      <span>Category</span>
+      <span>Account</span>
+      <span>Status</span>
+      <span className="text-right">Amount</span>
+    </div>
+  );
+}
+
 /**
  * One line of the ledger: mark, merchant, what it is, amount. The amount never
  * shrinks; the names give way. With `onSelect` the whole row is a button.
@@ -129,14 +147,36 @@ export function TransactionRow({
         )}
       />
       <span
-        title={txn.merchant}
         className={cn(
-          // A phone gives a long name a second line before cutting it.
-          "line-clamp-2 min-w-0 font-medium break-words sm:line-clamp-1",
-          quiet && "text-ink-3",
+          "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
+          wide && "xl:contents",
         )}
       >
-        {txn.merchant}
+        <span
+          title={txn.merchant}
+          className={cn(
+            // A phone gives a long name a second line before cutting it.
+            "line-clamp-2 min-w-0 font-medium break-words sm:line-clamp-1",
+            quiet && "text-ink-3",
+          )}
+        >
+          {txn.merchant}
+        </span>
+
+        {marks.length > 0 && (
+          <span
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-1",
+              wide && "xl:col-start-5 xl:row-start-1",
+            )}
+          >
+            {marks.map((mark, index) => (
+              <span key={index} className={cn(index > 0 && "max-sm:sr-only")}>
+                {mark}
+              </span>
+            ))}
+          </span>
+        )}
       </span>
       <span
         className={cn(
@@ -187,24 +227,10 @@ export function TransactionRow({
         </span>
       )}
       <span
-        className={cn(
-          "flex shrink-0 items-center justify-end gap-1",
-          wide &&
-            "xl:col-start-5 xl:row-start-1 xl:min-w-0 xl:flex-wrap xl:justify-start",
-        )}
+        aria-hidden="true"
+        className={cn("text-right text-small text-ink-3", wide && "xl:hidden")}
       >
-        <span
-          aria-hidden="true"
-          className={cn("text-small text-ink-3", wide && "xl:hidden")}
-        >
-          {way}
-        </span>
-        {/* A phone has room for one tag; the drawer shows the rest. */}
-        {marks.map((mark, index) => (
-          <span key={index} className={cn(index > 0 && "max-sm:sr-only")}>
-            {mark}
-          </span>
-        ))}
+        {way}
       </span>
     </>
   );

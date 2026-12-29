@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { TransactionList, type Virtual } from "@/components/transaction-list";
-import { TransactionRowSkeleton } from "@/components/transaction-row";
+import {
+  LedgerHeadings,
+  TransactionRowSkeleton,
+} from "@/components/transaction-row";
 import {
   FilterBar,
   type Filter,
@@ -551,6 +554,7 @@ export function Transactions(p: TransactionsProps) {
               </div>
             </div>
           )}
+          {txns.length > 0 && <LedgerHeadings />}
           {txns.length === 0 && p.more ? (
             <RowsSkeleton />
           ) : (
@@ -801,16 +805,19 @@ function CaughtUp({ onAll }: { onAll: () => void }) {
 
 function RowsSkeleton() {
   return (
-    <div className="-mx-4 md:-mx-3">
-      <div className="flex h-8 items-center bg-rail px-4 md:rounded-tag md:px-3">
-        <Skeleton className="h-3 w-24" />
+    <>
+      <LedgerHeadings />
+      <div className="-mx-4 md:-mx-3">
+        <div className="flex h-8 items-center bg-rail px-4 md:rounded-tag md:px-3">
+          <Skeleton className="h-3 w-24" />
+        </div>
+        <div className="divide-y divide-line">
+          {Array.from({ length: 9 }, (_, i) => (
+            <TransactionRowSkeleton key={i} />
+          ))}
+        </div>
       </div>
-      <div className="divide-y divide-line">
-        {Array.from({ length: 9 }, (_, i) => (
-          <TransactionRowSkeleton key={i} />
-        ))}
-      </div>
-    </div>
+    </>
   );
 }
 

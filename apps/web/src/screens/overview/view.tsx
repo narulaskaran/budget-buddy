@@ -103,9 +103,6 @@ export interface OverviewData {
   missed: MissedCharge[];
 }
 
-const upFirst = (text: string) =>
-  text.replace(/^./, (first) => first.toUpperCase());
-
 /** What the dotted line says, and what it takes the days left to be like. */
 export function projectionWords(
   { totalCents, months }: { totalCents: number; months: string[] },
@@ -127,19 +124,25 @@ export function paceRemark(data: OverviewData): string {
   const gap = data.spentToDateCents - data.paceCents;
   const pace = data.free ? "pace" : "your usual";
   if (gap === 0) return `Right on ${pace}`;
-  const small = isTouch(gap, data.allowanceCents);
-  return upFirst(
-    `${small ? "a touch " : ""}${gap > 0 ? (data.free ? "ahead of" : "above") : "under"} ${pace}, by ${formatMoney(Math.abs(gap))}`,
-  );
+  const direction = gap > 0 ? (data.free ? "ahead of" : "above") : "under";
+  const amount = formatMoney(Math.abs(gap));
+  return isTouch(gap, data.allowanceCents)
+    ? `A touch ${direction} ${pace}, by ${amount}`
+    : `${amount} ${direction} ${pace}`;
 }
 
 const seeAll = (to: LinkProps, what: string) => (
   <Link
     {...to}
-    aria-label={`See all ${what}`}
-    className={cn(buttonClass({ variant: "quiet", size: "sm" }), "-mr-3")}
+    aria-label={
+      what === "to review" ? "Review all transactions" : `See all ${what}`
+    }
+    className={cn(
+      buttonClass({ variant: "quiet", size: "sm" }),
+      "-mr-3 text-accent-ink",
+    )}
   >
-    See all
+    {what === "to review" ? "Review all →" : "See all"}
   </Link>
 );
 
@@ -222,37 +225,40 @@ function Notes({ data }: { data: OverviewData }) {
     small.push([
       "currencies",
       <>
-        <Link to="/accounts" className={link}>
-          Accounts in other currencies
-        </Link>{" "}
-        are left out.
+        Other currencies excluded ·{" "}
+        <Link
+          to="/accounts"
+          className="font-semibold text-accent-ink hover:underline"
+        >
+          View accounts
+        </Link>
       </>,
     ]);
   if (!out && !back && !small.length) return null;
   return (
     <div data-slot="notes" className="flex flex-col gap-2 text-small">
       {(out > 0 || back > 0) && (
-        <p className="flex items-start gap-2.5 rounded-control bg-warn-wash px-3 py-2.5 text-ink-2">
-          <AlertIcon
-            width="18"
-            height="18"
-            className="mt-px shrink-0 text-warn"
-          />
+        <p className="flex flex-wrap items-center justify-between gap-x-3 rounded-control bg-warn-wash px-3 py-2 text-ink-2">
           <span>
-            <Link
-              to="/transactions"
-              search={{ unanswered: "1" }}
-              className={link}
-            >
-              {[
-                out && `${formatMoney(out)} out`,
-                back && `${formatMoney(back)} in`,
-              ]
-                .filter(Boolean)
-                .join(" and ")}
-            </Link>{" "}
-            from any month isn’t counted until you say if it’s a transfer.
+            <strong className="block text-warn">
+              Possible transfers · All months
+            </strong>
+            {[
+              out && `${formatMoney(out)} out`,
+              back && `${formatMoney(back)} in`,
+            ]
+              .filter(Boolean)
+              .join(" and ")}{" "}
+            excluded
           </span>
+          <Link
+            to="/transactions"
+            search={{ unanswered: "1" }}
+            className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-ink hover:underline"
+          >
+            Review<span className="sr-only"> possible transfers</span>
+            <span aria-hidden="true">→</span>
+          </Link>
         </p>
       )}
       {small.length > 0 && (
@@ -350,14 +356,14 @@ export function OverviewView({
   const ahead = gap > 0 && !isTouch(gap, data?.allowanceCents ?? null);
   const phone = usePhone();
   const reviews = phone ? REVIEW_ROWS_PHONE : REVIEW_ROWS;
-  // On a phone what needs an answer comes before the chart.
+
   const pace = (
     <div
       data-slot="pace"
-      className="min-w-0 border-line-strong max-lg:border-t max-lg:pt-3 lg:border-l lg:pl-10"
+      className="min-w-0 border-line-strong md:border-t md:pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10"
     >
       <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-4 text-small">
-        <h2 className="font-medium text-ink">Spending pace, bills aside</h2>
+        <h2 className="text-body font-semibold text-ink">Pace without bills</h2>
         {data ? (
           remark && <p className="text-ink-2">{remark}</p>
         ) : (
@@ -379,9 +385,17 @@ export function OverviewView({
           height={phone ? 144 : 168}
           note={
             data.projection ? (
-              <span data-projection="">
-                {projectionWords(data.projection, monthDates(data.month).to)}
-              </span>
+              <details>
+                <summary className="min-h-11 cursor-pointer pt-1.5 text-ink-2 hover:underline md:min-h-8">
+                  Dotted · {shortDate(monthDates(data.month).to)} estimate{" "}
+                  <strong className="text-ink">
+                    {formatMoney(data.projection.totalCents, "balance", "auto")}
+                  </strong>
+                </summary>
+                <span data-projection="">
+                  {projectionWords(data.projection, monthDates(data.month).to)}
+                </span>
+              </details>
             ) : undefined
           }
         />
@@ -394,13 +408,8 @@ export function OverviewView({
             className="invisible flex min-h-11 items-start justify-between gap-x-4 pt-1.5 text-micro md:min-h-8"
           >
             <span className="min-w-0 flex-1">
-              {projectionWords(
-                {
-                  totalCents: 88500,
-                  months: ["2025-12", "2026-02"],
-                },
-                "2026-03-31",
-              )}
+              Dotted · Mar 31 estimate{" "}
+              <strong>{formatMoney(88500, "balance", "auto")}</strong>
             </span>
             <span className="shrink-0 px-1 font-medium">Show as table</span>
           </p>
@@ -428,7 +437,7 @@ export function OverviewView({
           </ErrorState>
         </Panel>
       ) : (
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-4 md:gap-6">
           <Statement
             aria-label={
               data && !data.free
@@ -446,7 +455,7 @@ export function OverviewView({
                   month={data.month}
                   {...data.free}
                   ahead={ahead}
-                  className="flex-1"
+                  className="flex-1 lg:justify-center lg:[&_dl]:mt-6"
                   links={
                     spent && {
                       budgeted: { to: "/budgets" },
@@ -470,6 +479,7 @@ export function OverviewView({
             {!phone && pace}
           </Statement>
 
+          {phone && pace}
           {data && linked && <Notes data={data} />}
           {data &&
             (data.banks.length > 0 ||
@@ -488,11 +498,10 @@ export function OverviewView({
           <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,17fr)_minmax(19rem,11fr)] lg:items-start lg:gap-x-10">
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
               <Section
-                title="To review"
-                aside={
-                  data && data.reviewCount > 0
-                    ? `${data.reviewCount.toLocaleString("en-US")} to look at`
-                    : undefined
+                title={
+                  data?.reviewCount
+                    ? `To review · ${data.reviewCount.toLocaleString("en-US")}`
+                    : "To review"
                 }
                 action={
                   linked &&
@@ -515,7 +524,6 @@ export function OverviewView({
                   )}
                 </div>
               </Section>
-              {phone && pace}
               <Section
                 title="This month so far"
                 className="max-lg:order-1"

@@ -148,9 +148,24 @@ export function Recurring(p: RecurringProps) {
   // What is still ahead first, then what is done, the latest at the top.
   const due = p.rows.filter((r) => r.state !== "paid");
   const paid = p.rows.filter((r) => r.state === "paid").toReversed();
+  const deposits = due.filter((r) => r.cents > 0).length;
+  const bills = due.length - deposits;
+  const upcoming = [
+    bills && `${bills} bill${bills === 1 ? "" : "s"}`,
+    deposits && `${deposits} deposit${deposits === 1 ? "" : "s"}`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const settled = paid.some((r) => r.cents > 0) ? "Paid or received" : "Paid";
   const parts = [
-    { key: "due", title: "Still to come", rows: due },
-    { key: "paid", title: "Paid", rows: paid },
+    {
+      key: "due",
+      title: due.some((r) => r.state === "overdue")
+        ? "Outstanding"
+        : "Upcoming",
+      rows: due,
+    },
+    { key: "paid", title: settled, rows: paid },
   ].filter(
     (part) => part.rows.length && (p.show === "all" || p.show === part.key),
   );
@@ -161,7 +176,7 @@ export function Recurring(p: RecurringProps) {
       <h3 className="flex min-h-8 items-center gap-1 bg-rail text-small font-semibold text-ink-2 max-md:-mx-4 max-md:px-4 md:rounded-tag md:px-3">
         {part.title}{" "}
         <span className="tabular font-normal text-ink-3">
-          · {part.rows.length}
+          · {part.key === "due" ? upcoming : part.rows.length}
         </span>
       </h3>
       <ul
@@ -195,9 +210,16 @@ export function Recurring(p: RecurringProps) {
             />
           </p>
         </div>
-        <div data-figure="yearly" className="pb-1">
-          <p className="text-small text-ink-2">Bills cost a year</p>
-          <MoneyAmount cents={-p.yearly} size="figure" />
+        <div
+          data-figure="yearly"
+          className="pb-1 max-md:flex max-md:w-full max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-2"
+        >
+          <p className="text-small text-ink-2">Annual bill total</p>
+          <MoneyAmount
+            cents={-p.yearly}
+            size="figure"
+            className="max-md:text-body max-md:font-semibold"
+          />
         </div>
         {p.suggestions.length > 0 && (
           <a
@@ -205,8 +227,8 @@ export function Recurring(p: RecurringProps) {
             className="inline-flex min-h-11 w-full items-center border-t border-line-strong font-semibold text-accent-ink underline-offset-4 hover:underline max-lg:-mb-2 lg:hidden"
           >
             {p.suggestions.length === 1
-              ? "1 suggestion to check"
-              : `${p.suggestions.length} suggestions to check`}
+              ? "Review 1 possible repeat →"
+              : `Review ${p.suggestions.length} possible repeats →`}
           </a>
         )}
       </Statement>
@@ -221,7 +243,10 @@ export function Recurring(p: RecurringProps) {
               options={[
                 { value: "all", label: "All" },
                 { value: "due", label: "To come" },
-                { value: "paid", label: "Paid" },
+                {
+                  value: "paid",
+                  label: settled === "Paid" ? "Paid" : "Settled",
+                },
               ]}
             />
           }
@@ -362,7 +387,9 @@ function TimelineRow({
           {r.state === "paid" ? null : r.state === "overdue" ? (
             <Tag tone="over">Overdue</Tag>
           ) : (
-            <span>Due {dueIn(r.date, today)}</span>
+            <span>
+              {r.cents > 0 ? "Expected" : "Due"} {dueIn(r.date, today)}
+            </span>
           )}
           {r.note && <span>{r.note}</span>}
           {r.was !== undefined && (

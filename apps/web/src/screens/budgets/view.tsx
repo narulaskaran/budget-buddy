@@ -1,6 +1,7 @@
+import { usePhone } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Organise, type Change } from "./organise";
 import { MonthSum, type MonthSumProps } from "./month-sum";
 import type { Group } from "./data";
@@ -122,7 +123,17 @@ export function Budgets(p: BudgetProps) {
   const groups = p.groups.filter((g) =>
     g.items.some((i) => shown(i, p.enabled)),
   );
-  const pressing = p.enabled ? lines.filter(pressed).length : 0;
+  const phone = usePhone();
+  const all = useRef<HTMLDivElement>(null);
+  const attention = p.enabled ? lines.filter(pressed) : [];
+  const pressing = attention.length;
+  const preview = phone && pressing > 0 && only === "all";
+  const urgent = preview
+    ? [
+        ...attention.filter((i) => i.leftCents < 0),
+        ...attention.filter((i) => i.leftCents >= 0),
+      ].slice(0, 2)
+    : [];
   // Once nothing is pressed any more, the whole list is back.
   const few = only === "pressed" && pressing > 0;
   const listed = (i: Line) => shown(i, p.enabled) && (!few || pressed(i));
@@ -219,8 +230,52 @@ export function Budgets(p: BudgetProps) {
               )}
             </Statement>
           )}
-          <div className="grid min-w-0 gap-6">
-            {pressing > 0 && (
+          {preview && (
+            <Section
+              title={`Needs a look · ${pressing}`}
+              action={
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  className="text-accent-ink"
+                  onClick={() => {
+                    all.current?.focus({ preventScroll: true });
+                    all.current?.scrollIntoView({ block: "start" });
+                  }}
+                >
+                  All budgets ↓
+                </Button>
+              }
+            >
+              <Rows className="divide-y divide-line border-b border-line">
+                {urgent.map((item) => (
+                  <button
+                    type="button"
+                    key={item.category.id}
+                    className="open-row block w-full py-3 text-left"
+                    onClick={() => open(item.category.id)}
+                  >
+                    <BudgetBar {...item} />
+                  </button>
+                ))}
+              </Rows>
+              {pressing > urgent.length && (
+                <Button
+                  variant="quiet"
+                  className="text-accent-ink"
+                  onClick={() => narrow("pressed")}
+                >
+                  View all {pressing} flagged budgets
+                </Button>
+              )}
+            </Section>
+          )}
+          <div
+            ref={all}
+            tabIndex={-1}
+            className="grid min-w-0 scroll-mt-16 gap-6"
+          >
+            {pressing > 0 && !preview && (
               <div>
                 <SegmentedControl
                   label="Show"
