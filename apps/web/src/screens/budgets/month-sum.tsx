@@ -1,3 +1,4 @@
+import { usePhone } from "@/lib/use-media";
 import type { ReactNode } from "react";
 import { MoneyAmount } from "@/components/money-amount";
 import { monthName } from "@/lib/date";
@@ -61,7 +62,7 @@ export function MonthSum(p: MonthSumProps) {
   const over = p.freeCents < 0;
   const open = p.toComeCents !== 0 || p.backCents !== 0;
   const name = monthName(p.month);
-  return (
+  const sum = (
     <dl
       aria-label="How it adds up"
       className="w-full md:w-80 md:shrink-0 max-md:border-t max-md:border-line-strong max-md:pt-1.5"
@@ -115,5 +116,27 @@ export function MonthSum(p: MonthSumProps) {
         tone={over ? "text-over" : undefined}
       />
     </dl>
+  );
+
+  const phone = usePhone();
+  if (!phone) return sum;
+  return (
+    <details className="group w-full border-t border-line-strong">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-small">
+        <span className="group-open:hidden">
+          Spent <MoneyAmount cents={p.spentCents} className="font-semibold" />
+        </span>
+        <span className="ml-auto font-semibold text-accent-ink">
+          {name} breakdown{" "}
+          <span
+            aria-hidden="true"
+            className="inline-block group-open:rotate-180"
+          >
+            ⌄
+          </span>
+        </span>
+      </summary>
+      {sum}
+    </details>
   );
 }

@@ -694,6 +694,15 @@ test.describe("on a phone", () => {
     const cleared = await figures(request, url);
     expect(cleared.item("Groceries").budgeted).toBe(false);
     await page.goto(url + "/budgets");
+    const breakdown = page.locator("[data-statement] summary");
+    await expect(breakdown).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[aria-label="How it adds up"]')).toBeHidden();
+    await expect(
+      page
+        .getByRole("region", { name: /Needs a look/ })
+        .getByText("Restaurants"),
+    ).toBeInViewport();
+    await breakdown.tap();
     await expect(
       page.locator('dl[aria-label="How it adds up"]'),
     ).toBeInViewport({ ratio: 1 });

@@ -224,15 +224,20 @@ export function Chart({
       <figcaption
         className={cn("flex justify-between gap-x-4", listed && "hidden")}
       >
-        <span className="min-w-0 flex-1 pt-1.5 text-micro text-ink-3">
+        <div
+          className={cn(
+            "min-w-0 flex-1 text-micro text-ink-3",
+            kind !== "pace" && "pt-1.5",
+          )}
+        >
           {note}
-        </span>
+        </div>
         <button
           type="button"
           aria-expanded={table}
           aria-controls={tableId}
           onClick={() => setTable(!table)}
-          className="min-h-11 shrink-0 self-start rounded-tag px-1 text-micro font-medium text-ink-3 underline decoration-line-strong underline-offset-4 hover:text-ink md:min-h-8"
+          className="min-h-11 shrink-0 self-start rounded-tag px-1 text-micro font-medium text-accent-ink underline decoration-line-strong underline-offset-4 hover:text-ink md:min-h-8"
         >
           {table ? "Hide table" : "Show as table"}
         </button>

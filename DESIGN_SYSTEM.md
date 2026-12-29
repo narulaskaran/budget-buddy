@@ -202,6 +202,10 @@ Look here first; then the gallery. Paths start at `@/`.
 
 Comfortable, not airy. A transaction row is 60 px, 52 in columns; on a 390 × 844 phone at least six rows are visible on the list screen. A phone's page title sits in the top bar, so the page starts at once. Touch targets are at least 44 px on phones, 32 px with a mouse. Content is at most 1200 px wide.
 
+On phones, keep the pace curve directly below Free to Spend. Put the budget calculation behind the month’s breakdown and preview up to two categories that need attention, over budget first. The full category list stays grouped.
+
+Transaction status sits beside the merchant on phones. On wide screens, use the same grid for column labels and rows. Keep the direction of money under the amount. In Recurring, bills are due and incoming payments are expected.
+
 ## 11. Voice
 
 Plain, warm, specific, brief. Second person, sentence case, no jargon, no blame.

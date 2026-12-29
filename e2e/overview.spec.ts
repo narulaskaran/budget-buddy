@@ -86,8 +86,7 @@ async function sameFigures(page: Page, api: APIRequestContext, base: string) {
   );
   const pace = s.paceCeilingCents ?? s.averagePaceCents;
   const gap = pace === null ? 0 : Math.abs(s.spentToDateCents - pace);
-  if (gap)
-    await expect(slot(page, "pace")).toContainText(`by ${formatMoney(gap)}`);
+  if (gap) await expect(slot(page, "pace")).toContainText(formatMoney(gap));
   for (const cents of [s.unansweredOutCents, s.unansweredInCents])
     if (cents)
       await expect(slot(page, "notes")).toContainText(formatMoney(cents));
@@ -138,6 +137,12 @@ test("every figure is the API's, from one request, and the chart is the server's
   expect(o.bills.length).toBeGreaterThan(0);
 
   // The dotted line ends where the server says the month is heading.
+  const estimate = slot(page, "pace").locator("summary");
+  await expect(estimate).toContainText(
+    `Mar 31 estimate ${auto(o.projection!.totalCents)}`,
+  );
+  await estimate.click();
+  await expect(slot(page, "pace").locator("[data-projection]")).toBeVisible();
   await expect(slot(page, "pace").locator("[data-projection]")).toHaveText(
     `Dotted: heading for ${auto(o.projection!.totalCents)} by Mar 31, if the days left go like December to February.`,
   );
@@ -189,7 +194,7 @@ test("each part leads to its screen with its filters", async ({
     "Transactions",
   );
   await go(
-    link("See all to review"),
+    link("Review all transactions"),
     "/transactions?needsReview=1",
     "Transactions",
   );
@@ -258,7 +263,7 @@ test("a question is answered in place by keyboard, moves the number, and can be 
   await page.keyboard.press("s");
   await expect(row).toHaveCount(0);
   await expect(
-    page.getByText(`${before.reviewCount - 1} to look at`),
+    page.getByText(`To review · ${before.reviewCount - 1}`),
   ).toBeVisible();
   // Focus moves on to the next row.
   await expect(
@@ -294,7 +299,7 @@ test("transfers not counted can be found and answered after being marked reviewe
   const cents = summary.unansweredOutCents + summary.unansweredInCents;
   expect(cents).toBeGreaterThan(0);
   await slot(page, "notes")
-    .locator("p", { hasText: "isn’t counted until you say" })
+    .locator("p", { hasText: "Possible transfers · All months" })
     .getByRole("link")
     .click();
   await expect(page).toHaveURL(url + "/transactions?unanswered=1");
@@ -493,6 +498,7 @@ test.describe("on a phone", () => {
     await start(page, url);
     const o = await sameFigures(page, request, url);
     await expect(money(page, "free").first()).toBeInViewport();
+    await expect(slot(page, "pace")).toBeInViewport({ ratio: 1 });
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

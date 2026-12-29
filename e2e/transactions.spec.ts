@@ -720,3 +720,40 @@ for (const [width, scheme] of [
     await expect(page.locator("[data-review-bar]")).toBeVisible();
     await clean();
   });
+
+test("ledger labels align on desktop and status leaves room for the account on phones", async ({
+  demo,
+  page,
+}) => {
+  const url = await demo();
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto(url + "/transactions");
+  const labels = page.locator("[data-ledger-headings]");
+  await expect(labels.locator("span")).toHaveText([
+    "Merchant",
+    "Category",
+    "Account",
+    "Status",
+    "Amount",
+  ]);
+  const carrier = page
+    .locator("[data-txn]")
+    .filter({ hasText: "Phone Carrier" })
+    .first();
+  const money = carrier.locator("[data-money]");
+  await expect(money).toBeVisible();
+  const right = (el: Element) => el.getBoundingClientRect().right;
+  expect(await labels.getByText("Amount").evaluate(right)).toBeCloseTo(
+    await money.evaluate(right),
+    0,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(labels).toBeHidden();
+  await expect(carrier.getByText("Recurring")).toBeVisible();
+  await expect(
+    carrier.getByText("Everyday checking", { exact: false }),
+  ).toBeVisible();
+  expect(
+    await carrier.evaluate((el) => el.getBoundingClientRect().height),
+  ).toBeLessThan(70);
+});
