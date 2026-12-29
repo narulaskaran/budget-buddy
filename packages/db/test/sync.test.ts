@@ -166,6 +166,68 @@ test("replay and a stale cursor leave the books unchanged", () => {
   expect(readCursor(db, id).cursor).toBe(cursor);
 });
 
+test.each([
+  {
+    outcome: "posts for more",
+    change: {
+      added: [tx("q1", { amountCents: -5000, pendingProviderId: "p1" })],
+    },
+    expected: [-5000],
+  },
+  {
+    outcome: "posts for less",
+    change: {
+      added: [tx("q1", { amountCents: -1500, pendingProviderId: "p1" })],
+    },
+    expected: [-1500],
+  },
+  {
+    outcome: "posts under the same ID",
+    change: { modified: [tx("p1", { amountCents: -5000 })] },
+    expected: [-5000],
+  },
+  {
+    outcome: "is removed without posting",
+    change: { removed: [{ providerId: "p1", providerAccountId: "acc-card" }] },
+    expected: [],
+  },
+])(
+  "spending follows a pending charge that changes amount and $outcome",
+  ({ change, expected }) => {
+    const { db } = setup();
+    const id = connection(db);
+    const spending = db
+      .prepare(
+        "SELECT amount_cents FROM v_ledger_lines WHERE counts_as_spending=1",
+      )
+      .pluck();
+
+    applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
+    expect(spending.all()).toEqual([-4200]);
+
+    applySync(
+      db,
+      batch(
+        id,
+        [
+          page({
+            modified: [tx("p1", { pending: true, amountCents: -4500 })],
+            nextCursor: "c2",
+          }),
+        ],
+        { startCursor: "c1" },
+      ),
+    );
+    expect(spending.all()).toEqual([-4500]);
+
+    applySync(
+      db,
+      batch(id, [page({ ...change, nextCursor: "c3" })], { startCursor: "c2" }),
+    );
+    expect(spending.all()).toEqual(expected);
+  },
+);
+
 test("pending replaced by posted keeps the user's edits", () => {
   const { db } = setup();
   const id = connection(db);
