@@ -10,6 +10,7 @@ import {
   listRecurrings,
   listSuggestions,
   monthRecurring,
+  matchOccurrence,
   skipOccurrence,
   stopRecurring,
   updateRecurring,
@@ -90,6 +91,7 @@ const OccurrenceSchema = z
   .openapi("RecurringOccurrence");
 
 const DueSchema = OccurrenceSchema.extend({
+  income: z.boolean(),
   name: z.string(),
   paidCents: z.number().int().nullable(),
   paidDate: z.string().nullable(),
@@ -341,6 +343,36 @@ const dismissRoute = createRoute({
     },
   },
 });
+const matchRoute = createRoute({
+  method: "post",
+  path: "/api/v1/recurring-occurrences/{id}/match",
+  request: {
+    params: IdParam,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z.object({ transactionId: z.string().uuid() }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Matched occurrence",
+      content: { "application/json": { schema: OkSchema } },
+    },
+    409: {
+      description: "Match unavailable",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    404: {
+      description: "Unknown occurrence",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
 const skipRoute = createRoute({
   method: "post",
   path: "/api/v1/recurring-occurrences/{id}/skip",
@@ -527,6 +559,31 @@ export function registerRecurring(
     },
   );
 
+  app.openapi(matchRoute, (c) => {
+    try {
+      const batch = matchOccurrence(
+        deps.db,
+        c.req.valid("param").id,
+        c.req.valid("json").transactionId,
+        deps.today(),
+      );
+      return c.json({ ok: true as const, batch }, 200);
+    } catch (error) {
+      if (error instanceof RecurringError && error.status === 409)
+        throw new ApiError(
+          409,
+          "conflict",
+          error.message === "Occurrence unavailable"
+            ? "This occurrence is already matched or skipped."
+            : error.message === "Incompatible transaction"
+              ? "Choose a posted payment in the same direction as the occurrence."
+              : "This transaction is already matched.",
+        );
+      if (error instanceof Error && error.message === "Unknown transaction")
+        throw new ApiError(404, "not_found", "Transaction unavailable.");
+      missing(error);
+    }
+  });
   app.openapi(skipRoute, (c) => {
     try {
       const batch = skipOccurrence(

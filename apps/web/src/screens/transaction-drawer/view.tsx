@@ -1,3 +1,4 @@
+import { RecurringMatch } from "./recurring-match";
 // One transaction, beside the list it came from. Every change is saved as it is
 // made and can be undone; only a split and a spread wait for a Save, because
 // they have to be seen whole first.
@@ -648,6 +649,9 @@ function Details(
           </ul>
         )}
       </div>
+      {!d.bill && !d.txn.pending && !d.txn.transfer && (
+        <RecurringMatch key={d.txn.id} txn={d.txn} />
+      )}
       <div data-key="n">
         <Commit
           label="Note"
