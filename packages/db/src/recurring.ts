@@ -1805,6 +1805,59 @@ export function stopRecurring(db: Db, id: string, today: string) {
   ]);
 }
 
+/** Pin an open slot through the same audit trail as a skipped occurrence. */
+export function matchOccurrence(
+  db: Db,
+  id: string,
+  transactionId: string,
+  today: string,
+) {
+  return write(db, () => {
+    const slot = db
+      .prepare(
+        `SELECT o.*, r.merchant FROM recurring_occurrences o
+      JOIN recurrings r ON r.id=o.recurring_id WHERE o.id=? AND o.deleted_at IS NULL
+      AND r.deleted_at IS NULL AND r.decision='confirmed'`,
+      )
+      .get(id) as (StoredOcc & { merchant: string | null }) | undefined;
+    if (!slot) throw new Error("Unknown occurrence");
+    const tx = db
+      .prepare(
+        `SELECT t.pending, t.type, t.user_type AS userType, t.amount_cents AS amountCents FROM transactions t WHERE t.id=? AND t.deleted_at IS NULL AND t.voided=0 AND NOT ${MOVED}`,
+      )
+      .get(transactionId) as
+      | (Pick<TxRow, "pending" | "userType" | "amountCents"> & {
+          type: string | null;
+        })
+      | undefined;
+    if (!tx) throw new Error("Unknown transaction");
+    if (
+      tx.pending ||
+      tx.type === "transfer" ||
+      tx.userType === "transfer" ||
+      Math.sign(tx.amountCents) !== Math.sign(slot.amount_cents)
+    )
+      throw new RecurringError(409, "Incompatible transaction");
+    const current = viewOccurrence(db, slot, today);
+    if (current.status === "skipped" || current.matchedTransactionId)
+      throw new RecurringError(409, "Occurrence unavailable");
+    if (
+      db
+        .prepare(
+          `SELECT 1 FROM recurring_occurrences WHERE matched_transaction_id=? AND deleted_at IS NULL
+      UNION ALL SELECT 1 FROM scheduled_charges WHERE matched_transaction_id=? AND deleted_at IS NULL`,
+        )
+        .get(transactionId, transactionId)
+    )
+      throw new RecurringError(409, "Already linked");
+    const change = { entity: "recurring_occurrences", rowId: id };
+    return decide(db, slot.merchant, today, [
+      { ...change, field: "status", value: "matched" },
+      { ...change, field: "matched_transaction_id", value: transactionId },
+    ]);
+  });
+}
+
 export function skipOccurrence(db: Db, occurrenceId: string, today: string) {
   const merchant = db
     .prepare(

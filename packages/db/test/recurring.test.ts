@@ -1,3 +1,4 @@
+import { undo } from "../src/audit.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { setup } from "./helpers.ts";
@@ -10,6 +11,7 @@ import {
   getRecurring,
   listRecurrings,
   monthRecurring,
+  matchOccurrence,
   skipOccurrence,
   stopRecurring,
   updateRecurring,
@@ -418,3 +420,65 @@ test("20,000 transactions stay inside the timing allowance", () => {
   assert.ok(fullMs < 1500, `from scratch ${fullMs} ms`);
   assert.ok(syncMs < 250, `after sync ${syncMs} ms`);
 }, 30_000);
+
+test("a late share closes only its chosen occurrence through detection and Undo", () => {
+  const { db } = setup();
+  const account = seedAccount(db);
+  const today = "2026-03-15";
+  const charge = addTx(db, account, "2026-03-01", -200000, "Housing");
+  const bill = addFromTransaction(db, charge, today)!;
+  updateRecurring(db, bill.id, { expectedCreditCents: 100000 }, today);
+  const payment = addTx(db, account, "2026-03-09", 100000, "Roommate");
+  detectAll(db, today);
+  const month = () => monthRecurring(db, "2026-03", today);
+  const slot = month().overdue.find((o) => o.credit)!;
+  assert.equal(month().stillToComeCents, 100000);
+  assert.throws(
+    () => matchOccurrence(db, slot.id, charge, today),
+    /Incompatible/,
+  );
+  assert.throws(
+    () => matchOccurrence(db, "missing", payment, today),
+    /Unknown occurrence/,
+  );
+  assert.throws(
+    () => matchOccurrence(db, slot.id, "missing", today),
+    /Unknown transaction/,
+  );
+  const invalidRows: Record<string, string | number>[] = [
+    { pending: 1 },
+    { user_type: "transfer" },
+    { type: "transfer" },
+  ];
+  for (const extra of invalidRows) {
+    const invalid = addTx(db, account, "2026-03-11", 100000, "Other", extra);
+    assert.throws(
+      () => matchOccurrence(db, slot.id, invalid, today),
+      /Incompatible/,
+    );
+  }
+  const batch = matchOccurrence(db, slot.id, payment, today)!;
+  detectAll(db, today);
+  assert.equal(
+    month().paid.find((o) => o.id === slot.id)?.matchedTransactionId,
+    payment,
+  );
+  assert.equal(month().stillToComeCents, 0);
+  assert.throws(
+    () => matchOccurrence(db, slot.id, payment, today),
+    /unavailable/,
+  );
+  const next = monthRecurring(db, "2026-04", today).upcoming.find(
+    (o) => o.credit,
+  )!;
+  assert.throws(
+    () => matchOccurrence(db, next.id, payment, today),
+    /Already linked/,
+  );
+  undo(db, { actor: "user" }, batch, today);
+  assert.equal(
+    month().overdue.find((o) => o.id === slot.id)?.matchedTransactionId,
+    null,
+  );
+  assert.equal(month().stillToComeCents, 100000);
+});

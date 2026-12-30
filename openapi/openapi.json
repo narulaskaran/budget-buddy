@@ -8715,6 +8715,9 @@
                           {
                             "type": "object",
                             "properties": {
+                              "income": {
+                                "type": "boolean"
+                              },
                               "name": {
                                 "type": "string"
                               },
@@ -8727,7 +8730,12 @@
                                 "nullable": true
                               }
                             },
-                            "required": ["name", "paidCents", "paidDate"]
+                            "required": [
+                              "income",
+                              "name",
+                              "paidCents",
+                              "paidDate"
+                            ]
                           }
                         ]
                       }
@@ -8742,6 +8750,9 @@
                           {
                             "type": "object",
                             "properties": {
+                              "income": {
+                                "type": "boolean"
+                              },
                               "name": {
                                 "type": "string"
                               },
@@ -8754,7 +8765,12 @@
                                 "nullable": true
                               }
                             },
-                            "required": ["name", "paidCents", "paidDate"]
+                            "required": [
+                              "income",
+                              "name",
+                              "paidCents",
+                              "paidDate"
+                            ]
                           }
                         ]
                       }
@@ -8769,6 +8785,9 @@
                           {
                             "type": "object",
                             "properties": {
+                              "income": {
+                                "type": "boolean"
+                              },
                               "name": {
                                 "type": "string"
                               },
@@ -8781,7 +8800,12 @@
                                 "nullable": true
                               }
                             },
-                            "required": ["name", "paidCents", "paidDate"]
+                            "required": [
+                              "income",
+                              "name",
+                              "paidCents",
+                              "paidDate"
+                            ]
                           }
                         ]
                       }
@@ -9229,6 +9253,81 @@
           },
           "404": {
             "description": "Unknown recurring",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-occurrences/{id}/match": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": ["transactionId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matched occurrence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [true]
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["ok", "batch"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown occurrence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Match unavailable",
             "content": {
               "application/json": {
                 "schema": {

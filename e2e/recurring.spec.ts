@@ -1,3 +1,7 @@
+import {
+  addFromTransaction,
+  updateRecurring,
+} from "../packages/db/src/recurring.ts";
 // The Recurring screen on the demo household, against the API's own answers.
 import { AxeBuilder } from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -512,4 +516,57 @@ test.describe("on a phone", () => {
     await expect(dialog(page)).toContainText("Charges");
     expect(await fits()).toBe(true);
   });
+});
+
+test("match a late roommate payment from Details and undo it", async ({
+  demo,
+  page,
+  request,
+}) => {
+  let payment = "";
+  const url = await demo({
+    date: DATE,
+    state: "empty",
+    seed(db) {
+      const account = db
+        .prepare(
+          "INSERT INTO accounts(kind,name) VALUES('checking','Household') RETURNING id",
+        )
+        .pluck()
+        .get();
+      const add = db
+        .prepare(
+          "INSERT INTO transactions(account_id,date,amount_cents,merchant,description,user_type) VALUES(?,?,?,?,'Payment','regular') RETURNING id",
+        )
+        .pluck();
+      const charge = add.get(
+        account,
+        "2026-03-01",
+        -200000,
+        "Housing",
+      ) as string;
+      const bill = addFromTransaction(db, charge, DATE)!;
+      updateRecurring(db, bill.id, { expectedCreditCents: 100000 }, DATE);
+      payment = add.get(account, "2026-03-09", 100000, "Roommate") as string;
+    },
+  });
+  const before = await summary(request, url);
+  expect(before.overdue).toHaveLength(1);
+  await page.goto(url + "/transactions/" + payment);
+  await page
+    .getByRole("button", { name: "Match recurring transaction" })
+    .click();
+  await expect(dialog(page)).toContainText("Roommate’s share");
+  await dialog(page)
+    .getByRole("button", { name: "Match", exact: true })
+    .click();
+  await expect(dialog(page)).toContainText("Recurring bill, due");
+  const after = await summary(request, url);
+  expect(after.overdue).toHaveLength(0);
+  expect(after.stillToComeCents).toBe(0);
+  expect(after.paid.map((o) => o.id)).toContain(before.overdue[0]!.id);
+  await undo(page, "Housing matched");
+  await expect
+    .poll(async () => (await summary(request, url)).overdue)
+    .toEqual(before.overdue);
 });
