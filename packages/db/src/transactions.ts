@@ -86,8 +86,15 @@ const LIST_COLUMNS = `SELECT t.id, t.date, t.amount_cents AS amountCents, t.merc
   AND sc.deleted_at IS NULL AND sc.status='matched')) AS recurring
  FROM transactions t JOIN accounts a ON a.id=t.account_id`;
 
+/** Same key as the recent_transactions_by_status index, including shortened MCP pages. */
+export function transactionPageKey(row: TransactionListItem) {
+  return Number(row.pending) + row.date;
+}
+
 export function listTransactionsSql(filter: Filter, cursor: boolean) {
-  const after = cursor ? " AND t.date <= ? AND (t.date < ? OR t.id > ?)" : "";
+  const after = cursor
+    ? " AND (t.pending || t.date) <= ? AND ((t.pending || t.date) < ? OR t.id > ?)"
+    : "";
   if (filterNeedsLines(filter)) {
     const where = filterSql(filter);
     return {
@@ -97,7 +104,7 @@ export function listTransactionsSql(filter: Filter, cursor: boolean) {
         where.sql +
         ")" +
         after +
-        " ORDER BY t.date DESC, t.id ASC LIMIT ?",
+        " ORDER BY (t.pending || t.date) DESC, t.id ASC LIMIT ?",
       params: where.params,
     };
   }
@@ -108,7 +115,7 @@ export function listTransactionsSql(filter: Filter, cursor: boolean) {
       " WHERE " +
       where.sql +
       after +
-      " ORDER BY t.date DESC, t.id ASC LIMIT ?",
+      " ORDER BY (t.pending || t.date) DESC, t.id ASC LIMIT ?",
     params: where.params,
   };
 }
@@ -144,7 +151,7 @@ export function listTransactions(
     item.tags = tags.get(item.id) ?? [];
     item.splits = splits.get(item.id) ?? [];
   }
-  return takePage(items, page.limit, (row) => row.date);
+  return takePage(items, page.limit, transactionPageKey);
 }
 
 export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
@@ -164,9 +171,9 @@ export function transactionTotals(db: Db, filter: Filter): TransactionTotals {
   const row = db
     .prepare(
       `SELECT
- sum(CASE WHEN l.is_foreign=0 AND l.amount_cents>0 THEN l.amount_cents ELSE 0 END) AS moneyIn,
- sum(CASE WHEN l.is_foreign=0 AND l.amount_cents<0 THEN -l.amount_cents ELSE 0 END) AS moneyOut,
- sum(CASE WHEN l.is_foreign=0 THEN l.amount_cents ELSE 0 END) AS net,
+ sum(CASE WHEN l.pending=0 AND l.is_foreign=0 AND l.amount_cents>0 THEN l.amount_cents ELSE 0 END) AS moneyIn,
+ sum(CASE WHEN l.pending=0 AND l.is_foreign=0 AND l.amount_cents<0 THEN -l.amount_cents ELSE 0 END) AS moneyOut,
+ sum(CASE WHEN l.pending=0 AND l.is_foreign=0 THEN l.amount_cents ELSE 0 END) AS net,
  -sum(CASE WHEN l.counts_as_spending=1 THEN l.amount_cents ELSE 0 END) AS netSpend${
    counts
      ? ""

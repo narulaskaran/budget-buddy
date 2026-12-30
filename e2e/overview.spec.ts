@@ -510,3 +510,33 @@ test.describe("on a phone", () => {
     await expect(toast(page, "Kept as your own transfer")).toBeVisible();
   });
 });
+
+test("pending amounts link to their own section and stay out of posted net", async ({
+  page,
+  demo,
+}) => {
+  const url = await demo({
+    seed(db) {
+      db.prepare("UPDATE transactions SET pending=0 WHERE pending=1").run();
+      const add = db.prepare(
+        `INSERT INTO transactions(account_id,date,merchant,amount_cents,pending,type) SELECT id,'2026-03-01','Rental',?,1,'regular' FROM accounts WHERE currency='USD' LIMIT 1`,
+      );
+      add.run(-4500);
+      add.run(6000);
+    },
+  });
+  await page.goto(url + "/");
+  const link = page.getByRole("link", { name: /Pending · 2/ });
+  await expect(link).toContainText("$45.00 in charges · $60.00 in credits");
+  await link.click();
+  await expect(
+    page.getByRole("heading", { name: /Pending · 2/ }),
+  ).toBeVisible();
+  await expect(page.locator("[data-row]")).toHaveCount(2);
+  await expect(page.locator("[data-totals]")).toContainText("Posted net $0.00");
+  await page.goto(url + "/transactions");
+  await expect(page.locator("[data-row]").first()).toContainText("Rental");
+  await expect(
+    page.getByRole("heading", { name: /Posted ·/ }).first(),
+  ).toBeVisible();
+});

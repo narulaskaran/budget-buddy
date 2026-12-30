@@ -168,11 +168,12 @@ function read(db: Db, shape: ReturnType<typeof columns>) {
 }
 
 /** What budgets and cash flow add up to, where the old schema could say. */
-function ledger(db: Db) {
+function ledger(db: Db, beforeUpgrade = false) {
   if (!has(db, "v_ledger_lines")) return;
   return db
     .prepare(
-      `SELECT substr(budget_date,1,7) AS month, type, counts_as_spending,
+      `SELECT substr(budget_date,1,7) AS month, type,
+        ${beforeUpgrade ? "CASE WHEN pending THEN 0 ELSE counts_as_spending END" : "counts_as_spending"} AS counted,
         count(*) AS lines, sum(amount_cents) AS cents
        FROM v_ledger_lines GROUP BY 1,2,3 ORDER BY 1,2,3`,
     )
@@ -211,7 +212,8 @@ export function rehearse(steps = migrations()) {
         sample(db, key);
         shape = columns(db);
         before = read(db, shape);
-        sums = ledger(db);
+        // Project the old rows onto the posted-only rule. Check the upgraded view as-is.
+        sums = ledger(db, true);
         total = db
           .prepare(
             "SELECT sum(amount_cents) FROM transactions WHERE deleted_at IS NULL AND voided=0",

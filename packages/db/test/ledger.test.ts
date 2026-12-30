@@ -275,8 +275,8 @@ test("splits, exclusion, currency and state are marked, and kept or dropped", ()
         )
         .pluck()
         .get();
-      // none, pending, posted, back, still, by-pending, held
-      assert.equal(counted, 7);
+      // Only "none" and "posted" have settled and count.
+      assert.equal(counted, 2);
       assert.equal(ledgerRows(db).length, 15);
       const flags = db
         .prepare(

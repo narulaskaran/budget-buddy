@@ -311,7 +311,9 @@ export function listScheduled(
   const matched = new Map(
     (
       db
-        .prepare(`${TX_COLUMNS} WHERE t.id IN (SELECT value FROM json_each(?))`)
+        .prepare(
+          `${TX_COLUMNS} WHERE t.pending=0 AND t.id IN (SELECT value FROM json_each(?))`,
+        )
         .all(JSON.stringify(matchedIds)) as TxRow[]
     ).map((t) => [t.id, t]),
   );

@@ -45,6 +45,7 @@ interface ListProps {
 export interface Virtual {
   /** Names this list, so going back to it returns to the same place. */
   restoreKey: string;
+  more?: boolean;
   /** Called while the last rows are still some way off. */
   onEnd?: () => void;
   /** Room kept clear of the top and bottom when scrolling to the selection. */
@@ -111,14 +112,22 @@ export function TransactionList({
 }
 
 type Item =
-  | { key: string; date: string; txn?: undefined }
+  | { key: string; date: string; txn?: undefined; pending?: boolean }
   | { key: string; date: string; txn: Txn; first: boolean; last: boolean };
 
 function items(txns: Txn[]): Item[] {
   const list: Item[] = [];
   txns.forEach((txn, i) => {
-    const first = txns[i - 1]?.date !== txn.date;
-    if (first) list.push({ key: `day ${txn.date}`, date: txn.date });
+    const previous = txns[i - 1];
+    const first = txn.pending
+      ? !previous?.pending
+      : previous?.pending || previous?.date !== txn.date;
+    if (first)
+      list.push({
+        key: txn.pending ? "pending" : `day ${txn.date}`,
+        date: txn.date,
+        pending: txn.pending,
+      });
     list.push({
       key: txn.id,
       date: txn.date,
@@ -149,6 +158,8 @@ function Ledger({
 }: ListProps & { virtual: Virtual }) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const list = items(txns);
+  const pending = txns.findIndex((t) => !t.pending);
+  const pendingCount = pending < 0 ? txns.length : pending;
   const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const [margin, setMargin] = useState(0);
@@ -267,6 +278,7 @@ function Ledger({
               >
                 <TransactionRow
                   txn={item.txn}
+                  date={item.txn.pending ? shortDate(item.txn.date) : undefined}
                   onSelect={onSelect}
                   selected={item.txn.id === selectedId}
                   action={action?.(item.txn)}
@@ -275,7 +287,20 @@ function Ledger({
               </div>
             ) : (
               <Heading className="bg-rail px-4 py-1.5 text-small font-semibold text-ink-2 md:rounded-tag md:px-3">
-                {dayName(item.date, today)}
+                {item.pending ? (
+                  <span className="flex justify-between gap-2">
+                    <span className="text-ink">
+                      Pending · {pendingCount}
+                      {pending < 0 && virtual.more ? "+" : ""}
+                    </span>
+                    <span className="font-normal">Not included in totals</span>
+                  </span>
+                ) : (
+                  <>
+                    {pendingCount > 0 && "Posted · "}
+                    {dayName(item.date, today)}
+                  </>
+                )}
               </Heading>
             )}
           </div>

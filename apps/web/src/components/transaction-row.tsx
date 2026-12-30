@@ -126,7 +126,11 @@ export function TransactionRow({
 }) {
   const marks = tags(txn);
   const quiet = txn.excluded;
-  const way = flowWord(txn.amountCents, txn.transfer);
+  const way = txn.pending
+    ? txn.amountCents > 0
+      ? "Credit"
+      : "Charge"
+    : flowWord(txn.amountCents, txn.transfer);
   const wide = filing !== undefined;
   const body = (
     <>
@@ -188,7 +192,7 @@ export function TransactionRow({
           cents={txn.amountCents}
           kind="flow"
           size="row"
-          neutral={txn.transfer || quiet}
+          neutral={txn.pending || txn.transfer || quiet}
           transfer={txn.transfer}
           className={cn(
             txn.transfer && "text-ink-2",

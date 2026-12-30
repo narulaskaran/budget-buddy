@@ -5,7 +5,11 @@ import { test } from "vitest";
 import { afterSync } from "../src/after-sync.ts";
 import { overview } from "../src/analytics.ts";
 import { addByHand, monthRecurring } from "../src/recurring.ts";
-import { reconcileScheduled, listScheduled } from "../src/scheduled.ts";
+import {
+  reconcileScheduled,
+  listScheduled,
+  storedScheduled,
+} from "../src/scheduled.ts";
 import {
   ScheduledError,
   cancelScheduled,
@@ -494,9 +498,11 @@ test("a match whose transaction goes away is let go, and found again", () => {
     pending: 1,
   });
   reconcileScheduled(db);
+  assert.equal(storedScheduled(db)[0]!.matched_transaction_id, pending);
+  assert.equal(listScheduled(db, "2026-12-29")[0]!.matched, null);
   assert.equal(
-    listScheduled(db, "2026-12-29")[0]!.matched?.transactionId,
-    pending,
+    summarizeMonth(db, { asOf: "2026-12-29" }).recurringExpectedCents,
+    13_452,
   );
   // The bank replaces it with the posted one.
   const posted = charge(db, acct, "2026-12-29", -13_452, "ConEd", {
@@ -511,9 +517,11 @@ test("a match whose transaction goes away is let go, and found again", () => {
   // If the posted one is voided, the pending one shows again, as it does in the ledger.
   db.prepare("UPDATE transactions SET voided=1 WHERE id=?").run(posted);
   reconcileScheduled(db);
+  assert.equal(storedScheduled(db)[0]!.matched_transaction_id, pending);
+  assert.equal(listScheduled(db, "2026-12-30")[0]!.matched, null);
   assert.equal(
-    listScheduled(db, "2026-12-30")[0]!.matched?.transactionId,
-    pending,
+    summarizeMonth(db, { asOf: "2026-12-30" }).recurringExpectedCents,
+    13_452,
   );
   // With neither, nothing is matched and the charge is expected again.
   db.prepare("UPDATE transactions SET voided=1 WHERE id=?").run(pending);

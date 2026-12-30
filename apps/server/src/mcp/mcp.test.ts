@@ -193,7 +193,7 @@ test("a search has the totals and rows of the Transactions page", async () => {
   expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
   expect(
     sum(
-      rows.filter((r) => !r.currency),
+      rows.filter((r) => !r.pending && !r.currency),
       "amount",
     ),
   ).toBe(cents(totals.net));
@@ -400,7 +400,10 @@ test("a long answer is cut to size and says how to go on", async () => {
     });
     expect(text.length).toBeLessThanOrEqual(MOST);
     const page = JSON.parse(text);
-    for (const row of page.transactions) seen.add(row.id);
+    for (const row of page.transactions) {
+      expect(seen.has(row.id)).toBe(false);
+      seen.add(row.id);
+    }
     cursor = page.next_cursor;
     pages++;
   } while (cursor);

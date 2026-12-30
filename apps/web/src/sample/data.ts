@@ -138,9 +138,7 @@ export const transactions: Txn[] = [
   txn("books", "2026-03-08", "Paper Moon Books", -2700, "fun", {
     needsReview: true,
   }),
-  txn("shop-2", "2026-03-09", "Maple Market", -3500, "groceries", {
-    pending: true,
-  }),
+  txn("shop-2", "2026-03-09", "Maple Market", -3500, "groceries"),
   txn("roommate", "2026-03-09", "Transfer to roommate", -4500, null, {
     ...checking,
     transfer: true,
@@ -189,7 +187,7 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
  */
 export function monthFigures(asSpending = false) {
   const spend = transactions.filter(
-    (t) => !t.income && (!t.transfer || asSpending),
+    (t) => !t.pending && !t.income && (!t.transfer || asSpending),
   );
   const net = (rows: Txn[]) => sum(rows.map((t) => -t.amountCents)) || 0;
   const everyday = spend.filter((t) => !t.recurring);
@@ -214,7 +212,9 @@ export function monthFigures(asSpending = false) {
     daysLeft: DAYS_IN_MONTH - day + 1,
     spentByDay,
     incomeCents: sum(
-      transactions.filter((t) => t.income).map((t) => t.amountCents),
+      transactions
+        .filter((t) => !t.pending && t.income)
+        .map((t) => t.amountCents),
     ),
     outCents: spentCents + paidCents,
     expectedIn: (id: CategoryId) =>

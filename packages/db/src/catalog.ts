@@ -988,7 +988,7 @@ export function categoryUsage(
        LEFT JOIN transactions p ON p.id=t.refund_of
        LEFT JOIN transaction_splits s ON s.id=l.split_id
        WHERE l.category_id=? AND substr(l.budget_date,1,7)=?
-         AND l.type='regular' AND l.is_foreign=0 AND t.excluded=0
+         AND l.pending=0 AND l.type='regular' AND l.is_foreign=0 AND t.excluded=0
          AND (t.inherited_excluded=0 OR (t.refund_of IS NOT NULL AND p.excluded=0 AND p.category_id=l.category_id))
          AND coalesce(s.excluded,0)=0`,
     )

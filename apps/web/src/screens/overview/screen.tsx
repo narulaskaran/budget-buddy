@@ -82,6 +82,7 @@ export function toView(page: Page): OverviewData {
     averageCents: month.averageCents,
     averageMonths: month.averageMonths,
     unbudgetedCents: month.unbudgetedSpendCents,
+    pending: page.pending,
     unansweredOutCents: month.unansweredOutCents,
     unansweredInCents: month.unansweredInCents,
     otherCurrencies: month.foreignAccountIds.length > 0,

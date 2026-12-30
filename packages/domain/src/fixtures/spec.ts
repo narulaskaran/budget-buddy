@@ -66,7 +66,7 @@ const march: Facts = {
       date: "2026-03-09",
       amountCents: -13000,
       merchant: "Maple Market",
-      pending: true,
+      pending: false,
       categoryId: "groceries",
     },
   ],
@@ -509,13 +509,13 @@ export const specScenarios: Scenario[] = [
   },
   {
     name: "pending-42-posts-as-50",
-    note: "Spend is the hold (42), then the posted row (50). The hold is removed in the same sync, so never 92.",
+    note: "Spend is zero until the charge posts for 50. The hold is removed in the same sync, so never 92.",
     steps: [
       {
         label: "pending",
         asOf: "2026-03-02",
         facts: { ...empty, transactions: [hold] },
-        expected: { month: { netSpendCents: 4200 } },
+        expected: { month: { netSpendCents: 0 } },
       },
       {
         label: "posted",

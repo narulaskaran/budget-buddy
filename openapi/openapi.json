@@ -2154,6 +2154,29 @@
             },
             "required": ["incomeCents", "spendingCents", "netCents"]
           },
+          "pending": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "chargesCents": {
+                "type": "integer"
+              },
+              "creditsCents": {
+                "type": "integer"
+              },
+              "foreignCount": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "count",
+              "chargesCents",
+              "creditsCents",
+              "foreignCount"
+            ]
+          },
           "hasAccounts": {
             "type": "boolean",
             "description": "False on a new install: nothing is linked or entered yet."
@@ -2249,6 +2272,7 @@
           "bills",
           "missedCharges",
           "net",
+          "pending",
           "hasAccounts",
           "review",
           "unusual",
@@ -10794,7 +10818,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Transactions, newest first",
+            "description": "Transactions, pending first and newest first within each status",
             "content": {
               "application/json": {
                 "schema": {
