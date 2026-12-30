@@ -179,7 +179,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 | Cash flow | Off by default, toggle | Not counted; unpaired shown |
 | Balances and net worth | Always counted | Always counted |
 
-**Formulas.** All use the calendar month, `budget_date`, pending and posted lines, and cents.
+**Formulas.** All use the calendar month, `budget_date`, posted lines, and cents. Pending charges and credits appear first in Transactions, with a separate count and no effect on posted net, budgets, pace, rollover, cash flow or other monetary analytics. Overview links to all pending rows and shows pending USD charges and credits separately. A pending match keeps the expected bill or credit in the budget until it posts. Bank balances are unchanged.
 - "Excluded" means the user excluded the transaction, split, category or group.
 - Net spend = `-SUM(amount)` over non-excluded `regular` lines. Income and transfers never enter it. Refunds net out.
 - Budget for a month = its "this month only" amount if set, otherwise the latest "from now on" amount, otherwise 0.
@@ -202,7 +202,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 | $600 budget, rollover starts in March, six earlier months of history. March spend $500, April spend $750, May set to $500 for this month only | Effective: March $600, April $700, May **$450** |
 | −$100 spread over 3 months | −$33.34, −$33.33, −$33.33 |
 | −$100 split into −$60 and −$40 | Spend $100 |
-| Pending −$42 posts as −$50 | Spend $42, then $50, never $92 |
+| Pending −$42 posts as −$50 | Spend $0, then $50, never $92 |
 | Checking $2,000, card owes $2,000, brokerage $10,000 holding $9,500 of stock | Net worth $10,000 |
 | $1,500 Zelle rent, unpaired | Spend $0 and flagged. After "spending": $1,500 |
 

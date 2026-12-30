@@ -106,7 +106,8 @@ export default function Sample(d: Demo) {
         count={txns.length}
         remaining={rows.filter((t) => t.needsReview).length}
         net={txns.reduce(
-          (n, t) => (t.excluded || t.transfer ? n : n + t.amountCents),
+          (n, t) =>
+            t.pending || t.excluded || t.transfer ? n : n + t.amountCents,
           0,
         )}
         query={query}

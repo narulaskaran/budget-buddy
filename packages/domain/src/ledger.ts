@@ -49,7 +49,7 @@ export function excludedCategoryIds(
 
 /** True when the line belongs in spending totals. */
 export const isSpend = (line: LedgerLine): boolean =>
-  line.type === "regular" && !line.excluded && !line.foreign;
+  !line.pending && line.type === "regular" && !line.excluded && !line.foreign;
 
 /** Ordered by budget date, transaction and split. */
 export function ledgerLines(facts: Facts): LedgerLine[] {

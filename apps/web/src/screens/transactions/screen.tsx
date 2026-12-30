@@ -206,7 +206,11 @@ export default function TransactionsScreen() {
         more={hasNextPage}
         moreError={list.isFetchNextPageError || (isError && !!list.data)}
         onRetryMore={() => void fetchNextPage()}
-        virtual={{ restoreKey: JSON.stringify(query), onEnd }}
+        virtual={{
+          more: hasNextPage,
+          restoreKey: JSON.stringify(query),
+          onEnd,
+        }}
         onQuery={onQuery}
         onOpen={(t) =>
           void navigate({

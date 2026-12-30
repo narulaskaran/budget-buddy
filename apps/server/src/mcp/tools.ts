@@ -29,6 +29,7 @@ import { suggestionsFor } from "@budget-buddy/db/suggestions";
 import {
   getTransaction,
   listTransactions,
+  transactionPageKey,
   transactionTotals,
   type TransactionListItem,
 } from "@budget-buddy/db/transactions";
@@ -101,7 +102,7 @@ function transactionRow({ names }: ToolContext, t: TransactionListItem) {
 const searchTransactions = tool({
   name: "search_transactions",
   title: "Search transactions",
-  description: `Find transactions, newest first, with totals of everything that matches and not only of the page returned. Amounts are signed dollars: money out is negative. A field that is left out is empty or false, and a type left out is regular. For sums by category, merchant or month, use query instead. ${BANK_TEXT}`,
+  description: `Find pending transactions first, then posted, newest first in each group. Counts include pending rows. Money totals cover all matching posted rows across pages. Amounts are signed dollars: money out is negative. A field that is left out is empty or false, and a type left out is regular. For sums by category, merchant or month, use query instead. ${BANK_TEXT}`,
   input: {
     from: day.optional().describe("First day, YYYY-MM-DD."),
     to: day.optional().describe("Last day, YYYY-MM-DD."),
@@ -132,7 +133,7 @@ const searchTransactions = tool({
       page.nextCursor,
       (index) => {
         const last = page.items[index]!;
-        return encodeCursor({ key: last.date, id: last.id });
+        return encodeCursor({ key: transactionPageKey(last), id: last.id });
       },
     );
   },

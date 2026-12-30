@@ -506,6 +506,12 @@ export type OverviewPage = {
     possibleCount: number;
   }[];
   net: { incomeCents: number; spendingCents: number; netCents: number };
+  pending: {
+    count: number;
+    chargesCents: number;
+    creditsCents: number;
+    foreignCount: number;
+  };
   hasAccounts: boolean;
   review: (ReviewItem & { suggestedCategoryId: string | null })[];
   unusual: UnusualItem[];

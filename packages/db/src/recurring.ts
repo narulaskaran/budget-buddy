@@ -1384,7 +1384,8 @@ export function listSuggestions(db: Db, today: string) {
 
 /** A stored row as read: a match to a deleted transaction no longer counts. */
 function viewOccurrence(db: Db, o: StoredOcc, today: string): OccurrenceRow {
-  const matchedTransactionId = liveTx(db, o.matched_transaction_id)?.id ?? null;
+  const match = liveTx(db, o.matched_transaction_id);
+  const matchedTransactionId = match && !match.pending ? match.id : null;
   return {
     id: o.id,
     recurringId: o.recurring_id,

@@ -10,6 +10,12 @@ import { ReviewItem } from "./review.ts";
 
 const Page = Overview.omit({ kind: true })
   .extend({
+    pending: z.object({
+      count: z.number().int(),
+      chargesCents: z.number().int(),
+      creditsCents: z.number().int(),
+      foreignCount: z.number().int(),
+    }),
     hasAccounts: z.boolean().openapi({
       description: "False on a new install: nothing is linked or entered yet.",
     }),

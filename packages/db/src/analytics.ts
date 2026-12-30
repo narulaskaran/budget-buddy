@@ -22,6 +22,7 @@ import type { Db } from "./database.ts";
 import { categoryTypes, fits } from "./category-types.ts";
 import { loadBudgetFacts } from "./facts.ts";
 import {
+  SHOWN,
   FilterError,
   filterSql,
   isCalendarDate,
@@ -197,6 +198,12 @@ export type OverviewReview = ReviewItem & {
 
 /** Everything the first page draws, so that it asks once. */
 export type OverviewPage = Omit<Overview, "kind"> & {
+  pending: {
+    count: number;
+    chargesCents: number;
+    creditsCents: number;
+    foreignCount: number;
+  };
   /** False on a new install: nothing is linked or entered yet. */
   hasAccounts: boolean;
   review: OverviewReview[];
@@ -571,7 +578,7 @@ function scan(db: Db, query: Query) {
  count(*) n, sum(l.amount_cents) cents
  FROM v_ledger_lines l${tags}
  WHERE (${dates.map(() => `${column} BETWEEN ? AND ?`).join(" OR ")})
- AND ${WHICH_LINES[measure]}${query.includeExcluded ? "" : " AND l.excluded=0"}
+ AND ${measure === "count" ? "" : "l.pending=0 AND "}${WHICH_LINES[measure]}${query.includeExcluded ? "" : " AND l.excluded=0"}
  AND ${where.sql}
  GROUP BY 1,2,3,4,5`,
     )
@@ -1083,6 +1090,25 @@ export function overview(db: Db, today: string): Overview {
   };
 }
 
+// Sum the bank amounts once, even for split and spread purchases.
+function pendingTotals(db: Db) {
+  const row = db
+    .prepare(
+      `SELECT count(*) n, count(*) FILTER (WHERE a.currency<>'USD') overseas,
+ -sum(t.amount_cents) FILTER (WHERE a.currency='USD' AND t.amount_cents<0) charges,
+ sum(t.amount_cents) FILTER (WHERE a.currency='USD' AND t.amount_cents>0) credits
+ FROM transactions t JOIN accounts a ON a.id=t.account_id WHERE t.pending=1 AND ${SHOWN}`,
+    )
+    .safeIntegers()
+    .get() as Record<string, bigint | null>;
+  return {
+    count: exact(row.n),
+    chargesCents: exact(row.charges),
+    creditsCents: exact(row.credits),
+    foreignCount: exact(row.overseas),
+  };
+}
+
 const REVIEW_ROWS = 8;
 const UNUSUAL_ROWS = 3;
 
@@ -1125,6 +1151,7 @@ export function overviewPage(db: Db, today: string): OverviewPage {
       ) as OverviewPage["categories"];
     return {
       ...month,
+      pending: pendingTotals(db),
       hasAccounts: Boolean(
         db
           .prepare("SELECT 1 FROM accounts WHERE deleted_at IS NULL LIMIT 1")

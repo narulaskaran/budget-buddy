@@ -169,7 +169,8 @@ const listRoute = createRoute({
   request: { query: FilterQuery },
   responses: {
     200: {
-      description: "Transactions, newest first",
+      description:
+        "Transactions, pending first and newest first within each status",
       content: {
         "application/json": {
           schema: z.object({

@@ -1,5 +1,5 @@
 // Budgets, rollover, Free to Spend, pace and the no-budget comparison. Every
-// figure is for a calendar month, by budget date, over pending and posted lines.
+// figure is for a calendar month, by budget date, over posted lines.
 import {
   addMonths,
   dayOfMonth,
@@ -244,7 +244,7 @@ export function monthSummary(
 
   const excluded = excludedCategoryIds(facts);
   // A bill paid before the start date is still paid.
-  const present = new Set(active.map((t) => t.id));
+  const present = new Set(active.filter((t) => !t.pending).map((t) => t.id));
   const previousMonth = addMonths(month, -1);
   const expected: Occurrence[] = [];
   for (const o of byId(facts.occurrences)) {

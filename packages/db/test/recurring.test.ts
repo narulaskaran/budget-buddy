@@ -274,6 +274,9 @@ test("pending matches survive posting, skip and stop work", () => {
   });
   detectAll(db, "2026-03-10");
   const id = listRecurrings(db, { limit: 5 }, "2026-03-10").items[0]!.id;
+  const held = monthRecurring(db, "2026-03", "2026-03-10");
+  assert.equal(held.paid.length, 0);
+  assert.equal(held.stillToComeCents, -150_000);
   const posted = addTx(db, account, "2026-03-02", -150_000, "Apartment Rent", {
     pending_transaction_id: pending,
   });

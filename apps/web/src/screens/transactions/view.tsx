@@ -350,7 +350,7 @@ export function Transactions(p: TransactionsProps) {
                         ? "transaction"
                         : "transactions"}{" "}
                     <span className="whitespace-nowrap max-sm:block">
-                      <span className="max-sm:hidden">· </span>Net{" "}
+                      <span className="max-sm:hidden">· </span>Posted net{" "}
                       <MoneyAmount
                         className="text-ink"
                         size="row"

@@ -112,10 +112,7 @@ function transactionPresent(db: Db, id: string) {
       .prepare(
         `SELECT 1 FROM transactions t
          WHERE t.id=? AND t.deleted_at IS NULL AND t.voided=0
-         AND NOT (t.pending=1 AND EXISTS(
-           SELECT 1 FROM transactions p
-           WHERE p.pending_transaction_id=t.id AND p.deleted_at IS NULL
-             AND p.voided=0 AND p.pending=0))`,
+         AND t.pending=0`,
       )
       .get(id),
   );

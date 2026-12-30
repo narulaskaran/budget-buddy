@@ -203,7 +203,7 @@ test.each([
       .pluck();
 
     applySync(db, batch(id, [page({ added: [tx("p1", { pending: true })] })]));
-    expect(spending.all()).toEqual([-4200]);
+    expect(spending.all()).toEqual([]);
 
     applySync(
       db,
@@ -218,7 +218,7 @@ test.each([
         { startCursor: "c1" },
       ),
     );
-    expect(spending.all()).toEqual([-4500]);
+    expect(spending.all()).toEqual([]);
 
     applySync(
       db,

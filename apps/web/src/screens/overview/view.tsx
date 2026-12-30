@@ -86,6 +86,12 @@ export interface OverviewData {
   averageCents: number | null;
   averageMonths: string[];
   unbudgetedCents: number;
+  pending?: {
+    count: number;
+    chargesCents: number;
+    creditsCents: number;
+    foreignCount: number;
+  };
   unansweredOutCents: number;
   unansweredInCents: number;
   otherCurrencies: boolean;
@@ -234,9 +240,32 @@ function Notes({ data }: { data: OverviewData }) {
         </Link>
       </>,
     ]);
-  if (!out && !back && !small.length) return null;
+  const p = data.pending;
+  if (!p?.count && !out && !back && !small.length) return null;
   return (
     <div data-slot="notes" className="flex flex-col gap-2 text-small">
+      {p && p.count > 0 && (
+        <Link
+          to="/transactions"
+          search={{ pending: "1" }}
+          className="flex items-center justify-between gap-3 rounded-control bg-rail px-3 py-3 text-ink-2"
+        >
+          <span>
+            <strong className="block text-ink">Pending · {p.count}</strong>
+            {[
+              p.chargesCents && formatMoney(p.chargesCents) + " in charges",
+              p.creditsCents && formatMoney(p.creditsCents) + " in credits",
+              p.foreignCount && p.foreignCount + " in other currencies",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            <span className="block text-ink-3">
+              Excluded from spending and budgets until posted.
+            </span>
+          </span>
+          <span className="shrink-0 font-semibold text-accent-ink">View →</span>
+        </Link>
+      )}
       {(out > 0 || back > 0) && (
         <p className="flex flex-wrap items-center justify-between gap-x-3 rounded-control bg-warn-wash px-3 py-2 text-ink-2">
           <span>

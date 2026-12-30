@@ -1,3 +1,4 @@
+import { overviewPage } from "../src/analytics.ts";
 import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 import { parseFilter, type Filter } from "../src/filters.ts";
@@ -220,9 +221,13 @@ test("totals by category and group are those of the lines themselves", () => {
         foreignCount: new Set(
           wanted.filter((l) => l.foreign).map((l) => l.transactionId),
         ).size,
-        moneyInCents: sum(wanted, (l) => !l.foreign && l.amountCents > 0),
-        moneyOutCents: 0 - sum(wanted, (l) => !l.foreign && l.amountCents < 0),
-        netCents: sum(wanted, (l) => !l.foreign),
+        moneyInCents: sum(
+          wanted,
+          (l) => !l.pending && !l.foreign && l.amountCents > 0,
+        ),
+        moneyOutCents:
+          0 - sum(wanted, (l) => !l.pending && !l.foreign && l.amountCents < 0),
+        netCents: sum(wanted, (l) => !l.pending && !l.foreign),
         netSpendCents: 0 - sum(wanted, (l) => l.countsAsSpending),
       },
       JSON.stringify(filter),
@@ -286,4 +291,51 @@ test("split parts come back in the order they were saved", () => {
     assert.deepEqual(undo(db, { actor: "user" }, batch!).skipped, []);
     assert.deepEqual(getTransaction(db, market).splits, []);
   }
+});
+
+test("pending charges and credits lead every page sequence without changing posted money", () => {
+  const { db, checking } = ledger();
+  const before = transactionTotals(db, {});
+  const page = () => overviewPage(db, "2026-03-10");
+  const original = page();
+  const insert = db
+    .prepare(
+      "INSERT INTO transactions(account_id,date,amount_cents,merchant,pending,type) VALUES(?, '2026-03-01', ?, 'Rental', 1,'regular') RETURNING id",
+    )
+    .pluck();
+  const charge = insert.get(checking, -4500) as string;
+  const credit = insert.get(checking, 6000) as string;
+  expect(page().pending).toEqual({
+    count: 2,
+    chargesCents: 4500,
+    creditsCents: 6000,
+    foreignCount: 0,
+  });
+  expect(page().summary).toEqual(original.summary);
+  expect(page().net).toEqual(original.net);
+  expect(transactionTotals(db, {})).toEqual({
+    ...before,
+    count: before.count + 2,
+  });
+  const first = listTransactions(db, {}, { limit: 1 });
+  const next = listTransactions(
+    db,
+    {},
+    { limit: 2, cursor: first.nextCursor! },
+  );
+  expect(new Set([first.items[0]!.id, next.items[0]!.id])).toEqual(
+    new Set([charge, credit]),
+  );
+  expect(next.items[1]!.merchant).toBe("Market");
+  db.prepare("UPDATE transactions SET deleted_at='2026-03-11' WHERE id=?").run(
+    credit,
+  );
+  db.prepare(
+    "UPDATE transactions SET pending=0, amount_cents=-4800 WHERE id=?",
+  ).run(charge);
+  expect(page().pending.count).toBe(0);
+  expect(page().summary.netSpendCents).toBe(
+    original.summary.netSpendCents + 4800,
+  );
+  expect(page().net.spendingCents).toBe(original.net.spendingCents + 4800);
 });
