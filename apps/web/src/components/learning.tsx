@@ -79,7 +79,7 @@ export function LearningSection() {
     }
   }
   return (
-    <Section title="Learning" aside="Less to file by hand.">
+    <Section title="Learning">
       <LearningView learning={data} busy={busy} onSet={(on) => void set(on)} />
     </Section>
   );

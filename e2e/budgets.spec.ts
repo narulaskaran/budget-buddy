@@ -166,6 +166,9 @@ test("a budget shows where its money went, and the list narrows to what needs a 
   const api = await figures(request, url);
   const id = api.id("Restaurants");
   await page.goto(url + "/budgets");
+  await expect(
+    page.getByRole("region", { name: /Needs a look/ }),
+  ).toContainText("Restaurants");
   // Rent is paid in full on the 1st: that is a bill, not a pace.
   await expect(line(page, api.id("Rent"))).not.toContainText("running ahead");
   await page.getByRole("button", { name: /^Needs a look/ }).click();

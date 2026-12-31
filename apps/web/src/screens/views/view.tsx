@@ -11,9 +11,14 @@ import {
   type Filter,
   type FilterField,
 } from "@/components/filter-bar";
-import { MoreIcon, PlusIcon } from "@/components/icons";
+import { MoreIcon } from "@/components/icons";
 import { Tag } from "@/components/tag";
-import { Button, buttonClass, IconButton } from "@/components/ui/button";
+import {
+  AddLabel,
+  Button,
+  buttonClass,
+  IconButton,
+} from "@/components/ui/button";
 import { Select, Switch, TextField } from "@/components/ui/field";
 import { Menu, MenuItem, SubMenu } from "@/components/ui/menu";
 import { Panel, Rows, Section } from "@/components/ui/panel";
@@ -23,7 +28,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { resolveRange } from "@/lib/range";
 import { cn } from "@/lib/utils";
 import { DashboardsArt } from "@/shell/art";
-import { PageHeader } from "@/shell/page-header";
+import { PageColumn, PageHeader } from "@/shell/page-header";
 import { Content, list, meta, type Status } from "../shared";
 import { Change, Value, ViewChart } from "./view-chart.tsx";
 import {
@@ -62,8 +67,7 @@ export function ViewList({
       params={{ viewId: "new" }}
       className={buttonClass({ variant: "primary" })}
     >
-      <PlusIcon width="18" height="18" />
-      New view
+      <AddLabel item="view" />
     </Link>
   );
   const examples = (
@@ -84,10 +88,10 @@ export function ViewList({
     </ul>
   );
   return (
-    <>
+    <PageColumn>
       <PageHeader
         title="Saved views"
-        aside="Questions you keep asking your money."
+
         actions={status === "ready" && newView}
       />
       {status === "empty" ? (
@@ -134,7 +138,7 @@ export function ViewList({
           </Rows>
         </Content>
       )}
-    </>
+    </PageColumn>
   );
 }
 
@@ -410,7 +414,7 @@ export function Builder(p: BuilderProps) {
   return (
     <>
       <PageHeader
-        title={p.saved || draft.name.trim() ? nameOf(draft) : "New view"}
+        title={p.saved || draft.name.trim() ? nameOf(draft) : "Add view"}
         aside={describe(draft)}
         actions={
           <div className="flex flex-wrap items-center gap-2">

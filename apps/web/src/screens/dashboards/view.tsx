@@ -4,9 +4,14 @@ import { CatchBoundary, Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ChartDrawing } from "@/charts/chart";
 import { askedLabel, DateRangePicker } from "@/components/date-range";
-import { MoreIcon, PlusIcon } from "@/components/icons";
+import { MoreIcon } from "@/components/icons";
 import { Reorder } from "@/components/reorder";
-import { Button, buttonClass, IconButton } from "@/components/ui/button";
+import {
+  AddLabel,
+  Button,
+  buttonClass,
+  IconButton,
+} from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField } from "@/components/ui/field";
@@ -282,10 +287,7 @@ function PinMenu({
           variant={primary ? "primary" : "secondary"}
           size={primary ? "md" : "sm"}
         >
-          <PlusIcon width="16" height="16" />
-          <span>
-            Add<span className={cn(!primary && "max-md:sr-only")}> a view</span>
-          </span>
+          <AddLabel item="view" />
         </Button>
       }
     >
@@ -321,7 +323,7 @@ export function DashboardView(p: DashboardProps) {
   const widgets = current?.widgets.filter((w) => byId.has(w.viewId)) ?? [];
   const named = asking === "new" && (
     <NameDialog
-      title="New dashboard"
+      title="Add dashboard"
       action="Make it"
       onName={p.onNew}
       onClose={close}
@@ -331,7 +333,7 @@ export function DashboardView(p: DashboardProps) {
   if (p.status === "empty")
     return (
       <>
-        <PageHeader title="Dashboards" aside="Your own view of the numbers." />
+        <PageHeader title="Dashboards" />
         <Panel>
           <EmptyState
             art={<DashboardsArt />}
@@ -361,7 +363,7 @@ export function DashboardView(p: DashboardProps) {
   if (!current)
     return (
       <>
-        <PageHeader title="Dashboards" aside="Your own view of the numbers." />
+        <PageHeader title="Dashboards" />
         {p.status === "failed" ? (
           <ErrorState title="Couldn’t load your dashboards" onRetry={p.retry}>
             Your data is safe. Check your connection and try again.
@@ -396,8 +398,8 @@ export function DashboardView(p: DashboardProps) {
   return (
     <>
       <PageHeader
-        title={current.name}
-        aside="Your own view of the numbers."
+        title="Dashboards"
+
         actions={
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {widgets.length > 0 && (
@@ -432,7 +434,7 @@ export function DashboardView(p: DashboardProps) {
                 All your views
               </MenuItem>
               <MenuItem onSelect={() => setAsking("new")}>
-                New dashboard
+                Add dashboard
               </MenuItem>
               <MenuItem onSelect={p.onStarter}>
                 Add the ready-made one again
@@ -441,6 +443,11 @@ export function DashboardView(p: DashboardProps) {
           </div>
         }
       />
+      {dashboards.length === 1 && (
+        <h2 className="mb-4 text-lg font-semibold break-words">
+          {current.name}
+        </h2>
+      )}
       {dashboards.length > 1 && (
         <nav aria-label="Dashboards" className="-mt-2 mb-5 md:-mt-4">
           <ul className="-ml-3 flex flex-wrap gap-1">

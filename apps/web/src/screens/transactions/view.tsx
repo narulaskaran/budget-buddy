@@ -281,7 +281,7 @@ export function Transactions(p: TransactionsProps) {
               variant="quiet"
               onClick={() => run("h")}
             >
-              Keys
+              Shortcuts
             </Button>
             {p.status !== "empty" && (
               <SegmentedControl

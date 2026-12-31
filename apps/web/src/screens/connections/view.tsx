@@ -438,7 +438,7 @@ export function Connections(p: ConnectionsProps) {
     <>
       <PageHeader
         title="Connections"
-        aside="The banks your numbers come from."
+
         actions={data && !none && !data.demo && connect}
       />
       {p.unsaved

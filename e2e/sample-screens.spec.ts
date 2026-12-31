@@ -50,7 +50,7 @@ test.describe("review on a phone", () => {
   }) => {
     await open(page, "/gallery/screens/transactions");
     await expect(
-      page.getByRole("button", { name: "Keys", exact: true }),
+      page.getByRole("button", { name: "Shortcuts", exact: true }),
     ).toBeHidden();
     await page.getByRole("button", { name: /To review/ }).click();
     const bar = page.locator("[data-review-bar]");
@@ -71,4 +71,24 @@ test.describe("review on a phone", () => {
     await bar.getByRole("button", { name: "Mark reviewed" }).click();
     await expect(bar).toContainText("2 left");
   });
+});
+
+test("compact pages center the heading and content together", async ({
+  page,
+  demo,
+}) => {
+  const url = await demo();
+  await page.setViewportSize({ width: 1800, height: 900 });
+  for (const [path, width] of [
+    ["settings", 672],
+    ["rules", 896],
+    ["views", 896],
+  ] as const) {
+    await page.goto(url + "/" + path);
+    await expect(page.locator("main h1")).toBeVisible();
+    const main = await page.locator("main").boundingBox();
+    const column = await page.locator("main > div").first().boundingBox();
+    expect(column?.width).toBe(width);
+    expect(column!.x + width / 2).toBeCloseTo(main!.x + main!.width / 2, 0);
+  }
 });

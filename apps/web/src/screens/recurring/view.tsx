@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CategoryMark } from "@/components/category";
 import { MoneyAmount } from "@/components/money-amount";
 import { Tag } from "@/components/tag";
-import { Button } from "@/components/ui/button";
+import { AddLabel, Button } from "@/components/ui/button";
 import { KeyHints } from "@/components/ui/kbd";
 import { Panel, Rows, Section } from "@/components/ui/panel";
 import { Statement } from "@/components/statement";
@@ -89,7 +89,7 @@ const SHOWN = 3;
 export function Recurring(p: RecurringProps) {
   const add = (
     <Button variant="primary" size="sm" onClick={p.onAdd}>
-      Add bill
+      <AddLabel item="bill" />
     </Button>
   );
   const [all, setAll] = useState(false);
@@ -242,7 +242,7 @@ export function Recurring(p: RecurringProps) {
               onChange={p.onShow}
               options={[
                 { value: "all", label: "All" },
-                { value: "due", label: "To come" },
+                { value: "due", label: "Upcoming" },
                 {
                   value: "paid",
                   label: settled === "Paid" ? "Paid" : "Settled",

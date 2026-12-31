@@ -91,7 +91,7 @@ export function StartDateSection() {
       send: () => unwrap(api.PATCH("/api/v1/start-date", { body: { date } })),
     });
   return (
-    <Section title="Start date" aside="Leave old history out.">
+    <Section title="Start date">
       <StartDateView
         // A date changed elsewhere, or undone, is what the field then says.
         key={data.date}

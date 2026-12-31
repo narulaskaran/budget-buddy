@@ -89,3 +89,15 @@ test("a chosen theme is kept, and system follows the device", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(html).toHaveAttribute("data-theme", "dark");
 });
+
+test("sidebar and Settings share the theme choice", async ({ page, demo }) => {
+  await page.goto((await demo()) + "/settings");
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Theme" });
+  await picker.getByRole("button", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Dark" }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
