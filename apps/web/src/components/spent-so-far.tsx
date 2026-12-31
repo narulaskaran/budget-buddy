@@ -8,11 +8,12 @@ import { MoneyAmount } from "./money-amount.tsx";
 
 /** "Dec, Jan and Feb". */
 export const monthList = (months: readonly string[]) =>
-  new Intl.ListFormat("en-US").format(months.map(shortMonthName));
+  months.length > 3
+    ? `${shortMonthName(months[0]!)}–${shortMonthName(months.at(-1)!)}`
+    : new Intl.ListFormat("en-US").format(months.map(shortMonthName));
 
 /**
- * The answer until there are budgets: what's been spent this month, bills
- * aside, against what's usual by this day.
+ * The answer until there are budgets: what's been spent this month, including bills, against what's usual by this day.
  */
 export function SpentSoFar({
   month,
@@ -36,7 +37,7 @@ export function SpentSoFar({
   const gap = usualByNowCents === null ? 0 : usualByNowCents - spentCents;
   const sum = [
     { cents: usualByNowCents, label: "usual by now" },
-    { cents: averageCents, label: "usual month" },
+    { cents: averageCents, label: `${averageMonths.length}-month average` },
   ];
   return (
     <div className={cn("flex flex-col", className)}>
@@ -44,10 +45,10 @@ export function SpentSoFar({
         <p className="font-medium">
           {spent ? (
             <Link {...spent} className="hover:underline">
-              Spent in {monthName(month)}, bills aside
+              Spent in {monthName(month)}
             </Link>
           ) : (
-            `Spent in ${monthName(month)}, bills aside`
+            `Spent in ${monthName(month)}`
           )}
         </p>
         {usualByNowCents !== null && (

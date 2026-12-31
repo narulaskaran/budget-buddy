@@ -151,7 +151,7 @@ export type Overview = {
     spentCents: number | null;
     ceilingCents: number | null;
   }[];
-  /** Month-end spending, bills aside; `months` is what it is judged by. */
+  /** Month-end spending on the same basis as the pace chart; `months` is what it is judged by. */
   projection: { totalCents: number; months: string[] } | null;
   reviewCount: number;
   budgets: {
@@ -944,26 +944,39 @@ export function cashFlow(
 // ---- Overview
 
 /**
- * Where the month's spending, bills aside, ends up if its remaining days go
- * like the usual ones: the last complete months, up to three. Without any, this
+ * Project the chart using its own spending basis and comparison months.
+ * With a budget, use three months excluding bills. Without history, use this
  * month's own days, once there is a week of them.
  */
 function projection(
   db: Db,
   today: string,
-  now: { month: string; day: number; daysInMonth: number; spent: number },
+  now: {
+    month: string;
+    day: number;
+    daysInMonth: number;
+    spent: number;
+    compared: number;
+    mode: "budget" | "no-budget";
+    averageMonths: string[];
+  },
 ): Overview["projection"] {
   const left = now.daysInMonth - now.day;
   if (left <= 0) return null;
-  const months = completeMonths(db, now.month, today);
+  const inclusive = now.mode === "no-budget";
+  const months = inclusive
+    ? now.averageMonths
+    : completeMonths(db, now.month, today);
   if (!months.length && now.day < 7) return null;
-  const spent = months.length
-    ? total(
-        months.map(
-          (m) => monthTotals(db, m, monthEnd(m)).nonRecurringSpendCents,
-        ),
-      )
-    : now.spent;
+  const spent = !months.length
+    ? now.spent
+    : inclusive
+      ? now.compared
+      : total(
+          months.map(
+            (m) => monthTotals(db, m, monthEnd(m)).nonRecurringSpendCents,
+          ),
+        );
   const days = months.length
     ? total(months.map((m) => Number(monthEnd(m).slice(8))))
     : now.day;
@@ -973,8 +986,11 @@ function projection(
 
 export function overview(db: Db, today: string): Overview {
   const month = monthOf(today);
-  const { summary, paceAt } = summarizeWithPace(db, { asOf: today, month });
-  const daily = dailySpend(db, month);
+  const { summary, paceAt, compared } = summarizeWithPace(db, {
+    asOf: today,
+    month,
+  });
+  const daily = dailySpend(db, month, summary.mode === "no-budget");
   let spent = 0;
   const pace = Array.from({ length: summary.daysInMonth }, (_, i) => {
     const day = i + 1;
@@ -1033,7 +1049,7 @@ export function overview(db: Db, today: string): Overview {
     today,
     summary,
     pace,
-    projection: projection(db, today, { ...summary, spent }),
+    projection: projection(db, today, { ...summary, spent, compared }),
     reviewCount: reviewCount(db),
     budgets: summary.mode === "budget" ? budgets : [],
     // Pay is on its way in, and is no bill. A share expected back is part of one.

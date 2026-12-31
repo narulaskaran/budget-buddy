@@ -4,6 +4,8 @@ import {
   applyBudgets,
   budgetSuggestions,
   clearBudget,
+  readAverage,
+  setAverage,
   readBudgeting,
   readBudgets,
   setBudget,
@@ -208,6 +210,50 @@ const rolloverRoute = createRoute({
   },
 });
 
+const windowSchema = z
+  .object({
+    months: z
+      .number()
+      .int()
+      .refine((n) => [3, 6, 12].includes(n)),
+  })
+  .strict();
+const averageGet = createRoute({
+  method: "get",
+  path: "/api/v1/spending-average",
+  responses: {
+    200: {
+      description: "Spending average in months",
+      content: {
+        "application/json": { schema: windowSchema },
+      },
+    },
+  },
+});
+
+const averagePatch = createRoute({
+  method: "patch",
+  path: "/api/v1/spending-average",
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: windowSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Updated spending average",
+      content: {
+        "application/json": {
+          schema: windowSchema.extend({ batch: z.string().nullable() }),
+        },
+      },
+    },
+    400: error,
+  },
+});
 const budgetingGet = createRoute({
   method: "get",
   path: "/api/v1/budgeting",
@@ -331,6 +377,13 @@ export function registerBudgets(
           deps.today(),
         ),
       ),
+      200,
+    ),
+  );
+  app.openapi(averageGet, (c) => c.json(readAverage(deps.db), 200));
+  app.openapi(averagePatch, (c) =>
+    c.json(
+      fromCatalog(() => setAverage(deps.db, c.req.valid("json").months)),
       200,
     ),
   );

@@ -604,7 +604,7 @@
               }
             },
             "required": ["totalCents", "months"],
-            "description": "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
+            "description": "Spending by the end of the month (including bills only in no-budget mode), if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
           },
           "reviewCount": {
             "type": "integer"
@@ -2018,7 +2018,7 @@
               }
             },
             "required": ["totalCents", "months"],
-            "description": "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
+            "description": "Spending by the end of the month (including bills only in no-budget mode), if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
           },
           "reviewCount": {
             "type": "integer"
@@ -5102,6 +5102,81 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spending-average": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Spending average in months",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "months": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["months"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "months": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["months"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated spending average",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "months": {
+                      "type": "integer"
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["months", "batch"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {

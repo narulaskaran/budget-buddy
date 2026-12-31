@@ -129,6 +129,7 @@ export interface Facts {
   rollovers: Rollover[];
   occurrences: Occurrence[];
   budgetingOff?: boolean;
+  averageWindow?: number;
   /** When bank history starts. Without it, the earliest transaction's date. */
   historyStartDate?: string;
   /**

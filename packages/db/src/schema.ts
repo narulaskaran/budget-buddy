@@ -97,9 +97,11 @@ function constraints(t: Record<string, SQLiteColumn>) {
                 ? sql`length(${col})=7 and date(${col}||'-01') is (${col}||'-01') and ${col}>='0001-01'`
                 : c.dataType === "boolean"
                   ? sql`${col} in (0,1)`
-                  : n === "spread_months"
-                    ? sql`${col} in (1,3,6,12)`
-                    : undefined;
+                  : n === "average_months"
+                    ? sql`${col} in (3,6,12)`
+                    : n === "spread_months"
+                      ? sql`${col} in (1,3,6,12)`
+                      : undefined;
     return test ? [check("valid_" + n, sql`${col} is null or (${test})`)] : [];
   });
 }
@@ -629,6 +631,7 @@ export const settings = sqliteTable(
     epoch: text()
       .notNull()
       .default(sql`(uuid7())`),
+    averageMonths: integer("average_months").notNull().default(6),
     budgetingOff: flag("budgeting_off"),
     historyStartDate: text("history_start_date"),
     startDate: text("start_date"),

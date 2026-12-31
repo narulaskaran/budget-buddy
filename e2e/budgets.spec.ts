@@ -392,13 +392,13 @@ test("by keyboard: reorder, then switch budgeting off and on", async ({
   const toggle = page.getByRole("switch", { name: /Use budgets/ });
   await toggle.press("Space");
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByText("Usual month, bills aside")).toBeVisible();
+  await expect(page.getByText(/-month average ·/)).toBeVisible();
   const off = await figures(request, url);
   expect(off.summary.mode).toBe("no-budget");
   await expect
     .poll(async () => (await amounts(page.locator("main"))).slice(0, 3))
     .toEqual([
-      off.summary.nonRecurringSpendCents,
+      off.summary.netSpendCents,
       off.summary.averageCents,
       off.summary.averagePaceCents,
     ]);
@@ -769,4 +769,32 @@ test.describe("on a phone", () => {
       )
       .toBeGreaterThan(2);
   });
+});
+
+test("the spending average persists and rejects unsupported windows", async ({
+  page,
+  demo,
+  request,
+}) => {
+  const url = await demo();
+  const endpoint = url + "/api/v1/spending-average";
+  await page.goto(url + "/settings");
+  const selected = (months: number) =>
+    page.getByRole("button", { name: months + " months", exact: true });
+  await expect(selected(6)).toHaveAttribute("aria-pressed", "true");
+  await selected(12).click();
+  await expect
+    .poll(async () => (await (await request.get(endpoint)).json()).months)
+    .toBe(12);
+  await page.reload();
+  await expect(selected(12)).toHaveAttribute("aria-pressed", "true");
+  for (const months of [0, 3.5, 13])
+    expect(
+      (
+        await request.patch(endpoint, {
+          headers: { origin: url },
+          data: { months },
+        })
+      ).status(),
+    ).toBe(400);
 });

@@ -172,7 +172,7 @@ export const Overview = z
       .nullable()
       .openapi({
         description:
-          "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left.",
+          "Spending by the end of the month (including bills only in no-budget mode), if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left.",
       }),
     reviewCount: z.number().int(),
     budgets: z.array(

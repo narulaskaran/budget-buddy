@@ -23,6 +23,8 @@ export function loadFull(db: Db, facts: Facts) {
       r.startMonth,
       id(r.categoryId),
     );
+  if (facts.averageWindow)
+    db.prepare("UPDATE settings SET average_months=?").run(facts.averageWindow);
   if (facts.budgetingOff)
     db.prepare("UPDATE settings SET budgeting_off=1").run();
   if (facts.historyStartDate)

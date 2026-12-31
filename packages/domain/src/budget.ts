@@ -168,7 +168,7 @@ export interface MonthSummary {
   netSpendCents: number;
   /** S: non-recurring net spend. */
   nonRecurringSpendCents: number;
-  /** S up to and including today, to compare with the pace line. */
+  /** Net spend (S in budget mode) through today, to compare with the pace line. */
   spentToDateCents: number;
   /** Rp: net spend matched to recurring bills and their credits. */
   recurringPaidCents: number;
@@ -188,7 +188,7 @@ export interface MonthSummary {
   unansweredOutCents: number;
   unansweredInCents: number;
   categories: CategoryBudget[];
-  /** No-budget mode only: average non-recurring spend of the months listed. */
+  /** No-budget mode only: average net spend of the months listed. */
   averageCents: number | null;
   averagePaceCents: number | null;
   averageMonths: string[];
@@ -220,6 +220,24 @@ export function completeFrom(
   return history && facts.startDate && facts.startDate > history
     ? facts.startDate
     : history;
+}
+
+export function comparisonMonths(
+  month: string,
+  currentMonth: string,
+  historyStart: string | undefined,
+  window = 6,
+) {
+  if (![3, 6, 12].includes(window))
+    throw new Error("Choose 3, 6 or 12 months.");
+  const averageMonths: string[] = [];
+  if (historyStart !== undefined) {
+    for (let back = 1; back <= window; back += 1) {
+      const m = addMonths(month < currentMonth ? month : currentMonth, -back);
+      if (firstDay(m) >= historyStart) averageMonths.unshift(m);
+    }
+  }
+  return averageMonths;
 }
 
 export function monthSummary(
@@ -300,18 +318,16 @@ export function monthSummary(
       undefined,
     ),
   );
-  const averageMonths: string[] = [];
-  if (mode === "no-budget" && historyStart !== undefined) {
-    for (let back = 1; back <= 3; back += 1) {
-      const m = addMonths(month < currentMonth ? month : currentMonth, -back);
-      if (firstDay(m) >= historyStart) averageMonths.unshift(m);
-    }
-  }
-  const compared = total(
-    averageMonths.map((m) =>
-      netSpend(inMonth(lines, m).filter((line) => !line.recurring)),
-    ),
-  );
+  const averageMonths =
+    mode === "budget"
+      ? []
+      : comparisonMonths(
+          month,
+          currentMonth,
+          historyStart,
+          facts.averageWindow,
+        );
+  const compared = total(averageMonths.map((m) => netSpend(inMonth(lines, m))));
   const count = averageMonths.length;
   const average = count ? Math.floor(compared / count) : null;
 
@@ -339,7 +355,10 @@ export function monthSummary(
     netSpendCents: net,
     nonRecurringSpendCents: nonRecurring,
     spentToDateCents: netSpend(
-      spend.filter((line) => !line.recurring && line.budgetDate <= asOf),
+      spend.filter(
+        (line) =>
+          (mode === "no-budget" || !line.recurring) && line.budgetDate <= asOf,
+      ),
     ),
     recurringPaidCents: recurringPaid,
     recurringExpectedCents: recurringExpected,

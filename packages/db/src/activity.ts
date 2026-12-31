@@ -339,6 +339,8 @@ class Words {
         return both("Type", (type) =>
           type === null ? "Worked out" : (TYPES[String(type)] ?? String(type)),
         );
+      case "average_months":
+        return both("Spending average", (n) => `${n} months`);
       case "start_date":
         return both("Start date", text("None"));
       case "spread_months":

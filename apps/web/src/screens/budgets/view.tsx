@@ -1,3 +1,4 @@
+import { monthList } from "@/components/spent-so-far";
 import { usePhone } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -87,6 +88,8 @@ export type BudgetProps = Status & {
   /** Any budget ever set. Before that the screen offers some. */
   planned: boolean;
   suggestions: Suggestion[];
+  averageMonths: string[];
+  closed: boolean;
   average: number | null;
   averagePace: number | null;
   actual: number;
@@ -176,7 +179,7 @@ export function Budgets(p: BudgetProps) {
       />
       <Content {...p} loading={<Loading />} empty="Give your spending a plan">
         <div className="grid min-w-0 gap-6">
-          {first ? (
+          {first && (
             <Panel className={alone ? "md:py-6" : "px-4 py-6 md:px-6"}>
               <EmptyState
                 art={alone && <BudgetsArt />}
@@ -194,18 +197,35 @@ export function Budgets(p: BudgetProps) {
                   : "Give a category a budget and we’ll pace it for you."}
               </EmptyState>
             </Panel>
-          ) : (
+          )}
+          {!alone && (
             <Statement aria-label="The month">
               {!p.enabled || !p.summary || !p.parts ? (
                 <div className="flex flex-wrap items-end gap-x-12 gap-y-3">
                   <Figure
-                    label="Spent this month, bills aside"
+                    label={p.month ? `Spent in ${monthName(p.month)}` : "Spent"}
                     cents={p.actual}
                   />
-                  <Figure label="Usual month, bills aside" cents={p.average} />
+                  <Figure
+                    label={
+                      p.averageMonths.length
+                        ? `${p.averageMonths.length}-month average · ${monthList(p.averageMonths)}`
+                        : "Monthly average"
+                    }
+                    cents={p.average}
+                  />
                   <p className={cn(meta, "basis-64 grow")}>
                     {p.average === null ? (
                       "There isn’t a full month of history to compare with yet."
+                    ) : p.closed ? (
+                      p.actual === p.average ? (
+                        "Exactly average."
+                      ) : (
+                        <>
+                          <MoneyAmount cents={Math.abs(p.actual - p.average)} />{" "}
+                          {p.actual > p.average ? "above" : "below"} average.
+                        </>
+                      )
                     ) : (
                       <>
                         By this point in the month you’d usually have spent{" "}

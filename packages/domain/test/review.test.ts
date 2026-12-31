@@ -404,3 +404,57 @@ test("spending in a named category without a budget is unbudgeted", () => {
   });
   assert.equal(monthSummary(f, march).unbudgetedSpendCents, 250);
 });
+
+test("spending averages use only the selected preceding months, including empty months", () => {
+  const f = facts([
+    tx("old", "2025-02-01", -99999),
+    tx("year", "2025-03-01", -12000),
+    tx("half", "2025-09-01", -6000),
+    tx("recent", "2026-02-01", -3000),
+    tx("current", "2026-03-01", -90000),
+  ]);
+  const avg = (averageWindow?: number) =>
+    monthSummary({ ...f, averageWindow }, march);
+  assert.equal(avg().averageCents, 1500);
+  assert.equal(
+    monthSummary(f, { asOf: "2026-06-10", month: "2026-03" }).averageCents,
+    1500,
+  );
+  assert.equal(
+    monthSummary(f, { asOf: "2026-03-10", month: "2026-06" }).averageCents,
+    1500,
+  );
+  assert.equal(avg(3).averageCents, 1000);
+  assert.equal(avg(12).averageCents, 1750);
+  assert.equal(avg(12).averageMonths.length, 12);
+  assert.throws(() => avg(4), /months/);
+});
+
+test("a posted bill joins pace only without a budget, on the posting day", () => {
+  const f = facts([tx("rent", "2026-03-05", -5000, { categoryId: "bills" })], {
+    occurrences: [
+      {
+        id: "o",
+        recurringId: "r",
+        dueDate: "2026-03-05",
+        amountCents: -5000,
+        categoryId: "bills",
+        matchedTransactionId: "rent",
+      },
+    ],
+  });
+  assert.equal(monthSummary(f, { asOf: "2026-03-04" }).spentToDateCents, 0);
+  assert.equal(monthSummary(f, { asOf: "2026-03-05" }).spentToDateCents, 5000);
+  assert.equal(
+    monthSummary(
+      {
+        ...f,
+        baselines: [
+          { categoryId: "bills", fromMonth: "2026-03", amountCents: 5000 },
+        ],
+      },
+      march,
+    ).spentToDateCents,
+    0,
+  );
+});

@@ -8,7 +8,7 @@ export interface PaceProps {
   /** YYYY-MM. */
   month: string;
   daysInMonth: number;
-  /** Cumulative non-recurring spend, one entry per day so far. */
+  /** Cumulative spending for this comparison, one entry per day so far. */
   spentCents: number[];
   /** The whole month's allowance for that spend; null when there is no pace. */
   allowanceCents: number | null;

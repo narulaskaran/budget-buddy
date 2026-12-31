@@ -151,10 +151,11 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
   }));
   const settings = db
     .prepare(
-      "SELECT budgeting_off, history_start_date, start_date FROM settings WHERE deleted_at IS NULL",
+      "SELECT average_months, budgeting_off, history_start_date, start_date FROM settings WHERE deleted_at IS NULL",
     )
     .get() as
     | {
+        average_months: number;
         budgeting_off: number;
         history_start_date: string | null;
         start_date: string | null;
@@ -170,6 +171,7 @@ export function loadFacts(db: Db, withTransactions = true): Facts {
     overrides,
     rollovers,
     occurrences,
+    averageWindow: settings?.average_months ?? 6,
     budgetingOff: Boolean(settings?.budgeting_off),
   };
   if (settings?.history_start_date)
