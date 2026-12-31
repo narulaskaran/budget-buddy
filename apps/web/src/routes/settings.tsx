@@ -42,9 +42,9 @@ export function SettingsScreen() {
             </p>
           </Panel>
         </Section>
-        <SpendingAverage />
         <StartDateSection />
         <LearningSection />
+        <SpendingAverage />
         <Section title="Backups" aside="A copy every day, on your own server.">
           <BackupsSection />
         </Section>

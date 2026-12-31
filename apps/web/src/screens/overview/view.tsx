@@ -393,7 +393,7 @@ export function OverviewView({
     >
       <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-4 text-small">
         <h2 className="text-body font-semibold text-ink">
-          {data?.free ? "Pace without bills" : "Spending pace"}
+          {data && !data.free ? "Spending pace" : "Pace without bills"}
         </h2>
         {data ? (
           remark && <p className="text-ink-2">{remark}</p>
