@@ -604,7 +604,7 @@
               }
             },
             "required": ["totalCents", "months"],
-            "description": "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
+            "description": "Spending by the end of the month (including bills only in no-budget mode), if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
           },
           "reviewCount": {
             "type": "integer"
@@ -2018,7 +2018,7 @@
               }
             },
             "required": ["totalCents", "months"],
-            "description": "Spending by the end of the month, bills aside, if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
+            "description": "Spending by the end of the month (including bills only in no-budget mode), if the days left go like those of `months`, or like this month's when it is empty. Null when there is too little to go by, or no day left."
           },
           "reviewCount": {
             "type": "integer"

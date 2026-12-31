@@ -179,7 +179,7 @@ export function Budgets(p: BudgetProps) {
       />
       <Content {...p} loading={<Loading />} empty="Give your spending a plan">
         <div className="grid min-w-0 gap-6">
-          {first ? (
+          {first && (
             <Panel className={alone ? "md:py-6" : "px-4 py-6 md:px-6"}>
               <EmptyState
                 art={alone && <BudgetsArt />}
@@ -197,7 +197,8 @@ export function Budgets(p: BudgetProps) {
                   : "Give a category a budget and we’ll pace it for you."}
               </EmptyState>
             </Panel>
-          ) : (
+          )}
+          {!alone && (
             <Statement aria-label="The month">
               {!p.enabled || !p.summary || !p.parts ? (
                 <div className="flex flex-wrap items-end gap-x-12 gap-y-3">

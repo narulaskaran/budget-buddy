@@ -421,3 +421,32 @@ test("spending averages use only the selected preceding months, including empty 
   assert.equal(avg(12).averageMonths.length, 12);
   assert.throws(() => avg(4), /months/);
 });
+
+test("a posted bill joins pace only without a budget, on the posting day", () => {
+  const f = facts([tx("rent", "2026-03-05", -5000, { categoryId: "bills" })], {
+    occurrences: [
+      {
+        id: "o",
+        recurringId: "r",
+        dueDate: "2026-03-05",
+        amountCents: -5000,
+        categoryId: "bills",
+        matchedTransactionId: "rent",
+      },
+    ],
+  });
+  assert.equal(monthSummary(f, { asOf: "2026-03-04" }).spentToDateCents, 0);
+  assert.equal(monthSummary(f, { asOf: "2026-03-05" }).spentToDateCents, 5000);
+  assert.equal(
+    monthSummary(
+      {
+        ...f,
+        baselines: [
+          { categoryId: "bills", fromMonth: "2026-03", amountCents: 5000 },
+        ],
+      },
+      march,
+    ).spentToDateCents,
+    0,
+  );
+});
