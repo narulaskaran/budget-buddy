@@ -416,6 +416,14 @@ test("spending averages use only the selected preceding months, including empty 
   const avg = (averageWindow?: number) =>
     monthSummary({ ...f, averageWindow }, march);
   assert.equal(avg().averageCents, 1500);
+  assert.equal(
+    monthSummary(f, { asOf: "2026-06-10", month: "2026-03" }).averageCents,
+    1500,
+  );
+  assert.equal(
+    monthSummary(f, { asOf: "2026-03-10", month: "2026-06" }).averageCents,
+    1500,
+  );
   assert.equal(avg(3).averageCents, 1000);
   assert.equal(avg(12).averageCents, 1750);
   assert.equal(avg(12).averageMonths.length, 12);
