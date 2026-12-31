@@ -77,6 +77,8 @@ export default function Sample(d: Demo) {
         cents: i.budgetCents,
       }))}
       averagePace={76000}
+      averageMonths={[]}
+      closed={false}
       average={236000}
       actual={f.outCents + extra}
       enabled={enabled}

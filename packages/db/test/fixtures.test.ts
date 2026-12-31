@@ -24,6 +24,7 @@ test("every domain step loads with real keys and foreign keys enabled", () => {
       orm
         .update(s.settings)
         .set({
+          averageMonths: f.averageWindow ?? 6,
           budgetingOff: f.budgetingOff ?? false,
           historyStartDate: f.historyStartDate ?? null,
         })

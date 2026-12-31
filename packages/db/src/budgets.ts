@@ -76,6 +76,27 @@ function settingsId(db: Db) {
   return id;
 }
 
+export function readAverage(db: Db) {
+  return db
+    .prepare(
+      "SELECT average_months AS months FROM settings WHERE deleted_at IS NULL",
+    )
+    .get() as { months: number };
+}
+export function setAverage(db: Db, months: number) {
+  if (![3, 6, 12].includes(months))
+    throw new CatalogError(400, "Choose 3, 6 or 12 months.");
+  const batch = edit(db, USER, [
+    {
+      entity: "settings",
+      rowId: settingsId(db),
+      field: "average_months",
+      value: months,
+    },
+  ]);
+  return { ...readAverage(db), batch };
+}
+
 export function readBudgeting(db: Db) {
   const row = db
     .prepare(

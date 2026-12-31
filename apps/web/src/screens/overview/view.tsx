@@ -73,7 +73,7 @@ export interface OverviewData {
     FreeToSpendProps,
     "freeCents" | "budgetCents" | "spentCents" | "toComeCents" | "daysLeft"
   > | null;
-  /** Spent by today, bills aside, and the pace to hold it against. */
+  /** Spent by today, excluding bills only with a budget, and the pace to hold it against. */
   spentToDateCents: number;
   paceCents: number | null;
   spentByDay: number[];
@@ -392,7 +392,9 @@ export function OverviewView({
       className="min-w-0 border-line-strong md:border-t md:pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10"
     >
       <div className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-4 text-small">
-        <h2 className="text-body font-semibold text-ink">Pace without bills</h2>
+        <h2 className="text-body font-semibold text-ink">
+          {data?.free ? "Pace without bills" : "Spending pace"}
+        </h2>
         {data ? (
           remark && <p className="text-ink-2">{remark}</p>
         ) : (

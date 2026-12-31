@@ -25,7 +25,7 @@ import { factsFromDb, load, matchesDomain } from "./ledger-helpers.ts";
 function sameTotals(db: Db, asOf: string, month = asOf.slice(0, 7)) {
   const facts = factsFromDb(db);
   const want = monthSummary(facts, { asOf, month });
-  const totals = monthTotals(db, month, asOf);
+  const totals = monthTotals(db, month, asOf, want.mode === "no-budget");
   assert.deepEqual(totals, {
     netSpendCents: want.netSpendCents,
     nonRecurringSpendCents: want.nonRecurringSpendCents,

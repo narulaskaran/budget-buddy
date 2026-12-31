@@ -97,15 +97,34 @@ export function exact(value: unknown): number {
   return n;
 }
 
+/** One pass over a contiguous window, including posted bills. */
+export function comparisonSpend(db: Db, months: string[]) {
+  if (!months.length) return 0;
+  return exact(
+    db
+      .prepare(
+        "SELECT -sum(amount_cents) FROM v_ledger_lines WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?",
+      )
+      .safeIntegers()
+      .pluck()
+      .get(monthRange(months[0]!)[0], monthRange(months.at(-1)!)[1]),
+  );
+}
+
 export interface MonthTotals {
   netSpendCents: number;
   nonRecurringSpendCents: number;
   recurringPaidCents: number;
-  /** Non-recurring spend up to and including `asOf`. */
+  /** Spend for the pace chart up to and including `asOf`. */
   spentToDateCents: number;
 }
 
-export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
+export function monthTotals(
+  db: Db,
+  month: string,
+  asOf: string,
+  includeBills = false,
+): MonthTotals {
   if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(asOf))
     throw new Error(`Not a date: ${asOf}`);
   const row = cachedStmt(
@@ -114,11 +133,14 @@ export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
     `SELECT -sum(amount_cents) net,
  -sum(amount_cents) FILTER (WHERE recurring=0) other,
  -sum(amount_cents) FILTER (WHERE recurring=1) paid,
- -sum(amount_cents) FILTER (WHERE recurring=0 AND budget_date<=?) sofar
+ -sum(amount_cents) FILTER (WHERE (? OR recurring=0) AND budget_date<=?) sofar
  FROM v_ledger_lines
  WHERE counts_as_spending=1 AND budget_date BETWEEN ? AND ?`,
     true,
-  ).get(asOf, ...monthRange(month)) as Record<string, bigint | null>;
+  ).get(Number(includeBills), asOf, ...monthRange(month)) as Record<
+    string,
+    bigint | null
+  >;
   return {
     netSpendCents: exact(row.net),
     nonRecurringSpendCents: exact(row.other),
@@ -127,16 +149,23 @@ export function monthTotals(db: Db, month: string, asOf: string): MonthTotals {
   };
 }
 
-/** The non-recurring net spend of each budget day of one month. */
-export function dailySpend(db: Db, month: string): Map<string, number> {
+/** The net spend for the pace chart of each budget day of one month. */
+export function dailySpend(
+  db: Db,
+  month: string,
+  includeBills = false,
+): Map<string, number> {
   const rows = db
     .prepare(
       `SELECT budget_date day, -sum(amount_cents) spent FROM v_ledger_lines
- WHERE counts_as_spending=1 AND recurring=0 AND budget_date BETWEEN ? AND ?
+ WHERE counts_as_spending=1 AND (? OR recurring=0) AND budget_date BETWEEN ? AND ?
  GROUP BY budget_date`,
     )
     .safeIntegers()
-    .all(...monthRange(month)) as { day: string; spent: bigint }[];
+    .all(Number(includeBills), ...monthRange(month)) as {
+    day: string;
+    spent: bigint;
+  }[];
   return new Map(rows.map((r) => [r.day, exact(r.spent)]));
 }
 

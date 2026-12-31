@@ -5113,6 +5113,81 @@
         }
       }
     },
+    "/api/v1/spending-average": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Spending average in months",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "months": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["months"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "months": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["months"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated spending average",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "months": {
+                      "type": "integer"
+                    },
+                    "batch": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["months", "batch"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/budgeting": {
       "get": {
         "responses": {

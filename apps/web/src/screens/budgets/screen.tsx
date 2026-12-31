@@ -130,7 +130,9 @@ export default function BudgetsScreen() {
       suggestions={offered}
       average={summary?.averageCents ?? null}
       averagePace={summary?.averagePaceCents ?? null}
-      actual={summary?.nonRecurringSpendCents ?? 0}
+      averageMonths={summary?.averageMonths ?? []}
+      closed={summary?.daysLeft === 0}
+      actual={summary?.netSpendCents ?? 0}
       enabled={!budgets?.budgetingOff}
       onEnable={(on) =>
         write({

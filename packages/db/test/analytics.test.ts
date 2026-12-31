@@ -1,7 +1,7 @@
 // The engine against the other places that add up money, on the fixtures and
 // on random ledgers.
 import assert from "node:assert/strict";
-import { readBudgets } from "../src/budgets.ts";
+import { readBudgets, setAverage } from "../src/budgets.ts";
 import { expect, test } from "vitest";
 import {
   ruleScenarios,
@@ -862,7 +862,7 @@ test("a range in weeks is compared with the same days of the weeks before", () =
   });
 });
 
-test("the month is projected from the usual days, bills aside", () => {
+test("the no-budget projection uses all spending on the usual days", () => {
   withDb((db) => {
     const { add, one, fun } = small(db);
     const projected = (today: string) =>
@@ -886,7 +886,7 @@ test("the month is projected from the usual days, bills aside", () => {
       months: ["2026-01", "2026-02"],
     });
 
-    // A bill is not a usual day, and refunds don't make spending shrink.
+    // Paid bills count in the average, and refunds don't make spending shrink.
     const bill = one(
       "INSERT INTO recurrings(name,decision) VALUES('Gym','confirmed')",
     );
@@ -896,9 +896,35 @@ test("the month is projected from the usual days, bills aside", () => {
       add("2026-02-20", -4000, "Gym", fun),
     );
     retype(db);
-    expect(projected("2026-03-10")!.totalCents).toBe(3000);
+    expect(projected("2026-03-10")!.totalCents).toBe(
+      900 + Math.floor((9900 * 21) / 59),
+    );
+    const feb = analyze(db, { kind: "overview" }, "2026-02-28") as Overview;
+    expect(feb.summary.spentToDateCents).toBe(6900);
+    expect(feb.pace.at(-1)?.spentCents).toBe(6900);
+    expect(
+      summarizeMonth(db, { asOf: "2026-12-01", month: "2026-03" }).averageCents,
+    ).toBe(4950);
     add("2026-02-21", 50_000, "Market");
     retype(db);
     expect(projected("2026-03-10")!.totalCents).toBe(900);
+  });
+});
+
+test("Settings controls the actual months used for historical comparisons", () => {
+  withDb((db) => {
+    const { add } = small(db);
+    add("2025-01-01", -12000, "Market");
+    add("2025-07-02", -6000, "Market");
+    add("2025-12-31", -3000, "Market");
+    add("2026-01-01", -99999, "Market");
+    retype(db);
+    const average = () =>
+      summarizeMonth(db, { asOf: "2026-03-10", month: "2026-01" }).averageCents;
+    expect(average()).toBe(1500);
+    setAverage(db, 12);
+    expect(average()).toBe(1750);
+    setAverage(db, 3);
+    expect(average()).toBe(1000);
   });
 });

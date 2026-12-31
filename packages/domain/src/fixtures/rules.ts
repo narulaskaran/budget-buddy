@@ -139,6 +139,7 @@ const history: Facts = {
 const longHistory: Facts = {
   ...empty,
   budgetingOff: true,
+  averageWindow: 3,
   baselines: [
     { categoryId: "groceries", fromMonth: "2025-01", amountCents: 50000 },
   ],
@@ -458,7 +459,7 @@ export const ruleScenarios: Scenario[] = [
   },
   {
     name: "no-budget-less-than-three-months",
-    note: "Non-recurring months: January 900.01 (the 120 bill is recurring), February 1100. Average = 2000.01 / 2 = 1000.005, rounded down to 1000.00. Pace on March 10 = 100000 * 10 / 31 = 32258.06, rounded down. In January there is no complete month to compare with.",
+    note: "January includes the 120 bill. Average = 2120.01 / 2, rounded down to 1060.00. Pace = floor(212001 × 10 / 62). In January there is no complete month to compare with.",
     steps: [
       {
         label: "March 10",
@@ -471,8 +472,8 @@ export const ruleScenarios: Scenario[] = [
             budgetCents: null,
             nonRecurringSpendCents: 20000,
             spentToDateCents: 20000,
-            averageCents: 100000,
-            averagePaceCents: 32258,
+            averageCents: 106000,
+            averagePaceCents: 34193,
             averageMonths: ["2026-01", "2026-02"],
           },
         },

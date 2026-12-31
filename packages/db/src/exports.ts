@@ -155,6 +155,7 @@ const part = <T extends SQLiteTable>(
 export const PARTS: Part[] = [
   part("settings", s.settings, [
     "budgetingOff",
+    "averageMonths",
     "historyStartDate",
     "startDate",
   ]),

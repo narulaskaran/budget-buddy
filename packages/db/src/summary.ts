@@ -12,6 +12,7 @@ import {
 import {
   categoryBudget,
   completeFrom,
+  comparisonMonths,
   daysLeft,
   expectedBack,
   expectedByCategory,
@@ -23,7 +24,7 @@ import { byId, compare } from "../../domain/src/order.ts";
 import type { Db } from "./database.ts";
 import { loadBudgetFacts } from "./facts.ts";
 import { SHOWN, STARTED, VISIBLE } from "./filters.ts";
-import { monthTotals, unansweredTotals } from "./ledger.ts";
+import { comparisonSpend, monthTotals, unansweredTotals } from "./ledger.ts";
 import { chargeCategory, endedBills } from "./recurring.ts";
 
 const dayOfMonth = (date: string) => Number(date.slice(8, 10));
@@ -160,7 +161,11 @@ function readSummary(
   db: Db,
   options: { asOf: string; month?: string },
   useCache: boolean,
-): { summary: MonthSummary; paceAt: (day: number) => number | null } {
+): {
+  compared: number;
+  summary: MonthSummary;
+  paceAt: (day: number) => number | null;
+} {
   const facts = loadBudgetFacts(db);
   const { asOf } = options;
   const currentMonth = monthOf(asOf);
@@ -169,7 +174,6 @@ function readSummary(
   const day =
     month === currentMonth ? dayOfMonth(asOf) : month < currentMonth ? days : 0;
 
-  const totals = monthTotals(db, month, asOf);
   const excluded = excludedCategoryIds(facts);
   const previousMonth = addMonths(month, -1);
   const ended = endedBills(db, asOf);
@@ -229,19 +233,17 @@ function readSummary(
     categories.filter((c) => c.budgeted).map((c) => c.categoryId),
   );
 
-  const historyStart = wholeFrom(db, facts);
-  const averageMonths: string[] = [];
-  if (mode === "no-budget" && historyStart !== undefined) {
-    for (let back = 1; back <= 3; back += 1) {
-      const m = addMonths(month < currentMonth ? month : currentMonth, -back);
-      if (`${m}-01` >= historyStart) averageMonths.unshift(m);
-    }
-  }
-  const compared = total(
-    averageMonths.map(
-      (m) => monthTotals(db, m, `${m}-31`).nonRecurringSpendCents,
-    ),
-  );
+  const totals = monthTotals(db, month, asOf, mode === "no-budget");
+  const averageMonths =
+    mode === "budget"
+      ? []
+      : comparisonMonths(
+          month,
+          currentMonth,
+          wholeFrom(db, facts),
+          facts.averageWindow,
+        );
+  const compared = comparisonSpend(db, averageMonths);
   const count = averageMonths.length;
   const average = count ? Math.floor(compared / count) : null;
   const unanswered = unansweredTotals(db);
@@ -308,5 +310,5 @@ function readSummary(
         .all() as string[]
     ).sort(compare),
   };
-  return { summary, paceAt };
+  return { summary, paceAt, compared };
 }
