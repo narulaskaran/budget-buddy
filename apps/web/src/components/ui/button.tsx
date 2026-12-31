@@ -1,3 +1,4 @@
+import { PlusIcon } from "@/components/icons";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -67,5 +68,14 @@ export function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+export function AddLabel({ item }: { item: string }) {
+  return (
+    <>
+      <PlusIcon width="18" height="18" />
+      Add {item}
+    </>
   );
 }

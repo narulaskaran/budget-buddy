@@ -1,5 +1,6 @@
 import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
-import { Menu, MenuRadioGroup } from "@/components/ui/menu";
+import { Popover } from "@/components/ui/popover";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ReactElement } from "react";
 import {
   setTheme,
@@ -24,16 +25,23 @@ export function ThemeIcon() {
   return useTheme() === "dark" ? <MoonIcon /> : <SunIcon />;
 }
 
-export function ThemeMenu({ trigger }: { trigger: ReactElement }) {
+export function ThemeSelector() {
   const choice = useThemeChoice();
   return (
-    <Menu trigger={trigger} align="start">
-      <MenuRadioGroup
-        label="Theme"
-        value={choice}
-        onChange={setTheme}
-        options={themeOptions.map((o) => ({ ...o, icon: icons[o.value] }))}
-      />
-    </Menu>
+    <SegmentedControl
+      className="flex w-full sm:w-fit"
+      label="Theme"
+      value={choice}
+      onChange={setTheme}
+      options={themeOptions.map((o) => ({ ...o, icon: icons[o.value] }))}
+    />
+  );
+}
+
+export function ThemeMenu({ trigger }: { trigger: ReactElement }) {
+  return (
+    <Popover title="Theme" trigger={trigger}>
+      <ThemeSelector />
+    </Popover>
   );
 }

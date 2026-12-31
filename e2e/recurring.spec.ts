@@ -418,7 +418,7 @@ test("the filter is in the address and says when nothing matches", async ({
   await start(page, url, "/recurring?show=paid");
   const s = await summary(request, url);
   await expect(rows(page)).toHaveCount(s.paid.length);
-  await page.getByRole("button", { name: "To come" }).click();
+  await page.getByRole("button", { name: "Upcoming" }).click();
   await expect(page).toHaveURL(/show=due$/);
   await expect(rows(page)).toHaveCount(s.upcoming.length + s.overdue.length);
 

@@ -455,8 +455,8 @@ test("a type and category guessed together are accepted together", async ({
 test("a rule’s category follows what it counts as", async ({ demo, page }) => {
   const url = await demo();
   await page.goto(url + "/rules");
-  await page.getByRole("button", { name: "New rule" }).click();
-  const box = page.getByRole("dialog", { name: "New rule" });
+  await page.getByRole("button", { name: "Add rule" }).click();
+  const box = page.getByRole("dialog", { name: "Add rule" });
   await box.getByLabel("Text to look for").fill("NOODLE");
   const field = box.locator("[data-category-field]");
   await field.click();

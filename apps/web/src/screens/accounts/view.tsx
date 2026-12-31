@@ -4,7 +4,7 @@ import { TrendChart } from "@/charts/trend-chart";
 import { DataTable } from "@/components/data-table";
 import { MoneyAmount } from "@/components/money-amount";
 import { TransactionList } from "@/components/transaction-list";
-import { Button, buttonClass } from "@/components/ui/button";
+import { AddLabel, Button, buttonClass } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Switch } from "@/components/ui/field";
 import { Rows, Section } from "@/components/ui/panel";
@@ -295,7 +295,7 @@ export function Accounts(p: AccountsProps) {
   const [editing, edit] = useState(false);
   const add = (
     <Button variant="primary" size="sm" onClick={() => edit(true)}>
-      Add account
+      <AddLabel item="account" />
     </Button>
   );
   const a = p.account;
@@ -396,7 +396,9 @@ export function Accounts(p: AccountsProps) {
             >
               Connect a bank
             </Link>
-            <Button onClick={() => edit(true)}>Add account</Button>
+            <Button onClick={() => edit(true)}>
+              <AddLabel item="account" />
+            </Button>
           </div>
         }
         loading={<Loading />}

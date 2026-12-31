@@ -49,3 +49,17 @@ export function PageHeader({
     </header>
   );
 }
+
+export function PageColumn({
+  children,
+  narrow = false,
+}: {
+  children: ReactNode;
+  narrow?: boolean;
+}) {
+  return (
+    <div className={cn("mx-auto w-full", narrow ? "max-w-2xl" : "max-w-4xl")}>
+      {children}
+    </div>
+  );
+}

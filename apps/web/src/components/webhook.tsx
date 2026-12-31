@@ -199,7 +199,7 @@ export function WebhookSection() {
     setSecret(undefined);
   };
   return (
-    <Section title="Alerts" aside="Hear about trouble without looking.">
+    <Section title="Alerts">
       <WebhookView
         webhook={data.webhook}
         busy={busy}

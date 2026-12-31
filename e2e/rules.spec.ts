@@ -94,7 +94,7 @@ test("a rule is written with a live preview, applied to history and undone", asy
   expect(changed.ok()).toBe(true);
 
   await page.goto(url + "/rules");
-  await page.getByRole("button", { name: "New rule" }).click();
+  await page.getByRole("button", { name: "Add rule" }).click();
   const box = drawer(page);
   await box.getByLabel("Text to look for").fill("NOODLE");
   await expect(box.locator("[data-matches]")).toHaveText(
@@ -276,7 +276,7 @@ test("a pattern that cannot be used says so, and a refusal puts it back", async 
 }) => {
   const url = await demo();
   await page.goto(url + "/rules");
-  await page.getByRole("button", { name: "New rule" }).click();
+  await page.getByRole("button", { name: "Add rule" }).click();
   await choose(page, "Compare", "matches the pattern");
   await drawer(page).getByLabel("Pattern").fill("(");
   await expect(drawer(page).getByRole("alert")).toContainText("not valid");

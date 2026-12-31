@@ -233,7 +233,7 @@ test("the keyboard alone moves, sizes, pins and takes off", async ({
   await page.keyboard.press("Enter");
   await expect(card(page, "A usual month")).toHaveCount(0);
   await expect.poll(async () => (await kept(request, url)).length).toBe(6);
-  await page.getByRole("button", { name: "Add a view" }).focus();
+  await page.getByRole("button", { name: "Add view" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.type("A usual");
@@ -259,18 +259,24 @@ test("dashboards are made, named, pinned to, deleted and brought back", async ({
   };
   const names = async () => (await dashboards(request, url)).map((d) => d.name);
   await page.goto(url + "/dashboards");
-  await more("New dashboard");
+  await more("Add dashboard");
   await page.getByRole("textbox", { name: "Name" }).fill("Trips");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Trips" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByText("Nothing pinned here yet")).toBeVisible();
-  await page.getByRole("button", { name: "Add a view" }).click();
+  await page.getByRole("button", { name: "Add view" }).click();
   await page.getByRole("menuitem", { name: "Spending by month" }).click();
   await expect(total(page, "Spending by month")).toBeVisible();
   await more("Rename");
   await page.getByRole("textbox", { name: "Name" }).fill("Holidays");
   await page.getByRole("button", { name: "Rename" }).click();
-  await expect(page.getByRole("heading", { name: "Holidays" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Holidays" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect.poll(names).toEqual(["At a glance", "Holidays"]);
 
   // From the view itself.

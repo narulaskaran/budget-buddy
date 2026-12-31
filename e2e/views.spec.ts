@@ -204,7 +204,7 @@ test("a view is built, saved, changed, undone, copied and deleted", async ({
 }) => {
   const url = await demo();
   await page.goto(url + "/views");
-  await page.getByRole("link", { name: "New view" }).click();
+  await page.getByRole("link", { name: "Add view" }).click();
   await expect(page.locator("[data-kind=bars] svg")).toBeVisible();
   await choose(page, "Group by", "Month");
   // Fewer, taller bars: the drawing keeps to its frame.

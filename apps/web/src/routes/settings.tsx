@@ -2,36 +2,26 @@ import { ActivitySection } from "@/components/activity";
 import { AgentsSection } from "@/components/agents";
 import { BackupsSection } from "@/components/backups";
 import { ExportsSection } from "@/components/exports";
-import { MoonIcon, SunIcon, SystemIcon } from "@/components/icons";
+import { ThemeSelector } from "@/shell/theme-menu";
 import { LearningSection } from "@/components/learning";
 import { SpendingAverage } from "@/components/spending-average";
 import { StartDateSection } from "@/components/start-date";
 import { WebhookSection } from "@/components/webhook";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+
 import { Kbd } from "@/components/ui/kbd";
-import { Panel, Section } from "@/components/ui/panel";
-import { PageHeader } from "@/shell/page-header";
-import { setTheme, useThemeChoice } from "@/theme/theme";
+import { Section } from "@/components/ui/panel";
+import { PageColumn, PageHeader } from "@/shell/page-header";
+import { useThemeChoice } from "@/theme/theme";
 
 export function SettingsScreen() {
   const choice = useThemeChoice();
   return (
-    <>
+    <PageColumn narrow>
       <PageHeader title="Settings" />
-      <div className="flex max-w-2xl flex-col gap-8">
+      <div className="flex flex-col gap-8">
         <Section title="Appearance">
-          <Panel className="flex flex-col gap-3 p-4 md:p-6">
-            <SegmentedControl
-              label="Theme"
-              value={choice}
-              onChange={setTheme}
-              className="flex w-full sm:w-fit"
-              options={[
-                { value: "system", label: "System", icon: <SystemIcon /> },
-                { value: "light", label: "Light", icon: <SunIcon /> },
-                { value: "dark", label: "Dark", icon: <MoonIcon /> },
-              ]}
-            />
+          <div className="flex flex-col gap-3 border-b border-line pb-6">
+            <ThemeSelector />
             <p className="text-small text-ink-3">
               {choice === "system"
                 ? "Follows this device, day and night."
@@ -40,7 +30,7 @@ export function SettingsScreen() {
             <p className="text-small text-ink-3 pointer-coarse:hidden">
               Press <Kbd>?</Kbd> anywhere for keyboard shortcuts.
             </p>
-          </Panel>
+          </div>
         </Section>
         <StartDateSection />
         <LearningSection />
@@ -53,10 +43,10 @@ export function SettingsScreen() {
         </Section>
         <WebhookSection />
         <ActivitySection />
-        <Section title="Exports" aside="Your data, in files you can open.">
+        <Section title="Exports">
           <ExportsSection />
         </Section>
       </div>
-    </>
+    </PageColumn>
   );
 }

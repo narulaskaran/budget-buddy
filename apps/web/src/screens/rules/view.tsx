@@ -4,14 +4,14 @@ import { CategoryChip } from "@/components/category";
 import { AlertIcon } from "@/components/icons";
 import { Reorder } from "@/components/reorder";
 import { Tag } from "@/components/tag";
-import { Button } from "@/components/ui/button";
+import { AddLabel, Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { cn } from "@/lib/utils";
 import { RulesArt } from "@/shell/art";
-import { PageHeader } from "@/shell/page-header";
+import { PageColumn, PageHeader } from "@/shell/page-header";
 import type { Category } from "@/types";
 import type { Status } from "../shared";
 import { spoken, type Piece } from "./words.ts";
@@ -86,14 +86,14 @@ function countWords({ enabled, counts }: RuleLine): ReactNode {
 export function Rules(p: RulesProps) {
   const add = (
     <Button variant="primary" onClick={p.onNew}>
-      New rule
+      <AddLabel item="rule" />
     </Button>
   );
   return (
-    <div className="max-w-4xl">
+    <PageColumn>
       <PageHeader
         title="Rules"
-        aside="Teach it once."
+
         actions={p.status === "ready" && add}
       />
       {p.status === "failed" ? (
@@ -206,6 +206,6 @@ export function Rules(p: RulesProps) {
           )}
         </div>
       )}
-    </div>
+    </PageColumn>
   );
 }

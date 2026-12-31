@@ -283,7 +283,7 @@ function Editing({
   return (
     <Drawer
       open
-      title={rule ? "Edit rule" : "New rule"}
+      title={rule ? "Edit rule" : "Add rule"}
       description={
         source.data &&
         `Made from ${source.data.merchant}. Change what you like.`

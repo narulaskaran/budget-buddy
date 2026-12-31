@@ -130,7 +130,7 @@ export function Budgets(p: BudgetProps) {
   const all = useRef<HTMLDivElement>(null);
   const attention = p.enabled ? lines.filter(pressed) : [];
   const pressing = attention.length;
-  const preview = phone && pressing > 0 && only === "all";
+  const preview = pressing > 0 && only === "all";
   const urgent = preview
     ? [
         ...attention.filter((i) => i.leftCents < 0),
@@ -254,17 +254,19 @@ export function Budgets(p: BudgetProps) {
             <Section
               title={`Needs a look · ${pressing}`}
               action={
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  className="text-accent-ink"
-                  onClick={() => {
-                    all.current?.focus({ preventScroll: true });
-                    all.current?.scrollIntoView({ block: "start" });
-                  }}
-                >
-                  All budgets ↓
-                </Button>
+                phone && (
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    className="text-accent-ink"
+                    onClick={() => {
+                      all.current?.focus({ preventScroll: true });
+                      all.current?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    All budgets ↓
+                  </Button>
+                )
               }
             >
               <Rows className="divide-y divide-line border-b border-line">
@@ -279,7 +281,7 @@ export function Budgets(p: BudgetProps) {
                   </button>
                 ))}
               </Rows>
-              {pressing > urgent.length && (
+              {phone && pressing > urgent.length && (
                 <Button
                   variant="quiet"
                   className="text-accent-ink"
@@ -295,7 +297,7 @@ export function Budgets(p: BudgetProps) {
             tabIndex={-1}
             className="grid min-w-0 scroll-mt-16 gap-6"
           >
-            {pressing > 0 && !preview && (
+            {pressing > 0 && (!phone || !preview) && (
               <div>
                 <SegmentedControl
                   label="Show"
