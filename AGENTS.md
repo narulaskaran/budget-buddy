@@ -1,6 +1,6 @@
 # Working on Budget Buddy
 
-Read the parts of `SPEC.md` that your task touches first. If the code and the spec disagree, the spec wins; if the spec is wrong or silent, say so in your report instead of guessing on money rules.
+Read the parts of `docs/spec.md` that your task touches first. If the code and the spec disagree, the spec wins; if the spec is wrong or silent, say so in your report instead of guessing on money rules.
 
 - Work in your own worktree and branch, and never commit straight to `main`. Bring the branch up to date with `main` and run the checks below before it is merged.
 - Stay inside your task. Report other problems you notice; don't fix them.
