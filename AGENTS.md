@@ -1,6 +1,6 @@
 # Working on Budget Buddy
 
-Read the parts of `SPEC.md` that your task touches first. If the code and the spec disagree, the spec wins; if the spec is wrong or silent, say so in your report instead of guessing on money rules.
+Read the parts of `docs/spec.md` that your task touches first. If the code and the spec disagree, the spec wins; if the spec is wrong or silent, say so in your report instead of guessing on money rules.
 
 - Work in your own worktree and branch, and never commit straight to `main`. Bring the branch up to date with `main` and run the checks below before it is merged.
 - Stay inside your task. Report other problems you notice; don't fix them.
@@ -21,7 +21,7 @@ Use Node 24. Prefix each pnpm command with `corepack` if pnpm is absent from PAT
 - `pnpm mutate` runs the advisory mutation check (`tools/mutate.ts`) on changed non-test lines against `main` (or `--files <path>`).
 - `pnpm check:release` needs Docker Compose. Commit first. It clones HEAD, builds and probes a temporary deployment and removes it. `pnpm check:arm64` builds the image for arm64 and starts it there.
 - `pnpm check:private` looks for home folders, email addresses, keys and the like in the files and the whole history. Run it before publishing.
-- `pnpm build` builds the web app. `pnpm start` serves it on loopback port 8420.
+- `pnpm build` builds the web app. `pnpm start` serves it on loopback port 8420; set `DATA_MODE=demo` for made-up data.
 
 ## Shared machine
 

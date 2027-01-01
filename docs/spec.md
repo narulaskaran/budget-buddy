@@ -1,29 +1,18 @@
-# Budget Buddy: product and technical spec
+# Budget Buddy spec
 
-**Status:** scope locked. Owner decisions applied, two independent reviews folded in.
-**What it is:** a self-hosted personal finance app in the spirit of Copilot Money. Your data stays on your own server, an MCP server lets an agent work with it, and the dashboards are yours to shape. Anyone can clone the repo and run it in Docker with their own Plaid keys.
+The rules the code must follow and why, for anyone changing it. To run the app, see [Hosting](hosting.md) and [Connections](connections.md).
 
-This repo will become public. Nothing in it may name a real person, host, network address, tailnet or bank account. Notes for one specific deployment live outside the repo.
+## 1. Product principles
 
-## 1. Decisions
+- **One clear answer on open.** Free to Spend plus a spend pace curve that excludes bills, so rent on the 1st doesn't distort the month.
+- **A two-minute daily triage.** A capped To Review queue, keyboard first, with likely categories offered.
+- **Ready for native apps.** An OpenAPI contract and stable IDs, so iOS and macOS apps can come later without a rewrite.
 
-| Topic | Decision |
-|---|---|
-| Bank data | Plaid only, on the free Trial plan. The connector interface stays so another provider can be added later. |
-| History | Request Plaid's maximum (730 days) on every link. Older history is an optional manual Copilot CSV import, after v1. |
-| Access | LAN and Tailscale only. No password, no login screen. |
-| Hosting | One Docker container, `docker compose up`. Clone-and-run is a release requirement. |
-| Source control | Local git and worktrees. No remote until the owner creates one. |
-| Merging | Agents verify and merge each other's work. No human approval step. |
-| Not planned for v1 | Receipts, OFX/QFX, automatic budget rebalancing, Apple Card, Copilot import, webhooks from Plaid. |
+## 2. Not built yet
 
-## 2. Product principles
-
-1. **One clear answer on open.** Free to Spend plus a spend pace curve that excludes bills, so rent on the 1st doesn't distort the month.
-2. **A two-minute daily triage.** A capped To Review queue, keyboard first, with likely categories offered.
-3. **Power without clutter.** A real rules manager, `NOT` filters, any date range, saved views, your own dashboard, and export from every chart.
-4. **Beautiful.** Dark and light modes, each designed for itself, colour kept for meaning, tabular numbers everywhere, emoji and colour chips, colourblind-safe chart palette, no layout shift.
-5. **Ready for native apps.** An OpenAPI contract and stable IDs, so iOS and macOS apps can come later without a rewrite.
+- **Next:** Apple Card, which Plaid doesn't cover. Monthly CSV import first, then an optional iOS Shortcut that posts each purchase, matched against the CSV so nothing counts twice.
+- **Next:** a one-off Copilot CSV import for older history. It flips Copilot's signs, maps accounts and categories, and imports only rows dated before the first Plaid transaction in that account. Previewed and undoable.
+- **Later, unordered:** investment performance and benchmarks, savings goals, debt payoff, cash projection, watchlists, more alerts, raw SQL access, free-form dashboard grid, optional password, HTTPS and mobile bank linking, webhooks from Plaid, other providers, receipts, OFX, rebalancing, several currencies, households, native iOS and macOS apps.
 
 ## 3. Plaid
 
@@ -36,7 +25,7 @@ Facts below were checked against Plaid's documentation on 2026-12-21 ([billing](
 - **History is fixed at first link.** `transactions.days_requested` defaults to 90, has a maximum of 730, and has no effect once Transactions is initialised on an Item. Getting it wrong costs a slot to fix.
 - **Included on Trial:** Transactions, Investments, Liabilities, Balance and others. Recurring Transactions and Enrich are *not* on the list, so Budget Buddy detects recurring bills itself. Transactions still carry Plaid's merchant and category fields.
 - **OAuth banks** are available on Trial without the registration steps paid plans need. Plaid says Fidelity access may have to be requested again after an upgrade.
-- **Redirect URI.** Desktop web works without one. Mobile web needs an HTTPS redirect URI. v1 therefore links banks from a desktop browser only; everything else works on a phone.
+- **Redirect URI.** Desktop web works without one. Mobile web needs an HTTPS redirect URI. Banks are therefore linked from a desktop browser only; everything else works on a phone.
 - **Consent expires**, typically every 12 months in the US. Update mode renews it and keeps the same access token.
 - **Not documented:** when a Trial expires, if ever. The connector interface and local storage mean losing Plaid stops new data but loses nothing.
 
@@ -59,7 +48,7 @@ Slot records are never deleted. The counter covers Items created through this ap
 
 ### 3.3 Sync
 
-- Poll `/transactions/sync` every 6 hours, on startup if stale, and from a Sync button. Plaid usually updates one to four times a day. Plaid recommends webhooks; v1 omits them because they need a public endpoint, and polling with a saved cursor collects the same changes later.
+- Poll `/transactions/sync` every 6 hours, on startup if stale, and from a Sync button. Plaid usually updates one to four times a day. Plaid recommends webhooks; they are left out because they need a public endpoint, and polling with a saved cursor collects the same changes later.
 - After linking, poll more often until `HISTORICAL_UPDATE_COMPLETE`, showing "importing history" meanwhile. Empty early responses are normal.
 - One sync at a time per Item, whatever triggered it. Collect every page first, then reconcile, because a pending removal and its posted replacement can arrive on different pages. Commit the data and the new cursor in one transaction, only if the stored cursor is still the one the sync started from. On `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, restart from the first page's cursor. A restored backup catches up by itself.
 - Read balances from the free `/accounts/get`. These may be cached, so show "as of". Take a daily snapshot of balances and holdings.
@@ -81,13 +70,13 @@ openapi/openapi.json Checked-in contract
 tools/               Release check, tests of the tools, mutation check
 ```
 
-Node 24, pnpm (through corepack), TypeScript, `better-sqlite3`, stable Drizzle. Versions are pinned.
+Node 24, pnpm (through corepack), TypeScript, `better-sqlite3`, stable Drizzle. Versions are pinned. With 100,000 transactions, search takes under 50 ms and Overview under 200 ms on the server.
 
 ### 4.1 Network access without a password
 
 Anyone who can reach the port can see and change everything. That is the chosen trade-off, so reachability is the control:
 
-- The repo's compose file publishes on `127.0.0.1` by default. `BIND_ADDRESS` opens it to a LAN or tailnet. The README explains this in the same place and warns against public servers, port forwarding, public reverse proxies and Tailscale Funnel.
+- The repo's compose file publishes on `127.0.0.1` by default. `BIND_ADDRESS` opens it to a LAN or tailnet. `docs/hosting.md` must keep its warnings against public servers, port forwarding, public reverse proxies and Tailscale Funnel.
 - Publish IPv4 only. IPv6 has no NAT and could expose the port to the internet.
 - The bind address and the network around it are the boundary. The server also refuses public peer addresses, but only as a best-effort extra: Docker's proxy and Docker Desktop can hide the real source address. Start-up logs a clear warning when bound to `0.0.0.0`.
 - **Browser protection still applies.** Without it, any website open on a machine at home could read this data through DNS rebinding or cross-site requests. Accept a `Host` only if it is `localhost`, a private or Tailscale IP, or an exact name in `ALLOWED_HOSTS`. Browser writes need an `Origin` matching scheme, host and port; missing and `null` are refused. `/mcp` is separate: bearer token, no browser origins. GETs never change anything. No CORS, no framing. None of this is visible to the user.
@@ -108,22 +97,15 @@ WAL mode, foreign keys on, `BEGIN IMMEDIATE` for writes, no transaction held acr
 
 ### 4.3 Docker
 
-- `git clone`, `cp .env.example .env`, `docker compose up -d` reaches a working app. No other tools needed on the host.
+- `git clone`, `cp .env.example .env`, `docker compose up -d` reaches a working app. No other tools needed on the host, and the release gate proves it on a fresh clone.
 - With no Plaid keys, the first screen offers **demo data** or setup steps. Demo data lives in a separate database and can't mix with real data.
 - Multi-stage image, non-root user, health check, `amd64` and `arm64`, graceful shutdown. Named volume by default, bind mount supported and documented.
-- Configuration: `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV`, `BIND_ADDRESS`, `PORT` (8420), `ALLOWED_HOSTS`, `TZ`, optional `SECRET_KEY`. The app validates it at start and explains what is wrong in plain words.
-- No telemetry. The app's outbound traffic is Plaid, Google when the user connects Gmail (read only, for Venmo's signed emails), plus merchant logos fetched and cached by the server.
+- Settings are validated at start, and the app explains what is wrong in plain words.
+- No telemetry. The app's outbound traffic is Plaid, Google when the user connects Gmail (read only, for Venmo's signed emails), and the alert webhook if one is set.
 
 ## 5. Data and accounting rules
 
-**Conventions.** Money is integer minor units. Outflow is negative, inflow positive. Balances are signed contributions to net worth, so debts are negative. v1 is USD; accounts in other currencies are shown but left out of totals, with a notice. IDs are UUIDv7. A user's own name for an account is stored apart from the bank's, and an account can be closed without losing its history. Synced rows carry `sync_seq` and `deleted_at` for future native clients. Dates from Plaid are calendar dates and never timezone-shifted; `TZ` only decides what "today" is.
-
-**Tables**
-- `connections`, `accounts`, `balance_snapshots`, `securities`, `holding_snapshots`, `investment_transactions`
-- `provider_transactions` (raw payload, unique per connection and provider ID), `transactions`, `transaction_provider_links`, `transaction_splits`, `transfer_pairs`, `tags`, `transaction_tags`
-- `category_groups`, `categories`, `budget_baselines` ("from now on"), `budget_overrides` ("this month only"), rollover start month per category
-- `recurrings`, `recurring_occurrences`, `scheduled_charges`, `rules`, `ai_suggestions`, `audit_log`
-- `saved_views`, `dashboards`, `dashboard_widgets`
+**Conventions.** Money is integer minor units. Outflow is negative, inflow positive. Balances are signed contributions to net worth, so debts are negative. Totals are in USD; accounts in other currencies are shown but left out of totals, with a notice. IDs are UUIDv7. A user's own name for an account is stored apart from the bank's, and an account can be closed without losing its history. Synced rows carry `sync_seq` and `deleted_at` for future native clients. Dates from Plaid are calendar dates and never timezone-shifted; `TZ` only decides what "today" is.
 
 **Signs from Plaid**
 
@@ -143,7 +125,7 @@ Convert decimals to cents by rounding, never truncating (`19.99 * 100` is 1998.9
 4. A paired transfer between own accounts: opposite signs, equal amount, different accounts, same currency, within 5 days, at least one side categorised by Plaid as a transfer or card payment. The other side must be a transfer or card payment too, or have no Plaid category or `OTHER`, and no category chosen by the user, a rule or an agent: a purchase or a paycheck never pairs by coincidence. Both sides become `transfer`. Pairs with both sides categorised go first, then the closest dates. A row joins one pair at most.
 5. An inflow from the same merchant and account as a purchase in the last 90 days, no larger than that purchase, and not categorised by Plaid as income or a transfer: `regular`, a refund in the purchase's category. Of several purchases, prefer one that counts, then the same amount, then the latest. Several refunds can't take back more than the purchase. A refund of a split purchase is uncategorized and sent to To Review, unless the user chose its category.
 6. Plaid `INCOME`: `income`.
-8. Plaid `TRANSFER_IN` or `TRANSFER_OUT` with no pair: `transfer`, **and sent to To Review**. Zelle or Venmo rent looks like this, so the app asks "own account, or spending?" and shows the bank’s own text and anyone else it names. On Transactions and in the drawer it offers to do the same next time: unticked, and as a rule for that name, account and direction only. Overview shows the total still unanswered, over all time, money out and in separately, once per transaction at its bank amount. Excluding the transaction itself counts as an answer; marking it reviewed does not. The total links to exactly the transactions in it, reviewed or not, and each still asks in the drawer.
+7. Plaid `TRANSFER_IN` or `TRANSFER_OUT` with no pair: `transfer`, **and sent to To Review**. Zelle or Venmo rent looks like this, so the app asks "own account, or spending?" and shows the bank’s own text and anyone else it names. On Transactions and in the drawer it offers to do the same next time: unticked, and as a rule for that name, account and direction only. Overview shows the total still unanswered, over all time, money out and in separately, once per transaction at its bank amount. Excluding the transaction itself counts as an answer; marking it reviewed does not. The total links to exactly the transactions in it, reviewed or not, and each still asks in the drawer.
 8. Everything else, including mortgage and loan payments: `regular`. An inflow that lands here is sent to To Review, because it lowers spending.
 
 Venmo's own emails fill a Venmo account with one transaction for each payment, on the day it was made. These come right after rule 2: they are `regular`, and never paired unless the user links them. Money received lowers spending in its category, money paid is spending, and one without a category goes to To Review. One that equals a bill's expected credit closes that credit. The bank's line for a payment it funded, or for a transfer from Venmo, is matched by amount and day and is a `transfer`, before any rule but not before the user's own word. The payments count whether or not a bank line is found. The Venmo account has no balance: it is left out of net worth and the Accounts screen.
@@ -192,7 +174,7 @@ Categories start from Plaid's own primary (group) and detailed (category) taxono
 - **Pace ceiling on day D of N = (B − Rp − Rr) × D / N**, floor 0, rounded down to the cent, compared with cumulative `S`. A category's own pace is worked out the same way, from its own budget, bills and spending.
 - **With no budgets, or budgeting off,** Free to Spend is not shown. Show net spending including posted bills against the average of the preceding complete months (3, 6 or 12 in Settings, default 6, fewer if there is less history). Use the same spending and months for Overview’s projection. Scale the average by D / N for pace, floor 0. Round down once, at the end. A month is complete only if the bank history covers its 1st, which may be earlier than the first transaction.
 
-**Worked examples.** These become test fixtures before any schema is written.
+**Worked examples.** These are test fixtures.
 
 | Case | Expected |
 |---|---|
@@ -243,39 +225,4 @@ Streamable HTTP at `/mcp`, inside the same process.
 - **Never:** delete accounts or transactions, change bank amounts or dates, touch credentials, link or remove banks.
 - Every write is logged with before and after values. Undo reverts only fields nobody has changed since, and says which ones it skipped. Settings shows an activity feed.
 
-**No raw SQL in v1.** The general query tool covers custom analysis. Raw SQL needs a hard memory limit and a function allowlist to be safe: in tests on Node 24.20 a small read-only query allocated far more memory than its limits allowed, and a view allowlist was bypassed by a CTE with the same name.
-
-## 7. Screens in v1
-
-1. **Overview:** Free to Spend as the budget less all spending and what is still to come (or spending against average until budgets exist), pace curve, To Review, budgets under pressure, upcoming bills, net this month.
-2. **Transactions:** instant search, filters with `NOT`, live totals, bulk edit, keyboard triage, detail drawer (merchant, type, category, tags, note) with splits.
-3. **Budgets:** groups (each with its type) and categories, what needs a look, the month's sum from spent to left, a category's spending beside its amount, "this month" or "from now on", per-category rollover, off switch.
-4. **Recurring:** upcoming and overdue first, then paid, price changes, yearly cost, and the charges scheduled by hand or by an agent, with the ones that never arrived at the top. A bill's form offers spending categories first and the rest behind "Show all categories"; money coming in can be income or somebody paying back their part, so both are offered.
-5. **Accounts:** net worth over time, balances with "as of", card utilisation, manual accounts, holdings table with value and cost basis where the bank supplies it.
-6. **Cash flow:** any date range, Sankey, category trends, income against spending, click to drill down.
-7. **Dashboards:** saved queries shown as bars, line, donut, table or KPI, pinned to your own dashboard. Sankey stays on Cash flow. CSV and PNG export on each.
-8. **Rules, Connections, Settings:** rules manager, slot counter and connection health, MCP tokens, agent activity, exports (CSV and full JSON without secrets), backups.
-
-**Search** from any screen finds transactions, categories, accounts and screens.
-
-Usable at phone width throughout. WCAG AA contrast. Works with a keyboard.
-
-## 8. Roadmap
-
-**v1:** everything above.
-
-**v1.1, fast follow**
-- **Apple Card:** Plaid doesn't cover it. Monthly CSV import first, then an optional iOS Shortcut that posts each purchase over the LAN or tailnet, matched against the CSV so nothing counts twice.
-- **Copilot CSV import:** a manual one-off for older history. It flips Copilot's signs, maps accounts and categories, and imports only rows dated before the first Plaid transaction in that account. Previewed and undoable.
-
-**Later, unordered:** investment performance and benchmarks, savings goals, debt payoff, cash projection, watchlists, more alerts, raw SQL access, free-form dashboard grid, optional password, HTTPS and mobile bank linking, webhooks from Plaid, other providers, receipts, OFX, rebalancing, several currencies, households, native iOS and macOS apps.
-
-## 9. v1 is done when
-
-1. A fresh clone on a machine with only Docker reaches demo data with the three commands in 4.3.
-2. A Sandbox bank links, imports, syncs, breaks and is repaired without creating a second Item.
-3. Overview, budgets, cash flow, exports and MCP return the same totals for the same query.
-4. Backup, wipe and restore bring back data *and* working bank connections, given the saved key.
-5. Search takes under 50 ms and Overview under 200 ms on the server with 100,000 transactions.
-6. The access rules in 4.1 have passing tests against the running container.
-7. The owner's live instance has synced real accounts for 7 days, and its balances match the banks'.
+**No raw SQL.** The general query tool covers custom analysis. Raw SQL needs a hard memory limit and a function allowlist to be safe: in tests on Node 24.20 a small read-only query allocated far more memory than its limits allowed, and a view allowlist was bypassed by a CTE with the same name.
