@@ -87,7 +87,7 @@ Node 24, pnpm (through corepack), TypeScript, `better-sqlite3`, stable Drizzle. 
 
 Anyone who can reach the port can see and change everything. That is the chosen trade-off, so reachability is the control:
 
-- The repo's compose file publishes on `127.0.0.1` by default. `BIND_ADDRESS` opens it to a LAN or tailnet. The README explains this in the same place and warns against public servers, port forwarding, public reverse proxies and Tailscale Funnel.
+- The repo's compose file publishes on `127.0.0.1` by default. `BIND_ADDRESS` opens it to a LAN or tailnet. `docs/hosting.md` explains this in the same place and warns against public servers, port forwarding, public reverse proxies and Tailscale Funnel.
 - Publish IPv4 only. IPv6 has no NAT and could expose the port to the internet.
 - The bind address and the network around it are the boundary. The server also refuses public peer addresses, but only as a best-effort extra: Docker's proxy and Docker Desktop can hide the real source address. Start-up logs a clear warning when bound to `0.0.0.0`.
 - **Browser protection still applies.** Without it, any website open on a machine at home could read this data through DNS rebinding or cross-site requests. Accept a `Host` only if it is `localhost`, a private or Tailscale IP, or an exact name in `ALLOWED_HOSTS`. Browser writes need an `Origin` matching scheme, host and port; missing and `null` are refused. `/mcp` is separate: bearer token, no browser origins. GETs never change anything. No CORS, no framing. None of this is visible to the user.
