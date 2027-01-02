@@ -33,8 +33,9 @@ Use the Tailwind names (`bg-surface`, `text-ink-2`). Default Tailwind colours ar
 | `accent-ink`, `accent-wash` | `#0f55db` `#e3edff`           | `#86b2fa` `#192948`           | links, the current page, selected, waiting            |
 | `good` / `warn` / `over`    | green, amber, red             | brighter steps                | status in words (+ `-wash` behind a notice)           |
 | `good-mark`, `warn-mark`, … | livelier steps                | brighter steps                | status as a filled bar (3:1)                          |
-| `coin`                      | `#ffd166`                     | the same                      | the logo, today on a chart                            |
-| `logo-track`, `logo-face`   | `#35506f` `#ffffff`           | the same                      | the logo's unfilled ring, its face                    |
+| `coin`                      | `#ffd166`                     | the same                      | today on a chart                                      |
+| `logo-tile`, `logo-ring`    | none, `#f2b01e`               | `#142840` `#ffd166`           | the logo's ground (none by day), its filled ring      |
+| `logo-track`, `logo-face`   | `#dfe1e5` `#142840`           | `#35506f` `#ffffff`           | the logo's unfilled ring, its face                    |
 | `info`, `focus`             | blue                          | pale blue                     | links, focus ring                                     |
 
 - Status colour always comes with a word and a shape: `Verdict` beside a figure, "Over by $8" with an alert mark on a budget. Status colours are never series colours. A budget merely running ahead of the month says so in neutral ink.

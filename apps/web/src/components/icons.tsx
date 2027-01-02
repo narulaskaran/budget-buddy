@@ -108,7 +108,10 @@ export const MoonIcon = icon(
 );
 export const SystemIcon = icon("M4 5h16v11H4zM9 20h6M12 16v4");
 
-/** The buddy: a smiling face in a part-filled budget ring. Same as icon.svg. */
+/**
+ * The buddy: a smiling face in a part-filled budget ring. At night it sits on
+ * a tile, as in icon.svg; by day the ring stands alone and fills the space.
+ */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg
@@ -121,22 +124,28 @@ export function Logo({ className }: { className?: string }) {
       fill="none"
       strokeLinecap="round"
     >
-      <rect width="64" height="64" rx="15" fill="var(--on-coin)" />
-      <circle
-        cx="32"
-        cy="32"
-        r="25"
-        stroke="var(--logo-track)"
-        strokeWidth="6"
-      />
-      <path d="M32 7A25 25 0 1 1 7 32" stroke="var(--coin)" strokeWidth="6" />
-      <circle cx="24" cy="27" r="4.2" fill="var(--logo-face)" />
-      <circle cx="40" cy="27" r="4.2" fill="var(--logo-face)" />
-      <path
-        d="M21.5 36.5c2.4 4.6 5.9 6.9 10.5 6.9s8.1-2.3 10.5-6.9"
-        stroke="var(--logo-face)"
-        strokeWidth="5"
-      />
+      <rect width="64" height="64" rx="15" fill="var(--logo-tile)" />
+      <g className="origin-center scale-[1.14] dark:scale-100">
+        <circle
+          cx="32"
+          cy="32"
+          r="25"
+          stroke="var(--logo-track)"
+          strokeWidth="6"
+        />
+        <path
+          d="M32 7A25 25 0 1 1 7 32"
+          stroke="var(--logo-ring)"
+          strokeWidth="6"
+        />
+        <circle cx="24" cy="27" r="4.2" fill="var(--logo-face)" />
+        <circle cx="40" cy="27" r="4.2" fill="var(--logo-face)" />
+        <path
+          d="M21.5 36.5c2.4 4.6 5.9 6.9 10.5 6.9s8.1-2.3 10.5-6.9"
+          stroke="var(--logo-face)"
+          strokeWidth="5"
+        />
+      </g>
     </svg>
   );
 }
