@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Budget Buddy: know what’s left to spend</title>
+    <meta
+      name="description"
+      content="An open source budgeting app that links to your bank and runs on your own computer."
+    />
+    <meta name="theme-color" content="#0f55db" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      // Hide the stills at once when the live coins are on their way.
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        document.documentElement.classList.add("coins-on");
+    </script>
+    <script src="vendor/three-r188.min.js" defer></script>
+    <script src="shapes.js" defer></script>
+    <script src="coins.js" defer></script>
+    <script src="page.js" defer></script>
+  </head>
+  <body>
+    <canvas id="coins" aria-hidden="true"></canvas>
+    <header>
+      <a class="brand" href="#top"
+        ><img src="icon.svg" alt="" width="36" height="36" />Budget Buddy</a
+      >
+      <a class="button quiet" href="https://ko-fi.com/Y8Y21CC8IA"
+        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298"
+          /></svg
+        >Ko-fi</a
+      >
+    </header>
+    <main>
+      <section id="top" class="hero">
+        <div class="copy">
+          <h1>Know what’s left to spend.</h1>
+          <p class="lead">
+            Budget Buddy links to your bank, keeps up with your budgets and
+            bills, and gives you one number for the month. It’s open source and
+            runs on your own computer.
+          </p>
+          <a
+            class="button"
+            href="https://github.com/narulaskaran/budget-buddy#start-it"
+            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              /></svg
+            >Get Budget Buddy</a
+          >
+        </div>
+        <div class="stage" data-shape="face">
+          <img class="still" src="img/still-face.webp" alt="" />
+        </div>
+      </section>
+
+      <section id="month" class="month">
+        <div class="month-top">
+          <div>
+            <h2>Here’s a month. Every coin is a dollar.</h2>
+            <p class="lead">
+              Start with the budget. Take away what’s spent and the bills still
+              to come. The gold is yours.
+            </p>
+          </div>
+          <div class="try">
+            <p id="try-label">Try spending some</p>
+            <div class="chips" role="group" aria-labelledby="try-label">
+              <button type="button" aria-pressed="false" data-spend="60">
+                Dinner out <b>$60</b>
+              </button>
+              <button type="button" aria-pressed="false" data-spend="180">
+                Concert tickets <b>$180</b>
+              </button>
+              <button type="button" aria-pressed="false" data-spend="420">
+                Weekend away <b>$420</b>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="stage" data-shape="month">
+          <picture>
+            <source
+              media="(max-width: 800px)"
+              srcset="img/still-month-phone.webp"
+            />
+            <img class="still" src="img/still-month.webp" alt="" />
+          </picture>
+          <div class="marks">
+            <p data-mark="spent"><b id="spent">$2,746.50</b>spent</p>
+            <p data-mark="coming"><b>$17.50</b>to come</p>
+            <p data-mark="free" class="free" aria-live="polite">
+              <b id="free">$1,294</b
+              ><span
+                >free to spend,
+                <span><span id="daily">$92</span> a day</span></span
+              >
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="app" class="app">
+        <h2>The whole month, sorted.</h2>
+        <div class="tabs" role="tablist" aria-label="Screens of the app">
+          <button
+            type="button"
+            role="tab"
+            id="tab-overview"
+            aria-controls="screen"
+            aria-selected="true"
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-transactions"
+            aria-controls="screen"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Transactions
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-budgets"
+            aria-controls="screen"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Budgets
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-cash-flow"
+            aria-controls="screen"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Cash flow
+          </button>
+        </div>
+        <div class="stage" data-shape="orbit">
+          <div
+            id="screen"
+            role="tabpanel"
+            aria-labelledby="tab-overview"
+            tabindex="0"
+          >
+            <img
+              class="desk"
+              src="img/overview.webp"
+              width="1920"
+              height="1200"
+              alt="The Overview screen on a computer, with demo data"
+            />
+            <img
+              class="hand"
+              src="img/overview-phone.webp"
+              width="780"
+              height="1560"
+              alt="The same screen on a phone"
+            />
+          </div>
+        </div>
+        <p class="caption" id="caption" aria-live="polite">
+          What’s free to spend, and whether you’re ahead of pace.
+        </p>
+      </section>
+
+      <section id="bills" class="bills split">
+        <div class="stage" data-shape="calendar">
+          <img class="still" src="img/still-calendar.webp" alt="" />
+          <p class="tag" data-tag aria-hidden="true"></p>
+        </div>
+        <div class="copy">
+          <h2>See every bill coming.</h2>
+          <p class="lead">
+            Budget Buddy finds what repeats, leaves room for it, and shows you
+            when a price goes up.
+          </p>
+          <div class="ledger" role="group" aria-label="Bills in March">
+            <button
+              type="button"
+              aria-pressed="false"
+              data-day="1"
+              data-name="Rent"
+            >
+              <span>Rent <small>after your roommate’s half</small></span
+              ><b>$1,130</b>
+            </button>
+            <button
+              type="button"
+              aria-pressed="false"
+              data-day="12"
+              data-name="Student loan"
+            >
+              <span>Student loan</span><b>$285</b>
+            </button>
+            <button
+              type="button"
+              aria-pressed="true"
+              data-day="7"
+              data-name="Internet"
+            >
+              <span>Internet <small class="up">up from $65</small></span
+              ><b>$72</b>
+            </button>
+            <button
+              type="button"
+              aria-pressed="false"
+              data-day="2"
+              data-name="Gym"
+            >
+              <span>Gym <small class="up">up from $39</small></span
+              ><b>$44</b>
+            </button>
+            <button
+              type="button"
+              aria-pressed="false"
+              data-day="6"
+              data-name="Film streaming"
+            >
+              <span
+                >Film streaming <small class="up">up from $15.49</small></span
+              ><b>$17.99</b>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="agent" class="agent split">
+        <div class="copy">
+          <h2>Or just ask.</h2>
+          <p class="lead">
+            Connect Claude Code, Codex, Cursor or any agent that speaks MCP. You
+            choose whether it can read, suggest or make changes.
+          </p>
+          <div class="chips" role="group" aria-label="Questions to try">
+            <button type="button" aria-pressed="true" data-ask="0">
+              Which bills went up?
+            </button>
+            <button type="button" aria-pressed="false" data-ask="1">
+              How’s my month going?
+            </button>
+            <button type="button" aria-pressed="false" data-ask="2">
+              What’s still due?
+            </button>
+          </div>
+        </div>
+        <div class="stage" data-shape="bubble">
+          <div class="chat" aria-live="polite">
+            <p class="mine" id="question">
+              Which bills went up this past year?
+            </p>
+            <div class="theirs" id="answer">
+              <p>Four of them, by $124.50 a month in all.</p>
+              <dl>
+                <div>
+                  <dt>Rent</dt>
+                  <dd>+$110.00</dd>
+                </div>
+                <div>
+                  <dt>Internet</dt>
+                  <dd>+$7.00</dd>
+                </div>
+                <div>
+                  <dt>Gym</dt>
+                  <dd>+$5.00</dd>
+                </div>
+                <div>
+                  <dt>Film streaming</dt>
+                  <dd>+$2.50</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="home" class="home">
+        <h2>Your money stays your business.</h2>
+        <div class="stage" data-shape="house">
+          <img class="still" src="img/still-house.webp" alt="" />
+        </div>
+        <ul class="facts">
+          <li>
+            <h3>It lives with you</h3>
+            <p>
+              One Docker container on your computer or home server, and one file
+              with daily backups.
+            </p>
+          </li>
+          <li>
+            <h3>It can only look</h3>
+            <p>
+              Your bank connects through Plaid with your own keys. Budget Buddy
+              can’t move money.
+            </p>
+          </li>
+          <li>
+            <h3>It keeps quiet</h3>
+            <p>
+              No ads, analytics or tracking. An agent sees your data only if you
+              connect one.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="start" class="start">
+        <div class="stage" data-shape="wink">
+          <img class="still" src="img/still-wink.webp" alt="" />
+        </div>
+        <h2>Try it before you link a bank.</h2>
+        <p class="lead">
+          With Docker installed, run this. Then open
+          <code>localhost:8420</code> and choose
+          <strong>Look around with demo data</strong>.
+        </p>
+        <div class="terminal">
+          <pre
+            tabindex="0"
+            aria-label="Setup commands"
+          ><code id="commands">git clone https://github.com/narulaskaran/budget-buddy.git
+cd budget-buddy
+cp .env.example .env
+docker compose up -d</code></pre>
+          <button type="button" id="copy">Copy</button>
+        </div>
+        <a class="button" href="https://github.com/narulaskaran/budget-buddy"
+          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+            /></svg
+          >Get Budget Buddy</a
+        >
+        <ul class="parts" aria-label="Built with">
+          <li>
+            <a href="https://www.docker.com"
+              ><svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M20.5 5A2.5 2.5 0 0 0 18 7.5 2.5 2.5 0 0 0 15.5 5H12v2a3 3 0 0 0 3 3h1.5v1.5H15A4.5 4.5 0 0 1 10.5 7V5H4a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h11a4 4 0 0 0 4-4v-5h2a3 3 0 0 0 3-3V5Z"
+                /></svg
+              ><span>Docker for self-hosting</span></a
+            >
+          </li>
+          <li>
+            <a href="https://plaid.com"
+              ><svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
+                <path
+                  transform="matrix(.1 0 0 -.1 0 512)"
+                  d="m1436 4511c-407-105-653-173-658-182-4-8-82-306-173-663l-166-650 228-228 228-228-228-228-228-228 167-655c92-360 172-659 178-665s305-86 665-178l655-167 228 228 228 228 228-228 228-228 655 167c360 92 659 172 665 178s86 305 178 665l167 655-228 228-228 228 228 228 228 228-167 655c-92 360-172 659-178 665s-305 86-665 178l-655 167-228-228-228-228-228 228c-125 125-232 227-237 226-6 0-302-76-659-168zm714-406 145-145-218-218-217-217-275 275c-151 151-273 276-271 278 6 6 650 170 671 171 13 1 70-49 165-144zm1309 65c174-45 324-84 334-88 14-6-37-61-258-282l-275-275-217 217-218 218 145 145c80 80 151 145 158 145 8 0 157-36 331-80zm-2082-1127-217-218-147 148-148 147 79 313c44 171 84 327 89 346l9 34 276-276 277-277zm2794 410 84-333-148-147-147-148-217 218-218 217 275 275c170 170 277 270 281 262 3-6 44-162 90-344zm-1391 22 215-215-218-218-217-217-217 217-218 218 215 215c118 118 217 215 220 215s102-97 220-215zm-700-700 215-215-218-218-217-217-217 217-218 218 215 215c118 118 217 215 220 215s102-97 220-215zm1400 0 215-215-218-218-217-217-217 217-218 218 215 215c118 118 217 215 220 215s102-97 220-215zm-2100-700 215-215-275-275c-170-170-277-270-281-262-3 6-44 162-90 344l-84 333 145 145c80 80 147 145 150 145s102-97 220-215zm1400 0 215-215-218-218-217-217-217 217-218 218 215 215c118 118 217 215 220 215s102-97 220-215zm1330 70 145-145-84-333c-46-182-87-338-90-344-4-8-111 92-281 262l-275 275 215 215c118 118 217 215 220 215s70-65 150-145zm-2030-770 215-215-148-148-147-147-313 79c-171 44-327 84-346 89l-34 9 274 274c151 151 276 274 279 274s102-97 220-215zm1459-59 274-274-34-9c-19-5-175-45-346-89l-313-79-147 147-148 148 215 215c118 118 217 215 220 215s128-123 279-274z"
+                /></svg
+              ><span>Plaid for bank links</span></a
+            >
+          </li>
+          <li>
+            <a href="https://sqlite.org"
+              ><svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M21.678.521c-1.032-.92-2.28-.55-3.513.544a8.71 8.71 0 0 0-.547.535c-2.109 2.237-4.066 6.38-4.674 9.544.237.48.422 1.093.544 1.561a13.044 13.044 0 0 1 .164.703s-.019-.071-.096-.296l-.05-.146a1.689 1.689 0 0 0-.033-.08c-.138-.32-.518-.995-.686-1.289-.143.423-.27.818-.376 1.176.484.884.778 2.4.778 2.4s-.025-.099-.147-.442c-.107-.303-.644-1.244-.772-1.464-.217.804-.304 1.346-.226 1.478.152.256.296.698.422 1.186.286 1.1.485 2.44.485 2.44l.017.224a22.41 22.41 0 0 0 .056 2.748c.095 1.146.273 2.13.5 2.657l.155-.084c-.334-1.038-.47-2.399-.41-3.967.09-2.398.642-5.29 1.661-8.304 1.723-4.55 4.113-8.201 6.3-9.945-1.993 1.8-4.692 7.63-5.5 9.788-.904 2.416-1.545 4.684-1.931 6.857.666-2.037 2.821-2.912 2.821-2.912s1.057-1.304 2.292-3.166c-.74.169-1.955.458-2.362.629-.6.251-.762.337-.762.337s1.945-1.184 3.613-1.72C21.695 7.9 24.195 2.767 21.678.521m-18.573.543A1.842 1.842 0 0 0 1.27 2.9v16.608a1.84 1.84 0 0 0 1.835 1.834h9.418a22.953 22.953 0 0 1-.052-2.707c-.006-.062-.011-.141-.016-.2a27.01 27.01 0 0 0-.473-2.378c-.121-.47-.275-.898-.369-1.057-.116-.197-.098-.31-.097-.432 0-.12.015-.245.037-.386a9.98 9.98 0 0 1 .234-1.045l.217-.028c-.017-.035-.014-.065-.031-.097l-.041-.381a32.8 32.8 0 0 1 .382-1.194l.2-.019c-.008-.016-.01-.038-.018-.053l-.043-.316c.63-3.28 2.587-7.443 4.8-9.791.066-.069.133-.128.198-.194Z"
+                /></svg
+              ><span>SQLite for your data</span></a
+            >
+          </li>
+          <li>
+            <a href="https://modelcontextprotocol.io"
+              ><svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245"
+                /></svg
+              ><span>MCP for agents</span></a
+            >
+          </li>
+        </ul>
+      </section>
+    </main>
+    <nav aria-label="Page">
+      <a id="step" href="#month" aria-label="Next section"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4v16m-7-7 7 7 7-7" /></svg
+      ></a>
+    </nav>
+  </body>
+</html>
