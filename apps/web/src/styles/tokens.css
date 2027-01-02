@@ -40,12 +40,14 @@
   --focus: #0f55db;
   --scrim: rgb(12 14 20 / 0.42);
 
-  /* The gold coin: the mark, and today on a chart. The same day and night. */
+  /* The gold coin: today on a chart. The same day and night. */
   --coin: #ffd166;
   --on-coin: #142840;
-  /* The logo's unfilled ring and its face, on an on-coin tile. */
-  --logo-track: #35506f;
-  --logo-face: #ffffff;
+  /* The logo: no tile by day, and a deeper gold that holds up on white. */
+  --logo-tile: transparent;
+  --logo-ring: #f2b01e;
+  --logo-track: #dfe1e5;
+  --logo-face: #142840;
 
   --chart-1: #0083f6;
   --chart-2: #c75a00;
@@ -97,6 +99,11 @@
   --info: #86b2fa;
   --focus: #86b2fa;
   --scrim: rgb(0 0 0 / 0.7);
+
+  --logo-tile: #142840;
+  --logo-ring: #ffd166;
+  --logo-track: #35506f;
+  --logo-face: #ffffff;
 
   --chart-1: #3476ed;
   --chart-2: #d87228;
